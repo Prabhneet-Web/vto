@@ -20,15 +20,20 @@ for (const [name, { inner, outer }] of Object.entries(LENSES)) {
     const dx = u - 0.5, dy = v - 0.5;
     const r = Math.hypot(dx, dy) * 2; // 0 centre … 1 iris edge
     const a = Math.atan2(dy, dx);
-    // Radial fibres plus a few crypts, like a printed iris pattern.
+    // An iris is ~30–60 px on a phone screen, so fine fibres alone blur into one flat colour (a costume look on real
+    // faces): coarse radial streaks (~26 around) carry the structure, fine fibres the texture, and a dark limbal ring
+    // the edge. Printed as dots, like real tinted lenses, so the wearer's own iris shows between them.
     const fibre = 0.5 + 0.5 * Math.sin(a * 90 + Math.sin(a * 7) * 3 + r * 6) * Math.sin(a * 37 + hash(Math.floor(a * 40)) * 6);
-    const ring = smooth(0.42, 0.62, r); // amber collarette near the pupil fading to the main colour
-    const shade = 0.82 + 0.3 * fibre - 0.45 * smooth(0.86, 0.98, r); // dark limbal ring at the edge
+    const streak = 0.5 + 0.5 * Math.sin(a * 26 + Math.sin(a * 5) * 2 + hash(Math.floor(((a + Math.PI) * 26) / (2 * Math.PI))) * 3);
+    const ring = smooth(0.42, 0.62, r); // collarette near the pupil fading to the main colour
+    const limbal = smooth(0.8, 0.97, r);
+    const shade = (0.68 + 0.16 * fibre + 0.32 * streak) * (1 - 0.6 * limbal);
+    const dots = 0.5 + 0.5 * Math.cos(r * Math.PI * 36) * Math.cos(a * 64);
     const rgb = inner.map((c, i) => Math.round(Math.min(255, (c * (1 - ring) + outer[i] * ring) * shade)));
-    const alpha = smooth(0.34, 0.44, r) * (1 - smooth(0.96, 1.0, r)) * (0.78 + 0.22 * fibre);
+    const alpha = smooth(0.34, 0.44, r) * (1 - smooth(0.97, 1.0, r)) * (0.55 + 0.2 * fibre + 0.25 * dots);
     return [...rgb, Math.round(255 * alpha)];
   });
   mkdirSync(`public/contacts/${name}`, { recursive: true });
-  writeFileSync(`public/contacts/${name}/v1.png`, image);
-  console.log(`public/contacts/${name}/v1.png ${(image.length / 1024).toFixed(0)} KB`);
+  writeFileSync(`public/contacts/${name}/v2.png`, image);
+  console.log(`public/contacts/${name}/v2.png ${(image.length / 1024).toFixed(0)} KB`);
 }

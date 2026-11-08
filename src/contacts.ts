@@ -38,7 +38,7 @@ const vertexShader = /* glsl */ `
     gl_Position = vec4(videoUv.x * 2.0 - 1.0, 1.0 - videoUv.y * 2.0, 0.0, 1.0);
   }`;
 
-// Blend from the design doc: lens colour lit by the eye's own brightness, so lid shadows and gaze still read
+// Blend: lens colour lit by the light on this eye and shaded by the iris under it, so lid shadows and gaze still read
 // naturally; transparent pupil and edge come from the texture; bright reflections are restored on top. Works on sRGB
 // values and writes them as they are: three keeps video textures sRGB-encoded, while stills decode to linear.
 // The lens follows the iris as an ellipse (irisShape) and fades as the lids close, so a blink never leaves a
@@ -49,15 +49,28 @@ const fragmentShader = /* glsl */ `
   uniform vec2 uVideoPx, uCenterPx, uRadii, uAxis;
   uniform float uOpacity, uOpen;
   varying vec2 vUv;
+  vec3 picture(vec2 px) { // the camera image at a pixel, as sRGB values
+    vec4 t = texture2D(uVideo, vec2(px.x / uVideoPx.x, 1.0 - px.y / uVideoPx.y));
+    return uRaw ? t.rgb : sRGBTransferOETF(t).rgb;
+  }
   void main() {
-    vec4 t = texture2D(uVideo, vec2(vUv.x, 1.0 - vUv.y));
-    vec3 eye = uRaw ? t.rgb : sRGBTransferOETF(t).rgb;
+    vec3 eye = picture(vUv * uVideoPx);
     vec2 d = vUv * uVideoPx - uCenterPx;
     vec2 lensUv = vec2(dot(d, uAxis), dot(d, vec2(-uAxis.y, uAxis.x))) / (2.0 * uRadii) + 0.5;
     vec4 lens = texture2D(uLens, vec2(lensUv.x, 1.0 - lensUv.y));
     lens.a *= step(0.0, lensUv.x) * step(lensUv.x, 1.0) * step(0.0, lensUv.y) * step(lensUv.y, 1.0);
     float light = dot(eye, vec3(0.299, 0.587, 0.114));
-    vec3 color = mix(eye, lens.rgb * (0.55 + 0.9 * light), lens.a * uOpacity * smoothstep(0.06, 0.14, uOpen));
+    // How well lit this eye is: the brightest of 8 points just outside the iris (white of the eye, lids), against
+    // 0.8 for an eye in good light. Printed pigment is only as bright as the light on it: a fixed floor here made
+    // lenses glow out of shadowed, squinting eyes on real photos.
+    float around = 0.0;
+    for (int i = 0; i < 8; i++) {
+      float a = float(i) * 0.785398;
+      vec2 p = uCenterPx + (uAxis * cos(a) * uRadii.x + vec2(-uAxis.y, uAxis.x) * sin(a) * uRadii.y) * 1.6;
+      around = max(around, dot(picture(p), vec3(0.299, 0.587, 0.114)));
+    }
+    float lit = clamp(around / 0.8, 0.1, 1.15);
+    vec3 color = mix(eye, lens.rgb * lit * (0.75 + 0.5 * light), lens.a * uOpacity * smoothstep(0.06, 0.14, uOpen));
     color = max(color, smoothstep(0.75, 0.95, light) * eye); // keep the catchlights
     gl_FragColor = vec4(color, 1.0);
   }`;

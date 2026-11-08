@@ -247,6 +247,10 @@ Every model passes the same gate: gltf-validator, a check that the named parts a
 
 46. **"Take off your glasses" now catches 22 of 26 real wearers (was 18), with no false alarms on 16 faces without glasses.** Scored on openly licensed photos: faces without glasses peaked at 0.10 (rims) and 0.18 (bridge), so the thresholds dropped from 0.35 / 0.4 to 0.30 / 0.25. Newly caught: reading glasses low on the nose, aviators, big coloured frames and a tilted head. Still missed: two faces in one photo, someone lying down, and two large dark frames whose rims fall outside the strips the detector reads.
 
+47. **Coloured contacts checked on 14 real faces.** Two fixes:
+    - Lenses glowed out of shadowed, squinting eyes. The lens colour had a fixed floor (55% brightness even in the dark). It now follows the light on that eye: the brightest of eight points just outside the iris (white of the eye, lids), against 0.8 for an eye in good light.
+    - Lenses looked like flat costume discs. The demo artwork's fine fibres (~90 around) blur at the 30–60 px an iris covers on a phone. The textures (v2) now have coarse radial streaks, a darker limbal ring, and dot-printed coverage, so the wearer's own iris shows through.
+
 **Known limits and next steps:**
 - **Photo-built frames** get a standard 5° front curve and standard arms and hinges. They are true to size, outline and colour, but a front photo can't show the real curve or arm design. CAD files or a 3D artist cover those.
 - **Camera field of view.** Laptops assume a 75° diagonal (fix 17), phones MediaPipe's 63° vertical; recent iPhone front cameras may be wider. Calibrate on real devices: open `?stats&pd=<your PD>` (so the size is exact), hold your eyes a taped 40 cm (phone) or 50 cm (laptop) from the camera, and read "eyes … cm away". If it's off, adjust `TAN_HALF_DIAG` in `src/fit.ts`.
