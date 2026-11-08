@@ -29,6 +29,10 @@ test('tracks a real face, measures a plausible size, shows the glasses', async (
   expect(pd).toBeGreaterThan(52); // adult near-PD range
   expect(pd).toBeLessThan(74);
   expect(Number(text.match(/face (\d+)%/)?.[1])).toBeGreaterThanOrEqual(90);
+  // The frame rests on the face: opticians fit lenses 12–14 mm from the cornea. Seating once floated frames 2–3 cm out.
+  const gap = Number(text.match(/lenses (\d+) mm/)?.[1]);
+  expect(gap).toBeGreaterThanOrEqual(10);
+  expect(gap).toBeLessThanOrEqual(20);
   await page.screenshot({ path: 'test-results/tracking.png' });
 });
 

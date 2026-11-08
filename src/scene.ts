@@ -174,6 +174,8 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   const shellX = (y: number, z: number) => // the head ellipsoid's half-width at height y, depth z
     shell.scale.x * Math.sqrt(Math.max(0, 1 - ((y - shell.position.y) / shell.scale.y) ** 2 - ((z - shell.position.z) / shell.scale.z) ** 2));
   let seatedFor = '';
+  let lensGapMm = 0;
+  const CORNEA_Z = 4.05; // canonical cm: the corneal apex, ~2 mm in front of the lids (159/145 at z 3.8–3.9)
   let lastHead: [ArrayLike<number>, number] | undefined; // re-seats a newly chosen frame without waiting for a new head
   const seat = (offsetCm: number[]) => {
     glasses.position.copy(SEAT).add(new THREE.Vector3().fromArray(offsetCm));
@@ -195,6 +197,9 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       }
     });
     if (Number.isFinite(push)) glasses.position.z += push;
+    // How far the lenses sit in front of the eyes (opticians fit 12–14 mm), for ?stats and the tracking test.
+    const lens = frame.getObjectByName('lens_L');
+    if (lens) lensGapMm = (lens.getWorldPosition(v).applyMatrix4(toHead.copy(head.matrixWorld).invert()).z - CORNEA_Z) * 10;
     templeUniforms.uHairZ.value = glasses.position.z - 1.2; // hair may fall over the temple behind the hinge area
     head.updateMatrixWorld(true);
     for (const t of frame.children) {
@@ -697,6 +702,10 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     render,
 
     /** The key light as matched to the face, for ?stats: degrees right (image) / up of the camera axis, hardness 0–1. */
+    get lensGapMm() {
+      return lensGapMm;
+    },
+
     get light() {
       const d = keyDir.clone().normalize();
       const deg = (r: number) => Math.round(THREE.MathUtils.radToDeg(r));
