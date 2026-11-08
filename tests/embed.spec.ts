@@ -28,6 +28,7 @@ test('client shop: button appears, try-on opens, add to cart reaches the shop, c
   await expect(page.locator('[data-vto-sku="NO-MODEL"]')).toBeHidden(); // no 3D model, no button
 
   await tryOn.click();
+  expect(await page.evaluate(() => document.querySelector('dialog')?.matches(':modal'))).toBe(true); // shop page inert behind it
   const vto = page.frameLocator('iframe[title="Virtual try-on"]');
   await vto.getByRole('button', { name: 'Start camera' }).click();
   await vto.getByRole('button', { name: 'Add to cart' }).click();
@@ -35,6 +36,7 @@ test('client shop: button appears, try-on opens, add to cart reaches the shop, c
 
   await vto.getByRole('button', { name: 'Close the try-on' }).click();
   await expect(page.getByRole('dialog', { name: 'Virtual try-on' })).toHaveCount(0);
+  await expect(tryOn).toBeFocused(); // keyboard users land back where they were
 });
 
 test('a site that is not on the client allowlist cannot embed the try-on', async ({ page }) => {

@@ -13,6 +13,10 @@ const CSP = (ancestors) =>
 
 const problems = [];
 const check = (ok, msg) => ok || problems.push(msg);
+const luminance = (hex) => // WCAG relative luminance of #rrggbb
+  [1, 3, 5]
+    .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .reduce((l, c, k) => l + [0.2126, 0.7152, 0.0722][k] * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4), 0);
 const origin = /^(https:\/\/[a-z0-9.-]+(:\d+)?|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/; // https only (localhost for dev)
 
 let rules = `\n/\n  Content-Security-Policy: ${CSP("'self'")}\n`;
@@ -24,6 +28,9 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
   check(typeof c.name === 'string' && c.name, `${at}: name is required`);
   check(Array.isArray(c.origins) && c.origins.length && c.origins.every((o) => origin.test(o)), `${at}: origins must be https:// origins without paths`);
   check(/^#[0-9a-f]{6}$/i.test(c.brandColor ?? ''), `${at}: brandColor must look like #1a73e8`);
+  // It fills "Add to cart" behind white text: WCAG AA needs 4.5:1. For a light brand colour, use a darker shade.
+  const contrast = 1.05 / (luminance(c.brandColor ?? '#ffffff') + 0.05);
+  check(contrast >= 4.5, `${at}: brandColor ${c.brandColor} is too light for white text (${contrast.toFixed(2)}:1, needs 4.5:1)`);
   const skus = new Set();
   for (const f of c.frames ?? []) {
     const where = `${at} frame ${f.sku}`;

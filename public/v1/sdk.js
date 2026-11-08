@@ -11,8 +11,10 @@
   const page = `${base}/c/${script.dataset.client}/`;
   /** @type {Set<string>} */
   let skus = new Set();
-  /** @type {HTMLDivElement | undefined} */
+  /** @type {HTMLDialogElement | undefined} */
   let overlay;
+  /** @type {Element | null} */
+  let opener = null;
   /** @type {HTMLIFrameElement | undefined} */
   let frame;
   let overflow = '';
@@ -42,11 +44,18 @@
   /** @param {string} sku */
   function open(sku) {
     if (overlay) return send('vto:setFrame', { sku });
-    overlay = document.createElement('div');
-    overlay.setAttribute('role', 'dialog');
-    overlay.setAttribute('aria-modal', 'true');
+    opener = document.activeElement;
+    // A modal <dialog> sits above everything on the page (top layer: no z-index fights with chat widgets),
+    // keeps keyboard focus inside the try-on, and hides the page behind it from screen readers.
+    overlay = document.createElement('dialog');
     overlay.setAttribute('aria-label', 'Virtual try-on');
-    overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#000';
+    overlay.style.cssText =
+      'position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#000';
+    overlay.addEventListener('cancel', (e) => {
+      e.preventDefault(); // Escape while focus is on the shop page
+      close();
+      dispatchEvent(new CustomEvent('vto:close', { detail: {} }));
+    });
     frame = document.createElement('iframe');
     frame.src = `${page}?sku=${encodeURIComponent(sku)}`;
     frame.allow = 'camera; fullscreen; web-share';
@@ -54,15 +63,24 @@
     frame.style.cssText = 'display:block;width:100%;height:100%;border:0';
     overlay.append(frame);
     document.body.append(overlay);
+    if (overlay.showModal) overlay.showModal();
+    else {
+      // iOS < 15.4 has no <dialog>: a plain overlay with the same meaning
+      overlay.style.zIndex = '2147483647';
+      overlay.setAttribute('role', 'dialog');
+      overlay.setAttribute('aria-modal', 'true');
+    }
     overflow = document.documentElement.style.overflow;
     document.documentElement.style.overflow = 'hidden';
     frame.focus();
   }
 
   function close() {
+    overlay?.close?.();
     overlay?.remove();
     overlay = frame = undefined;
     document.documentElement.style.overflow = overflow;
+    if (opener instanceof HTMLElement) opener.focus(); // back to the "Try on" button
   }
 
   /** @param {string} type @param {Record<string, unknown>} [data] */

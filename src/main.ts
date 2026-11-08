@@ -186,6 +186,7 @@ async function selectProduct(sku: string) {
   $('contacts').hidden = !contact || contacts.length < 2;
   $('kinds').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.kind === 'contact') === Boolean(contact))));
   view.showGlasses(Boolean(frame));
+  canvas.setAttribute('aria-label', `Camera view, wearing ${(frame ?? contact)?.name ?? 'nothing'}`);
   tune?.show(frame, contact);
   showFit();
   try {
