@@ -273,6 +273,16 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending, // reflection strength: the room's (scene.environmentIntensity) × the tint's
   });
+  // The key light has no size, so on glass it glints as a perfect white point: a real light (window, lamp, the phone's
+  // screen) is broad and shows as the room's soft glow instead. Only a hard light (sun, a bare bulb) keeps its glint.
+  const glint = { value: 0 };
+  lensGlare.onBeforeCompile = (shader) => {
+    shader.uniforms.uGlint = glint;
+    shader.fragmentShader = `uniform float uGlint;\n${shader.fragmentShader}`.replace(
+      'vec3 totalSpecular = reflectedLight.directSpecular',
+      'vec3 totalSpecular = uGlint * reflectedLight.directSpecular',
+    );
+  };
   // Real lenses are curved (a ~4 D front, ~125 mm radius): a light or window reflects as a small highlight. A flat lens
   // reflects one patch of the room across its whole face, which turned whole lenses white on a phone held below
   // the face. The reflection pass gets normals tilted outwards like that curve (~0.35 rad at the edge).
@@ -482,6 +492,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     keyDir.lerp(dir.normalize(), ease);
     key.intensity += (level * (0.3 + 0.9 * fit.directional) - key.intensity) * ease;
     skinShadow.opacity += (0.15 + 0.45 * fit.directional - skinShadow.opacity) * ease; // harder light, darker shadow
+    glint.value += (THREE.MathUtils.smoothstep(fit.directional, 0.6, 0.9) - glint.value) * ease;
   };
 
   const render = (now = performance.now()) => {

@@ -227,6 +227,8 @@ Every model passes the same gate: gltf-validator, a check that the named parts a
 
 38. **Fronts curve around the face.** Real fronts curve back about 5° at each lens; ours were flat, which reads as a cut-out when the head turns. `tools/face-form.mjs` bends the front, lenses, hinges, pads and rivets (z → z − k·x², 5° at the lens centres, the ends about 6 mm back). Normals follow the bend exactly and long triangles are split first, so there are no facets, which had stopped an earlier attempt. Demo frames are now v5, and frames built from photos get the same curve. The frame test checks the rebuilt and demo fronts curve alike.
 
+39. **No pinpoint glints on lenses in soft light.** The key light has no size, so each lens showed a perfect white dot (visible in the iPhone screenshots, below the pupils): real indoor lights are broad and show as the room's soft glow. Lens glints now scale with how hard the face's light is (none below 0.6, full at 0.9: sun, bare bulb).
+
 **Known limits and next steps:**
 - **Photo-built frames** get a standard 5° front curve and standard arms and hinges. They are true to size, outline and colour, but a front photo can't show the real curve or arm design. CAD files or a 3D artist cover those.
 - **Laptop webcams** assume a 75° diagonal view (fix 17). Calibrate on 2–3 real laptops: sit with your eyes a taped 50 cm from the camera, open `?stats`, and read "eyes … cm away". If it's off, adjust `TAN_HALF_DIAG` in `src/fit.ts`.
