@@ -1,12 +1,12 @@
 // Demo frames that follow the GLB contract (metres, +Y up, front faces +Z, origin at the bridge contact point,
 // named parts, empty pad_/ear_ contact nodes), one per material family, until real CAD-based frames arrive (M3).
-// Each is compressed and checked by tools/optimize.sh into public/frames/<id>/v3.glb.
+// Each is compressed and checked by tools/optimize.sh into public/frames/<id>/v4.glb.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Document, NodeIO } from '@gltf-transform/core';
-import { KHRMaterialsClearcoat } from '@gltf-transform/extensions';
+import { KHRMaterialsClearcoat, KHRMaterialsTransmission, KHRMaterialsVolume } from '@gltf-transform/extensions';
 import { png } from './png.mjs';
 
 const FRAMES = {
@@ -64,9 +64,16 @@ function build(id, f) {
       const dark = smooth(0.38, 0.62, t), honey = smooth(0.78, 0.92, t);
       return [118 - 88 * dark + 70 * honey, 62 - 48 * dark + 40 * honey, 22 - 16 * dark + 12 * honey];
     });
+    // Acetate is translucent: light passes through and comes out amber, so thin parts show the skin behind faintly.
+    const transmission = doc.createExtension(KHRMaterialsTransmission).createTransmission().setTransmissionFactor(0.35);
+    const volume = doc.createExtension(KHRMaterialsVolume).createVolume()
+      .setThicknessFactor(mm(3)).setAttenuationColor([0.75, 0.4, 0.12]).setAttenuationDistance(mm(4));
     frame.setBaseColorTexture(doc.createTexture('tortoise').setImage(tortoise).setMimeType('image/png'))
-      .setMetallicFactor(0).setRoughnessFactor(0.35).setExtension('KHR_materials_clearcoat', clearcoat);
+      .setMetallicFactor(0).setRoughnessFactor(0.35).setExtension('KHR_materials_clearcoat', clearcoat)
+      .setExtension('KHR_materials_transmission', transmission).setExtension('KHR_materials_volume', volume);
   }
+  // Hinges and the two rivets on an acetate front: brushed steel, the detail that says "real frame" up close.
+  const steel = doc.createMaterial('steel').setBaseColorFactor([0.8, 0.8, 0.82, 1]).setMetallicFactor(1).setRoughnessFactor(0.3);
   const tip = doc.createMaterial('tip').setBaseColorFactor([0.02, 0.02, 0.02, 1]).setMetallicFactor(0).setRoughnessFactor(0.4);
   const lens = doc.createMaterial('lens').setBaseColorFactor([0.9, 0.9, 0.9, 0.08]).setAlphaMode('BLEND').setMetallicFactor(0).setRoughnessFactor(0.05);
 
@@ -76,7 +83,8 @@ function build(id, f) {
   const rimGeo = (x) => {
     const s = outline(lw + 2 * rim, lh + 2 * rim, f.corner);
     s.holes.push(outline(lw, lh, f.corner, new THREE.Path()));
-    return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelThickness: depth * 0.18, bevelSize: rim * 0.22, bevelSegments: 2, curveSegments: 64 })
+    // Rounded profile: polished acetate and metal rims have no sharp front edge.
+    return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelThickness: depth * 0.3, bevelSize: rim * 0.3, bevelSegments: 3, curveSegments: 48 })
       .translate(x, lensY, -depth / 2);
   };
   const bridgeW = mm(f.bridge) + rim * 2;
@@ -98,20 +106,32 @@ function build(id, f) {
   const bridge = f.finish === 'gold'
     ? new THREE.TorusGeometry(bridgeW / 2, mm(0.9), 8, 24, Math.PI).translate(0, lensY + lh * 0.18, 0)
     : band();
-  const parts = [rimGeo(-lensX), rimGeo(lensX), bridge.index ? bridge.toNonIndexed() : bridge].map((g) => (g.index ? g.toNonIndexed() : g));
-  const front = mergeGeometries(parts);
-  front.attributes.uv.array.forEach((v, i, a) => (a[i] = v * 14)); // extrude UVs are metres; spread the pattern
-
   // Temples hinge at the outer rim edge and splay out to clear the head; metal temples get acetate tips.
+  const metal = f.finish === 'gold';
   const hingeX = lensX + lw / 2 + rim, hingeY = lensY + lh * 0.28, splay = THREE.MathUtils.degToRad(8);
-  const armLen = mm(f.temple) * 0.72, armW = f.finish === 'gold' ? mm(1.2) : mm(3.2), armH = f.finish === 'gold' ? mm(1.6) : mm(4.5);
-  const arm = new THREE.BoxGeometry(armW, armH, armLen).translate(0, 0, -armLen / 2 - mm(2));
+  const armLen = mm(f.temple) * 0.72, armW = metal ? mm(1.2) : mm(3.2), armH = metal ? mm(1.6) : mm(4.5);
+  // End pieces: the front reaches back past the rim to meet the temple, as on real frames.
+  const lug = (side) => new THREE.BoxGeometry(mm(3), armH + mm(1), depth).translate(side * (hingeX + mm(0.5)), hingeY, -depth / 2);
+  const parts = [rimGeo(-lensX), rimGeo(lensX), bridge, ...(metal ? [] : [lug(1), lug(-1)])].map((g) => (g.index ? g.toNonIndexed() : g));
+  const front = mergeGeometries(parts.map((g) => (g.attributes.uv ? g : g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)))));
+  front.attributes.uv.array.forEach((v, i, a) => (a[i] = v * 14)); // extrude UVs are metres; spread the pattern
+  // Rounded temples: a rounded-rectangle section for acetate, round wire for metal.
+  const section = new THREE.Shape();
+  const [rw, rh, rr] = [armW / 2, armH / 2, Math.min(armW, armH) * 0.45];
+  section.moveTo(-rw + rr, -rh).lineTo(rw - rr, -rh).quadraticCurveTo(rw, -rh, rw, -rh + rr).lineTo(rw, rh - rr)
+    .quadraticCurveTo(rw, rh, rw - rr, rh).lineTo(-rw + rr, rh).quadraticCurveTo(-rw, rh, -rw, rh - rr).lineTo(-rw, -rh + rr)
+    .quadraticCurveTo(-rw, -rh, -rw + rr, -rh);
+  const arm = metal
+    ? new THREE.CylinderGeometry(armW / 2, armW / 2, armLen, 10).rotateX(Math.PI / 2).translate(0, 0, -armLen / 2 - mm(2))
+    : new THREE.ExtrudeGeometry(section, { depth: armLen, bevelEnabled: false, curveSegments: 6 }).translate(0, 0, -armLen - mm(2));
   const temple = mesh('temple', arm, frame);
   const tipMesh = f.finish === 'gold' ? mesh('tip', new THREE.CylinderGeometry(mm(1.8), mm(1.4), mm(40), 12).rotateX(Math.PI / 2).translate(0, 0, -armLen - mm(10)), tip) : undefined;
   const yaw = (a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a).toArray();
+  const hingeMesh = mesh('hinge', new THREE.CylinderGeometry(mm(metal ? 0.9 : 1.1), mm(metal ? 0.9 : 1.1), armH + mm(metal ? 1.5 : 0.6), 12), steel);
   const templeNode = (side) => {
     // Hinge just inside the rim's outer edge and behind it, so the temple's flat front end never shows.
-    const n = node(side > 0 ? 'temple_L' : 'temple_R', [side * (hingeX - armW / 2), hingeY, -depth], temple).setRotation(yaw(-side * splay));
+    const n = node(side > 0 ? 'temple_L' : 'temple_R', [side * (metal ? hingeX - armW / 2 : hingeX + mm(0.5)), hingeY, -depth], temple).setRotation(yaw(-side * splay));
+    n.addChild(node(side > 0 ? 'hinge_L' : 'hinge_R', [0, 0, 0], hingeMesh)); // the barrel turns with the temple
     if (tipMesh) n.addChild(node(side > 0 ? 'tip_L' : 'tip_R', [0, 0, 0], tipMesh));
     return n.addChild(node(side > 0 ? 'ear_L' : 'ear_R', [0, -mm(2), -armLen]));
   };
@@ -123,6 +143,10 @@ function build(id, f) {
     .addChild(node('lens_R', [-lensX, lensY, 0], lensMesh))
     .addChild(templeNode(1))
     .addChild(templeNode(-1));
+  if (!metal) { // the two rivets on the front corners, where the hinge plates are pinned through the acetate
+    const rivet = mesh('rivet', new THREE.CylinderGeometry(mm(1.1), mm(1.1), mm(0.6), 16).rotateX(Math.PI / 2), steel);
+    for (const side of [1, -1]) scene.addChild(node(side > 0 ? 'rivet_L' : 'rivet_R', [side * (hingeX - rim * 0.3), hingeY + mm(0.4), depth / 2 + mm(0.2)], rivet));
+  }
   // Contact points on the nose. Metal frames get visible silicone pads there.
   const padMesh = f.finish === 'gold'
     ? mesh('pad', new THREE.SphereGeometry(mm(4), 16, 12).scale(0.45, 1, 0.75), doc.createMaterial('pad').setBaseColorFactor([0.92, 0.92, 0.9, 0.55]).setAlphaMode('BLEND').setRoughnessFactor(0.2))
@@ -134,7 +158,7 @@ function build(id, f) {
 
 mkdirSync('assets-src', { recursive: true });
 for (const [id, f] of Object.entries(FRAMES)) {
-  await new NodeIO().registerExtensions([KHRMaterialsClearcoat]).write(`assets-src/${id}.glb`, build(id, f));
-  execFileSync('sh', ['tools/optimize.sh', `assets-src/${id}.glb`, `public/frames/${id}/v3.glb`], { stdio: ['ignore', 'ignore', 'inherit'] });
-  console.log(`public/frames/${id}/v3.glb`);
+  await new NodeIO().registerExtensions([KHRMaterialsClearcoat, KHRMaterialsTransmission, KHRMaterialsVolume]).write(`assets-src/${id}.glb`, build(id, f));
+  execFileSync('sh', ['tools/optimize.sh', `assets-src/${id}.glb`, `public/frames/${id}/v4.glb`], { stdio: ['ignore', 'ignore', 'inherit'] });
+  console.log(`public/frames/${id}/v4.glb`);
 }

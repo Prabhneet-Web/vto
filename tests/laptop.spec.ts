@@ -20,7 +20,7 @@ test('laptop webcam: the face is placed at its true distance', async ({ page }) 
   await page.goto('/?stats&delegate=CPU');
   await page.getByRole('button', { name: 'Start camera' }).click();
   const stats = page.locator('#stats');
-  await expect(stats).toContainText('eyes ', { timeout: 60_000 });
+  await expect(stats).toContainText('cm away', { timeout: 60_000 }); // the size line ('eyes' alone also matches the jitter line)
   await page.waitForTimeout(2500); // one more stats window
   const text = (await stats.textContent()) ?? '';
   console.log(text);

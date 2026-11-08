@@ -191,9 +191,25 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     uHairZ: { value: 4.0 }, // head-space depth behind which hair may cover a temple (set when seating)
     uRes: { value: new THREE.Vector2(1, 1) },
   };
+  // Camera grain on the frame: phone cameras add visible noise indoors, and a perfectly clean frame on a grainy face
+  // reads as pasted on. The level is measured from the face (matchLight); the pattern changes every frame like a sensor.
+  const grain = { uGrain: { value: 0 }, uSeed: { value: 0 } };
+  const addGrain = (sh: THREE.WebGLProgramParametersWithUniforms) => {
+    Object.assign(sh.uniforms, grain);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uGrain, uSeed;').replace(
+      '#include <dithering_fragment>',
+      'gl_FragColor.rgb += uGrain * 3.46 * (fract(sin(dot(gl_FragCoord.xy + uSeed, vec2(12.9898, 78.233))) * 43758.5453) - 0.5);\n#include <dithering_fragment>',
+    );
+  };
+  const grainMaterial = (m: THREE.Material) => {
+    const c = m.clone();
+    c.onBeforeCompile = addGrain;
+    return c;
+  };
   const templeMaterial = (m: THREE.Material, side: number) => {
     const c = m.clone();
     c.onBeforeCompile = (sh) => {
+      addGrain(sh);
       Object.assign(sh.uniforms, templeUniforms, { uSide: { value: side } });
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nuniform mat4 uHeadInv;\nvarying float vHeadZ;')
@@ -403,6 +419,15 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     [eyeProbe.canvas.width, eyeProbe.canvas.height] = [Math.round(cw * k2), Math.round(ch * k2)];
     eyeProbe.drawImage(source, x0 * w, y0 * h, cw, ch, 0, 0, eyeProbe.canvas.width, eyeProbe.canvas.height);
     const crop = eyeProbe.getImageData(0, 0, eyeProbe.canvas.width, eyeProbe.canvas.height);
+    // Camera grain from the same crop: robust spread of each pixel's difference from its 4 neighbours (MAD → σ, white
+    // noise through this filter has 1.118 σ), scaled back up by the crop's shrink (averaging k² pixels divides σ by 1/k).
+    const res: number[] = [];
+    const L = (x: number, y: number) => lumaOf(crop.data, (y * crop.width + x) * 4);
+    for (let y = 1; y < crop.height - 1; y += 2)
+      for (let x = 1; x < crop.width - 1; x += 2) res.push(Math.abs(L(x, y) - (L(x - 1, y) + L(x + 1, y) + L(x, y - 1) + L(x, y + 1)) / 4));
+    res.sort((a, b) => a - b);
+    const sigma = Math.min(0.04, (1.4826 * (res[res.length >> 1] ?? 0)) / 1.118 / k2);
+    grain.uGrain.value += (sigma - grain.uGrain.value) * ease;
     const lumaAt = (x: number, y: number) => {
       const cx = Math.min(crop.width - 1, Math.max(0, Math.round(((x - x0) / (x1 - x0)) * (crop.width - 1))));
       const cy = Math.min(crop.height - 1, Math.max(0, Math.round(((y - y0) / (y1 - y0)) * (crop.height - 1))));
@@ -451,6 +476,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     matchLight(now, source === still ? 1 : 0.3);
     templeUniforms.uHeadInv.value.copy(head.matrix).invert();
     templeUniforms.uRes.value.set(canvas.width, canvas.height);
+    grain.uSeed.value = Math.random() * 1000;
     if (rx && head.visible) aimLenses();
     if (head.visible) {
       glasses.getWorldPosition(key.target.position); // the light (and its shadow camera) follows the head
@@ -482,7 +508,9 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
         o.castShadow = o instanceof THREE.Mesh && !o.userData.glass && !o.parent?.userData.glass;
         let t: THREE.Object3D | null = o;
         while (t && !/^temple_[LR]$/.test(t.name)) t = t.parent;
-        if (t && o instanceof THREE.Mesh) o.material = o.userData.temple ??= templeMaterial(o.material, t.name.endsWith('_L') ? 1 : -1);
+        if (!(o instanceof THREE.Mesh) || o.userData.glass || o.parent?.userData.glass || o.userData.patched) return;
+        o.userData.patched = true; // frames stay cached: patch each part's material once
+        o.material = t ? templeMaterial(o.material, t.name.endsWith('_L') ? 1 : -1) : grainMaterial(o.material);
       });
       glasses.clear();
       glasses.add(frame);

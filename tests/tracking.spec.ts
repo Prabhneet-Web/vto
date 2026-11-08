@@ -38,7 +38,7 @@ test('lower quality level: same measurements, picture fills the screen', async (
   await page.goto('/?stats&delegate=CPU&res=480');
   await page.getByRole('button', { name: 'Start camera' }).click();
   const stats = page.locator('#stats');
-  await expect(stats).toContainText('eyes ', { timeout: 60_000 });
+  await expect(stats).toContainText('cm away', { timeout: 60_000 }); // the size line ('eyes' alone also matches the jitter line)
   const text = (await stats.textContent()) ?? '';
   expect(text).toContain('level 1');
   expect(Number(text.match(/eyes (\d+) cm/)?.[1])).toBeGreaterThan(50); // 56 cm at 720p
