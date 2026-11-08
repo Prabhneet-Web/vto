@@ -243,6 +243,8 @@ Every model passes the same gate: gltf-validator, a check that the named parts a
     - Lenses now sit 16–18 mm from the cornea on real-photo and acetate demo frames (were 21–31), and 11 mm on the round metal frame.
     - Photo mode now re-seats a newly chosen frame. It had kept the previous frame's seating and unturned arms, because a photo sets the head only once.
 
+45. **Tried and rejected: the whites of the eyes as a light meter** for backlit faces (the frames follow the picture's average, so a bright window behind a dark face makes them too bright). Eye whites reflect alike on all skin tones, which skin itself doesn't. On 23 real faces the reading against the picture level ranged from below 0.32 to above 2: at phone resolution the whites are a few pixels, shadowed by brows and lids, mixed with lashes, and often behind lenses. A skin-based limit fair to the darkest skin would only act on near-black faces. The picture's average stays; backlight remains a known limit.
+
 **Known limits and next steps:**
 - **Photo-built frames** get a standard 5° front curve and standard arms and hinges. They are true to size, outline and colour, but a front photo can't show the real curve or arm design. CAD files or a 3D artist cover those.
 - **Camera field of view.** Laptops assume a 75° diagonal (fix 17), phones MediaPipe's 63° vertical; recent iPhone front cameras may be wider. Calibrate on real devices: open `?stats&pd=<your PD>` (so the size is exact), hold your eyes a taped 40 cm (phone) or 50 cm (laptop) from the camera, and read "eyes … cm away". If it's off, adjust `TAN_HALF_DIAG` in `src/fit.ts`.
