@@ -1,0 +1,122 @@
+// Demo frames that follow the GLB contract (metres, +Y up, front faces +Z, origin at the bridge contact point,
+// named parts, empty pad_/ear_ contact nodes), one per material family, until real CAD-based frames arrive (M3).
+// Each is compressed and checked by tools/optimize.sh into public/frames/<id>/v1.glb.
+import { execFileSync } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { Document, NodeIO } from '@gltf-transform/core';
+import { KHRMaterialsClearcoat } from '@gltf-transform/extensions';
+import { png } from './png.mjs';
+
+const FRAMES = {
+  // 52-18-140 oval acetate, tortoiseshell
+  'oval-tortoise': { lens: [52, 38], bridge: 18, temple: 140, rim: 3.2, depth: 4, corner: 1, finish: 'tortoise' },
+  // 54-18-145 rectangle acetate, glossy black
+  'rect-black': { lens: [54, 40], bridge: 18, temple: 145, rim: 4.2, depth: 4.5, corner: 0.28, finish: 'black' },
+  // 49-21-145 round metal, gold, with nose pads
+  'round-gold': { lens: [49, 47], bridge: 21, temple: 145, rim: 1.3, depth: 1.6, corner: 1, finish: 'gold' },
+};
+
+const mm = (v) => v / 1000;
+const smooth = (a, b, x) => Math.min(1, Math.max(0, (x - a) / (b - a)));
+
+/** Rounded-rectangle-to-ellipse outline: corner 1 = ellipse, 0 = sharp rectangle. */
+function outline(w, h, corner, path = new THREE.Shape()) {
+  const rx = (w / 2) * corner, ry = (h / 2) * corner, x = w / 2, y = h / 2;
+  if (corner >= 1) return path.absellipse(0, 0, x, y, 0, Math.PI * 2, false), path;
+  path.moveTo(-x + rx, -y);
+  path.lineTo(x - rx, -y);
+  path.quadraticCurveTo(x, -y, x, -y + ry);
+  path.lineTo(x, y - ry);
+  path.quadraticCurveTo(x, y, x - rx, y);
+  path.lineTo(-x + rx, y);
+  path.quadraticCurveTo(-x, y, -x, y - ry);
+  path.lineTo(-x, -y + ry);
+  path.quadraticCurveTo(-x, -y, -x + rx, -y);
+  return path;
+}
+
+function build(id, f) {
+  const doc = new Document();
+  const buffer = doc.createBuffer();
+  const accessor = (array, type) => doc.createAccessor().setArray(array).setType(type).setBuffer(buffer);
+  const mesh = (name, geo, material) => {
+    const prim = doc.createPrimitive().setMaterial(material)
+      .setAttribute('POSITION', accessor(geo.attributes.position.array, 'VEC3'))
+      .setAttribute('NORMAL', accessor(geo.attributes.normal.array, 'VEC3'))
+      .setAttribute('TEXCOORD_0', accessor(geo.attributes.uv.array, 'VEC2'));
+    if (geo.index) prim.setIndices(accessor(new Uint32Array(geo.index.array), 'SCALAR'));
+    return doc.createMesh(name).addPrimitive(prim);
+  };
+  const node = (name, t, m) => (m ? doc.createNode(name).setTranslation(t).setMesh(m) : doc.createNode(name).setTranslation(t));
+
+  // Materials. Acetate: dielectric under a glossy clearcoat. Metal: polished gold.
+  const clearcoat = doc.createExtension(KHRMaterialsClearcoat).createClearcoat().setClearcoatFactor(1).setClearcoatRoughnessFactor(0.05);
+  const frame = doc.createMaterial('frame');
+  if (f.finish === 'gold') frame.setBaseColorFactor([1.0, 0.72, 0.3, 1]).setMetallicFactor(1).setRoughnessFactor(0.16); // linear (glTF), polished yellow gold
+  if (f.finish === 'black') frame.setBaseColorFactor([0.012, 0.012, 0.014, 1]).setMetallicFactor(0).setRoughnessFactor(0.3).setExtension('KHR_materials_clearcoat', clearcoat);
+  if (f.finish === 'tortoise') {
+    const tortoise = png(128, 128, 3, (u, v) => {
+      const t = (Math.sin(u * 23 + Math.sin(v * 17) * 2.4) + Math.sin(v * 29 + u * 9) + Math.sin((u + v) * 41) * 0.4) / 5 + 0.5;
+      const spot = smooth(0.62, 0.78, t);
+      return [26 + 150 * spot, 14 + 80 * spot * spot, 8 + 22 * spot];
+    });
+    frame.setBaseColorTexture(doc.createTexture('tortoise').setImage(tortoise).setMimeType('image/png'))
+      .setMetallicFactor(0).setRoughnessFactor(0.35).setExtension('KHR_materials_clearcoat', clearcoat);
+  }
+  const tip = doc.createMaterial('tip').setBaseColorFactor([0.02, 0.02, 0.02, 1]).setMetallicFactor(0).setRoughnessFactor(0.4);
+  const lens = doc.createMaterial('lens').setBaseColorFactor([0.9, 0.9, 0.9, 0.08]).setAlphaMode('BLEND').setMetallicFactor(0).setRoughnessFactor(0.05);
+
+  // Front: two rims (lens opening + rim width) and a bridge, all in metres.
+  const [lw, lh] = f.lens.map(mm), rim = mm(f.rim), depth = mm(f.depth);
+  const lensX = (lw + mm(f.bridge)) / 2, lensY = -lh * 0.12; // lens centres sit a little below the bridge contact
+  const rimGeo = (x) => {
+    const s = outline(lw + 2 * rim, lh + 2 * rim, f.corner);
+    s.holes.push(outline(lw, lh, f.corner, new THREE.Path()));
+    return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelThickness: depth * 0.18, bevelSize: rim * 0.22, bevelSegments: 2, curveSegments: 64 })
+      .translate(x, lensY, -depth / 2);
+  };
+  const bridgeW = mm(f.bridge) + rim * 2;
+  const bridge = f.finish === 'gold'
+    ? new THREE.TorusGeometry(bridgeW / 2, mm(0.9), 8, 24, Math.PI).translate(0, lensY + lh * 0.18, 0) // arched metal bridge
+    : new THREE.BoxGeometry(bridgeW, mm(5), depth).translate(0, lensY + lh / 2 - mm(3), 0);
+  const parts = [rimGeo(-lensX), rimGeo(lensX), bridge.index ? bridge.toNonIndexed() : bridge].map((g) => (g.index ? g.toNonIndexed() : g));
+  const front = mergeGeometries(parts);
+  front.attributes.uv.array.forEach((v, i, a) => (a[i] = v * 14)); // extrude UVs are metres; spread the pattern
+
+  // Temples hinge at the outer rim edge and splay out to clear the head; metal temples get acetate tips.
+  const hingeX = lensX + lw / 2 + rim, hingeY = lensY + lh * 0.28, splay = THREE.MathUtils.degToRad(8);
+  const armLen = mm(f.temple) * 0.72, armW = f.finish === 'gold' ? mm(1.2) : mm(3.2), armH = f.finish === 'gold' ? mm(1.6) : mm(4.5);
+  const arm = new THREE.BoxGeometry(armW, armH, armLen).translate(0, 0, -armLen / 2 - mm(2));
+  const temple = mesh('temple', arm, frame);
+  const tipMesh = f.finish === 'gold' ? mesh('tip', new THREE.CylinderGeometry(mm(1.8), mm(1.4), mm(40), 12).rotateX(Math.PI / 2).translate(0, 0, -armLen - mm(10)), tip) : undefined;
+  const yaw = (a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a).toArray();
+  const templeNode = (side) => {
+    const n = node(side > 0 ? 'temple_L' : 'temple_R', [side * hingeX, hingeY, -depth / 2], temple).setRotation(yaw(-side * splay));
+    if (tipMesh) n.addChild(node(side > 0 ? 'tip_L' : 'tip_R', [0, 0, 0], tipMesh));
+    return n.addChild(node(side > 0 ? 'ear_L' : 'ear_R', [0, -mm(2), -armLen]));
+  };
+
+  const lensMesh = mesh('lens', new THREE.ShapeGeometry(outline(lw + rim * 0.6, lh + rim * 0.6, f.corner), 64), lens);
+  const scene = doc.createScene('glasses')
+    .addChild(node('front', [0, 0, 0], mesh('front', front, frame)))
+    .addChild(node('lens_L', [lensX, lensY, 0], lensMesh))
+    .addChild(node('lens_R', [-lensX, lensY, 0], lensMesh))
+    .addChild(templeNode(1))
+    .addChild(templeNode(-1));
+  // Contact points on the nose. Metal frames get visible silicone pads there.
+  const padMesh = f.finish === 'gold'
+    ? mesh('pad', new THREE.SphereGeometry(mm(4), 16, 12).scale(0.45, 1, 0.75), doc.createMaterial('pad').setBaseColorFactor([0.92, 0.92, 0.9, 0.55]).setAlphaMode('BLEND').setRoughnessFactor(0.2))
+    : undefined;
+  const padX = mm(f.bridge) / 2 - mm(1), padY = lensY - lh * 0.05, padZ = -depth - mm(f.finish === 'gold' ? 6 : 1);
+  scene.addChild(node('pad_L', [padX, padY, padZ], padMesh)).addChild(node('pad_R', [-padX, padY, padZ], padMesh));
+  return doc;
+}
+
+mkdirSync('assets-src', { recursive: true });
+for (const [id, f] of Object.entries(FRAMES)) {
+  await new NodeIO().registerExtensions([KHRMaterialsClearcoat]).write(`assets-src/${id}.glb`, build(id, f));
+  execFileSync('sh', ['tools/optimize.sh', `assets-src/${id}.glb`, `public/frames/${id}/v1.glb`], { stdio: ['ignore', 'ignore', 'inherit'] });
+  console.log(`public/frames/${id}/v1.glb`);
+}

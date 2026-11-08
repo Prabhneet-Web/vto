@@ -1,0 +1,77 @@
+// Test clip with a real 3D head turn, for the 180° view and arm occlusion. No freely licensed head-turn
+// footage exists, so: MediaPipe's test portrait projected onto its canonical face mesh (UVs from MediaPipe's
+// own expected landmarks for that photo), rendered turning ±35° at 720×1280 through MediaPipe's 63° camera.
+// Writes tests/fixtures/turn.mjpeg (6 s, 30 fps; Chrome loops it) and turn-yaw.json (ground truth, degrees).
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { chromium } from '@playwright/test';
+
+const OUT = 'tests/fixtures/turn.mjpeg';
+if (existsSync(OUT)) process.exit(0);
+
+const OBJ = 'https://raw.githubusercontent.com/google-ai-edge/mediapipe/29d3038de5e0532868b2e982ce3d5b5c9757c8f7/mediapipe/modules/face_geometry/data/canonical_face_model.obj';
+const LANDMARKS = 'https://storage.googleapis.com/mediapipe-assets/portrait_expected_face_landmarks_with_attention.pbtxt';
+const pinned = async (url, sha) => {
+  const text = await (await fetch(url)).text();
+  if (createHash('sha256').update(text).digest('hex') !== sha) throw new Error(`hash mismatch: ${url}`);
+  return text;
+};
+const obj = await pinned(OBJ, '8bac80443397e113f41a8b565ea72c59390bc031d9defab289dba7bc0c54e618');
+const pbtxt = await pinned(LANDMARKS, 'dae959456f001015278f3a1535bd03c9fa0990a3df951135645ce23293be0613');
+
+const positions = [], index = [];
+for (const line of obj.split('\n')) {
+  const [tag, ...rest] = line.trim().split(/\s+/);
+  if (tag === 'v') positions.push(...rest.slice(0, 3).map(Number));
+  if (tag === 'f') index.push(...rest.map((v) => Number(v.split('/')[0]) - 1));
+}
+const xs = [...pbtxt.matchAll(/\bx:\s*([-\d.e]+)/g)].map((m) => Number(m[1]));
+const ys = [...pbtxt.matchAll(/\by:\s*([-\d.e]+)/g)].map((m) => Number(m[1]));
+const uv = xs.slice(0, 468).flatMap((x, i) => [x, 1 - ys[i]]);
+
+const FPS = 30, SECONDS = 6;
+const yaws = Array.from({ length: FPS * SECONDS }, (_, i) => (i < FPS ? 0 : 35 * Math.sin((2 * Math.PI * (i - FPS)) / (FPS * 2.5))));
+
+const files = {
+  '/index.html': ['text/html', '<!doctype html><body style="margin:0;background:#3a3633">'],
+  '/three.module.js': ['text/javascript', readFileSync('node_modules/three/build/three.module.js')],
+  '/three.core.js': ['text/javascript', readFileSync('node_modules/three/build/three.core.js')],
+  '/portrait.jpg': ['image/jpeg', readFileSync('tests/fixtures/portrait.jpg')],
+};
+const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] });
+const page = await browser.newPage({ viewport: { width: 720, height: 1280 } });
+await page.route('http://clip.local/**', (route) => {
+  const [contentType, body] = files[new URL(route.request().url()).pathname];
+  route.fulfill({ contentType, body });
+});
+await page.goto('http://clip.local/index.html');
+const frames = await page.evaluate(async ({ positions, index, uv, yaws }) => {
+  const THREE = await import('http://clip.local/three.module.js');
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(720, 1280);
+  document.body.append(renderer.domElement);
+  const map = await new THREE.TextureLoader().loadAsync('http://clip.local/portrait.jpg');
+  map.colorSpace = THREE.SRGBColorSpace;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(index);
+  const face = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide }));
+  face.position.set(0, 3, -42); // ~42 cm away, a little above centre, like a phone selfie
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x3a3633);
+  scene.add(face);
+  const camera = new THREE.PerspectiveCamera(63, 720 / 1280, 1, 1000);
+  const out = [];
+  for (const yaw of yaws) {
+    face.rotation.y = THREE.MathUtils.degToRad(yaw);
+    renderer.render(scene, camera);
+    out.push(renderer.domElement.toDataURL('image/jpeg', 0.9).split(',')[1]);
+  }
+  return out;
+}, { positions, index, uv, yaws });
+await browser.close();
+
+writeFileSync(OUT, Buffer.concat(frames.map((b64) => Buffer.from(b64, 'base64'))));
+writeFileSync('tests/fixtures/turn-yaw.json', JSON.stringify(yaws.map((y) => Math.round(y * 10) / 10)));
+console.log(`${OUT}: ${frames.length} frames`);

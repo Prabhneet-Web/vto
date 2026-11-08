@@ -1,0 +1,216 @@
+:root {
+  color-scheme: dark;
+  font: 16px/1.4 system-ui, sans-serif;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+  color: #fff;
+}
+[hidden] {
+  display: none !important;
+}
+/* Kept in the DOM (not display:none) so every browser keeps decoding frames. */
+#video {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+#canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  touch-action: pan-y;
+}
+#canvas.whole {
+  object-fit: contain;
+}
+#canvas.mirror {
+  transform: scaleX(-1); /* selfie view; the maths stays unmirrored */
+}
+.screen {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 12px;
+  max-width: 28rem;
+  margin: auto;
+  padding: 16px;
+  text-align: center;
+}
+.small {
+  font-size: 14px;
+  opacity: 0.8;
+}
+#prompt {
+  position: absolute;
+  inset: 40% 16px auto;
+  margin: auto;
+  width: fit-content;
+  padding: 8px 14px;
+  border-radius: 18px;
+  background: rgb(0 0 0 / 0.6);
+  text-align: center;
+}
+#stats {
+  position: absolute;
+  inset: calc(max(8px, env(safe-area-inset-top)) + 52px) 8px auto;
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.6);
+  font: 12px/1.4 ui-monospace, monospace;
+  white-space: pre-wrap;
+}
+#controls {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  gap: 8px;
+  padding: 12px 8px max(12px, env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, rgb(0 0 0 / 0.55));
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  align-items: center;
+}
+#turn-slider {
+  flex: 1;
+  max-width: 24rem;
+  min-height: 44px;
+}
+button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 22px;
+  background: rgb(255 255 255 / 0.9);
+  color: #000;
+  font: inherit;
+}
+button[aria-pressed='true'] {
+  background: #fff;
+  box-shadow: inset 0 0 0 3px var(--brand, #1a73e8);
+}
+button.primary {
+  background: var(--brand, #1a73e8);
+  color: #fff;
+  font-weight: 600;
+}
+#top {
+  position: absolute;
+  inset: max(8px, env(safe-area-inset-top)) 8px auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 8px;
+  pointer-events: none;
+}
+#top > * {
+  pointer-events: auto;
+}
+#close {
+  margin-left: auto;
+  width: 44px;
+  padding: 0;
+}
+#fit {
+  padding: 6px 12px;
+  border-radius: 16px;
+  background: rgb(0 0 0 / 0.6);
+  font-size: 14px;
+}
+.scroll {
+  flex-wrap: nowrap;
+  justify-content: start;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px;
+}
+.scroll > button {
+  flex: none;
+}
+button:focus-visible,
+input:focus-visible {
+  outline: 3px solid #4da3ff;
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  button {
+    transition: transform 0.1s;
+  }
+  button:active {
+    transform: scale(0.96);
+  }
+}
+
+/* Product carousel: thumbnail cards for frames, round swatches for coloured lenses. */
+.card,
+.swatch {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  height: auto;
+  padding: 6px 10px;
+  border-radius: 14px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.card {
+  min-width: 116px;
+}
+.card img {
+  width: 100px;
+  height: 50px;
+  object-fit: contain;
+}
+.swatch {
+  min-width: 76px;
+}
+.swatch img {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #6b4a3a; /* a brown eye under the lens pattern */
+}
+button:disabled {
+  opacity: 0.5;
+}
+/* ?tune: private seating panel */
+#tune {
+  position: absolute;
+  inset: max(56px, env(safe-area-inset-top)) 8px auto auto;
+  width: min(300px, calc(100% - 16px));
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgb(0 0 0 / 0.75);
+  font-size: 13px;
+}
+#tune label {
+  display: grid;
+  grid-template-columns: 7.5em 1fr 3.5em;
+  align-items: center;
+  gap: 6px;
+}
+#tune pre {
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-size: 11px;
+}
+/* Centre carousels that fit; auto margins collapse to 0 when they overflow, so scrolling still starts at item 1. */
+.scroll > :first-child {
+  margin-left: auto;
+}
+.scroll > :last-child {
+  margin-right: auto;
+}

@@ -1,0 +1,48 @@
+import { readFileSync } from 'node:fs';
+import { expect, test } from '@playwright/test';
+
+// Plug-and-play: a client shop (https://shop.example, served by Playwright) adds sdk.js + a button.
+// The try-on (localhost:8787) only allows the demo client's origins to frame /c/demo/.
+const shop = readFileSync('demo/client-site.html', 'utf8');
+const VTO = 'http://localhost:8787';
+
+// Chrome's Local Network Access blocks public sites (shop.example) from reaching localhost. In production
+// both are public, so switch that off here; frame-ancestors and the origin checks are what's under test.
+test.use({
+  launchOptions: {
+    args: [
+      '--use-fake-device-for-media-stream',
+      '--use-fake-ui-for-media-stream',
+      '--enable-unsafe-swiftshader',
+      '--disable-features=LocalNetworkAccessChecks',
+    ],
+  },
+});
+
+test('client shop: button appears, try-on opens, add to cart reaches the shop, close works', async ({ page }) => {
+  await page.route('https://shop.example/**', (route) => route.fulfill({ contentType: 'text/html', body: shop }));
+  await page.goto(`https://shop.example/client-site.html?vto=${VTO}`);
+
+  const tryOn = page.locator('[data-vto-sku="DEMO-OVAL-52"]');
+  await expect(tryOn).toBeVisible();
+  await expect(page.locator('[data-vto-sku="NO-MODEL"]')).toBeHidden(); // no 3D model, no button
+
+  await tryOn.click();
+  const vto = page.frameLocator('iframe[title="Virtual try-on"]');
+  await vto.getByRole('button', { name: 'Start camera' }).click();
+  await vto.getByRole('button', { name: 'Add to cart' }).click();
+  await expect(page.locator('#cart')).toHaveText('1');
+
+  await vto.getByRole('button', { name: 'Close the try-on' }).click();
+  await expect(page.getByRole('dialog', { name: 'Virtual try-on' })).toHaveCount(0);
+});
+
+test('a site that is not on the client allowlist cannot embed the try-on', async ({ page }) => {
+  const refused: string[] = [];
+  page.on('console', (m) => m.text().includes('frame-ancestors') && refused.push(m.text()));
+  await page.route('https://evil.example/**', (route) =>
+    route.fulfill({ contentType: 'text/html', body: `<iframe src="${VTO}/c/demo/" allow="camera"></iframe>` }),
+  );
+  await page.goto('https://evil.example/');
+  await expect.poll(() => refused.length).toBeGreaterThan(0);
+});

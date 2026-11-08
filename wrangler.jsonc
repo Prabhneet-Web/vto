@@ -1,0 +1,6 @@
+// Static files only (free and unlimited on Cloudflare). No Worker script until ~95 clients.
+{
+  "name": "vto",
+  "compatibility_date": "2026-11-06",
+  "assets": { "directory": "./dist" }
+}

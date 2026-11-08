@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.wrangler/
+assets-src/
+public/mediapipe/
+test-results/
+playwright-report/
+tests/fixtures/clip.mjpeg
+tests/fixtures/turn.mjpeg
+tests/fixtures/turn-yaw.json
+tests/fixtures/still.mjpeg

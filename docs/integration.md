@@ -1,0 +1,207 @@
+# Adding the virtual try-on to your website or app
+
+Shoppers can try your frames on with their phone or laptop camera. All face processing happens on the shopper's device: no camera image or face data is sent anywhere, including to us. Your page only receives the frame and lens the shopper chose ("Add to cart") and simple state events.
+
+You will need:
+- your **client id** and the try-on address, both from us (below: `your-id` and `https://vto.example.com`);
+- the **website addresses** (origins) that will show the try-on, sent to us so we can allow them, for example `https://www.yourshop.com`;
+- your **SKUs** with 3D models. Buttons for SKUs without a model stay hidden automatically.
+
+## Website
+
+1. Add the script once per page, anywhere:
+   ```html
+   <script src="https://vto.example.com/v1/sdk.js" data-client="your-id" async></script>
+   ```
+2. Put `data-vto-sku` on any button, with `hidden`. The script shows the button only if that SKU has a 3D model:
+   ```html
+   <button data-vto-sku="SKU123" hidden>Try on</button>
+   ```
+   Tapping the button opens the try-on full-screen over your page.
+3. Listen for add-to-cart:
+   ```js
+   addEventListener('vto:addtocart', (e) => myCart.add(e.detail.sku, { lens: e.detail.lens }));
+   ```
+
+Other events on `window`:
+- `vto:ready`: the try-on loaded.
+- `vto:state`: `detail.state` is `live`, `photo`, `review` or `off`.
+- `vto:close`: the shopper closed it.
+- `vto:unsupported`: the browser can't run it, so keep showing your product photos.
+
+Optional API:
+- `VTO.open('SKU123')` opens the try-on.
+- `VTO.setFrame('SKU456')` switches the frame while it's open.
+- `VTO.close()` closes it.
+
+**If your site uses a Content Security Policy**, add our address to these directives:
+```
+script-src https://vto.example.com; frame-src https://vto.example.com; connect-src https://vto.example.com
+```
+Your page must not block the camera for frames. If you send a `Permissions-Policy` header, it must allow `camera=(self "https://vto.example.com")`. If the camera is blocked, the try-on offers a photo upload and "Open in a new tab".
+
+## Apps
+
+Your app opens one URL in a WebView: `https://vto.example.com/c/your-id/?sku=SKU123`. New frames and fixes reach your app without an app update. Each snippet below does four things:
+1. allows inline camera video;
+2. grants the camera only to the try-on;
+3. keeps the WebView on our address;
+4. receives messages as JSON `{ v: 1, type, ... }`, with the same types as the website events (`vto:addToCart`, `vto:close`, `vto:state`, `vto:ready`, `vto:unsupported`).
+
+To switch frames from the app, run this JavaScript in the WebView:
+```js
+vto.receive({ type: 'vto:setFrame', sku: 'SKU456' })
+```
+
+### Android (Kotlin)
+Add `<uses-permission android:name="android.permission.CAMERA" />` to the manifest.
+```kotlin
+class TryOnActivity : AppCompatActivity() {
+    private val vto = Uri.parse("https://vto.example.com/c/your-id/?sku=SKU123")
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val web = WebView(this).also { setContentView(it) }
+        web.settings.javaScriptEnabled = true
+        web.settings.mediaPlaybackRequiresUserGesture = false
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onPermissionRequest(request: PermissionRequest) { // camera only, only for the try-on
+                if (request.origin.host == vto.host && PermissionRequest.RESOURCE_VIDEO_CAPTURE in request.resources) {
+                    request.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
+                } else request.deny()
+            }
+        }
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest) = req.url.host != vto.host
+        }
+        web.addJavascriptInterface(object {
+            @JavascriptInterface fun postMessage(json: String) {
+                val m = JSONObject(json)
+                runOnUiThread {
+                    when (m.getString("type")) {
+                        "vto:addToCart" -> addToCart(m.getString("sku"), m.getString("lens"))
+                        "vto:close" -> finish()
+                    }
+                }
+            }
+        }, "VTOAndroid")
+        // The app needs the OS camera permission before the WebView can pass it on.
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) web.loadUrl(vto.toString())
+        else registerForActivityResult(ActivityResultContracts.RequestPermission()) { web.loadUrl(vto.toString()) }
+            .launch(Manifest.permission.CAMERA)
+    }
+}
+```
+To switch frames: `web.evaluateJavascript("vto.receive({type:'vto:setFrame',sku:'SKU456'})", null)`.
+
+### iOS (Swift)
+This needs iOS 15 or later (camera in WKWebView came in 14.3, WebGL 2 in 15). Add `NSCameraUsageDescription` to `Info.plist`.
+```swift
+final class TryOnViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
+    private let vto = URL(string: "https://vto.example.com/c/your-id/?sku=SKU123")!
+    private var web: WKWebView!
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        let config = WKWebViewConfiguration()
+        config.allowsInlineMediaPlayback = true // otherwise the camera opens full-screen
+        config.mediaTypesRequiringUserActionForPlayback = []
+        config.userContentController.add(self, name: "vto") // window.webkit.messageHandlers.vto
+        web = WKWebView(frame: view.bounds, configuration: config)
+        web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        web.navigationDelegate = self
+        web.uiDelegate = self
+        view.addSubview(web)
+        web.load(URLRequest(url: vto))
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        web.configuration.userContentController.removeScriptMessageHandler(forName: "vto") // avoids a retain cycle
+    }
+
+    // Camera only, and only for the try-on.
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo,
+                 type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        decisionHandler(origin.host == vto.host && type == .camera ? .grant : .deny)
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        decisionHandler(action.request.url?.host == vto.host ? .allow : .cancel)
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let m = message.body as? [String: Any], let type = m["type"] as? String else { return }
+        if type == "vto:addToCart" { addToCart(sku: m["sku"] as? String, lens: m["lens"] as? String) }
+        if type == "vto:close" { dismiss(animated: true) }
+    }
+}
+```
+To switch frames: `web.evaluateJavaScript("vto.receive({type:'vto:setFrame',sku:'SKU456'})")`.
+
+### Flutter
+Use `webview_flutter` 4.14.1, plus `webview_flutter_android` and `webview_flutter_wkwebview`. Set up the same Android manifest permission and iOS `Info.plist` entry as above. On Android, request the camera permission when your activity starts. A complete working app is in [`webview-test/`](../webview-test/lib/main.dart).
+```dart
+final controller = WebViewController.fromPlatformCreationParams(
+  WebViewPlatform.instance is WebKitWebViewPlatform
+      ? WebKitWebViewControllerCreationParams(allowsInlineMediaPlayback: true, mediaTypesRequiringUserAction: const {})
+      : const PlatformWebViewControllerCreationParams(),
+  onPermissionRequest: (r) => r.types.contains(WebViewPermissionResourceType.camera) ? r.grant() : r.deny(),
+)
+  ..setJavaScriptMode(JavaScriptMode.unrestricted)
+  ..addJavaScriptChannel('VTO', onMessageReceived: (m) {
+    final msg = jsonDecode(m.message);
+    if (msg['type'] == 'vto:addToCart') addToCart(msg['sku'], msg['lens']);
+    if (msg['type'] == 'vto:close') Navigator.of(context).pop();
+  })
+  ..setNavigationDelegate(NavigationDelegate(
+    onNavigationRequest: (r) => Uri.parse(r.url).host == 'vto.example.com' ? NavigationDecision.navigate : NavigationDecision.prevent,
+  ))
+  ..loadRequest(Uri.parse('https://vto.example.com/c/your-id/?sku=SKU123'));
+if (controller.platform is AndroidWebViewController) {
+  (controller.platform as AndroidWebViewController).setMediaPlaybackRequiresUserGesture(false);
+}
+```
+
+### React Native
+Use `react-native-webview` 14 or later. Set up the iOS `Info.plist` entry as above. On Android, add the manifest permission and request it with `PermissionsAndroid` before opening the screen.
+```jsx
+<WebView
+  ref={web}
+  source={{ uri: 'https://vto.example.com/c/your-id/?sku=SKU123' }}
+  allowsInlineMediaPlayback
+  mediaPlaybackRequiresUserAction={false}
+  mediaCapturePermissionGrantType="grantIfSameHostElseDeny"
+  originWhitelist={['https://vto.example.com']}
+  onShouldStartLoadWithRequest={(r) => r.url.startsWith('https://vto.example.com/')}
+  onMessage={(e) => {
+    const m = JSON.parse(e.nativeEvent.data);
+    if (m.type === 'vto:addToCart') addToCart(m.sku, m.lens);
+    if (m.type === 'vto:close') navigation.goBack();
+  }}
+/>
+```
+To switch frames: `web.current.injectJavaScript("vto.receive({type:'vto:setFrame',sku:'SKU456'}); true;")`.
+
+## Supported devices
+- **Browsers:** current Chrome, Safari, Edge, Firefox and Samsung Internet, on any device with WebGL 2 and a camera. The page must be served over HTTPS.
+- **iPhone (Safari and apps):** iOS 15 or later.
+- **Android apps:** an up-to-date Android System WebView.
+- **No camera, or camera refused:** the shopper can upload a photo instead.
+- **Slow phones:** quality lowers automatically, and the shopper is offered photo mode if needed.
+
+## Your privacy policy
+You can describe it like this. Have your lawyer confirm the wording for your countries:
+
+> The virtual try-on uses your camera to place glasses on your face. Your camera image and face measurements are processed only on your device, are not recorded or sent to us or our provider, and are discarded when you close the try-on.
+
+The try-on shows its own consent screen before the camera starts.
+
+## Adding frames
+For each frame, send us:
+- the manufacturer CAD file, or a GLB that follows our model rules (ask us for the rules sheet);
+- the printed measurements, for example 52-18-140;
+- the lens options.
+
+We check every model against the real measurements before it goes live.

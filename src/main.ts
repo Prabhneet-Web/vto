@@ -1,0 +1,522 @@
+import { FaceLandmarker, FilesetResolver, type NormalizedLandmark } from '@mediapipe/tasks-vision';
+import { createBridge, type Message } from './bridge';
+import { type Contact, type Frame, loadCatalog } from './catalog';
+import { faceWidthMm, type FitBand, fitBand, fitScale, median, type P, pdMm, project } from './fit';
+import { createScene, type Tint } from './scene';
+import './style.css';
+
+// URL options: ?sku=… (first frame), ?stats (performance overlay), ?delegate=CPU (default GPU), ?res=480.
+const params = new URLSearchParams(location.search);
+const delegate = params.get('delegate') === 'CPU' ? 'CPU' : 'GPU';
+const MP = '/mediapipe/1.2.2';
+const MEASURE_FRAMES = 30; // ~1 s facing the camera, then the size is locked so expressions can't change it
+const LOST_MS = 300; // hide the glasses after this long without a face
+const BUDGET_MS = 1000 / 24; // per-frame work (tracking + drawing) that still sustains 24 fps
+const TURN_MS = 3500; // 180° view: recording length
+const MAX_PHOTO_PX = 1600;
+const FIT_TEXT: Record<FitBand, string> = { good: 'Good fit for your face', narrow: 'Narrow for your face', wide: 'Wide for your face' };
+
+type Matrix = ArrayLike<number>;
+type Point = P;
+const BRIDGE = [0, 2.77, 5.58]; // where the frame's bridge rests on the canonical face (cm), as in scene.ts
+type TurnFrame = { image: ImageBitmap; m: number[]; points: Point[]; yaw: number };
+type Mode = 'off' | 'live' | 'turn' | 'review' | 'photo';
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const video = $<HTMLVideoElement>('video');
+const canvas = $<HTMLCanvasElement>('canvas');
+const slider = $<HTMLInputElement>('turn-slider');
+
+// Facing within ~10° of the camera: the head's forward axis (3rd matrix column) is close to +Z.
+const facingCamera = (m: Matrix) => m[10] / Math.hypot(m[8], m[9], m[10]) > 0.985;
+const yawOf = (m: Matrix) => Math.atan2(m[8], m[10]);
+const toPx = (pts: NormalizedLandmark[], w: number, h: number) => pts.map((p) => ({ x: p.x * w, y: p.y * h }));
+
+const say = (text = '') => {
+  $('prompt').textContent = text;
+  $('prompt').hidden = !text;
+};
+
+let mode: Mode = 'off';
+let scale = 1;
+let pd = 0;
+let faceMm = 0;
+let level = params.get('res') === '480' ? 1 : 0; // quality: 0 720p · 1 480p · 2 track every other frame · 3 suggest a photo
+const samples = { scale: [] as number[], pd: [] as number[], face: [] as number[] };
+const drops: Record<number, number> = {}; // quality drops per level
+let goodSince = 0;
+let turnFrames: TurnFrame[] = [];
+let pendingTurn: Promise<unknown>[] = [];
+let frame: Frame | undefined; // the glasses being tried on
+let contact: Contact | undefined; // or the coloured contacts
+let lastFrame: Frame | undefined;
+let lastContact: Contact | undefined;
+let tint: Tint = 'clear';
+
+const view = createScene(canvas, video);
+let tune: { show(f: Frame | undefined, c: Contact | undefined): void } | undefined;
+if (params.has('tune')) {
+  import('./tune').then((m) => {
+    tune = m.mountTune({ setFit: view.setFit, setContactOpacity: view.setContactOpacity, refresh: () => refresh() });
+    tune.show(frame, contact);
+  });
+}
+const catalog = loadCatalog();
+let bridge: ReturnType<typeof createBridge> | undefined;
+
+function fail(text: string, offerPhoto = false) {
+  stopCamera();
+  setMode('off');
+  $('consent').hidden = $('controls').hidden = true;
+  say();
+  const p = document.createElement('p');
+  p.textContent = text;
+  const actions: HTMLElement[] = [];
+  if (offerPhoto) actions.push(button('Use a photo', () => $('photo-input').click()));
+  // Inside a client's site, the site may not allow the camera in frames; a top-level tab can still ask.
+  if (offerPhoto && bridge?.embedded) actions.push(button('Open in a new tab', () => open(location.href, '_blank')));
+  $('message').replaceChildren(p, ...actions);
+  $('message').hidden = false;
+}
+
+/** Carousel item: product thumbnail (or lens swatch) above its name. */
+function card(name: string, image: string | undefined, kind: 'card' | 'swatch', onclick: () => void) {
+  const b = button('', onclick);
+  b.className = kind;
+  b.setAttribute('aria-label', name);
+  if (image) {
+    const img = document.createElement('img');
+    img.src = image;
+    img.alt = '';
+    img.decoding = 'async';
+    b.append(img);
+  }
+  const label = document.createElement('span');
+  label.textContent = name;
+  b.append(label);
+  return b;
+}
+
+function button(text: string, onclick: () => void) {
+  const b = document.createElement('button');
+  b.textContent = text;
+  b.onclick = onclick;
+  return b;
+}
+
+let trackerPromise: Promise<FaceLandmarker> | undefined;
+let tracker: FaceLandmarker;
+const getTracker = () =>
+  (trackerPromise ??= FilesetResolver.forVisionTasks(MP)
+    .then((files) =>
+      FaceLandmarker.createFromOptions(files, {
+        baseOptions: { modelAssetPath: `${MP}/face_landmarker.task`, delegate },
+        runningMode: 'VIDEO',
+        numFaces: 1, // MediaPipe only smooths landmarks (and so the head matrix) when tracking one face
+        outputFacialTransformationMatrixes: true,
+      }),
+    )
+    .then((t) => (tracker = t)));
+
+// ---------- client catalogue and host bridge ----------
+
+catalog.then(
+  (c) => {
+    document.documentElement.style.setProperty('--brand', c.brandColor);
+    bridge = createBridge(c.origins, onHostMessage);
+    $('close').hidden = $('cart').hidden = !bridge.hosted;
+    const contacts = c.contacts ?? [];
+    $('frames').replaceChildren(...c.frames.map((f) => card(f.name, f.poster, 'card', () => selectProduct(f.sku))));
+    $('contacts').replaceChildren(...contacts.map((l) => card(l.name, l.texture, 'swatch', () => selectProduct(l.sku))));
+    $('kinds').hidden = !(c.frames.length && contacts.length);
+    $('kinds').onclick = (e) => {
+      const kind = (e.target as HTMLElement).closest('button')?.dataset.kind;
+      if (kind === 'frame' && !frame) selectProduct((lastFrame ?? c.frames[0]).sku);
+      if (kind === 'contact' && !contact) selectProduct((lastContact ?? contacts[0]).sku);
+    };
+    selectProduct(params.get('sku') ?? (c.frames[0] ?? contacts[0]).sku);
+    bridge.send(unsupported ? 'vto:unsupported' : 'vto:ready'); // unsupported: the client shows its product photos
+  },
+  () => fail('This try-on is not available right now. Please try again later.'),
+);
+
+function onHostMessage(m: Message) {
+  if (m.type === 'vto:setFrame' && typeof m.sku === 'string') selectProduct(m.sku);
+  if (m.type === 'vto:setLens' && typeof m.lens === 'string') setTint(m.lens as Tint);
+  if (m.type === 'vto:close') stopCamera();
+}
+
+/** Try on a product: a frame (glasses) or a coloured contact lens. Unknown SKUs fall back to the first product. */
+async function selectProduct(sku: string) {
+  const c = await catalog;
+  const contacts = c.contacts ?? [];
+  contact = contacts.find((l) => l.sku === sku);
+  const i = contact ? -1 : Math.max(0, c.frames.findIndex((f) => f.sku === sku));
+  frame = c.frames[i];
+  if (!frame && !contact) contact = contacts[0];
+  $('frames').querySelectorAll('button').forEach((b, j) => b.setAttribute('aria-pressed', String(j === i)));
+  $('contacts').querySelectorAll('button').forEach((b, j) => b.setAttribute('aria-pressed', String(contacts[j] === contact)));
+  [lastFrame, lastContact] = [frame ?? lastFrame, contact ?? lastContact];
+  $('tints').hidden = !frame;
+  $('frames').hidden = !frame || c.frames.length < 2;
+  $('contacts').hidden = !contact || contacts.length < 2;
+  $('kinds').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.kind === 'contact') === Boolean(contact))));
+  view.showGlasses(Boolean(frame));
+  tune?.show(frame, contact);
+  showFit();
+  try {
+    await view.setContacts(contact);
+    if (frame) {
+      for (const b of $('tints').querySelectorAll('button')) b.hidden = !frame.lenses.includes(b.dataset.tint as Tint);
+      if (!frame.lenses.includes(tint)) setTint(frame.lenses[0]);
+      await view.loadFrame(frame.glb, frame.fit);
+      for (const f of [c.frames[i + 1], c.frames[i - 1]]) if (f) view.preload(f.glb); // instant swipes
+    }
+    refresh();
+  } catch {
+    say("This product couldn't be loaded. Please try another one.");
+  }
+}
+
+function setTint(name: Tint) {
+  tint = name;
+  for (const b of $('tints').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.tint === name));
+  view.setTint(name);
+  refresh();
+}
+
+function showFit() {
+  $('fit').hidden = !(faceMm && frame);
+  if (faceMm && frame) $('fit').textContent = FIT_TEXT[fitBand(frame.size.total, faceMm)];
+}
+
+// ---------- live camera ----------
+
+async function startCamera() {
+  const [long, short] = level >= 1 ? [640, 480] : [1280, 720];
+  // Ask in the screen's orientation; a landscape request on a portrait phone gets cropped to a square.
+  const [width, height] = innerHeight > innerWidth ? [short, long] : [long, short];
+  stopCamera(); // a quality change re-opens the camera: release the old stream first, or it stays on
+  video.srcObject = await navigator.mediaDevices.getUserMedia({
+    audio: false,
+    video: { facingMode: 'user', width: { ideal: width }, height: { ideal: height } },
+  });
+  await video.play();
+}
+
+function stopCamera() {
+  (video.srcObject as MediaStream | null)?.getTracks().forEach((t) => t.stop());
+  video.srcObject = null;
+}
+
+async function startLive() {
+  $('consent').hidden = $('message').hidden = true;
+  say('Starting the camera…');
+  try {
+    await Promise.all([startCamera(), getTracker(), catalog]);
+    await tracker.setOptions({ runningMode: 'VIDEO' });
+  } catch (e) {
+    const name = (e as Error).name;
+    if (name === 'NotAllowedError') return fail('Camera access was blocked. Allow the camera in your browser settings, or use a photo instead.', true);
+    if (name === 'NotFoundError' || name === 'NotReadableError') return fail('No camera is available. You can use a photo instead.', true);
+    return fail(`The try-on couldn't start (${name}). Please try again.`, true);
+  }
+  view.setSource(video);
+  canvas.classList.add('mirror');
+  canvas.classList.remove('whole');
+  setMode('live');
+  say();
+  loop(++loopGen);
+}
+
+const next = (f: () => void) =>
+  'requestVideoFrameCallback' in video ? video.requestVideoFrameCallback(f) : requestAnimationFrame(f);
+
+let lastSeen = -Infinity;
+let lastM: number[] | undefined;
+let frameNo = 0;
+let liveSince = 0;
+let minFps = Infinity;
+const newWindow = (t: number) => ({ t, frames: 0, tracked: 0, found: 0, trackMs: 0, workMs: 0, bridge: [] as P[], iris: [] as P[] });
+let win = newWindow(0);
+let turnUntil = 0;
+
+// One frame loop at a time: after the camera restarts (tab shown again, back from a photo) a callback from the
+// previous loop can still be pending on the video element; its old generation number makes it stop.
+let loopGen = 0;
+function loop(gen: number) {
+  if (gen !== loopGen || (mode !== 'live' && mode !== 'turn')) return;
+  const now = performance.now();
+  if (!liveSince) liveSince = win.t = now;
+  frameNo++;
+  win.frames++;
+
+  // Quality level 2 tracks every other frame and reuses the last head position in between.
+  if (level < 2 || frameNo % 2) {
+    const result = tracker.detectForVideo(video, now);
+    win.trackMs += performance.now() - now;
+    win.tracked++;
+    const points = result.faceLandmarks[0];
+    if (points) {
+      lastM = Array.from(result.facialTransformationMatrixes[0].data);
+      lastSeen = now;
+      win.found++;
+      const { videoWidth: w, videoHeight: h } = video;
+      win.bridge.push(project(lastM, BRIDGE, w, h)); // steadiness of the glasses, in video pixels
+      win.iris.push({ x: points[468].x * w, y: points[468].y * h }); // and of the contact lenses
+      measure(points, lastM);
+      if (mode === 'turn' && frameNo % 3 === 0) recordTurn(lastM, points);
+    }
+    view.setEyes(points);
+  }
+  if (lastM && now - lastSeen < LOST_MS) view.setHead(lastM, scale);
+  else view.hideHead();
+  view.render(now);
+  win.workMs += performance.now() - now;
+
+  if (mode === 'turn' && now > turnUntil) return void finishTurn();
+  if (mode === 'live') guide(now);
+  if (now - win.t >= 2000) report(now);
+  next(() => loop(gen));
+}
+
+/** RMS distance from the mean, px: how much a point shakes while the head is still (target ≤ 1 px at 720p). */
+function rms(points: P[]) {
+  if (points.length < 2) return 0;
+  const mx = points.reduce((a, p) => a + p.x, 0) / points.length;
+  const my = points.reduce((a, p) => a + p.y, 0) / points.length;
+  return Math.sqrt(points.reduce((a, p) => a + (p.x - mx) ** 2 + (p.y - my) ** 2, 0) / points.length);
+}
+
+function measure(points: NormalizedLandmark[], m: number[]) {
+  if (samples.scale.length >= MEASURE_FRAMES || !facingCamera(m)) return;
+  const { videoWidth: w, videoHeight: h } = video;
+  const px = toPx(points, w, h);
+  const s = fitScale(px, m, w, h);
+  samples.scale.push(s);
+  samples.pd.push(pdMm(px));
+  samples.face.push(faceWidthMm(px, m, w, h, s));
+  if (samples.scale.length === MEASURE_FRAMES) {
+    [scale, pd, faceMm] = [median(samples.scale), median(samples.pd), median(samples.face)];
+    showFit();
+  }
+}
+
+function guide(now: number) {
+  if (now - lastSeen > LOST_MS) say('Move your face into the frame');
+  else if (view.luma < 0.12) say('Find more light, facing a window or lamp');
+  else if (!pd) say('Look straight at the camera');
+  else say(level >= 3 ? 'Your phone is struggling. A photo works better.' : '');
+}
+
+function report(now: number) {
+  const fps = (win.frames * 1000) / (now - win.t);
+  if (now - liveSince > 10_000) minFps = Math.min(minFps, fps); // skip warm-up
+  // Quality levels follow our own per-frame work, not the camera's frame rate: in dim light phones slow the
+  // camera to 15–20 fps, and lowering quality then would cost detail for nothing. Drop a level when a 2 s
+  // window is over budget; climb back after 10 s well under it, but never retry a level that failed twice.
+  const workMs = win.workMs / Math.max(win.frames, 1);
+  if (mode === 'live' && now - liveSince > 5000) {
+    if (workMs > BUDGET_MS && level < 3) {
+      drops[level] = (drops[level] ?? 0) + 1;
+      level++;
+      goodSince = 0;
+      if (level === 1) startCamera(); // 480p; the loop keeps running on the new stream
+    } else if (level > 0 && workMs < 0.6 * BUDGET_MS && (drops[level - 1] ?? 0) < 2) {
+      goodSince ||= now;
+      if (now - goodSince > 10_000) {
+        level--;
+        goodSince = 0;
+        if (level === 0) startCamera(); // back to 720p
+      }
+    } else goodSince = 0;
+  }
+  if (params.has('stats')) {
+    const s = Math.floor((now - liveSince) / 1000);
+    $('stats').hidden = false;
+    $('stats').textContent = [
+      `${fps.toFixed(1)} fps · min ${minFps === Infinity ? '–' : minFps.toFixed(1)} · tracking ${(win.trackMs / Math.max(win.tracked, 1)).toFixed(1)} ms · work ${workMs.toFixed(1)} ms`,
+      `face ${Math.round((100 * win.found) / Math.max(win.tracked, 1))}% · ${video.videoWidth}×${video.videoHeight} · ${delegate} · level ${level} · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`,
+      pd ? `PD ${pd.toFixed(1)} mm (near) · face ${faceMm.toFixed(0)} mm · frame scale ${scale.toFixed(3)}` : 'measuring size: look straight at the camera',
+      `jitter (hold still) glasses ${rms(win.bridge).toFixed(2)} px · eyes ${rms(win.iris).toFixed(2)} px`,
+    ].join('\n');
+  }
+  win = newWindow(now);
+}
+
+// ---------- 180° view: record a head turn, then swipe through it (all in memory, nothing uploaded) ----------
+
+function recordTurn(m: number[], points: Point[]) {
+  const { videoWidth: w, videoHeight: h } = video;
+  pendingTurn.push(
+    createImageBitmap(video, { resizeWidth: w >> 1, resizeHeight: h >> 1 }).then((image) =>
+      turnFrames.push({ image, m, points, yaw: yawOf(m) }),
+    ),
+  );
+}
+
+async function finishTurn() {
+  setMode('review');
+  stopCamera();
+  await Promise.all(pendingTurn);
+  pendingTurn = [];
+  // Mirrored view: dragging right should turn the face to the right on screen, which is decreasing yaw.
+  turnFrames.sort((a, b) => b.yaw - a.yaw);
+  const span = turnFrames.length ? (turnFrames[0].yaw - turnFrames[turnFrames.length - 1].yaw) * (180 / Math.PI) : 0;
+  if (turnFrames.length < 6 || span < 20) {
+    closeTurn();
+    await startLive();
+    say('Turn your head a little further left and right, then try again');
+    setTimeout(() => say(), 3000);
+    return;
+  }
+  slider.max = String(turnFrames.length - 1);
+  slider.value = String(turnFrames.length >> 1);
+  say();
+  showTurn();
+}
+
+function showTurn() {
+  const f = turnFrames[Number(slider.value)];
+  view.setSource(f.image);
+  view.setHead(f.m, scale);
+  view.setEyes(f.points);
+  view.render();
+}
+
+function closeTurn() {
+  turnFrames.forEach((f) => f.image.close());
+  turnFrames = [];
+}
+
+slider.oninput = showTurn;
+// Swipe on the picture as well as the slider, like turning a product photo.
+let drag: { x: number; i: number } | undefined;
+canvas.onpointerdown = (e) => (drag = mode === 'review' ? { x: e.clientX, i: Number(slider.value) } : undefined);
+canvas.onpointermove = (e) => {
+  if (!drag) return;
+  const i = Math.round(drag.i + ((e.clientX - drag.x) / canvas.clientWidth) * 1.5 * turnFrames.length);
+  const clamped = String(Math.max(0, Math.min(turnFrames.length - 1, i)));
+  if (clamped !== slider.value) {
+    slider.value = clamped;
+    showTurn();
+  }
+};
+canvas.onpointerup = canvas.onpointercancel = () => (drag = undefined);
+
+// ---------- photo mode ----------
+
+async function usePhoto(file: File) {
+  stopCamera();
+  closeTurn();
+  setMode('photo');
+  $('consent').hidden = $('message').hidden = true;
+  say('Finding your face…');
+  try {
+    await Promise.all([getTracker(), catalog]);
+    await tracker.setOptions({ runningMode: 'IMAGE' });
+    let image = await createImageBitmap(file); // respects EXIF orientation
+    const k = MAX_PHOTO_PX / Math.max(image.width, image.height);
+    if (k < 1) {
+      const small = await createImageBitmap(image, { resizeWidth: Math.round(image.width * k), resizeHeight: Math.round(image.height * k) });
+      image.close();
+      image = small;
+    }
+    const result = tracker.detect(image);
+    const points = result.faceLandmarks[0];
+    if (!points) return say('No face found. Try a clear, front-facing photo.');
+    const m = Array.from(result.facialTransformationMatrixes[0].data);
+    const px = toPx(points, image.width, image.height);
+    scale = fitScale(px, m, image.width, image.height);
+    [pd, faceMm] = [pdMm(px), faceWidthMm(px, m, image.width, image.height, scale)];
+    showFit();
+    canvas.classList.remove('mirror'); // photos are shown as taken…
+    canvas.classList.add('whole'); // …and whole: any shape of photo, so never crop the face off
+    view.setSource(image);
+    view.setHead(m, scale);
+    view.setEyes(points);
+    view.render();
+    image.close();
+    say();
+  } catch (e) {
+    say(`That photo couldn't be used (${(e as Error).name}).`);
+  }
+}
+
+// ---------- controls ----------
+
+function setMode(next: Mode) {
+  mode = next;
+  $('controls').hidden = next === 'off';
+  $('turn').hidden = next !== 'review';
+  $('turn-start').hidden = next !== 'live';
+  $('live').hidden = next !== 'photo';
+  $('save').hidden = next === 'turn';
+  bridge?.send('vto:state', { state: next });
+}
+
+/** Re-render stills after a change; the live loop renders on its own. */
+const refresh = () => (mode === 'review' || mode === 'photo') && view.render();
+
+$('start').onclick = () => startLive();
+$('photo-instead').onclick = $('photo').onclick = () => $('photo-input').click();
+$<HTMLInputElement>('photo-input').onchange = (e) => {
+  const input = e.target as HTMLInputElement;
+  if (input.files?.[0]) usePhoto(input.files[0]);
+  input.value = '';
+};
+$('live').onclick = () => startLive();
+$('turn-start').onclick = () => {
+  turnFrames = [];
+  turnUntil = performance.now() + TURN_MS;
+  setMode('turn');
+  say('Slowly turn your head left, then right');
+};
+$('turn-done').onclick = () => {
+  closeTurn();
+  startLive();
+};
+$('tints').onclick = (e) => {
+  const b = (e.target as HTMLElement).closest('button');
+  if (b) setTint(b.dataset.tint as Tint);
+};
+$('cart').onclick = () => bridge?.send('vto:addToCart', frame ? { sku: frame.sku, lens: tint } : { sku: contact?.sku });
+$('close').onclick = () => {
+  stopCamera();
+  closeTurn();
+  setMode('off');
+  bridge?.send('vto:close');
+};
+$('save').onclick = async () => {
+  const blob = await view.snapshot(canvas.classList.contains('mirror'));
+  const file = new File([blob], 'try-on.jpg', { type: 'image/jpeg' });
+  if (navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] }).catch(() => {});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = file.name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+for (const id of ['start', 'photo-instead']) $<HTMLButtonElement>(id).disabled = false; // handlers are attached now
+const unsupported = !document.createElement('canvas').getContext('webgl2') || typeof WebAssembly !== 'object';
+if (unsupported) fail("This browser can't run the try-on. Please update it, or try another browser.");
+addEventListener('keydown', (e) => e.key === 'Escape' && bridge?.hosted && $('close').click());
+canvas.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  fail('The display was reset. Tap here to restart.');
+  $('message').onclick = () => location.reload();
+});
+
+// Camera off whenever the page is hidden; back on when it returns.
+let resumeOnShow = false;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && (mode === 'live' || mode === 'turn')) {
+    stopCamera();
+    setMode('off');
+    resumeOnShow = true;
+  } else if (!document.hidden && resumeOnShow) {
+    resumeOnShow = false;
+    startLive();
+  }
+});

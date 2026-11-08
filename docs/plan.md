@@ -1,0 +1,193 @@
+# In-House VTO: final stack, review of the PDF, and build plan
+
+## Context
+You want to build your own virtual try-on (VTO) for glasses and contact lenses, at least as good as Lenskart's, and **offer it to client companies**. Any client should be able to add it to their website or app by following a short guide. You sent a 23-page design ("In-House VTO", v1, 4 Nov 2026) and asked for every claim to be checked before anything is built. The project folder (`AndroidStudio/vto`) is empty, so this is a new project.
+
+**Your decisions:**
+- Clients are third-party companies (business-to-business), and the market is global.
+- There is no app of our own. Clients' websites and apps embed our hosted try-on.
+- Use the best technology available, and it must be **free of cost**.
+
+**Verdict: use the PDF, with fixes.** Its core design is the right one: everything runs on the shopper's phone, MediaPipe tracks the face, Three.js draws the glasses, the page is plain HTML/TypeScript, the 3D frame files follow a fixed contract, and the first milestone is a real-phone test that decides go or no-go. I found **4 bugs that would ship broken behaviour** and **1 major gap**: the PDF never designs how clients plug the try-on in. Hosting is also simplified: **no R2 and no Worker**.
+
+---
+
+## 1. Final tech stack (all free)
+| Job | Choice | Cost |
+|---|---|---|
+| Face tracking | MediaPipe Face Landmarker, `@mediapipe/tasks-vision` 1.2.2, hosted on our own domain | Free (Apache-2.0) |
+| 3D drawing | Three.js `three` 0.187.0 (WebGLRenderer) | Free (MIT) |
+| Contact lenses | Our own shader inside Three.js | Free |
+| Language and build | TypeScript 7.0.2 + Vite 8.3.6 | Free |
+| Screens | Plain HTML, CSS and DOM, with no framework | Free |
+| Client websites | Our `sdk.js` script tag, which opens a full-screen iframe | Free |
+| Client apps | Copy-paste WebView snippets for Android (Kotlin), iOS (Swift), Flutter (`webview_flutter` 4.14.1) and React Native (`react-native-webview` 14.0.1) | Free |
+| 3D frame files | GLB with meshopt geometry and WebP textures. Blender to make them, `@gltf-transform/cli` 4.5.1 to compress them, `gltf-validator` to check them | Free |
+| Hosting | Cloudflare **Workers Static Assets, free plan** (`wrangler` 4.158.0): unlimited free downloads, 20,000 files, 25 MiB per file. App, MediaPipe files and frames all live on one domain. | Free |
+| Client list and catalogue | JSON files in the code repository | Free |
+| Tests | Vitest 5.1.0 + Playwright 1.65.0 | Free |
+| Code and automated checks | GitHub + GitHub Actions | Free tier |
+| Domain | Start on the free `*.workers.dev` address and add your own domain when the first client goes live | About $10 a year, the only cost |
+
+**Not used:**
+- **R2**, because the free hosting holds about 10,000 frames (a model plus a poster image each).
+- **A Worker**, because a build step writes one small page per client plus a `_headers` file that says which websites may embed it. That covers up to about 95 clients (the free plan allows 100 header rules).
+- Add a Worker past ~95 clients; it's free up to 100,000 try-ons a day.
+- Add R2 past about 10,000 frames.
+
+**Better technology that exists, and why it isn't used now:**
+- **Apple ARKit with the TrueDepth camera** only runs inside native iOS apps, never on a client's website. It could later become an optional size-measuring step.
+- **WebGPU** is now in Safari 26 and Chrome on Android, but MediaPipe 1.2.2 has no WebGPU option. Consider it only if the first-milestone phone test fails.
+- **Paid tracking SDKs** are neither in-house nor free.
+- **Generated (AI) try-on images** would upload faces, are slow, and cost money per use.
+
+Real quality comes from accurate frame models, fine-tuning and lighting. One limit no web technology removes: on phones without a depth camera, true size is always an estimate.
+
+## 1b. What is worth paying for
+**Technology: nothing.** No paid library, SDK or cloud service would make the try-on better than the free stack. The paid items that do affect the outcome are outside the code:
+
+| Item | Needed? | Why it affects the outcome | Cost |
+|---|---|---|---|
+| **Privacy and patent lawyer** | **Must, before launch** | Biometric privacy law (BIPA, GDPR, DPDP) is the biggest risk to a product sold to clients. The lawyer also drafts the client agreement and DPA, and reviews the patents (the Ditto shadow patent) | Ask for a quote |
+| **Own domain** | **Must, before the first client** | Clients put it in their security settings and code, so it has to look professional and never change | About $10 a year |
+| **Test phones** (budget Android, mid-range Android, older iPhone, current iPhone) | Strongly recommended | The M0 go/no-go decision and the frame-rate targets can only be measured on real hardware. Borrow phones or buy used ones. | One-time |
+| **Digital PD meter (pupilometer)** | Strongly recommended | The only way to prove the size guide is accurate (±3 mm for 90% of people) | One-time |
+| **Thank-you payments for testers** | Recommended | The blind realism test and the face-variety test clips need 20 or more people, with written consent | Small |
+| **3D modelling studio** | Only if your own time runs out | Blender is free, but modelling is the biggest ongoing cost. Get quotes during M3 and compare with the in-house time per frame. | Per frame |
+| **Cloudflare Workers Paid** | Only at scale | Needed past about 95 clients, past 100,000 try-ons a day, or for counting usage per client to bill them | $5 a month |
+| Apple $99 or Google $25 developer accounts, paid SDKs, cloud device-testing services | **Not needed** | We ship no app of our own. A free Apple ID can install the WebView test app on your own iPhone. Paid SDKs aren't in-house. Cloud test phones can't do live-face testing. | — |
+
+## 2. What I checked, and what I found
+| PDF claim | Result |
+|---|---|
+| MediaPipe 1.2.2, three 0.187.0, TypeScript 7.0.2, Vitest 5.1.0, gltf-transform 4.5.1, 1eurofilter 1.3.0, webview_flutter 4.14.1 | ✅ all current |
+| Vite 8.3.5, Playwright 1.64.1 | ⚠️ newer patch releases out: **8.3.6** and **1.65.0** |
+| Download sizes (7.8 MB with gzip) | ✅ exact. **Brotli** brings it to about **6.5 MB** |
+| Standard-face points, 63 mm eye spacing, 63° virtual camera | ✅ checked against MediaPipe's source and model file |
+| Matrix value order "unknown" | ✅ **now confirmed** as column-major, because three.js r187's official example calls `fromArray(data)` directly |
+| Clements v. Gunnar Optiks (10 Jul 2026), Svoboda v. Amazon (17 Dec 2025) | ✅ both real, case nos. 25-1890 and 25-1361 |
+| Cloudflare Pages + R2 | ⚠️ Cloudflare now recommends Workers Static Assets for new projects, and R2 isn't needed (section 1) |
+
+## 3. Bugs in the PDF that must be fixed
+1. **The glasses would be smoothed twice and lag behind the face.** MediaPipe already runs its own One Euro filter in VIDEO mode with one face (`face_landmarker_graph.cc:449-460`), and it builds the head matrix from those smoothed points. The PDF adds a second filter on top, applied to the raw matrix values one by one, which adds lag and can skew the glasses out of shape. **Fix:** no extra filter on head position in v1. Smooth only the iris points and the size scale.
+2. **The compression command deletes the contact points.** `gltf-transform optimize` turns `--prune` on by default and always removes empty end nodes, which deletes `pad_L`, `pad_R`, `ear_L` and `ear_R`. **Fix:** add `--prune false`, plus a check that the markers are still there after compression.
+3. **The security policy blocks frame textures in Chrome and on Android.** Three.js's `GLTFLoader` loads textures by calling `fetch(blob:…)`, which the browser checks against `connect-src`. **Fix:** `connect-src 'self' blob: data:`.
+4. **The size maths makes frames about 4% too big.** It compares iris-centre spacing, which shrinks by 2–3 mm when the eyes turn inward to look at a phone, with a 63 mm eye-corner spacing. **Fix:** use eye-corner midpoints (points 33/133 and 263/362) on both sides, converting pixels to millimetres with the iris width.
+
+**Smaller corrections:**
+- Base the size band on face width (points 234 and 454, corrected for perspective), not eye spacing.
+- Keep each GLB at **500 KB or less** and preload the frames on either side of the current one, so swiping feels instant.
+- Each website gets its own browser cache, so a shopper downloads the 6.5 MB again on each new client's website.
+
+## 4. Plugging the try-on into a client's site or app (the gap in the PDF)
+**One hosted page for everything:** `https://vto.example.com/c/acme/?sku=SKU123`. Every client website and app shows this page, so fixes and new frames reach all clients with no update on their side.
+
+**Client websites, through `sdk.js` (about 100 lines):**
+```html
+<script src="https://vto.example.com/v1/sdk.js" data-client="acme" async></script>
+<button data-vto-sku="SKU123">Try on</button>
+<script>addEventListener('vto:addtocart', e => myCart.add(e.detail.sku))</script>
+```
+The SDK:
+- hides the button when that SKU has no 3D model;
+- opens a full-screen overlay iframe with `allow="camera; fullscreen"`;
+- passes messages between the page and the try-on, checking where each message came from;
+- raises an event when the shopper taps "Add to cart";
+- opens the try-on in a new tab if the client's site blocks the camera. Photo mode is the last fallback.
+
+**Client apps.** The app opens the same URL in a WebView, a built-in browser view inside the app. "Add to cart" comes back through a JavaScript channel. The guide has one tested snippet each for Android (Kotlin), iOS (Swift), Flutter and React Native. The try-on page detects which app bridge exists and uses it.
+
+**Client config: `data/clients/<id>.json`.** It holds the allowed website addresses, the brand colour and logo, and the SKU-to-frame list. At build time, `tools/build-clients.ts` writes `dist/c/<id>/index.html` (a tiny page; the code itself is shared) and a `_headers` rule with `frame-ancestors <that client's websites>`. The browser then blocks every other website from embedding the try-on. No API keys are needed, because any key placed in a web page is public anyway.
+
+**Signing up a new client:**
+1. Add the client's JSON file.
+2. Bring their frames through the model pipeline.
+3. Deploy (under a minute).
+4. Send them the integration guide.
+
+**3D models, best free route (in order):**
+1. Manufacturer CAD from the client's suppliers.
+2. Our own Blender template per frame style.
+3. Clients upload their own GLBs, which must pass the same checks.
+
+Every model passes the same gate: gltf-validator, a check that the named parts and contact points are present, measurements within 1 mm, and a size of 500 KB or less. Skip AI photo-to-3D: there is no evidence it handles thin frames. Modelling can also become a paid onboarding service for clients.
+
+**Legal.** Each client is the data controller, and we are their processor or service provider. Have a lawyer draft one standard client agreement and data processing agreement (DPA). The consent screen names the client and us.
+
+## 5. Files when we build
+- `web/index.html` and `web/src/{main,camera,tracker,fit,scene,glasses,contacts,bridge,catalog,tuning}.ts`. `smooth.ts` is dropped (bug 1).
+- `web/src/sdk.ts`, built as a second Vite entry into `sdk.js`.
+- `web/src/fit.test.ts`.
+- `tools/build-clients.ts`, which writes the per-client pages and `_headers`.
+- `tools/optimize.sh`, the fixed gltf-transform command plus the model checks.
+- `wrangler.jsonc`, with static assets only and no `main`.
+- `data/clients/demo.json` and `data/tuning.json`.
+- `tests/privacy.spec.ts` and `tests/embed.spec.ts`.
+- `demo/client-site.html`.
+- `docs/integration.md`, the client guide covering web, Android, iOS, Flutter and React Native.
+
+**Not in v1:** an admin panel, database, accounts, the `/tune` page (added in milestone M5), native SDK packages, and usage counting for billing.
+
+## 6. Milestones
+| Milestone | What it covers |
+|---|---|
+| **M0 Phone test** (2–4 days) | Tracking, one placeholder frame and a tint switch, on budget and mid-range Android plus an older and a current iPhone. Also: **camera access in a cross-site iframe and in a WebView test app** on iOS and Android, Brotli on the wasm, and the fixed security policy loading a textured GLB. Go or no-go. |
+| M1 Realistic glasses (1–2 weeks) | Occluder, materials, the corrected size scaling, quality levels, saved pictures, photo mode, and **capture-and-swipe mode**. That's Lenskart's signature "3D try-on" done entirely on the phone: record a 3-second head turn, keep about 30 frames plus their head positions in memory, then swipe left and right while changing frames instantly. Nothing is uploaded. |
+| **M1.5 Client integration** (1–1.5 weeks) | `sdk.js`, the app bridge, the client build step, the integration guide and the demo client site |
+| M2 Contact lenses (about 1 week) | Shader and five lens textures, with a go/no-go decision |
+| M3 Frame production | The model pipeline and checks, 10 real frames, and the per-frame cost measured |
+| M4 Pilot client | One real client goes live on their website and one app |
+| M5 Fine-tuning (2–4 weeks) | `/tune` page, test clips, physical placement, shadows, light matching, blind test |
+| M6 Launch | All release checks, plus the client agreement, DPA and data policy |
+
+## 7. Legal points for the lawyer
+- The 2024 BIPA amendment limits damages to one claim per person; Svoboda left its effect undecided.
+- India's DPDP consent rules take effect around 13 May 2027. GDPR and other US states also apply for a global launch.
+- Lenskart holds a stake in Ditto, which owns US10013796 (rendering glasses shadows). Have a patent review before shipping skin shadows.
+
+## 8. Verification
+- Vitest on the fit maths (corner spacing: 57 mm gives a scale of 1.105).
+- `tools/optimize.sh` fails if any `pad_*` or `ear_*` marker is missing, or if a model is the wrong size.
+- Playwright with a fake camera (y4m clip):
+  - zero uploads and zero unknown domains;
+  - no security-policy errors while a textured GLB loads;
+  - `demo/client-site.html` on a second domain opens the overlay and receives `vto:addtocart`;
+  - a website that isn't on the allowlist is blocked by `frame-ancestors`.
+- `wrangler dev` serves `/c/demo/` with the right `_headers`. After deploy, check with `curl -I` that the security header and Brotli encoding are present.
+- M0 on real phones: at least 24 fps for 5 minutes, plus camera access in the iframe and in the WebView on iOS and Android.
+
+---
+
+## Progress, 8 Nov 2026
+**Built and tested:** M0, M1, M1.5 and M2. The M5 tools are ready (see README status).
+
+**Test setup:**
+- 6 unit tests and 13 browser tests (Chrome plus Safari's WebKit), all passing.
+- The browser tests run headless Chrome, with a fake camera playing real-face clips made from MediaPipe's own test portrait. One clip is a 3D head turn rendered on MediaPipe's canonical face.
+- The in-app path was tested on an Android 16 emulator, through Flutter's WebView.
+
+**Found and fixed while building (beyond the PDF's four bugs):**
+1. **Sizing compared eye anatomy with head size.** The canonical face's inner eye corners are 37 mm apart, against an adult average of about 32 mm. The frame scale now projects the canonical eye corners through the head matrix and uses the iris for real millimetres. On the test portrait the new PD (59.3 mm) matches MediaPipe's reference landmarks (59.2 mm).
+2. **The PDF's open points are now confirmed.** The head matrix is rigid and column-major (MediaPipe's reference data), and the iris ring order is 469↔471 / 474↔476 horizontal.
+3. **A landscape camera request on a portrait phone came back as a 720×720 crop.** The app now requests in the screen's orientation.
+4. **The ellipsoid occluder let frame arms cross the forehead.** It's now MediaPipe's canonical face mesh plus a back-of-head shell.
+5. **The camera stayed on after Close if quality had dropped to 480p.** The old stream leaked. This was found on the Android emulator, fixed, and is guarded by a test.
+6. **One contact lens didn't render.** The two eye outlines wind in opposite directions, so one eye's triangles were culled.
+7. **Taps on Start before the app finished loading were lost.** The buttons are now disabled until the app is ready. This was the cause of the flaky tests.
+8. **Frames sat about 5 mm too high, and the rectangle frame cut into the nose.** The seat is now 5 mm below the sellion, and the frame is pushed forward until it clears the face by 1.5 mm.
+9. **Gold looked pale.** glTF colour factors are linear; this is fixed in the demo frames.
+10. **Photo mode rendered only once.** The photo bitmap was freed after the first render, so tints, frame changes and contacts did nothing afterwards. The scene now keeps its own copy, and a test checks that a tint changes the picture.
+11. **Contacts never appeared on a photo or in the 180° view.** Lens visibility was only updated by the live frame loop. This is fixed and tested in WebKit.
+12. **Quality was judged by the camera's frame rate.** In dim light, phones slow the camera to 15–20 fps, which would have lowered quality for nothing. Quality now follows our own per-frame work against the 41.7 ms budget, and climbs back after 10 good seconds.
+13. **Photos were cropped to fill the screen, which could cut the face off.** Photos are now shown whole.
+14. **iPhone compatibility.** `OffscreenCanvas` (Safari 16.4+) was replaced with a normal canvas, and the minimum is now stated as iOS 15, because WebGL 2 arrived in iOS 15.
+15. **Browser tests run in Safari's engine (WebKit) too.** Photo mode, glasses and contacts all pass with no security-policy errors.
+16. **Leaving and returning to the page:** the camera turns off while hidden and resumes with one frame loop. A generation guard stops any stale frame callback (Safari may fire one after a restart). This is tested.
+
+**Known limits and next steps:**
+- **Landscape webcams (laptops).** MediaPipe assumes a 63° vertical field of view, so landscape frames get exaggerated perspective and the arms converge too much. Fix after real-device data: pad the frame to the true field of view.
+- **Full physical placement** (pads resting on the nose sides, arms bent to the ears) waits for real frames and real faces to tune against. Depth seating is already in.
+- **Quality levels** now step down when slow and back up after 10 good seconds. A level that fails twice is never retried.
+- **Skin shadows** wait for a patent review (Ditto US10013796).
+- **Translations and right-to-left layouts** come with the first non-English client. All text is in `index.html` and `src/main.ts`.
+- **Lens textures are PNG (about 150 KB).** Convert them to WebP when real lens scans arrive.

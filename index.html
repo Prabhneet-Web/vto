@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Virtual try-on</title>
+    <link rel="icon" href="data:," />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <video id="video" playsinline muted></video>
+    <canvas id="canvas" class="mirror"></canvas>
+
+    <section id="consent" class="screen">
+      <h1>Try on glasses</h1>
+      <p>Your camera image is processed on this device only. Nothing is recorded, stored or uploaded.</p>
+      <p class="small">The first try-on downloads about 6.5 MB.</p>
+      <!-- Enabled by the app once it's ready, so an early tap is never lost. -->
+      <button id="start" class="primary" disabled>Start camera</button>
+      <button id="photo-instead" disabled>Use a photo instead</button>
+    </section>
+    <section id="message" class="screen" hidden></section>
+
+    <div id="top">
+      <span id="fit" hidden></span>
+      <button id="close" aria-label="Close the try-on" hidden>✕</button>
+    </div>
+    <p id="prompt" role="status" aria-live="polite" hidden></p>
+    <pre id="stats" hidden></pre>
+
+    <div id="controls" hidden>
+      <div id="turn" class="row" hidden>
+        <input id="turn-slider" type="range" min="0" value="0" aria-label="Turn the view" />
+        <button id="turn-done">Back to live</button>
+      </div>
+      <div id="kinds" class="row" role="group" aria-label="Product type" hidden>
+        <button data-kind="frame" aria-pressed="true">Glasses</button>
+        <button data-kind="contact" aria-pressed="false">Contacts</button>
+      </div>
+      <div id="frames" class="row scroll" role="group" aria-label="Frames"></div>
+      <div id="contacts" class="row scroll" role="group" aria-label="Coloured lenses" hidden></div>
+      <div id="tints" class="row" role="group" aria-label="Lens">
+        <button data-tint="clear" aria-pressed="true">Clear</button>
+        <button data-tint="grey" aria-pressed="false">Grey</button>
+        <button data-tint="brown" aria-pressed="false">Brown</button>
+        <button data-tint="mirror" aria-pressed="false">Mirror</button>
+      </div>
+      <div class="row">
+        <button id="cart" class="primary" hidden>Add to cart</button>
+        <button id="save">Save picture</button>
+        <button id="turn-start">180° view</button>
+        <button id="photo">Use a photo</button>
+        <button id="live" hidden>Back to camera</button>
+      </div>
+    </div>
+    <input id="photo-input" type="file" accept="image/*" hidden />
+  </body>
+</html>

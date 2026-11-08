@@ -1,0 +1,42 @@
+<!doctype html>
+<!-- Demo client shop: exactly what a client adds (the SDK script + a button + an event listener).
+     Deploy: npx wrangler pages deploy demo --project-name vto-demo-client
+     Open:   https://vto-demo-client.pages.dev/client-site.html?vto=https://vto.<your-subdomain>.workers.dev -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Demo Optics</title>
+    <style>
+      body { margin: 0; padding: 16px; font: 16px/1.4 system-ui, sans-serif; }
+      .card { max-width: 360px; margin: 12px 0; padding: 16px; border: 1px solid #ddd; border-radius: 12px; }
+      button { min-height: 44px; padding: 0 16px; border: 1px solid #1a73e8; border-radius: 22px; background: #fff; color: #1a73e8; font: inherit; }
+    </style>
+  </head>
+  <body>
+    <h1>Demo Optics</h1>
+    <p>Cart: <output id="cart">0</output> items</p>
+    <div class="card">
+      <h2>Oval tortoise 52-18-140</h2>
+      <button data-vto-sku="DEMO-OVAL-52" hidden>Try on</button>
+    </div>
+    <div class="card">
+      <h2>A frame with no 3D model yet</h2>
+      <button data-vto-sku="NO-MODEL" hidden>Try on</button>
+    </div>
+    <script>
+      // A real client pastes a fixed <script src="https://vto…/v1/sdk.js" data-client="…" async>; this demo
+      // takes the try-on host from ?vto= so one page works against any deployment.
+      const s = document.createElement('script');
+      s.src = (new URLSearchParams(location.search).get('vto') || 'https://vto.example.workers.dev') + '/v1/sdk.js';
+      s.dataset.client = 'demo';
+      s.async = true;
+      document.head.append(s);
+      addEventListener('vto:addtocart', (e) => {
+        const cart = document.getElementById('cart');
+        cart.textContent = String(Number(cart.textContent) + 1);
+        console.log('add to cart', e.detail);
+      });
+    </script>
+  </body>
+</html>

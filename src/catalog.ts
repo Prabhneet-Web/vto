@@ -1,0 +1,24 @@
+import type { Tint } from './scene';
+
+export type Frame = {
+  sku: string;
+  name: string;
+  glb: string;
+  poster?: string; // carousel thumbnail (tools/make-posters.mjs)
+  size: { lens: number; bridge: number; temple: number; total: number }; // mm
+  lenses: Tint[];
+  fit: { offsetCm: [number, number, number]; tiltDeg: number }; // per-frame seating, tuned without code
+};
+export type Contact = { sku: string; name: string; texture: string; opacity: number }; // coloured contact lens
+export type Catalog = { id: string; name: string; origins: string[]; brandColor: string; frames: Frame[]; contacts?: Contact[] };
+
+/** The client comes from the path (/c/<id>/); the bare root is the demo client. */
+export const clientId = location.pathname.match(/^\/c\/([a-z0-9-]+)\//)?.[1] ?? 'demo';
+
+export async function loadCatalog(): Promise<Catalog> {
+  // `vite dev` has no build step, so it reads the source config directly.
+  const url = import.meta.env.DEV ? `/data/clients/${clientId}.json` : `/c/${clientId}/catalog.json`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`catalog ${res.status}`);
+  return { id: clientId, ...(await res.json()) };
+}
