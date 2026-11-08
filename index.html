@@ -5,6 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Virtual try-on</title>
     <link rel="icon" href="data:," />
+    <!-- The tracker's runtime and face model (6 MB, most of the wait): fetched at once, in parallel, not after the
+         app script has loaded and the runtime has finished (MediaPipe loads them one after the other). -->
+    <link rel="preload" href="/mediapipe/1.2.2/vision_wasm_internal.wasm" as="fetch" crossorigin />
+    <link rel="preload" href="/mediapipe/1.2.2/face_landmarker.task" as="fetch" crossorigin />
     <script type="module" src="/src/main.ts"></script>
   </head>
   <body>

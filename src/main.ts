@@ -123,11 +123,16 @@ function button(text: string, onclick: () => void) {
 
 let trackerPromise: Promise<FaceLandmarker> | undefined;
 let tracker: FaceLandmarker;
+// The face model (2.4 MB) is taken at once, from index.html's preload, alongside the runtime: MediaPipe itself would
+// only ask for it once its runtime (3.8 MB) is in. On 4G that brought glasses ~1.5 s sooner.
+let modelPromise: Promise<ArrayBuffer> | undefined;
+const getModel = () =>
+  (modelPromise ??= fetch(`${MP}/face_landmarker.task`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`face model: ${r.status}`)))));
 const getTracker = () =>
-  (trackerPromise ??= FilesetResolver.forVisionTasks(MP)
-    .then((files) =>
+  (trackerPromise ??= Promise.all([FilesetResolver.forVisionTasks(MP), getModel()])
+    .then(([files, model]) =>
       FaceLandmarker.createFromOptions(files, {
-        baseOptions: { modelAssetPath: `${MP}/face_landmarker.task`, delegate },
+        baseOptions: { modelAssetBuffer: new Uint8Array(model), delegate },
         runningMode: 'VIDEO',
         numFaces: 1, // MediaPipe only smooths landmarks (and so the head matrix) when tracking one face
         outputFacialTransformationMatrixes: true,
@@ -136,7 +141,7 @@ const getTracker = () =>
     .then(
       (t) => (tracker = t),
       (e) => {
-        trackerPromise = undefined; // a network blip shouldn't break Start for good: the next tap retries
+        trackerPromise = modelPromise = undefined; // a network blip shouldn't break Start for good: the next tap retries
         throw e;
       },
     ));
@@ -264,7 +269,8 @@ async function selectProduct(sku: string) {
       for (const b of $('tints').querySelectorAll('button')) b.hidden = !frame.lenses.includes(b.dataset.tint as Tint);
       if (!frame.lenses.includes(tint)) setTint(frame.lenses[0]);
       await view.loadFrame(frame.glb, frame.fit);
-      for (const f of [c.frames[i + 1], c.frames[i - 1]]) if (f) view.preload(f.glb); // instant swipes
+      // Instant swipes, once tracking is up: earlier, they compete with the tracker's 6 MB download.
+      getTracker().then(() => [c.frames[i + 1], c.frames[i - 1]].forEach((f) => f && view.preload(f.glb)), () => {});
     }
     refresh();
   } catch {
