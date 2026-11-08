@@ -232,7 +232,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     uHair: { value: hairTex },
     uHairOn: { value: new THREE.Vector2() }, // wearer's left, right
     uHairZ: { value: 4.0 }, // head-space depth behind which hair may cover a temple (set when seating)
-    uRes: { value: new THREE.Vector2(1, 1) },
+    uHairClip: { value: new THREE.Matrix4() }, // head space → the picture the hair mask was taken from (clip space)
   };
   // Camera grain on the frame: phone cameras add visible noise indoors, and a perfectly clean frame on a grainy face
   // reads as pasted on. The level is measured from the face (matchLight); the pattern changes every frame like a sensor.
@@ -255,19 +255,22 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       addGrain(sh);
       Object.assign(sh.uniforms, templeUniforms, { uSide: { value: side } });
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform mat4 uHeadInv;\nvarying float vHeadZ;')
-        .replace('#include <project_vertex>', '#include <project_vertex>\nvHeadZ = (uHeadInv * modelMatrix * vec4(transformed, 1.0)).z;');
+        .replace('#include <common>', '#include <common>\nuniform mat4 uHeadInv;\nvarying vec3 vHead;')
+        .replace('#include <project_vertex>', '#include <project_vertex>\nvHead = (uHeadInv * modelMatrix * vec4(transformed, 1.0)).xyz;');
       sh.fragmentShader = sh.fragmentShader
         .replace(
           '#include <common>',
-          '#include <common>\nuniform float uEarCut, uHairZ, uSide;\nuniform sampler2D uHair;\nuniform vec2 uHairOn, uRes;\nvarying float vHeadZ;',
+          '#include <common>\nuniform float uEarCut, uHairZ, uSide;\nuniform sampler2D uHair;\nuniform vec2 uHairOn;\nuniform mat4 uHairClip;\nvarying vec3 vHead;',
         )
         .replace(
           'void main() {',
           `void main() {
-  if (vHeadZ < uEarCut) discard;
-  if ((uSide > 0.0 ? uHairOn.x : uHairOn.y) > 0.5 && vHeadZ < uHairZ) {
-    vec2 s = gl_FragCoord.xy / uRes;
+  if (vHead.z < uEarCut) discard;
+  if ((uSide > 0.0 ? uHairOn.x : uHairOn.y) > 0.5 && vHead.z < uHairZ) {
+    // Where this point of the temple was in the picture the hair mask came from: the mask follows the head between
+    // updates (it is taken every 12th frame; read in screen space, it lagged a turning head).
+    vec4 c = uHairClip * vec4(vHead, 1.0);
+    vec2 s = c.xy / c.w * 0.5 + 0.5;
     float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     if (texture2D(uHair, vec2(s.x, 1.0 - s.y)).r > 0.35 + 0.3 * dither) discard;
   }`,
@@ -528,7 +531,6 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     if (source !== still && !(source instanceof HTMLVideoElement)) (scene.background as THREE.Texture).needsUpdate = true; // live frame
     matchLight(now, source === still ? 1 : 0.3);
     templeUniforms.uHeadInv.value.copy(head.matrix).invert();
-    templeUniforms.uRes.value.set(canvas.width, canvas.height);
     grain.uSeed.value = Math.random() * 1000;
     if (rx && head.visible) aimLenses();
     if (head.visible) {
@@ -600,11 +602,15 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       lensGlare.specularIntensity = strength;
     },
 
-    /** Hair over the temples: a hair-confidence mask (0–1, row-major over the camera image) and, per side, whether hair
-     * falls past the ear there (fit.ts hairDown). No mask: temples are never hidden by hair. */
-    setHair(mask?: Float32Array, w = 1, h = 1, [left, right] = [false, false]) {
+    /** Hair over the temples: a hair-confidence mask (0–1, row-major over the camera image), per side whether hair
+     * falls past the ear there (fit.ts hairDown), and the head matrix of the picture it came from. No mask: temples
+     * are never hidden by hair. */
+    setHair(mask?: Float32Array, w = 1, h = 1, [left, right] = [false, false], headMatrix: ArrayLike<number> = head.matrix.elements) {
       templeUniforms.uHairOn.value.set(mask && left ? 1 : 0, mask && right ? 1 : 0);
       if (!mask) return;
+      // That picture's camera, as render() sets it up (a photo's hair comes before its first render).
+      const shot = new THREE.PerspectiveCamera(THREE.MathUtils.radToDeg(2 * Math.atan(tanHalfFov(w, h))), w / h, camera.near, camera.far);
+      templeUniforms.uHairClip.value.multiplyMatrices(shot.projectionMatrix, new THREE.Matrix4().fromArray(headMatrix as number[]));
       let tex = templeUniforms.uHair.value;
       if (tex.image.width !== w || tex.image.height !== h) {
         tex.dispose();

@@ -147,7 +147,7 @@ const getTracker = () =>
     ));
 
 // Hair over the temples (scene.ts setHair): MediaPipe's hair segmenter (781 KB), loaded during the consent screen
-// right after the face model (starting it mid-session stalled an iPhone for a second), run on every 4th frame at
+// right after the face model (starting it mid-session stalled an iPhone for a second), run on every 12th frame at
 // ≤256 px at full quality only, and once on photos.
 let hairPromise: Promise<ImageSegmenter> | undefined;
 let hair: ImageSegmenter | undefined;
@@ -170,7 +170,7 @@ const getHair = () =>
     ));
 const hairIn = document.createElement('canvas');
 const hairCtx = hairIn.getContext('2d')!;
-function segmentHair(image: HTMLCanvasElement | ImageBitmap, w: number, h: number, points: NormalizedLandmark[], now?: number) {
+function segmentHair(image: HTMLCanvasElement | ImageBitmap, w: number, h: number, points: NormalizedLandmark[], head: number[], now?: number) {
   const k = 256 / Math.max(w, h); // hair edges need no more, and the mask is read back every time
   const [sw, sh] = [Math.round(w * k), Math.round(h * k)];
   if (hairIn.width !== sw || hairIn.height !== sh) [hairIn.width, hairIn.height] = [sw, sh];
@@ -179,7 +179,7 @@ function segmentHair(image: HTMLCanvasElement | ImageBitmap, w: number, h: numbe
     const m = r.confidenceMasks?.at(-1); // hair (after background); only valid inside this callback
     if (!m) return;
     const mask = m.getAsFloat32Array();
-    view.setHair(mask, m.width, m.height, hairDown(mask, m.width, m.height, points));
+    view.setHair(mask, m.width, m.height, hairDown(mask, m.width, m.height, points), head);
   };
   if (now === undefined) hair!.segment(hairIn, done);
   else hair!.segmentForVideo(hairIn, now, done);
@@ -395,7 +395,7 @@ let lastM: number[] | undefined;
 let frameNo = 0;
 let liveSince = 0;
 let minFps = Infinity;
-const newWindow = (t: number) => ({ t, frames: 0, tracked: 0, found: 0, trackMs: 0, workMs: 0, bridge: [] as P[], iris: [] as P[] });
+const newWindow = (t: number) => ({ t, frames: 0, tracked: 0, found: 0, trackMs: 0, workMs: 0, copyMs: 0, hairMs: 0, renderMs: 0, bridge: [] as P[], iris: [] as P[] });
 let win = newWindow(0);
 let turnUntil = 0;
 
@@ -412,6 +412,7 @@ function loop(gen: number) {
   const { videoWidth: w, videoHeight: h } = video;
   if (camFrame.width !== w || camFrame.height !== h) [camFrame.width, camFrame.height] = [w, h];
   camCtx.drawImage(video, 0, 0, w, h);
+  win.copyMs += performance.now() - now;
   // Quality level 2 tracks every other frame and reuses the last head position in between.
   if (level < 2 || frameNo % 2) {
     const { points, m } = track(camFrame, w, h, now);
@@ -425,7 +426,12 @@ function loop(gen: number) {
       win.iris.push({ x: points[468].x * w, y: points[468].y * h }); // and of the contact lenses
       measure(points, lastM);
       if (mode === 'turn' && frameNo % 3 === 0) recordTurn(lastM, points);
-      if (hair && level < 2 && frameNo % 4 === 0) segmentHair(camFrame, w, h, points, now);
+      // Every 12th frame: one run costs about a frame (~30 ms), and the mask follows the head in between (scene.ts).
+      if (hair && level < 2 && frameNo % 12 === 0) {
+        const t = performance.now();
+        segmentHair(camFrame, w, h, points, lastM, now);
+        win.hairMs += performance.now() - t;
+      }
       if (params.has('dots')) { // debugging on a device: where MediaPipe sees the eyes (green), where the bridge rests (red)
         const dot = (x: number, y: number, c: string) => ((camCtx.fillStyle = c), camCtx.fillRect(x - 4, y - 4, 8, 8));
         for (const i of [33, 133, 263, 362, 468, 473, 168]) dot(points[i].x * w, points[i].y * h, '#2f2');
@@ -437,7 +443,9 @@ function loop(gen: number) {
   }
   if (lastM && now - lastSeen < LOST_MS) view.setHead(lastM, scale);
   else view.hideHead();
+  const t = performance.now();
   view.render(now);
+  win.renderMs += performance.now() - t;
   win.workMs += performance.now() - now;
 
   if (mode === 'turn' && now > turnUntil) return void finishTurn();
@@ -487,6 +495,8 @@ function guide(now: number) {
   else if (view.glassesWorn) say('Take off your glasses for the best fit');
   // How others see you, and how frames are judged: from far below, any glasses ride up above the eyes.
   else if (lastM && Math.abs(cameraElevationDeg(lastM)) > 25) say('Hold your phone level with your eyes');
+  // Closer than ~25 cm, the camera's own perspective swells the nose and shrinks the face's edges: frames look oversized.
+  else if (lastM && eyeDistanceCm(lastM, scale) < 25) say('Hold your phone a little further away');
   else if (!pd) say('Look straight at the camera');
   else say(level >= 3 ? 'Your phone is struggling. A photo works better.' : '');
 }
@@ -518,8 +528,9 @@ function report(now: number) {
   if (params.has('stats')) {
     const s = Math.floor((now - liveSince) / 1000);
     $('stats').hidden = false;
+    const per = (ms: number) => (ms / Math.max(win.frames, 1)).toFixed(1); // ms per frame
     $('stats').textContent = [
-      `${fps.toFixed(1)} fps · min ${minFps === Infinity ? '–' : minFps.toFixed(1)} · tracking ${(win.trackMs / Math.max(win.tracked, 1)).toFixed(1)} ms · work ${workMs.toFixed(1)} ms`,
+      `${fps.toFixed(1)} fps · min ${minFps === Infinity ? '–' : minFps.toFixed(1)} · tracking ${(win.trackMs / Math.max(win.tracked, 1)).toFixed(1)} ms · work ${workMs.toFixed(1)} ms (camera ${per(win.copyMs)} · draw ${per(win.renderMs)} · hair ${per(win.hairMs)})`,
       `face ${Math.round((100 * win.found) / Math.max(win.tracked, 1))}% · ${video.videoWidth}×${video.videoHeight} (asked ${asked}) · ${delegate} · level ${level} · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`,
       pd
         ? `PD ${pd.toFixed(1)} mm (near${givenPd ? `, from ${givenPd} given` : ''}) · face ${faceMm.toFixed(0)} mm · frame scale ${scale.toFixed(3)} · lenses ${view.lensGapMm.toFixed(0)} mm from the eyes · eyes ${lastM ? eyeDistanceCm(lastM, scale).toFixed(0) : '–'} cm away`
@@ -627,7 +638,7 @@ async function usePhoto(file: File) {
     const seg = await getHair().catch(() => undefined);
     if (seg) {
       await seg.setOptions({ runningMode: 'IMAGE' });
-      segmentHair(image, image.width, image.height, points);
+      segmentHair(image, image.width, image.height, points, m);
     }
     view.render();
     image.close();
