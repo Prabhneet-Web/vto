@@ -420,6 +420,12 @@ function loop(gen: number) {
       measure(points, lastM);
       if (mode === 'turn' && frameNo % 3 === 0) recordTurn(lastM, points);
       if (hair && level < 2 && frameNo % 4 === 0) segmentHair(camFrame, w, h, points, now);
+      if (params.has('dots')) { // debugging on a device: where MediaPipe sees the eyes (green), where the bridge rests (red)
+        const dot = (x: number, y: number, c: string) => ((camCtx.fillStyle = c), camCtx.fillRect(x - 4, y - 4, 8, 8));
+        for (const i of [33, 133, 263, 362, 468, 473, 168]) dot(points[i].x * w, points[i].y * h, '#2f2');
+        const b = project(lastM, BRIDGE, w, h);
+        dot(b.x, b.y, '#f22');
+      }
     }
     view.setEyes(points);
   }

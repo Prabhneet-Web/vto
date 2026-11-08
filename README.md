@@ -39,6 +39,7 @@ npm run test:e2e      # browser tests (headless Chrome, fake camera playing real
 **URL options:**
 - `?sku=…`: open on a given product.
 - `?rx=-2.5`: preview a prescription (dioptres, −8 to +6).
+- `?dots`: marks where MediaPipe sees the eyes, pupils and nose bridge (green) and where the frame's bridge rests (red), for debugging on a device.
 - `?pd=63`: the shopper's PD from their prescription (mm): sizes frames exactly instead of estimating from the iris.
 - `?stats`: performance overlay with fps, tracking time, size, distance to the camera and jitter.
 - `?tune`: seating panel.
