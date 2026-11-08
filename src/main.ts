@@ -89,6 +89,7 @@ function card(name: string, image: string | undefined, kind: 'card' | 'swatch', 
     img.src = image;
     img.alt = '';
     img.decoding = 'async';
+    img.loading = 'lazy'; // only when on screen: hidden rows (lens swatches while trying glasses) and long carousels cost nothing
     b.append(img);
   }
   const label = document.createElement('span');
@@ -116,7 +117,13 @@ const getTracker = () =>
         outputFacialTransformationMatrixes: true,
       }),
     )
-    .then((t) => (tracker = t)));
+    .then(
+      (t) => (tracker = t),
+      (e) => {
+        trackerPromise = undefined; // a network blip shouldn't break Start for good: the next tap retries
+        throw e;
+      },
+    ));
 
 // MediaPipe assumes a 63° vertical camera. Laptop webcams see far less, so it would put the face too close:
 // exaggerated perspective, arms converging. Letterboxing the image (black bars) to 63° makes its assumption true;
@@ -517,6 +524,9 @@ $('save').onclick = async () => {
 for (const id of ['start', 'photo-instead']) $<HTMLButtonElement>(id).disabled = false; // handlers are attached now
 const unsupported = !document.createElement('canvas').getContext('webgl2') || typeof WebAssembly !== 'object';
 if (unsupported) fail("This browser can't run the try-on. Please update it, or try another browser.");
+// Download and start MediaPipe (~7 MB) while the shopper reads the consent screen, not after they tap Start.
+// It only loads code and the model; the camera still waits for the tap.
+else getTracker().catch(() => {}); // a failure here is retried, and reported, by Start
 addEventListener('keydown', (e) => e.key === 'Escape' && bridge?.hosted && $('close').click());
 canvas.addEventListener('webglcontextlost', (e) => {
   e.preventDefault();
