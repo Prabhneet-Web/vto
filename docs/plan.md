@@ -162,7 +162,7 @@ Every model passes the same gate: gltf-validator, a check that the named parts a
 **Built and tested:** M0, M1, M1.5 and M2. The M5 tools are ready (see README status).
 
 **Test setup:**
-- 12 unit tests and 15 browser tests (Chrome plus Safari's WebKit), all passing, locally and against the live site.
+- 12 unit tests and 16 browser tests (Chrome plus Safari's WebKit), all passing, locally and against the live site.
 - The browser tests run headless Chrome, with a fake camera playing real-face clips made from MediaPipe's own test portrait. One clip is a 3D head turn rendered on MediaPipe's canonical face.
 - The in-app path was tested on an Android 16 emulator, through Flutter's WebView.
 
@@ -219,6 +219,8 @@ Every model passes the same gate: gltf-validator, a check that the named parts a
     - **Not full screen**: phones now fill the screen whenever the camera is upright; the 3:4 box is only the fallback for a camera that still sends landscape frames.
     - **"Take off your glasses" with no glasses on** (brows meeting between the eyes, read as a bridge), and sizing waited on it. The check now looks only below the lashes (three parallel strips per eye that must agree: a rim is one line) and across the nose below the brows, on a full-resolution crop, in real pixels (x and y scale differently in normalised coordinates, a bug the first unit test shared). On test clips: no-glasses faces ≤0.13, glasses 0.4–0.8, threshold 0.35. Sizing never waits on it; it re-measures when glasses come off.
     - **Grey lenses turned white**: a flat lens reflects one patch of the room across its whole face, so with the phone below the face a bright patch whitened both lenses. The reflection pass now has a real lens's curve (normals tilted ~0.35 rad at the edge), so lights are small highlights, and lens reflections are capped lower.
+
+35. **Clients without 3D files.** Most can't supply CAD or models, but every shop has a straight-on front photo and the printed size. `tools/photo-to-frame.mjs` builds a frame from exactly that: the frame is cut from the background, the lens openings found and traced, and the scale set by the lens-centre distance (lens + bridge, unaffected by the groove the lenses sit in); the front is extruded with rounded edges and textured with the photo, with the studio's gloss taken out of the colours; standard arms, hinges and pads complete the contract. Rebuilt from shots of the demo frames: lens centres within 0.0004 mm, lens height within 0.06 mm, near-identical on a face. Photos that don't read as a real pair of glasses are rejected with reasons. `tools/import-catalog.mjs` runs it over a client's spreadsheet (sku, name, size, material, photo) and updates their catalogue. The client guide is docs/frame-models.md.
 
 **Known limits and next steps:**
 - **Laptop webcams** assume a 75° diagonal view (fix 17). Calibrate on 2–3 real laptops: sit with your eyes a taped 50 cm from the camera, open `?stats`, and read "eyes … cm away". If it's off, adjust `TAN_HALF_DIAG` in `src/fit.ts`.

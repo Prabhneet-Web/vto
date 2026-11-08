@@ -1,28 +1,39 @@
 # Supplying frames for the virtual try-on
 
-Every frame shoppers try on is a 3D model of that exact product. This page explains what to send us for each frame, and what happens next.
+Every frame shoppers try on is a 3D model of that exact product. You don't need any 3D files or 3D knowledge: in most cases your product photos and the size printed on the frame are enough, and we build the 3D model.
 
-## For each frame, send
+## The easy way: one spreadsheet
 
-1. **The SKU**, as your website and app use it. It must match the `data-vto-sku` on your "Try on" buttons.
-2. **The printed size**, from the inside of the temple, for example `52-18-140`: lens width, bridge, temple length in mm.
-3. **Total frame width** in mm (hinge to hinge across the front) and **lens height** in mm.
-4. **Material:** acetate, metal, titanium, or mixed. For acetate, say whether it is solid or translucent.
-5. **Colourways:** one SKU per colour, each with a clear product photo in that colour.
-6. **Lens options** the shopper can choose: clear, grey, brown or mirror.
-7. **A 3D model**, using one of the three routes below.
+Send one row per frame, with information you already have on your product pages:
 
-## Three routes to a 3D model (best first)
+| sku | name | size | material | photo |
+|---|---|---|---|---|
+| ACME-101 | Ava round | 49-21-145 | metal | https://yourshop.com/images/ava-front.jpg |
+| ACME-102 | Milo square | 54-18-145 | acetate | https://yourshop.com/images/milo-front.jpg |
+
+- **size** is printed on the inside of the arm: lens width, bridge, arm length in mm.
+- **material** is `acetate` (plastic) or `metal`.
+- **photo** is a link to (or a file of) your **straight-on front photo**, the frame facing the camera on a plain white or light background, arms open. Most shops already have one; Shopify and similar exports include the image links.
+
+We build each frame from its photo at true size, with its real colour and pattern, and send you a preview link to approve. Frames we can't build from a photo (sunglasses, whose dark lenses hide the shape; rimless frames; photos taken at an angle) come back on a short list, and for those we use one of the routes below.
+
+## Also tell us
+
+- **Lens options** the shopper can choose for each frame: clear, grey, brown or mirror (all four if unsure).
+- **Colourways:** each colour is its own SKU, with its own front photo.
+
+## Routes to a 3D model
 
 | Route | What you send | Quality | Time |
 |---|---|---|---|
-| **A. Manufacturer CAD** | The frame's design files from your supplier (STEP, IGES, OBJ, FBX or GLB). Frame makers design every frame in CAD, so ask your supplier: it usually costs nothing. | Exact | We convert and check it in about a day per frame |
-| **B. Ready-made model** | A GLB that follows the model rules below, from your own 3D studio | Exact if the rules are followed | Live the same day once it passes the checks |
-| **C. Photos only** | Front, side and three-quarter photos on a plain background, plus the measurements above | Good for most full-rim frames; fine details (engravings, complex hinges) are simplified | A 3D artist models it: allow a few days per frame, quoted per frame |
+| **Front photo** (the spreadsheet above) | A straight-on front photo and the printed size | True size, real colours and pattern; arms and hinges are standard parts | Same day |
+| **Manufacturer CAD** | The frame's design files from your supplier (STEP, IGES, OBJ, FBX or GLB). Frame makers design every frame in CAD, so ask your supplier: it usually costs nothing | Exact, including arms, hinges and engravings | About a day per frame |
+| **Ready-made model** | A GLB that follows the model rules below, from your own 3D studio | Exact if the rules are followed | Same day once it passes the checks |
+| **3D artist** | Front, side and three-quarter photos | For sunglasses, rimless and unusual frames | A few days per frame, quoted per frame |
 
 Send files through a shared folder (Google Drive, Dropbox or similar), one folder per SKU, named with the SKU.
 
-## Model rules (routes A and B)
+## Model rules (CAD and ready-made models)
 
 The checks below run automatically on every model. A model that fails any of them is not published.
 

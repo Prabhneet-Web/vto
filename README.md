@@ -27,6 +27,7 @@ npm run test:e2e      # browser tests (headless Chrome, fake camera playing real
 - `privacy`: only our domain is contacted, nothing is uploaded, no security-policy errors, and the camera is released on close, even after a quality drop.
 - `tracking`: real-face tracking and a plausible size, and the same at the lower quality level (360p).
 - `laptop`: a landscape webcam places the face at its true distance.
+- `photo-to-frame`: a product photo and its printed size rebuild the frame at true size (lens centres within 0.5 mm).
 - `steadiness`: at most 1 px of jitter.
 - `modes`: the 180° view, save, photo mode and the tune panel.
 - `contacts`: coloured lenses.
@@ -54,6 +55,9 @@ npm run test:e2e      # browser tests (headless Chrome, fake camera playing real
 3. Send the client [docs/integration.md](docs/integration.md).
 
 ## Adding a frame
+**From the client's spreadsheet (most clients):** `node tools/import-catalog.mjs <client-id> frames.csv` with columns `sku,name,size,material,photo` (a straight-on front photo, link or file). Each frame is built from its photo at true size by `tools/photo-to-frame.mjs`, gets a thumbnail and is added to `data/clients/<client-id>.json`; photos that aren't usable straight-on frame shots are listed for a 3D artist. The client guide is [docs/frame-models.md](docs/frame-models.md).
+
+**From a 3D model (CAD or a studio's GLB):**
 1. Model it to the GLB contract:
    - metres, +Y up, the front facing +Z;
    - origin at the bridge contact point;
