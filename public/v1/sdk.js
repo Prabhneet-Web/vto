@@ -4,7 +4,7 @@
 // Put data-vto-sku="SKU" (and the `hidden` attribute) on any button: the SDK shows it only when that SKU
 // has a 3D model, and opens the try-on full-screen when it's tapped.
 // Events on window: vto:addtocart {sku, lens} · vto:close · vto:state {state} · vto:ready
-// API: window.VTO.open(sku) · window.VTO.close() · window.VTO.setFrame(sku) · window.VTO.setRx(sph)
+// API: window.VTO.open(sku) · window.VTO.close() · window.VTO.setFrame(sku) · window.VTO.setRx(sph) · window.VTO.setPd(mm)
 (() => {
   const script = /** @type {HTMLScriptElement} */ (document.currentScript);
   const base = new URL(script.src).origin;
@@ -100,5 +100,6 @@
     close,
     setFrame: (/** @type {string} */ sku) => send('vto:setFrame', { sku }),
     setRx: (/** @type {number} */ sph) => send('vto:setRx', { sph }), // the shopper's prescription, dioptres
+    setPd: (/** @type {number} */ mm) => send('vto:setPd', { mm }), // the shopper's PD from their prescription, mm
   };
 })();

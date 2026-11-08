@@ -48,11 +48,16 @@ export function fitScale(p: P[], m: ArrayLike<number>, w: number, h: number): nu
   return (CANON_EYE_MM * irisPx(p)) / (IRIS_MM * canonPx);
 }
 
-/** Camera to between the eyes, cm. The head matrix is canonical-size, so × fitScale gives this face's real distance. */
+/** Camera to between the eyes, cm. The head matrix places a canonical-size face; a face `scale` times smaller
+ * (fitScale) that looks as big is that much closer. */
 export function eyeDistanceCm(m: ArrayLike<number>, scale: number) {
   const [, y, z] = CANON_EYES[0];
-  return scale * Math.hypot(m[4] * y + m[8] * z + m[12], m[5] * y + m[9] * z + m[13], m[6] * y + m[10] * z + m[14]);
+  return Math.hypot(m[4] * y + m[8] * z + m[12], m[5] * y + m[9] * z + m[13], m[6] * y + m[10] * z + m[14]) / scale;
 }
+
+/** The PD the camera sees while the eyes converge on the screen, from a prescription's (distance) PD: the pupils sit
+ * ~1 cm in front of the eyes' centres of rotation, which are ~1.35 cm behind the cornea. */
+export const nearPdMm = (farPdMm: number, eyesCm: number) => farPdMm * (1 - 1 / (eyesCm + 1.35));
 
 /** Pupillary distance at near (the shopper is looking at the screen), in mm. Appearance only, never for orders. */
 export const pdMm = (p: P[]) => (dist(p[468], p[473]) * IRIS_MM) / irisPx(p);

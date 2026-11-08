@@ -1,7 +1,7 @@
 import { FaceLandmarker, FilesetResolver, ImageSegmenter, type ImageSegmenterResult, type NormalizedLandmark } from '@mediapipe/tasks-vision';
 import { createBridge, type Message } from './bridge';
 import { type Contact, type Frame, loadCatalog } from './catalog';
-import { CANON_FACE_MM, eyeDistanceCm, faceShape, faceWidthMm, hairDown, type FitBand, fitBand, fitScale, median, type P, pdMm, project, TAN_HALF_FOV, tanHalfFov } from './fit';
+import { CANON_FACE_MM, eyeDistanceCm, faceShape, nearPdMm, faceWidthMm, hairDown, type FitBand, fitBand, fitScale, median, type P, pdMm, project, TAN_HALF_FOV, tanHalfFov } from './fit';
 import { createScene, type Tint } from './scene';
 import './style.css';
 
@@ -50,6 +50,9 @@ let mode: Mode = 'off';
 let scale = 1;
 let pd = 0;
 let faceMm = 0;
+// The shopper's PD from their prescription (?pd=63, vto:setPd): an exact ruler where the iris is only an average.
+let givenPd = 0;
+let measured: { scale: number; pd: number; face: number; m: number[] } | undefined; // by the iris (fit.ts IRIS_MM)
 let level = params.get('res') === '480' ? 1 : 0; // quality: 0 720p · 1 360p · 2 track every other frame · 3 suggest a photo
 const samples = { scale: [] as number[], pd: [] as number[], face: [] as number[] };
 let shapeSum: Float32Array | undefined; // this person's face (fit.ts faceShape), summed over the measuring frames
@@ -228,6 +231,7 @@ function onHostMessage(m: Message) {
   if (m.type === 'vto:setFrame' && typeof m.sku === 'string') selectProduct(m.sku);
   if (m.type === 'vto:setLens' && typeof m.lens === 'string') setTint(m.lens as Tint);
   if (m.type === 'vto:setRx' && typeof m.sph === 'number') setRx(m.sph);
+  if (m.type === 'vto:setPd' && typeof m.mm === 'number') setPd(m.mm);
   if (m.type === 'vto:close') stopCamera();
 }
 
@@ -283,6 +287,24 @@ function setTint(name: Tint) {
   tint = name;
   for (const b of $('tints').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.tint === name));
   view.setTint(name);
+  refresh();
+}
+
+/** Sizes as measured by the iris, rescaled to the given PD if there is one: k is how far the iris was off. */
+function applySize() {
+  if (!measured) return;
+  let k = 1; // the true distance depends on k too: a few rounds settle it
+  for (let i = 0; givenPd && i < 3; i++) k = nearPdMm(givenPd, eyeDistanceCm(measured.m, measured.scale / k)) / measured.pd;
+  [scale, pd, faceMm] = [measured.scale / k, measured.pd * k, measured.face * k];
+  view.setHeadWidth((faceMm * scale) / CANON_FACE_MM); // k cancels: the head's size in the scene stays as seen
+  showFit();
+}
+
+function setPd(mm: number) {
+  if (!(mm >= 40 && mm <= 80)) return; // children to large adults
+  givenPd = mm;
+  applySize();
+  if (mode === 'photo' && measured) view.setHead(measured.m, scale);
   refresh();
 }
 
@@ -437,10 +459,9 @@ function measure(points: NormalizedLandmark[], m: number[]) {
     shapeCount++;
   }
   if (samples.scale.length === MEASURE_FRAMES) {
-    [scale, pd, faceMm] = [median(samples.scale), median(samples.pd), median(samples.face)];
-    view.setHeadWidth((faceMm * scale) / CANON_FACE_MM);
+    measured = { scale: median(samples.scale), pd: median(samples.pd), face: median(samples.face), m };
+    applySize();
     if (shapeSum) view.setFaceShape(shapeSum.map((v) => v / shapeCount));
-    showFit();
   }
 }
 
@@ -483,7 +504,7 @@ function report(now: number) {
       `${fps.toFixed(1)} fps · min ${minFps === Infinity ? '–' : minFps.toFixed(1)} · tracking ${(win.trackMs / Math.max(win.tracked, 1)).toFixed(1)} ms · work ${workMs.toFixed(1)} ms`,
       `face ${Math.round((100 * win.found) / Math.max(win.tracked, 1))}% · ${video.videoWidth}×${video.videoHeight} (asked ${asked}) · ${delegate} · level ${level} · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`,
       pd
-        ? `PD ${pd.toFixed(1)} mm (near) · face ${faceMm.toFixed(0)} mm · frame scale ${scale.toFixed(3)} · eyes ${lastM ? eyeDistanceCm(lastM, scale).toFixed(0) : '–'} cm away`
+        ? `PD ${pd.toFixed(1)} mm (near${givenPd ? `, from ${givenPd} given` : ''}) · face ${faceMm.toFixed(0)} mm · frame scale ${scale.toFixed(3)} · eyes ${lastM ? eyeDistanceCm(lastM, scale).toFixed(0) : '–'} cm away`
         : 'measuring size: look straight at the camera',
       `jitter (hold still) glasses ${rms(win.bridge).toFixed(2)} px · eyes ${rms(win.iris).toFixed(2)} px`,
       `light ${view.light.right}° right · ${view.light.up}° up · hardness ${view.light.hardness.toFixed(2)}`,
@@ -574,12 +595,11 @@ async function usePhoto(file: File) {
     const { points, m } = track(image, image.width, image.height);
     if (!points || !m) return say('No face found. Try a clear, front-facing photo.');
     const px = toPx(points, image.width, image.height);
-    scale = fitScale(px, m, image.width, image.height);
-    [pd, faceMm] = [pdMm(px), faceWidthMm(px, m, image.width, image.height, scale)];
-    view.setHeadWidth((faceMm * scale) / CANON_FACE_MM);
+    const s = fitScale(px, m, image.width, image.height);
+    measured = { scale: s, pd: pdMm(px), face: faceWidthMm(px, m, image.width, image.height, s), m };
+    applySize();
     const canon = view.canonicalFace();
     if (canon) view.setFaceShape(faceShape(points, m, image.width, image.height, canon));
-    showFit();
     canvas.classList.remove('mirror'); // photos are shown as taken…
     canvas.classList.add('whole'); // …and whole: any shape of photo, so never crop the face off
     canvas.classList.remove('boxed');
@@ -614,6 +634,7 @@ function setMode(next: Mode) {
 /** Re-render stills after a change; the live loop renders on its own. */
 const refresh = () => (mode === 'review' || mode === 'photo') && view.render();
 setRx(Number(params.get('rx') ?? 0)); // ?rx=-2.5 from the client
+setPd(Number(params.get('pd') ?? 0)); // ?pd=63 from the client
 
 $('start').onclick = () => startLive();
 $('photo-instead').onclick = $('photo').onclick = () => $('photo-input').click();

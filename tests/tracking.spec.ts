@@ -32,6 +32,18 @@ test('tracks a real face, measures a plausible size, shows the glasses', async (
   await page.screenshot({ path: 'test-results/tracking.png' });
 });
 
+test('a PD from the prescription (?pd) replaces the iris as the size ruler', async ({ page }) => {
+  await page.goto('/?stats&delegate=CPU&pd=70');
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  const stats = page.locator('#stats');
+  await expect(stats).toContainText('cm away', { timeout: 60_000 });
+  const text = (await stats.textContent()) ?? '';
+  expect(text).toContain('from 70 given');
+  // Shown: the near PD the camera sees at the shown distance, from the given 70 mm (fit.ts nearPdMm).
+  const eyes = Number(text.match(/eyes (\d+) cm/)?.[1]);
+  expect(Number(text.match(/PD ([\d.]+) mm/)?.[1])).toBeCloseTo(70 * (1 - 1 / (eyes + 1.35)), 0);
+});
+
 // Regression: at the lower quality level the browser once cropped and scaled the camera, and MediaPipe read the
 // uncropped frame (glasses double size, off the face); the picture also stopped filling the screen.
 test('lower quality level: same measurements, picture fills the screen', async ({ page }) => {
@@ -41,8 +53,8 @@ test('lower quality level: same measurements, picture fills the screen', async (
   await expect(stats).toContainText('cm away', { timeout: 60_000 }); // the size line ('eyes' alone also matches the jitter line)
   const text = (await stats.textContent()) ?? '';
   expect(text).toContain('level 1');
-  expect(Number(text.match(/eyes (\d+) cm/)?.[1])).toBeGreaterThan(50); // 56 cm at 720p
-  expect(Number(text.match(/eyes (\d+) cm/)?.[1])).toBeLessThan(62);
+  expect(Number(text.match(/eyes (\d+) cm/)?.[1])).toBeGreaterThan(44); // 48 cm at 720p
+  expect(Number(text.match(/eyes (\d+) cm/)?.[1])).toBeLessThan(53);
   expect(Number(text.match(/face (\d+) mm/)?.[1])).toBeGreaterThan(138); // 145 mm at 720p
   expect(Number(text.match(/face (\d+) mm/)?.[1])).toBeLessThan(152);
   expect(await page.locator('#canvas').evaluate((c) => [c.clientWidth, c.clientHeight])).toEqual([390, 844]); // full screen

@@ -27,7 +27,7 @@ test('laptop webcam: the face is placed at its true distance', async ({ page }) 
 
   expect(text).toContain('1280×720');
   // The synthetic head is exactly canonical size, so undo the face-size scale to compare with the scene's 51.5 cm.
-  const canonical = Number(text.match(/eyes (\d+) cm/)?.[1]) / Number(text.match(/frame scale ([\d.]+)/)?.[1]);
+  const canonical = Number(text.match(/eyes (\d+) cm/)?.[1]) * Number(text.match(/frame scale ([\d.]+)/)?.[1]);
   expect(canonical).toBeGreaterThan(51.5 * 0.92);
   expect(canonical).toBeLessThan(51.5 * 1.08);
   expect(Number(text.match(/face (\d+)%/)?.[1])).toBeGreaterThanOrEqual(90);

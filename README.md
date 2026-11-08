@@ -39,6 +39,7 @@ npm run test:e2e      # browser tests (headless Chrome, fake camera playing real
 **URL options:**
 - `?sku=…`: open on a given product.
 - `?rx=-2.5`: preview a prescription (dioptres, −8 to +6).
+- `?pd=63`: the shopper's PD from their prescription (mm): sizes frames exactly instead of estimating from the iris.
 - `?stats`: performance overlay with fps, tracking time, size, distance to the camera and jitter.
 - `?tune`: seating panel.
 - `?delegate=CPU` and `?res=480`: phone-test variants (`res=480` starts at the lower quality level, 360×640).
