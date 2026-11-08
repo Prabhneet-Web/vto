@@ -4,6 +4,8 @@
 //  - tests/fixtures/turn.mjpeg: phone selfie, 720×1280 through MediaPipe's 63° camera, 42 cm, turning ±35°
 //    (6 s, 30 fps; Chrome loops it), for the 180° view and arm occlusion. turn-yaw.json: ground truth, degrees.
 //  - tests/fixtures/laptop.mjpeg: laptop webcam, 1280×720 with a 75° diagonal view, 55 cm, still (3 s).
+//  - tests/fixtures/below.mjpeg: phone held low, 720×960 (4:3 sensor), 37 cm, the face seen 25° from below (1 s):
+//    lenses then mirror the room in front of and above the face, where a studio light once showed as a white square.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
@@ -14,6 +16,7 @@ const laptopFov = 2 * Math.atan((Math.tan((37.5 * Math.PI) / 180) * 720) / Math.
 const clips = [
   { out: 'tests/fixtures/turn.mjpeg', w: 720, h: 1280, fov: 63, pos: [0, 3, -42], yaws: turnYaws }, // a little above centre
   { out: 'tests/fixtures/laptop.mjpeg', w: 1280, h: 720, fov: laptopFov, pos: [0, -2, -55], yaws: Array(FPS * 3).fill(0) }, // camera above the screen
+  { out: 'tests/fixtures/below.mjpeg', w: 720, h: 960, fov: 63, pos: [0, 2, -37], pitch: -25, yaws: Array(FPS).fill(0) },
 ].filter((c) => !existsSync(c.out));
 if (!clips.length) process.exit(0);
 
@@ -51,7 +54,7 @@ await page.route('http://clip.local/**', (route) => {
 });
 await page.goto('http://clip.local/index.html');
 for (const clip of clips) {
-  const frames = await page.evaluate(async ({ positions, index, uv, clip: { w, h, fov, pos, yaws } }) => {
+  const frames = await page.evaluate(async ({ positions, index, uv, clip: { w, h, fov, pos, pitch = 0, yaws } }) => {
     const THREE = await import('http://clip.local/three.module.js');
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(w, h);
@@ -64,6 +67,7 @@ for (const clip of clips) {
     geo.setIndex(index);
     const face = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide }));
     face.position.set(...pos);
+    face.rotation.x = THREE.MathUtils.degToRad(pitch); // negative: the face turns up, as seen from a phone held low
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x3a3633);
     scene.add(face);

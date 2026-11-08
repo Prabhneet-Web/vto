@@ -29,6 +29,7 @@ npm run test:e2e      # browser tests (headless Chrome, fake camera playing real
 - `laptop`: a landscape webcam places the face at its true distance.
 - `photo-to-frame`: a product photo and its printed size rebuild the frame at true size (lens centres within 0.5 mm).
 - `steadiness`: at most 1 px of jitter.
+- `reflections`: a phone held low; dark lenses show the room faintly, never a white patch.
 - `modes`: the 180° view, save, photo mode and the tune panel.
 - `contacts`: coloured lenses.
 - `embed`: a client shop, plus a site that isn't allowed and is blocked.

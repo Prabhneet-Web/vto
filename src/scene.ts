@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createContacts } from './contacts';
@@ -55,6 +54,29 @@ float contactShadow() {
 }
 `;
 
+// A soft room: dim walls, a ceiling light overhead and a window each side, every light round with a soft edge (a
+// square reads as a studio panel). Lenses facing the phone, even one held low, mirror only the walls (0.45, as bright
+// as the studio room's walls); the lights show as glows on top edges, and on the sides as the head turns. A white
+// matte ball facing the camera is lit to 0.94, about half the studio room's 1.7, which washed acetate out to grey.
+// +Z faces the face, as the camera does.
+// ponytail: one generic room; the light estimated from the face (light.ts) could steer these if it looks off.
+function softRoom() {
+  const geo = new THREE.SphereGeometry(10, 96, 48);
+  const pos = geo.getAttribute('position');
+  const lights = [[0, 1, 0, 15], [-1, 0.2, 0.18, 8], [1, 0.2, 0.18, 8]].map(([x, y, z, power]) => ({ dir: new THREE.Vector3(x, y, z).normalize(), power }));
+  const d = new THREE.Vector3(), colors: number[] = [];
+  for (let i = 0; i < pos.count; i++) {
+    d.fromBufferAttribute(pos, i).normalize();
+    let l = 0.45 + 0.25 * d.y; // floor 0.2, walls 0.45, ceiling 0.7
+    for (const { dir, power } of lights) l += power * THREE.MathUtils.smoothstep(d.dot(dir), Math.cos(0.45), Math.cos(0.15));
+    colors.push(l, l, l);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  const room = new THREE.Scene();
+  room.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+  return room;
+}
+
 const sizeOf = (s: Source) => (s instanceof HTMLVideoElement ? [s.videoWidth, s.videoHeight] : [s.width, s.height]);
 
 export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) {
@@ -66,11 +88,12 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.BasicShadowMap;
   const scene = new THREE.Scene();
-  // Reflections: a studio room (dim, with a few small bright panels) gives glossy acetate and metal real highlights.
-  // A panorama from the camera was tried: an 8-bit, blurred image spreads into an even glow that turns black acetate
-  // silver, because real rooms owe their look to small light sources far brighter than the camera can record.
+  // Reflections: the shopper's room can't be seen (the camera faces the other way), so the glasses mirror a soft,
+  // generic one. A panorama from the camera was tried: an 8-bit, blurred image spreads into an even glow that turns
+  // black acetate silver. three.js's studio room (RoomEnvironment) was used next: its small panels, 40–100× brighter
+  // than its walls, showed in every lens as white squares on a real iPhone held low.
   const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = pmrem.fromScene(softRoom(), 0.04).texture;
   pmrem.dispose();
 
   // MediaPipe's own virtual camera (face_geometry_from_landmarks_graph.cc): 63° vertical, 1 to 10,000 cm.
@@ -248,8 +271,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
-    envMapIntensity: 0.3, // glass reflections stay a soft highlight, never a sheet
+    blending: THREE.AdditiveBlending, // reflection strength: the room's (scene.environmentIntensity) × the tint's
   });
   // Real lenses are curved (a ~4 D front, ~125 mm radius): a light or window reflects as a small highlight. A flat lens
   // reflects one patch of the room across its whole face, which turned whole lenses white on a phone held below
