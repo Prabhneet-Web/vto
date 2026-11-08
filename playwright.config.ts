@@ -5,6 +5,9 @@ import { defineConfig } from '@playwright/test';
 const base = process.env.BASE_URL ?? 'http://localhost:8787';
 export default defineConfig({
   testDir: 'tests',
+  // Tests wait up to 60 s for the camera and MediaPipe (CPU, several browsers at once); the default 30 s test limit
+  // cut them short under load and failed the suite for nothing.
+  timeout: 90_000,
   use: { baseURL: base },
   projects: [
     {
