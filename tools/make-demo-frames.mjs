@@ -1,6 +1,6 @@
 // Demo frames that follow the GLB contract (metres, +Y up, front faces +Z, origin at the bridge contact point,
 // named parts, empty pad_/ear_ contact nodes), one per material family, until real CAD-based frames arrive (M3).
-// Each is compressed and checked by tools/optimize.sh into public/frames/<id>/v5.glb. Fronts wrap 5° (face-form.mjs).
+// Each is compressed and checked by tools/optimize.sh into public/frames/<id>/v6.glb. Fronts wrap 5° (face-form.mjs).
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import * as THREE from 'three';
@@ -22,19 +22,25 @@ const FRAMES = {
 const mm = (v) => v / 1000;
 const smooth = (a, b, x) => Math.min(1, Math.max(0, (x - a) / (b - a)));
 
-/** Rounded-rectangle-to-ellipse outline: corner 1 = ellipse, 0 = sharp rectangle. */
-function outline(w, h, corner, path = new THREE.Shape()) {
+/** Rounded-rectangle-to-ellipse outline: corner 1 = ellipse, 0 = sharp rectangle. nasal: −1 or +1, the side the nose
+ * is on: real rectangles sweep that lower corner up and away so the rim clears the side of the nose (straight, it ran
+ * into the nose and seating pushed the whole frame 2 cm off the face). */
+function outline(w, h, corner, path = new THREE.Shape(), nasal = 0) {
   const rx = (w / 2) * corner, ry = (h / 2) * corner, x = w / 2, y = h / 2;
   if (corner >= 1) return path.absellipse(0, 0, x, y, 0, Math.PI * 2, false), path;
-  path.moveTo(-x + rx, -y);
-  path.lineTo(x - rx, -y);
-  path.quadraticCurveTo(x, -y, x, -y + ry);
+  const cut = (side) => (nasal === side ? [w * 0.3, h * 0.55] : [rx, ry]); // an elliptical sweep (a quadratic hugs the corner)
+  const [[lx, ly], [rxr, ryr]] = [cut(-1), cut(1)]; // lower-left, lower-right corners
+  path.moveTo(-x + lx, -y);
+  path.lineTo(x - rxr, -y);
+  if (nasal === 1) path.absellipse(x - rxr, -y + ryr, rxr, ryr, -Math.PI / 2, 0, false);
+  else path.quadraticCurveTo(x, -y, x, -y + ryr);
   path.lineTo(x, y - ry);
   path.quadraticCurveTo(x, y, x - rx, y);
   path.lineTo(-x + rx, y);
   path.quadraticCurveTo(-x, y, -x, y - ry);
-  path.lineTo(-x, -y + ry);
-  path.quadraticCurveTo(-x, -y, -x + rx, -y);
+  path.lineTo(-x, -y + ly);
+  if (nasal === -1) path.absellipse(-x + lx, -y + ly, lx, ly, Math.PI, Math.PI * 1.5, false);
+  else path.quadraticCurveTo(-x, -y, -x + lx, -y);
   return path;
 }
 
@@ -82,9 +88,13 @@ function build(id, f) {
   const [lw, lh] = f.lens.map(mm), rim = mm(f.rim), depth = mm(f.depth);
   const lensX = (lw + mm(f.bridge)) / 2, lensY = -lh * 0.12; // lens centres sit a little below the bridge contact
   const k = formK(lensX); // the front curves back around the face
+  // Acetate rims are narrower on the nose side, so the front rests on the nose near the eyes, not out on its ridge.
+  const nrim = f.finish === 'gold' ? rim : rim * 0.55;
   const rimGeo = (x) => {
-    const s = outline(lw + 2 * rim, lh + 2 * rim, f.corner);
-    s.holes.push(outline(lw, lh, f.corner, new THREE.Path()));
+    const n = -Math.sign(x); // the nose is towards x = 0
+    const outer = outline(lw + rim + nrim, lh + 2 * rim, f.corner, undefined, n).getPoints(f.corner >= 1 ? 48 : 24); // ellipses get 2× (96, as before: polished metal shows facets)
+    const s = new THREE.Shape(outer.map((p) => p.setX(p.x - (n * (rim - nrim)) / 2))); // centred away from the nose
+    s.holes.push(outline(lw, lh, f.corner, new THREE.Path(), n));
     // Rounded profile: polished acetate and metal rims have no sharp front edge.
     return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelThickness: depth * 0.3, bevelSize: rim * 0.3, bevelSegments: 3, curveSegments: 48 })
       .translate(x, lensY, -depth / 2);
@@ -95,7 +105,7 @@ function build(id, f) {
   const band = () => {
     // Ends in the middle of the rim at that height: the lens opening's inner edge is further out on an oval.
     const edge = mm(f.bridge) / 2 + (f.corner >= 1 ? (lw / 2) * (1 - Math.sqrt(1 - 0.4 ** 2)) : 0);
-    const xe = edge - rim / 2, y0 = lensY + lh * 0.2, t = rim + mm(1.6), rise = mm(2.5);
+    const xe = edge - nrim / 2, y0 = lensY + lh * 0.2, t = rim + mm(1.6), rise = mm(2.5);
     const s = new THREE.Shape()
       .moveTo(-xe, y0 - t / 2)
       .quadraticCurveTo(0, y0 - t / 2 + 2 * rise, xe, y0 - t / 2)
@@ -139,7 +149,7 @@ function build(id, f) {
     return n.addChild(node(side > 0 ? 'ear_L' : 'ear_R', [0, -mm(2), -armLen]));
   };
 
-  const lensMesh = (x) => mesh('lens', wrap(new THREE.ShapeGeometry(outline(lw + rim * 0.6, lh + rim * 0.6, f.corner), 64), k, x), lens);
+  const lensMesh = (x) => mesh('lens', wrap(new THREE.ShapeGeometry(outline(lw + rim * 0.6, lh + rim * 0.6, f.corner, undefined, -Math.sign(x)), 64), k, x), lens);
   const scene = doc.createScene('glasses')
     .addChild(node('front', [0, 0, 0], mesh('front', wrap(front, k), frame)))
     .addChild(node('lens_L', [lensX, lensY, formZ(k, lensX)], lensMesh(lensX)))
@@ -165,6 +175,6 @@ function build(id, f) {
 mkdirSync('assets-src', { recursive: true });
 for (const [id, f] of Object.entries(FRAMES)) {
   await new NodeIO().registerExtensions([KHRMaterialsClearcoat, KHRMaterialsTransmission, KHRMaterialsVolume]).write(`assets-src/${id}.glb`, build(id, f));
-  execFileSync('sh', ['tools/optimize.sh', `assets-src/${id}.glb`, `public/frames/${id}/v5.glb`], { stdio: ['ignore', 'ignore', 'inherit'] });
-  console.log(`public/frames/${id}/v5.glb`);
+  execFileSync('sh', ['tools/optimize.sh', `assets-src/${id}.glb`, `public/frames/${id}/v6.glb`], { stdio: ['ignore', 'ignore', 'inherit'] });
+  console.log(`public/frames/${id}/v6.glb`);
 }

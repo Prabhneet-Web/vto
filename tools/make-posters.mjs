@@ -1,5 +1,5 @@
 // Product thumbnails for the frame carousel, rendered from the frame GLBs themselves (so they always match):
-//   node tools/make-posters.mjs public/frames/<id>/v5.glb …   →   public/frames/<id>/v5.png (transparent, 3/4 view)
+//   node tools/make-posters.mjs public/frames/<id>/v6.glb …   →   public/frames/<id>/v6.png (transparent, 3/4 view)
 import { readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 

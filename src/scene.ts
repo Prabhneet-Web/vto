@@ -134,10 +134,20 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   let faceMesh: THREE.Mesh | undefined;
   let canonical: Float32Array | undefined; // its original vertices: MediaPipe's canonical face, landmark order
+  // The face hides what's behind it 6 mm further back than MediaPipe's mesh: beside the nose that coarse mesh spans the
+  // hollow where real rims sit (seat()), and would cut them off. Temples behind the head and the far rim behind the
+  // nose on a turned head are centimetres deep: still hidden.
+  const faceDepth = depthOnly.clone();
+  faceDepth.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace(
+      '#include <project_vertex>',
+      '#include <project_vertex>\nmvPosition.xyz += normalize(mvPosition.xyz) * 0.6;\ngl_Position = projectionMatrix * mvPosition;',
+    );
+  };
   const faceReady = loader.loadAsync(OCCLUDER).then(({ scene: face }) => {
     face.traverse((o) => {
       if (o instanceof THREE.Mesh) {
-        o.material = depthOnly;
+        o.material = faceDepth;
         o.renderOrder = -1;
         faceMesh = o;
       }
@@ -149,7 +159,10 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
 
   // Physical seating, once per frame choice / size change (~400 rays × 898 triangles), never per video frame:
   //  - the frame settles back onto the face until its closest point (usually the bridge on the nose) touches it,
-  //    1 mm off, and never passes through it;
+  //    1 mm off. Beside the nose, below the bridge, MediaPipe's coarse mesh spans the hollow between nose and eye
+  //    where real rims sit, so there a frame may sit up to 5 mm inside it (and faceDepth shows it). The strict rule
+  //    pushed frames built from real shop photos 5–7 mm off the face (lenses ~2 cm from the eyes); their bridges
+  //    need ~2 mm;
   //  - each temple turns about its hinge until it meets the side of the head at the ear, instead of sticking out.
   // ponytail: canonical face and an ellipsoid head, widened to the measured face; per-person nose shape would need
   // MediaPipe's metric face mesh.
@@ -161,6 +174,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   const shellX = (y: number, z: number) => // the head ellipsoid's half-width at height y, depth z
     shell.scale.x * Math.sqrt(Math.max(0, 1 - ((y - shell.position.y) / shell.scale.y) ** 2 - ((z - shell.position.z) / shell.scale.z) ** 2));
   let seatedFor = '';
+  let lastHead: [ArrayLike<number>, number] | undefined; // re-seats a newly chosen frame without waiting for a new head
   const seat = (offsetCm: number[]) => {
     glasses.position.copy(SEAT).add(new THREE.Vector3().fromArray(offsetCm));
     const frame = glasses.children[0];
@@ -176,7 +190,8 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
         v.fromBufferAttribute(pos, i).applyMatrix4(toHead);
         ray.set(new THREE.Vector3(v.x, v.y, 50), new THREE.Vector3(0, 0, -1));
         const hit = ray.intersectObject(faceMesh!, false)[0];
-        if (hit) push = Math.max(push, hit.point.z + 0.1 - v.z);
+        const hollow = Math.abs(v.x) < 1.6 && v.y < glasses.position.y - 0.6; // beside the nose, below the bridge
+        if (hit) push = Math.max(push, hit.point.z + (hollow ? -0.5 : 0.1) - v.z);
       }
     });
     if (Number.isFinite(push)) glasses.position.z += push;
@@ -552,6 +567,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       await faceReady;
       seatFit = fit.offsetCm;
       seatedFor = '';
+      if (lastHead) this.setHead(...lastHead); // a photo sets the head once: seat the new frame now
       this.setTint(tint);
     },
 
@@ -559,7 +575,8 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     setFit(fit: { offsetCm: number[]; tiltDeg: number }) {
       tilt(fit.tiltDeg);
       seatFit = fit.offsetCm;
-      seatedFor = ''; // re-seat on the next setHead
+      seatedFor = '';
+      if (lastHead) this.setHead(...lastHead);
     },
 
     setContactOpacity: contacts.setOpacity,
@@ -617,6 +634,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     },
 
     setHead(matrix: ArrayLike<number>, fitScale: number) {
+      lastHead = [matrix, fitScale];
       glasses.scale.setScalar(100 * fitScale); // GLB metres → MediaPipe cm, then true-to-size
       const key = `${glasses.children[0]?.uuid}:${fitScale.toFixed(3)}`;
       if (key !== seatedFor) {
@@ -659,6 +677,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
 
     hideHead() {
       head.visible = false;
+      lastHead = undefined; // no face: a new frame waits for one
     },
 
     showGlasses(on: boolean) {
