@@ -104,9 +104,39 @@ if (holes.length < 2) {
   process.exit(2);
 }
 
+// Seen through clear lenses, the open arms run back from the hinges into each opening as dark curves. Lens openings
+// are convex (round, oval, square, rectangular), so anything poking into one is an arm: each opening is filled out to
+// its convex outline, and the arm pixels inside it leave the front.
+for (const hole of holes) {
+  const rows = new Map();
+  for (let i = 0; i < w * h; i++) {
+    if (bgLabel[i] !== hole.id) continue;
+    const [x, y] = [i % w, (i / w) | 0];
+    const r = rows.get(y);
+    rows.set(y, r ? [Math.min(r[0], x), Math.max(r[1], x)] : [x, x]);
+  }
+  const pts = [...rows].flatMap(([y, [a, b]]) => [[a, y], [b, y]]).sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = (list) => list.reduce((hull, p) => {
+    while (hull.length > 1 && cross(hull[hull.length - 2], hull[hull.length - 1], p) <= 0) hull.pop();
+    return [...hull, p];
+  }, []);
+  const hull = [...half(pts).slice(0, -1), ...half([...pts].reverse()).slice(0, -1)]; // monotone chain
+  for (let y = hole.minY; y <= hole.maxY; y++) {
+    const xs = [];
+    for (let k = 0; k < hull.length; k++) {
+      const [a, b] = [hull[k], hull[(k + 1) % hull.length]];
+      if ((a[1] <= y && b[1] > y) || (b[1] <= y && a[1] > y)) xs.push(a[0] + ((y - a[1]) * (b[0] - a[0])) / (b[1] - a[1]));
+    }
+    if (xs.length < 2) continue;
+    for (let x = Math.ceil(Math.min(...xs)); x <= Math.floor(Math.max(...xs)); x++) [fg[y * w + x], bgLabel[y * w + x]] = [0, hole.id];
+  }
+}
+
 let rimMm = 3; // the rim's width beside the lens, measured below
-// Shop photos show the arms' first few centimetres at the sides: keep the front only to the rims' outer edges plus
-// an end piece (~3 mm); our own arms replace the rest.
+// In a straight-on shop photo the arms run back behind the front, so everything is front: end pieces and hinges
+// (checked against stated frame widths on real shop photos: within 1 mm). Anything sticking out more than 10 mm past
+// a rim is an arm seen from the side, and goes: our own arms replace it.
 {
   const mmPx = ((holes[1].minX + holes[1].maxX) / 2 - (holes[0].minX + holes[0].maxX) / 2) / (lensMm + bridgeMm); // pixels per mm
   const rimOut = (hole, step) => {
@@ -117,7 +147,7 @@ let rimMm = 3; // the rim's width beside the lens, measured below
   };
   const [outL, outR] = [rimOut(holes[0], -1), rimOut(holes[1], 1)];
   rimMm = Math.min(holes[0].minX - outL, outR - holes[1].maxX) / mmPx;
-  const [left, right] = [outL - 3 * mmPx, outR + 3 * mmPx];
+  const [left, right] = [outL - 10 * mmPx, outR + 10 * mmPx];
   for (let i = 0; i < w * h; i++) if (i % w < left || i % w > right) fg[i] = 0;
 }
 
@@ -300,7 +330,7 @@ for (let y = minY; y <= maxY; y++) for (let x = maxX; x > maxX - 3; x--) if (fg[
 const [holeTop, holeH] = [Math.min(holes[0].minY, holes[1].minY), Math.max(holes[0].maxY, holes[1].maxY) - Math.min(holes[0].minY, holes[1].minY)];
 const stub = widest.filter((y) => y < holeTop + 0.4 * holeH);
 const hingeY = toM([0, stub.length ? median(stub) : holeTop + 0.28 * holeH]).y;
-const hingeX = half + toM([minX + (maxX - minX) / 2, 0]).x - 0.0015;
+const hingeX = half + toM([minX + (maxX - minX) / 2, 0]).x - 0.003; // just inside the front's end
 const arm = metal
   ? new THREE.CylinderGeometry(armW / 2, armW / 2, armLen, 10).rotateX(Math.PI / 2).translate(0, 0, -armLen / 2 - 0.002)
   : new THREE.BoxGeometry(armW, armH, armLen).translate(0, 0, -armLen / 2 - 0.002);
