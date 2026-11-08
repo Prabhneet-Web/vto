@@ -26,6 +26,7 @@ npm run test:e2e      # browser tests (headless Chrome, fake camera playing real
 **What the browser tests cover:**
 - `privacy`: only our domain is contacted, nothing is uploaded, no security-policy errors, and the camera is released on close, even after a quality drop.
 - `tracking`: real-face tracking and a plausible size.
+- `laptop`: a landscape webcam places the face at its true distance.
 - `steadiness`: at most 1 px of jitter.
 - `modes`: the 180° view, save, photo mode and the tune panel.
 - `contacts`: coloured lenses.
@@ -35,7 +36,7 @@ npm run test:e2e      # browser tests (headless Chrome, fake camera playing real
 
 **URL options:**
 - `?sku=…`: open on a given product.
-- `?stats`: performance overlay with fps, tracking time, size and jitter.
+- `?stats`: performance overlay with fps, tracking time, size, distance to the camera and jitter.
 - `?tune`: seating panel.
 - `?delegate=CPU` and `?res=480`: phone-test variants.
 

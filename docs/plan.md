@@ -162,7 +162,7 @@ Every model passes the same gate: gltf-validator, a check that the named parts a
 **Built and tested:** M0, M1, M1.5 and M2. The M5 tools are ready (see README status).
 
 **Test setup:**
-- 6 unit tests and 13 browser tests (Chrome plus Safari's WebKit), all passing.
+- 7 unit tests and 14 browser tests (Chrome plus Safari's WebKit), all passing.
 - The browser tests run headless Chrome, with a fake camera playing real-face clips made from MediaPipe's own test portrait. One clip is a 3D head turn rendered on MediaPipe's canonical face.
 - The in-app path was tested on an Android 16 emulator, through Flutter's WebView.
 
@@ -183,9 +183,10 @@ Every model passes the same gate: gltf-validator, a check that the named parts a
 14. **iPhone compatibility.** `OffscreenCanvas` (Safari 16.4+) was replaced with a normal canvas, and the minimum is now stated as iOS 15, because WebGL 2 arrived in iOS 15.
 15. **Browser tests run in Safari's engine (WebKit) too.** Photo mode, glasses and contacts all pass with no security-policy errors.
 16. **Leaving and returning to the page:** the camera turns off while hidden and resumes with one frame loop. A generation guard stops any stale frame callback (Safari may fire one after a restart). This is tested.
+17. **Laptop webcams placed the face too close.** MediaPipe assumes a 63° vertical camera, but a 16:9 webcam sees about 41°, so faces came out about 40% too close (32 cm instead of 51.5 cm on the test clip), which exaggerated perspective and made the arms converge. Landscape and square images are now letterboxed to 63° before tracking, with landmarks mapped back, and the 3D camera uses the true angle. A laptop clip with a known distance guards it (51.4 cm measured). Portrait phones are unchanged.
 
 **Known limits and next steps:**
-- **Landscape webcams (laptops).** MediaPipe assumes a 63° vertical field of view, so landscape frames get exaggerated perspective and the arms converge too much. Fix after real-device data: pad the frame to the true field of view.
+- **Laptop webcams** assume a 75° diagonal view (fix 17). Calibrate on 2–3 real laptops: sit with your eyes a taped 50 cm from the camera, open `?stats`, and read "eyes … cm away". If it's off, adjust `TAN_HALF_DIAG` in `src/fit.ts`.
 - **Full physical placement** (pads resting on the nose sides, arms bent to the ears) waits for real frames and real faces to tune against. Depth seating is already in.
 - **Quality levels** now step down when slow and back up after 10 good seconds. A level that fails twice is never retried.
 - **Skin shadows** wait for a patent review (Ditto US10013796).

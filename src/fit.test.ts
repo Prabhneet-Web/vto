@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { faceWidthMm, fitBand, fitScale, median, pdMm, project, type P } from './fit';
+import { eyeDistanceCm, faceWidthMm, fitBand, fitScale, median, pdMm, project, tanHalfFov, type P } from './fit';
 
 const W = 1280, H = 720;
 const AHEAD_60CM = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -60, 1]; // head 60 cm in front, facing the camera
@@ -17,10 +17,18 @@ function face(iris: number, pd = 100): P[] {
   return p;
 }
 
-test('project: canonical origin lands at the image centre; matches MediaPipe focal length', () => {
+test('project: canonical origin lands at the image centre; MediaPipe focal length on phones, 75° diagonal on laptops', () => {
   expect(project(AHEAD_60CM, [0, 0, 0], W, H)).toEqual({ x: 640, y: 360 });
-  const f = H / 2 / Math.tan((31.5 * Math.PI) / 180);
-  expect(project(AHEAD_60CM, [6, 0, 0], W, H).x).toBeCloseTo(640 + (f * 6) / 60, 9);
+  const phone = 1280 / 2 / Math.tan((31.5 * Math.PI) / 180); // portrait 720×1280: MediaPipe's own 63° camera
+  expect(project(AHEAD_60CM, [6, 0, 0], 720, 1280).x).toBeCloseTo(360 + (phone * 6) / 60, 9);
+  expect(tanHalfFov(820, 1024)).toBe(tanHalfFov(720, 1280)); // 4:5 photos too
+  const laptop = Math.hypot(W, H) / 2 / Math.tan((37.5 * Math.PI) / 180); // landscape: f from the diagonal
+  expect(project(AHEAD_60CM, [6, 0, 0], W, H).x).toBeCloseTo(640 + (laptop * 6) / 60, 9);
+});
+
+test('eyeDistanceCm: canonical eyes 60 cm − 3.47 cm away, ×1.1 for a 10% larger face', () => {
+  expect(eyeDistanceCm(AHEAD_60CM, 1)).toBeCloseTo(Math.hypot(2.624618, 60 - 3.465663), 9);
+  expect(eyeDistanceCm(AHEAD_60CM, 1.1)).toBeCloseTo(1.1 * Math.hypot(2.624618, 60 - 3.465663), 9);
 });
 
 test('fitScale: 1 for a canonical-size face, 63/57 when the eyes span 57 mm of real face', () => {

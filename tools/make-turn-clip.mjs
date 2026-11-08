@@ -1,13 +1,21 @@
-// Test clip with a real 3D head turn, for the 180° view and arm occlusion. No freely licensed head-turn
-// footage exists, so: MediaPipe's test portrait projected onto its canonical face mesh (UVs from MediaPipe's
-// own expected landmarks for that photo), rendered turning ±35° at 720×1280 through MediaPipe's 63° camera.
-// Writes tests/fixtures/turn.mjpeg (6 s, 30 fps; Chrome loops it) and turn-yaw.json (ground truth, degrees).
+// Synthetic 3D-head clips. No freely licensed head-turn footage exists, so: MediaPipe's test portrait projected
+// onto its canonical face mesh (UVs from MediaPipe's own expected landmarks for that photo), rendered through a
+// known camera at a known distance:
+//  - tests/fixtures/turn.mjpeg: phone selfie, 720×1280 through MediaPipe's 63° camera, 42 cm, turning ±35°
+//    (6 s, 30 fps; Chrome loops it), for the 180° view and arm occlusion. turn-yaw.json: ground truth, degrees.
+//  - tests/fixtures/laptop.mjpeg: laptop webcam, 1280×720 with a 75° diagonal view, 55 cm, still (3 s).
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 
-const OUT = 'tests/fixtures/turn.mjpeg';
-if (existsSync(OUT)) process.exit(0);
+const FPS = 30;
+const turnYaws = Array.from({ length: FPS * 6 }, (_, i) => (i < FPS ? 0 : 35 * Math.sin((2 * Math.PI * (i - FPS)) / (FPS * 2.5))));
+const laptopFov = 2 * Math.atan((Math.tan((37.5 * Math.PI) / 180) * 720) / Math.hypot(1280, 720)) * (180 / Math.PI);
+const clips = [
+  { out: 'tests/fixtures/turn.mjpeg', w: 720, h: 1280, fov: 63, pos: [0, 3, -42], yaws: turnYaws }, // a little above centre
+  { out: 'tests/fixtures/laptop.mjpeg', w: 1280, h: 720, fov: laptopFov, pos: [0, -2, -55], yaws: Array(FPS * 3).fill(0) }, // camera above the screen
+].filter((c) => !existsSync(c.out));
+if (!clips.length) process.exit(0);
 
 const OBJ = 'https://raw.githubusercontent.com/google-ai-edge/mediapipe/29d3038de5e0532868b2e982ce3d5b5c9757c8f7/mediapipe/modules/face_geometry/data/canonical_face_model.obj';
 const LANDMARKS = 'https://storage.googleapis.com/mediapipe-assets/portrait_expected_face_landmarks_with_attention.pbtxt';
@@ -29,9 +37,6 @@ const xs = [...pbtxt.matchAll(/\bx:\s*([-\d.e]+)/g)].map((m) => Number(m[1]));
 const ys = [...pbtxt.matchAll(/\by:\s*([-\d.e]+)/g)].map((m) => Number(m[1]));
 const uv = xs.slice(0, 468).flatMap((x, i) => [x, 1 - ys[i]]);
 
-const FPS = 30, SECONDS = 6;
-const yaws = Array.from({ length: FPS * SECONDS }, (_, i) => (i < FPS ? 0 : 35 * Math.sin((2 * Math.PI * (i - FPS)) / (FPS * 2.5))));
-
 const files = {
   '/index.html': ['text/html', '<!doctype html><body style="margin:0;background:#3a3633">'],
   '/three.module.js': ['text/javascript', readFileSync('node_modules/three/build/three.module.js')],
@@ -45,33 +50,35 @@ await page.route('http://clip.local/**', (route) => {
   route.fulfill({ contentType, body });
 });
 await page.goto('http://clip.local/index.html');
-const frames = await page.evaluate(async ({ positions, index, uv, yaws }) => {
-  const THREE = await import('http://clip.local/three.module.js');
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setSize(720, 1280);
-  document.body.append(renderer.domElement);
-  const map = await new THREE.TextureLoader().loadAsync('http://clip.local/portrait.jpg');
-  map.colorSpace = THREE.SRGBColorSpace;
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geo.setIndex(index);
-  const face = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide }));
-  face.position.set(0, 3, -42); // ~42 cm away, a little above centre, like a phone selfie
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x3a3633);
-  scene.add(face);
-  const camera = new THREE.PerspectiveCamera(63, 720 / 1280, 1, 1000);
-  const out = [];
-  for (const yaw of yaws) {
-    face.rotation.y = THREE.MathUtils.degToRad(yaw);
-    renderer.render(scene, camera);
-    out.push(renderer.domElement.toDataURL('image/jpeg', 0.9).split(',')[1]);
-  }
-  return out;
-}, { positions, index, uv, yaws });
+for (const clip of clips) {
+  const frames = await page.evaluate(async ({ positions, index, uv, clip: { w, h, fov, pos, yaws } }) => {
+    const THREE = await import('http://clip.local/three.module.js');
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(w, h);
+    document.body.append(renderer.domElement);
+    const map = await new THREE.TextureLoader().loadAsync('http://clip.local/portrait.jpg');
+    map.colorSpace = THREE.SRGBColorSpace;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(index);
+    const face = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide }));
+    face.position.set(...pos);
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x3a3633);
+    scene.add(face);
+    const camera = new THREE.PerspectiveCamera(fov, w / h, 1, 1000);
+    const out = [];
+    for (const yaw of yaws) {
+      face.rotation.y = THREE.MathUtils.degToRad(yaw);
+      renderer.render(scene, camera);
+      out.push(renderer.domElement.toDataURL('image/jpeg', 0.9).split(',')[1]);
+    }
+    renderer.domElement.remove();
+    return out;
+  }, { positions, index, uv, clip });
+  writeFileSync(clip.out, Buffer.concat(frames.map((b64) => Buffer.from(b64, 'base64'))));
+  if (clip.yaws === turnYaws) writeFileSync('tests/fixtures/turn-yaw.json', JSON.stringify(turnYaws.map((y) => Math.round(y * 10) / 10)));
+  console.log(`${clip.out}: ${frames.length} frames`);
+}
 await browser.close();
-
-writeFileSync(OUT, Buffer.concat(frames.map((b64) => Buffer.from(b64, 'base64'))));
-writeFileSync('tests/fixtures/turn-yaw.json', JSON.stringify(yaws.map((y) => Math.round(y * 10) / 10)));
-console.log(`${OUT}: ${frames.length} frames`);

@@ -3,6 +3,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createContacts } from './contacts';
+import { tanHalfFov } from './fit';
 
 const OCCLUDER = '/models/face-occluder-v1.glb';
 
@@ -28,6 +29,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   pmrem.dispose();
 
   // MediaPipe's own virtual camera (face_geometry_from_landmarks_graph.cc): 63° vertical, 1 to 10,000 cm.
+  // Landscape images get the narrower angle MediaPipe was letterboxed to (tanHalfFov, main.ts track()).
   const camera = new THREE.PerspectiveCamera(63, 1, 1, 10000);
   const head = new THREE.Group();
   head.matrixAutoUpdate = false;
@@ -167,6 +169,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     if (canvas.width !== w || canvas.height !== h) {
       renderer.setSize(w, h, false); // video size changes when the phone rotates
       camera.aspect = w / h;
+      camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(tanHalfFov(w, h)));
       camera.updateProjectionMatrix();
     }
     matchLight(now, source === video ? 0.3 : 1);

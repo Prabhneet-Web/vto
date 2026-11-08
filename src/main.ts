@@ -1,7 +1,7 @@
 import { FaceLandmarker, FilesetResolver, type NormalizedLandmark } from '@mediapipe/tasks-vision';
 import { createBridge, type Message } from './bridge';
 import { type Contact, type Frame, loadCatalog } from './catalog';
-import { faceWidthMm, type FitBand, fitBand, fitScale, median, type P, pdMm, project } from './fit';
+import { eyeDistanceCm, faceWidthMm, type FitBand, fitBand, fitScale, median, type P, pdMm, project, TAN_HALF_FOV, tanHalfFov } from './fit';
 import { createScene, type Tint } from './scene';
 import './style.css';
 
@@ -117,6 +117,23 @@ const getTracker = () =>
       }),
     )
     .then((t) => (tracker = t)));
+
+// MediaPipe assumes a 63° vertical camera. Laptop webcams see far less, so it would put the face too close:
+// exaggerated perspective, arms converging. Letterboxing the image (black bars) to 63° makes its assumption true;
+// landmarks are mapped back to the image. Portrait phones go straight through (no bars).
+const padded = document.createElement('canvas');
+const padCtx = padded.getContext('2d', { alpha: false })!; // opaque: bars are black
+function track(image: HTMLVideoElement | ImageBitmap, w: number, h: number, now?: number) {
+  const bar = Math.round(((TAN_HALF_FOV / tanHalfFov(w, h) - 1) * h) / 2);
+  if (bar) {
+    if (padded.width !== w || padded.height !== h + 2 * bar) [padded.width, padded.height] = [w, h + 2 * bar];
+    padCtx.drawImage(image, 0, bar);
+  }
+  const input = bar ? padded : image;
+  const result = now === undefined ? tracker.detect(input) : tracker.detectForVideo(input, now);
+  const points = result.faceLandmarks[0]?.map((p) => (bar ? { ...p, y: (p.y * (h + 2 * bar) - bar) / h } : p));
+  return { points, m: points && Array.from(result.facialTransformationMatrixes[0].data) };
+}
 
 // ---------- client catalogue and host bridge ----------
 
@@ -253,15 +270,14 @@ function loop(gen: number) {
 
   // Quality level 2 tracks every other frame and reuses the last head position in between.
   if (level < 2 || frameNo % 2) {
-    const result = tracker.detectForVideo(video, now);
+    const { videoWidth: w, videoHeight: h } = video;
+    const { points, m } = track(video, w, h, now);
     win.trackMs += performance.now() - now;
     win.tracked++;
-    const points = result.faceLandmarks[0];
-    if (points) {
-      lastM = Array.from(result.facialTransformationMatrixes[0].data);
+    if (points && m) {
+      lastM = m;
       lastSeen = now;
       win.found++;
-      const { videoWidth: w, videoHeight: h } = video;
       win.bridge.push(project(lastM, BRIDGE, w, h)); // steadiness of the glasses, in video pixels
       win.iris.push({ x: points[468].x * w, y: points[468].y * h }); // and of the contact lenses
       measure(points, lastM);
@@ -337,7 +353,9 @@ function report(now: number) {
     $('stats').textContent = [
       `${fps.toFixed(1)} fps · min ${minFps === Infinity ? '–' : minFps.toFixed(1)} · tracking ${(win.trackMs / Math.max(win.tracked, 1)).toFixed(1)} ms · work ${workMs.toFixed(1)} ms`,
       `face ${Math.round((100 * win.found) / Math.max(win.tracked, 1))}% · ${video.videoWidth}×${video.videoHeight} · ${delegate} · level ${level} · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`,
-      pd ? `PD ${pd.toFixed(1)} mm (near) · face ${faceMm.toFixed(0)} mm · frame scale ${scale.toFixed(3)}` : 'measuring size: look straight at the camera',
+      pd
+        ? `PD ${pd.toFixed(1)} mm (near) · face ${faceMm.toFixed(0)} mm · frame scale ${scale.toFixed(3)} · eyes ${lastM ? eyeDistanceCm(lastM, scale).toFixed(0) : '–'} cm away`
+        : 'measuring size: look straight at the camera',
       `jitter (hold still) glasses ${rms(win.bridge).toFixed(2)} px · eyes ${rms(win.iris).toFixed(2)} px`,
     ].join('\n');
   }
@@ -422,10 +440,8 @@ async function usePhoto(file: File) {
       image.close();
       image = small;
     }
-    const result = tracker.detect(image);
-    const points = result.faceLandmarks[0];
-    if (!points) return say('No face found. Try a clear, front-facing photo.');
-    const m = Array.from(result.facialTransformationMatrixes[0].data);
+    const { points, m } = track(image, image.width, image.height);
+    if (!points || !m) return say('No face found. Try a clear, front-facing photo.');
     const px = toPx(points, image.width, image.height);
     scale = fitScale(px, m, image.width, image.height);
     [pd, faceMm] = [pdMm(px), faceWidthMm(px, m, image.width, image.height, scale)];
