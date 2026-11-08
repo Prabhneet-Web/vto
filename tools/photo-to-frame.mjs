@@ -338,7 +338,7 @@ const arm = metal
   ? new THREE.CylinderGeometry(armW / 2, armW / 2, armLen, 10).rotateX(Math.PI / 2).translate(0, 0, -armLen / 2 - 0.002)
   : new THREE.BoxGeometry(armW, armH, armLen).translate(0, 0, -armLen / 2 - 0.002);
 const armMesh = mesh('temple', arm, armMat);
-const hingeMesh = mesh('hinge', new THREE.CylinderGeometry(0.001, 0.001, armH + 0.001, 12), steel);
+const hingeMesh = mesh('hinge', new THREE.CylinderGeometry(0.001, 0.001, armH + 0.001, 12), metal ? armMat : steel); // metal hinges match the frame
 const yaw = (a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a).toArray();
 for (const side of [1, -1]) {
   const t = node(side > 0 ? 'temple_L' : 'temple_R', [side * hingeX, hingeY, -depth + formZ(k, hingeX)], armMesh).setRotation(yaw(-side * THREE.MathUtils.degToRad(8)));

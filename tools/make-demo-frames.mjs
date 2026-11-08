@@ -1,6 +1,6 @@
 // Demo frames that follow the GLB contract (metres, +Y up, front faces +Z, origin at the bridge contact point,
 // named parts, empty pad_/ear_ contact nodes), one per material family, until real CAD-based frames arrive (M3).
-// Each is compressed and checked by tools/optimize.sh into public/frames/<id>/v6.glb. Fronts wrap 5° (face-form.mjs).
+// Each is compressed and checked by tools/optimize.sh into public/frames/<id>/v7.glb. Fronts wrap 5° (face-form.mjs).
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import * as THREE from 'three';
@@ -139,7 +139,7 @@ function build(id, f) {
   const temple = mesh('temple', arm, frame);
   const tipMesh = f.finish === 'gold' ? mesh('tip', new THREE.CylinderGeometry(mm(1.8), mm(1.4), mm(40), 12).rotateX(Math.PI / 2).translate(0, 0, -armLen - mm(10)), tip) : undefined;
   const yaw = (a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a).toArray();
-  const hingeMesh = mesh('hinge', new THREE.CylinderGeometry(mm(metal ? 0.9 : 1.1), mm(metal ? 0.9 : 1.1), armH + mm(metal ? 1.5 : 0.6), 12), steel);
+  const hingeMesh = mesh('hinge', new THREE.CylinderGeometry(mm(metal ? 0.9 : 1.1), mm(metal ? 0.9 : 1.1), armH + mm(metal ? 1.5 : 0.6), 12), metal ? frame : steel); // metal hinges are the frame's own metal
   const templeNode = (side) => {
     // Hinge just inside the rim's outer edge and behind it, so the temple's flat front end never shows.
     const x = side * (metal ? hingeX - armW / 2 : hingeX + mm(0.5));
@@ -175,6 +175,6 @@ function build(id, f) {
 mkdirSync('assets-src', { recursive: true });
 for (const [id, f] of Object.entries(FRAMES)) {
   await new NodeIO().registerExtensions([KHRMaterialsClearcoat, KHRMaterialsTransmission, KHRMaterialsVolume]).write(`assets-src/${id}.glb`, build(id, f));
-  execFileSync('sh', ['tools/optimize.sh', `assets-src/${id}.glb`, `public/frames/${id}/v6.glb`], { stdio: ['ignore', 'ignore', 'inherit'] });
-  console.log(`public/frames/${id}/v6.glb`);
+  execFileSync('sh', ['tools/optimize.sh', `assets-src/${id}.glb`, `public/frames/${id}/v7.glb`], { stdio: ['ignore', 'ignore', 'inherit'] });
+  console.log(`public/frames/${id}/v7.glb`);
 }

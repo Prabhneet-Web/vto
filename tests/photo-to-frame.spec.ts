@@ -21,7 +21,7 @@ test('photo to frame: a product photo and its size rebuild the frame at true siz
     const hinge = node('temple_L').getWorldTranslation();
     return { width: (front.max[0] - front.min[0]) * 1000, lensX: lens[0] * 1000, lensDrop: (front.max[1] - lens[1]) * 1000, lensBack: -lens[2] * 1000, hingeBack: -hinge[2] * 1000 };
   };
-  const [rebuilt, original] = [await parts(out), await parts('public/frames/oval-tortoise/v6.glb')];
+  const [rebuilt, original] = [await parts(out), await parts('public/frames/oval-tortoise/v7.glb')];
   console.log({ rebuilt, original });
   expect(Math.abs(rebuilt.lensX - original.lensX)).toBeLessThan(0.5); // mm: lens centres (lens + bridge): the scale
   expect(Math.abs(rebuilt.lensDrop - original.lensDrop)).toBeLessThan(1); // mm: lens centre below the front's top edge
