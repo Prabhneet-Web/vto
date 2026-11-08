@@ -196,4 +196,8 @@ export function glassesOnFace(luma: (x: number, y: number) => number, p: readonl
   const e = glassesEdges(luma, p, w, h);
   return Math.max(e.right, e.left) > GLASSES_RIM || e.bridge > GLASSES_BRIDGE;
 }
-const GLASSES_RIM = 0.35, GLASSES_BRIDGE = 0.4; // calibration knobs: band contrast, relative to the skin around it
+// Calibration knobs: band contrast, relative to the skin around it. On real photos (Nov 2026, openly licensed): 16 faces
+// without glasses scored ≤ 0.10 (rim) and ≤ 0.18 (bridge, a strongly side-lit nose); 26 with glasses: 22 above these
+// (was 18 at 0.35 / 0.4). Missed: two faces in one photo, someone lying down, two dark frames whose rims fall outside
+// the strips. Live, two checks in a row must agree.
+const GLASSES_RIM = 0.3, GLASSES_BRIDGE = 0.25;
