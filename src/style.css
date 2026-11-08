@@ -39,6 +39,7 @@ main {
 }
 #canvas.whole {
   object-fit: contain;
+  object-position: 50% 30%; /* a little above centre: the controls fall in the space below */
 }
 #canvas.mirror {
   transform: scaleX(-1); /* selfie view; the maths stays unmirrored */
@@ -60,7 +61,7 @@ main {
 }
 #prompt {
   position: absolute;
-  inset: 40% 16px auto;
+  inset: calc(max(8px, env(safe-area-inset-top)) + 56px) 16px auto; /* under the top bar, never over the face */
   margin: auto;
   width: fit-content;
   padding: 8px 14px;
@@ -70,7 +71,7 @@ main {
 }
 #stats {
   position: absolute;
-  inset: calc(max(8px, env(safe-area-inset-top)) + 52px) 8px auto;
+  inset: auto 8px 37%; /* above the controls, below the face */
   margin: 0;
   padding: 6px 8px;
   border-radius: 6px;

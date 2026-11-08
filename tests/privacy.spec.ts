@@ -20,6 +20,9 @@ test('loads only from our origin, uploads nothing, no CSP violations', async ({ 
   await page.getByRole('button', { name: 'Start camera' }).click();
   await expect(page.locator('#stats')).toContainText('fps', { timeout: 60_000 });
   await page.waitForTimeout(3000); // let the frame GLB finish loading
+  // MediaPipe's own usage statistics (sent to Google every minute) are refused before any request is made.
+  const telemetry = await page.evaluate(() => fetch('https://odml.pa.googleapis.com/v1/log', { method: 'POST' }).then(() => 'sent', (e) => String(e)));
+  expect(telemetry).toContain('usage statistics are not sent');
 
   expect(errors).toEqual([]);
   expect(outbound).toEqual([]);

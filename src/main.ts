@@ -5,6 +5,15 @@ import { CANON_FACE_MM, eyeDistanceCm, faceShape, faceWidthMm, hairDown, type Fi
 import { createScene, type Tint } from './scene';
 import './style.css';
 
+// MediaPipe 1.2.2 posts usage statistics (task type, timings; no images) to Google every minute, with no option to
+// turn it off. The page's CSP already blocks it; refusing it here means nothing is even attempted, so "nothing leaves
+// the device" holds by design. ponytail: drop when MediaPipe gets a switch for it.
+const pageFetch = window.fetch.bind(window);
+window.fetch = (input, init) =>
+  /^https:\/\/odml\.pa\.googleapis\.com\//.test(input instanceof Request ? input.url : String(input))
+    ? Promise.reject(new TypeError('usage statistics are not sent'))
+    : pageFetch(input, init);
+
 // URL options: ?sku=… (first frame), ?stats (performance overlay), ?delegate=CPU (default GPU), ?res=480.
 const params = new URLSearchParams(location.search);
 const delegate = params.get('delegate') === 'CPU' ? 'CPU' : 'GPU';
@@ -274,16 +283,30 @@ function showFit() {
 // ---------- live camera ----------
 
 async function startCamera() {
-  const [long, short] = level >= 1 ? [640, 360] : [1280, 720]; // same 16:9 shape: the browser only scales, never crops the view
-  // Ask in the screen's orientation; a landscape request on a portrait phone gets cropped to a square.
-  const [width, height] = innerHeight > innerWidth ? [short, long] : [long, short];
+  // Phones: the front camera's whole 4:3 sensor (its 16:9 modes cut off the sides, which looks zoomed in). Laptops:
+  // 16:9, their webcams' own shape. Asked in the screen's orientation (a landscape request on a portrait phone comes
+  // back cropped). resizeMode 'none': a camera mode as it is, never cropped and scaled by the browser, which narrows
+  // the view and breaks MediaPipe's camera assumption.
+  const portrait = innerHeight > innerWidth;
+  const [long, short] = level >= 1 ? [640, portrait ? 480 : 360] : [1280, portrait ? 960 : 720];
+  const [width, height] = portrait ? [short, long] : [long, short];
   stopCamera(); // a quality change re-opens the camera: release the old stream first, or it stays on
   video.srcObject = await navigator.mediaDevices.getUserMedia({
     audio: false,
-    video: { facingMode: 'user', width: { ideal: width }, height: { ideal: height } },
+    video: { facingMode: 'user', width: { ideal: width }, height: { ideal: height }, resizeMode: 'none' } as MediaTrackConstraints,
   });
   await video.play();
 }
+
+// Fill the screen only when that crops little of the camera's view; otherwise show the whole picture. A tall phone
+// screen would crop ~40% of a 4:3 camera's width: far more zoomed in than the phone's own camera app.
+function fitView() {
+  if (mode === 'photo' || !video.videoWidth) return; // photos are always shown whole
+  const camera = video.videoWidth / video.videoHeight, screen = innerWidth / innerHeight;
+  canvas.classList.toggle('whole', Math.min(camera / screen, screen / camera) < 0.8);
+}
+addEventListener('resize', fitView);
+video.addEventListener('resize', fitView); // the stream's size is known (or changed with the quality level)
 
 function stopCamera() {
   (video.srcObject as MediaStream | null)?.getTracks().forEach((t) => t.stop());
@@ -306,6 +329,7 @@ async function startLive() {
   view.setSource(video);
   canvas.classList.add('mirror');
   canvas.classList.remove('whole');
+  fitView();
   setMode('live');
   say();
   loop(++loopGen);
