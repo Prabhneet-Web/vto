@@ -229,6 +229,8 @@ Every model passes the same gate: gltf-validator, a check that the named parts a
 
 39. **No pinpoint glints on lenses in soft light.** The key light has no size, so each lens showed a perfect white dot (visible in the iPhone screenshots, below the pupils): real indoor lights are broad and show as the room's soft glow. Lens glints now scale with how hard the face's light is (none below 0.6, full at 0.9: sun, bare bulb).
 
+40. **Tried and rejected: the room light's colour from the picture** (grey-world, as ARCore's colour correction does), to warm the glasses in warm light. On MediaPipe's neutrally lit studio portrait it read an 11% red cast from the red curtains and wood shelves. Using only near-grey parts of the picture still couldn't tell it from a truly warm clip. A wrong tint is worse than none, so the glasses take the room's colour only through the soft fill light from above and below.
+
 **Known limits and next steps:**
 - **Photo-built frames** get a standard 5° front curve and standard arms and hinges. They are true to size, outline and colour, but a front photo can't show the real curve or arm design. CAD files or a 3D artist cover those.
 - **Laptop webcams** assume a 75° diagonal view (fix 17). Calibrate on 2–3 real laptops: sit with your eyes a taped 50 cm from the camera, open `?stats`, and read "eyes … cm away". If it's off, adjust `TAN_HALF_DIAG` in `src/fit.ts`.
