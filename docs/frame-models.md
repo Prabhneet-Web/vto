@@ -26,7 +26,7 @@ We build each frame from its photo at true size, with its real colour and patter
 
 | Route | What you send | Quality | Time |
 |---|---|---|---|
-| **Front photo** (the spreadsheet above) | A straight-on front photo and the printed size | True size, real colours and pattern; arms and hinges are standard parts | Same day |
+| **Front photo** (the spreadsheet above) | A straight-on front photo and the printed size | True size, real colours and pattern; the front's curve, arms and hinges are standard parts | Same day |
 | **Manufacturer CAD** | The frame's design files from your supplier (STEP, IGES, OBJ, FBX or GLB). Frame makers design every frame in CAD, so ask your supplier: it usually costs nothing | Exact, including arms, hinges and engravings | About a day per frame |
 | **Ready-made model** | A GLB that follows the model rules below, from your own 3D studio | Exact if the rules are followed | Same day once it passes the checks |
 | **3D artist** | Front, side and three-quarter photos | For sunglasses, rimless and unusual frames | A few days per frame, quoted per frame |

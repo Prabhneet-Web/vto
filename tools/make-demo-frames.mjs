@@ -1,12 +1,13 @@
 // Demo frames that follow the GLB contract (metres, +Y up, front faces +Z, origin at the bridge contact point,
 // named parts, empty pad_/ear_ contact nodes), one per material family, until real CAD-based frames arrive (M3).
-// Each is compressed and checked by tools/optimize.sh into public/frames/<id>/v4.glb.
+// Each is compressed and checked by tools/optimize.sh into public/frames/<id>/v5.glb. Fronts wrap 5° (face-form.mjs).
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Document, NodeIO } from '@gltf-transform/core';
 import { KHRMaterialsClearcoat, KHRMaterialsTransmission, KHRMaterialsVolume } from '@gltf-transform/extensions';
+import { formK, formYaw, formZ, wrap } from './face-form.mjs';
 import { png } from './png.mjs';
 
 const FRAMES = {
@@ -80,6 +81,7 @@ function build(id, f) {
   // Front: two rims (lens opening + rim width) and a bridge, all in metres.
   const [lw, lh] = f.lens.map(mm), rim = mm(f.rim), depth = mm(f.depth);
   const lensX = (lw + mm(f.bridge)) / 2, lensY = -lh * 0.12; // lens centres sit a little below the bridge contact
+  const k = formK(lensX); // the front curves back around the face
   const rimGeo = (x) => {
     const s = outline(lw + 2 * rim, lh + 2 * rim, f.corner);
     s.holes.push(outline(lw, lh, f.corner, new THREE.Path()));
@@ -130,35 +132,39 @@ function build(id, f) {
   const hingeMesh = mesh('hinge', new THREE.CylinderGeometry(mm(metal ? 0.9 : 1.1), mm(metal ? 0.9 : 1.1), armH + mm(metal ? 1.5 : 0.6), 12), steel);
   const templeNode = (side) => {
     // Hinge just inside the rim's outer edge and behind it, so the temple's flat front end never shows.
-    const n = node(side > 0 ? 'temple_L' : 'temple_R', [side * (metal ? hingeX - armW / 2 : hingeX + mm(0.5)), hingeY, -depth], temple).setRotation(yaw(-side * splay));
+    const x = side * (metal ? hingeX - armW / 2 : hingeX + mm(0.5));
+    const n = node(side > 0 ? 'temple_L' : 'temple_R', [x, hingeY, -depth + formZ(k, x)], temple).setRotation(yaw(-side * splay));
     n.addChild(node(side > 0 ? 'hinge_L' : 'hinge_R', [0, 0, 0], hingeMesh)); // the barrel turns with the temple
     if (tipMesh) n.addChild(node(side > 0 ? 'tip_L' : 'tip_R', [0, 0, 0], tipMesh));
     return n.addChild(node(side > 0 ? 'ear_L' : 'ear_R', [0, -mm(2), -armLen]));
   };
 
-  const lensMesh = mesh('lens', new THREE.ShapeGeometry(outline(lw + rim * 0.6, lh + rim * 0.6, f.corner), 64), lens);
+  const lensMesh = (x) => mesh('lens', wrap(new THREE.ShapeGeometry(outline(lw + rim * 0.6, lh + rim * 0.6, f.corner), 64), k, x), lens);
   const scene = doc.createScene('glasses')
-    .addChild(node('front', [0, 0, 0], mesh('front', front, frame)))
-    .addChild(node('lens_L', [lensX, lensY, 0], lensMesh))
-    .addChild(node('lens_R', [-lensX, lensY, 0], lensMesh))
+    .addChild(node('front', [0, 0, 0], mesh('front', wrap(front, k), frame)))
+    .addChild(node('lens_L', [lensX, lensY, formZ(k, lensX)], lensMesh(lensX)))
+    .addChild(node('lens_R', [-lensX, lensY, formZ(k, lensX)], lensMesh(-lensX)))
     .addChild(templeNode(1))
     .addChild(templeNode(-1));
   if (!metal) { // the two rivets on the front corners, where the hinge plates are pinned through the acetate
     const rivet = mesh('rivet', new THREE.CylinderGeometry(mm(1.1), mm(1.1), mm(0.6), 16).rotateX(Math.PI / 2), steel);
-    for (const side of [1, -1]) scene.addChild(node(side > 0 ? 'rivet_L' : 'rivet_R', [side * (hingeX - rim * 0.3), hingeY + mm(0.4), depth / 2 + mm(0.2)], rivet));
+    for (const side of [1, -1]) {
+      const x = side * (hingeX - rim * 0.3);
+      scene.addChild(node(side > 0 ? 'rivet_L' : 'rivet_R', [x, hingeY + mm(0.4), depth / 2 + mm(0.2) + formZ(k, x)], rivet).setRotation(yaw(formYaw(k, x))));
+    }
   }
   // Contact points on the nose. Metal frames get visible silicone pads there.
   const padMesh = f.finish === 'gold'
     ? mesh('pad', new THREE.SphereGeometry(mm(4), 16, 12).scale(0.45, 1, 0.75), doc.createMaterial('pad').setBaseColorFactor([0.92, 0.92, 0.9, 0.55]).setAlphaMode('BLEND').setRoughnessFactor(0.2))
     : undefined;
   const padX = mm(f.bridge) / 2 - mm(1), padY = lensY - lh * 0.05, padZ = -depth - mm(f.finish === 'gold' ? 6 : 1);
-  scene.addChild(node('pad_L', [padX, padY, padZ], padMesh)).addChild(node('pad_R', [-padX, padY, padZ], padMesh));
+  scene.addChild(node('pad_L', [padX, padY, padZ + formZ(k, padX)], padMesh)).addChild(node('pad_R', [-padX, padY, padZ + formZ(k, padX)], padMesh));
   return doc;
 }
 
 mkdirSync('assets-src', { recursive: true });
 for (const [id, f] of Object.entries(FRAMES)) {
   await new NodeIO().registerExtensions([KHRMaterialsClearcoat, KHRMaterialsTransmission, KHRMaterialsVolume]).write(`assets-src/${id}.glb`, build(id, f));
-  execFileSync('sh', ['tools/optimize.sh', `assets-src/${id}.glb`, `public/frames/${id}/v4.glb`], { stdio: ['ignore', 'ignore', 'inherit'] });
-  console.log(`public/frames/${id}/v4.glb`);
+  execFileSync('sh', ['tools/optimize.sh', `assets-src/${id}.glb`, `public/frames/${id}/v5.glb`], { stdio: ['ignore', 'ignore', 'inherit'] });
+  console.log(`public/frames/${id}/v5.glb`);
 }

@@ -18,11 +18,16 @@ test('photo to frame: a product photo and its size rebuild the frame at true siz
     const node = (name: string) => root.listNodes().find((n) => n.getName() === name)!;
     const front = getBounds(node('front'));
     const lens = node('lens_L').getWorldTranslation();
-    return { width: (front.max[0] - front.min[0]) * 1000, lensX: lens[0] * 1000, lensDrop: (front.max[1] - lens[1]) * 1000 };
+    const hinge = node('temple_L').getWorldTranslation();
+    return { width: (front.max[0] - front.min[0]) * 1000, lensX: lens[0] * 1000, lensDrop: (front.max[1] - lens[1]) * 1000, lensBack: -lens[2] * 1000, hingeBack: -hinge[2] * 1000 };
   };
-  const [rebuilt, original] = [await parts(out), await parts('public/frames/oval-tortoise/v4.glb')];
+  const [rebuilt, original] = [await parts(out), await parts('public/frames/oval-tortoise/v5.glb')];
   console.log({ rebuilt, original });
   expect(Math.abs(rebuilt.lensX - original.lensX)).toBeLessThan(0.5); // mm: lens centres (lens + bridge): the scale
   expect(Math.abs(rebuilt.lensDrop - original.lensDrop)).toBeLessThan(1); // mm: lens centre below the front's top edge
   expect(Math.abs(rebuilt.width - original.width)).toBeLessThan(2); // mm: the front, end piece to end piece
+  // Both fronts curve back around the face (face-form.mjs): lens centres ~1.5 mm behind the bridge, hinges ~6 mm.
+  expect(rebuilt.lensBack).toBeGreaterThan(1);
+  expect(Math.abs(rebuilt.lensBack - original.lensBack)).toBeLessThan(0.3);
+  expect(rebuilt.hingeBack - rebuilt.lensBack).toBeGreaterThan(4); // the ends wrap further back than the lenses
 });

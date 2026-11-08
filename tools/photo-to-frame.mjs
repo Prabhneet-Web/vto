@@ -14,6 +14,7 @@ import { Document, NodeIO } from '@gltf-transform/core';
 import { KHRMaterialsClearcoat } from '@gltf-transform/extensions';
 import { chromium } from '@playwright/test';
 import * as THREE from 'three';
+import { formK, formZ, wrap } from './face-form.mjs';
 import { png } from './png.mjs';
 
 const [photo, size, material = 'acetate', out] = process.argv.slice(2);
@@ -236,8 +237,8 @@ console.log(`read: openings ${mm(holes[0].maxX - holes[0].minX + 1)} / ${mm(hole
   }
 }
 
-// 6. The front: extruded silhouette with the openings and rounded edges. ponytail: flat; a real front wraps a few
-// degrees, which needs a finer mesh than the outline's long cap triangles (bent, they show as facets).
+// 6. The front: extruded silhouette with the openings and rounded edges, curved back around the face like a real
+// front (face-form.mjs: the photo can't show the curve, so every frame gets the usual 5°).
 const depth = metal ? 0.0016 : 0.0045;
 const toM = ([x, y]) => new THREE.Vector2((x - cx) * s, (cy - y) * s);
 const shape = new THREE.Shape(outer.map(toM));
@@ -245,10 +246,12 @@ shape.holes = openings.map((o) => new THREE.Path(o.map(toM)));
 const half = ((maxX - minX) / 2) * s;
 // Rounded like real rims (a quarter of the rim's width), turned inwards (bevelOffset) so the outline stays the photo's.
 const round = Math.min(0.0015, (rimMm / 1000) * (metal ? 0.35 : 0.25));
-const front = new THREE.ExtrudeGeometry(shape, { depth: depth - 2 * round * 0.8, bevelEnabled: true, bevelThickness: round * 0.8, bevelSize: round, bevelOffset: -round, bevelSegments: 3, curveSegments: 1 })
+const extruded = new THREE.ExtrudeGeometry(shape, { depth: depth - 2 * round * 0.8, bevelEnabled: true, bevelThickness: round * 0.8, bevelSize: round, bevelOffset: -round, bevelSegments: 3, curveSegments: 1 })
   .translate(0, 0, -depth / 2 + round * 0.8);
-const uv = front.attributes.uv; // the photo, projected straight on
-for (let i = 0; i < uv.count; i++) uv.setXY(i, (front.attributes.position.getX(i) / s + cx) / w, (cy - front.attributes.position.getY(i) / s) / h); // glTF: v runs down
+const uv = extruded.attributes.uv; // the photo, projected straight on
+for (let i = 0; i < uv.count; i++) uv.setXY(i, (extruded.attributes.position.getX(i) / s + cx) / w, (cy - extruded.attributes.position.getY(i) / s) / h); // glTF: v runs down
+const k = formK((lensMm + bridgeMm) / 2000);
+const front = wrap(extruded, k);
 
 // The photo as texture. A shop photo holds the studio's reflections too, and the try-on adds its own: highlights are
 // pulled back to the frame's typical colour, then for acetate the gloss a studio photo always shows (STUDIO_GLOSS) is
@@ -314,12 +317,12 @@ const steel = doc.createMaterial('steel').setBaseColorFactor([0.8, 0.8, 0.82, 1]
 const lensMat = doc.createMaterial('lens').setBaseColorFactor([0.9, 0.9, 0.9, 0.08]).setAlphaMode('BLEND').setRoughnessFactor(0.05);
 
 const scene = doc.createScene('glasses').addChild(node('front', [0, 0, 0], mesh('front', front, frameMat)));
-openings.forEach((o, k) => {
-  const c = toM([holes[k].cx, holes[k].cy]);
-  const grow = 1 + 0.0006 / (((holes[k].maxX - holes[k].minX) / 2) * s); // tucks ~0.6 mm under the rim
+openings.forEach((o, i) => {
+  const c = toM([holes[i].cx, holes[i].cy]);
+  const grow = 1 + 0.0006 / (((holes[i].maxX - holes[i].minX) / 2) * s); // tucks ~0.6 mm under the rim
   const g = new THREE.ShapeGeometry(new THREE.Shape(o.map((p) => toM(p).sub(c).multiplyScalar(grow))));
   g.computeVertexNormals();
-  scene.addChild(node(k === 1 ? 'lens_L' : 'lens_R', [c.x, c.y, 0], mesh('lens', g, lensMat))); // image right = wearer's left (+X)
+  scene.addChild(node(i === 1 ? 'lens_L' : 'lens_R', [c.x, c.y, formZ(k, c.x)], mesh('lens', wrap(g, k, c.x), lensMat))); // image right = wearer's left (+X)
 });
 // Hinges where the front is widest, in its upper part; arms splay out 8° to clear the head.
 const armLen = (templeMm / 1000) * 0.72, armW = metal ? 0.0012 : 0.0032, armH = metal ? 0.0016 : 0.0045;
@@ -338,9 +341,9 @@ const armMesh = mesh('temple', arm, armMat);
 const hingeMesh = mesh('hinge', new THREE.CylinderGeometry(0.001, 0.001, armH + 0.001, 12), steel);
 const yaw = (a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a).toArray();
 for (const side of [1, -1]) {
-  const t = node(side > 0 ? 'temple_L' : 'temple_R', [side * hingeX, hingeY, -depth], armMesh).setRotation(yaw(-side * THREE.MathUtils.degToRad(8)));
+  const t = node(side > 0 ? 'temple_L' : 'temple_R', [side * hingeX, hingeY, -depth + formZ(k, hingeX)], armMesh).setRotation(yaw(-side * THREE.MathUtils.degToRad(8)));
   t.addChild(node(side > 0 ? 'hinge_L' : 'hinge_R', [0, 0, 0], hingeMesh)).addChild(node(side > 0 ? 'ear_L' : 'ear_R', [0, -0.002, -armLen]));
-  scene.addChild(t).addChild(node(side > 0 ? 'pad_L' : 'pad_R', [side * (bridgeMm / 2000 - 0.001), -0.003, -depth - 0.001]));
+  scene.addChild(t).addChild(node(side > 0 ? 'pad_L' : 'pad_R', [side * (bridgeMm / 2000 - 0.001), -0.003, -depth - 0.001 + formZ(k, bridgeMm / 2000 - 0.001)]));
 }
 
 const tmp = `assets-src/${out.replace(/[^a-z0-9]+/gi, '-')}.glb`;
