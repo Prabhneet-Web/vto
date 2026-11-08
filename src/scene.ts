@@ -4,7 +4,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createContacts } from './contacts';
 import { fitLight, SKIN } from './light';
-import { tanHalfFov } from './fit';
+import { glassesOnFace, tanHalfFov } from './fit';
 
 const OCCLUDER = '/models/face-occluder-v1.glb';
 
@@ -12,7 +12,7 @@ const OCCLUDER = '/models/face-occluder-v1.glb';
 // the lens's own reflection is added on top (Fresnel: faint face-on, stronger as the head turns away).
 // [transmission, reflection colour (linear RGB), reflection strength, metalness]
 const TINTS = {
-  clear: [[0.97, 0.97, 0.97], [0.55, 1, 0.65], 0.25, 0], // anti-reflective coating: ~1% face-on, a faint green sheen
+  clear: [[0.97, 0.97, 0.97], [0.9, 1, 0.93], 0.08, 0], // anti-reflective glass: well under 1% face-on (a green veil looked fake on a phone)
   grey: [[0.16, 0.16, 0.16], [1, 1, 1], 1, 0], // category 3 sunglasses, ~15% light
   brown: [[0.3, 0.17, 0.07], [1, 1, 1], 1, 0],
   mirror: [[0.05, 0.05, 0.06], [0.35, 0.55, 0.95], 1, 1], // blue flash mirror
@@ -27,9 +27,9 @@ const CONTACT_SHADOW = /* glsl */ `
 #define SHADOW_SPAN_CM 24.0  // key.shadow.camera: 24 cm square…
 #define SHADOW_DEPTH_CM 40.0 // …and 40 cm deep
 #define LIGHT_SPREAD 0.25    // penumbra width per cm of gap: a broad room light (~14° half-angle)
-float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
-vec2 disk(int i, int n, float phi) {
-  float t = float(i) * 2.39996323 + phi;
+// One fixed sampling pattern: rotating it per pixel showed as a halftone dot screen on a real phone.
+vec2 disk(int i, int n) {
+  float t = float(i) * 2.39996323;
   return vec2(cos(t), sin(t)) * sqrt((float(i) + 0.5) / float(n));
 }
 float contactShadow() {
@@ -38,18 +38,17 @@ float contactShadow() {
   c.xyz /= c.w;
   float z = c.z + directionalLightShadows[ 0 ].shadowBias;
   if (c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || z > 1.0) return 0.0;
-  float phi = ign(gl_FragCoord.xy) * PI2;
   float blocker = 0.0, found = 0.0;
   for (int i = 0; i < 8; i++) {
-    float d = texture2D(directionalShadowMap[ 0 ], c.xy + disk(i, 8, phi) * (0.9 / SHADOW_SPAN_CM)).r;
+    float d = texture2D(directionalShadowMap[ 0 ], c.xy + disk(i, 8) * (0.9 / SHADOW_SPAN_CM)).r;
     if (d < z) { blocker += d; found += 1.0; }
   }
   if (found == 0.0) return 0.0;
   float gap = (z - blocker / found) * SHADOW_DEPTH_CM; // cm from the frame to this skin, along the light
   float radius = max(gap * LIGHT_SPREAD, 0.06) / SHADOW_SPAN_CM;
   float lit = 0.0;
-  for (int i = 0; i < 12; i++) lit += step(z, texture2D(directionalShadowMap[ 0 ], c.xy + disk(i, 12, phi + 1.7) * radius).r);
-  return (1.0 - lit / 12.0) * (1.0 - smoothstep(0.5, 3.5, gap)); // smoothstep needs edge0 < edge1 (GLSL spec)
+  for (int i = 0; i < 16; i++) lit += step(z, texture2D(directionalShadowMap[ 0 ], c.xy + disk(i, 16) * radius).r);
+  return (1.0 - lit / 16.0) * (1.0 - smoothstep(0.5, 3.5, gap)); // smoothstep needs edge0 < edge1 (GLSL spec)
 #else
   return 0.0;
 #endif
@@ -314,11 +313,12 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
 
   // The background: live video, or a still (photo, or a frame from the 180° view) drawn into a canvas,
   // because WebGL can't flip ImageBitmaps the way three.js expects.
-  let source: HTMLVideoElement | HTMLCanvasElement = video; // a still is copied into `still`, so callers may free it
+  // The live camera frame (main.ts copies each frame once and tracks that same copy), or a still copied into `still`.
+  let source: HTMLVideoElement | HTMLCanvasElement = video;
   const still = document.createElement('canvas');
   const setBackground = () => {
     (scene.background as THREE.Texture | null)?.dispose();
-    const tex = source instanceof HTMLVideoElement ? new THREE.VideoTexture(source) : new THREE.CanvasTexture(still);
+    const tex = source instanceof HTMLVideoElement ? new THREE.VideoTexture(source) : new THREE.CanvasTexture(source);
     tex.colorSpace = THREE.SRGBColorSpace;
     scene.background = tex;
   };
@@ -350,6 +350,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   let eyes: { x: number; y: number }[] | undefined; // latest landmarks (the skin is sampled for the light)
   const skinProbe = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
   let skinNormals: THREE.Vector3[] | undefined; // face-mesh normals at the SKIN points, canonical space, outwards
+  let glassesSeen = 0; // consecutive light checks (twice a second) that saw real glasses on the face
   const toCamera = new THREE.Matrix3();
   const matchLight = (now: number, ease: number) => {
     if (now - lightCheckedAt < 500) return;
@@ -358,7 +359,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     const px = probe.getImageData(0, 0, 16, 9).data;
     luma = 0;
     for (let i = 0; i < px.length; i += 4) luma += lumaOf(px, i) / (px.length / 4);
-    const level = THREE.MathUtils.clamp(luma / 0.5, 0.2, 1.2); // mid-grey room → ~1
+    const level = THREE.MathUtils.clamp(luma / 0.5, 0.2, 1) * 0.75; // mid-grey room → 0.75: a bright room once made the frames glow
     scene.environmentIntensity += (level - scene.environmentIntensity) * ease; // eased, so no flicker
     fill.color.lerp(colourOf(px, 0, 16 * 4 * 4), ease); // top 4 rows of the probe
     fill.groundColor.lerp(colourOf(px, 16 * 5 * 4, px.length), ease); // bottom 4 rows
@@ -366,11 +367,14 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     if (!eyes) return;
     if (!faceMesh || !head.visible) return;
     const [w, h] = sizeOf(source);
-    const k = Math.min(1, 192 / Math.max(w, h));
+    const k = Math.min(1, 256 / Math.max(w, h));
     const [pw, ph] = [Math.round(w * k), Math.round(h * k)];
     if (skinProbe.canvas.width !== pw || skinProbe.canvas.height !== ph) [skinProbe.canvas.width, skinProbe.canvas.height] = [pw, ph];
     skinProbe.drawImage(source, 0, 0, pw, ph);
     const img = skinProbe.getImageData(0, 0, pw, ph).data;
+    const lumaAt = (x: number, y: number) =>
+      lumaOf(img, (Math.min(ph - 1, Math.max(0, Math.round(y * (ph - 1)))) * pw + Math.min(pw - 1, Math.max(0, Math.round(x * (pw - 1))))) * 4);
+    glassesSeen = glassesOnFace(lumaAt, eyes) ? Math.min(glassesSeen + 1, 3) : Math.max(glassesSeen - 1, 0);
     if (!skinNormals) {
       const geo = faceMesh.geometry;
       geo.computeVertexNormals();
@@ -403,12 +407,14 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     const [w, h] = sizeOf(source);
     if (!w || !h) return; // video between streams (quality change)
     if (canvas.width !== w || canvas.height !== h) {
+      if (!(source instanceof HTMLVideoElement)) setBackground(); // fixed-size texture storage
       renderer.setSize(w, h, false); // video size changes when the phone rotates
       camera.aspect = w / h;
       camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(tanHalfFov(w, h)));
       camera.updateProjectionMatrix();
     }
-    matchLight(now, source === video ? 0.3 : 1);
+    if (source !== still && !(source instanceof HTMLVideoElement)) (scene.background as THREE.Texture).needsUpdate = true; // live frame
+    matchLight(now, source === still ? 1 : 0.3);
     templeUniforms.uHeadInv.value.copy(head.matrix).invert();
     templeUniforms.uRes.value.set(canvas.width, canvas.height);
     if (rx && head.visible) aimLenses();
@@ -500,18 +506,18 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     },
 
     /** Show live video (pass the video element) or a still image. */
-    setSource(next: HTMLVideoElement | ImageBitmap) {
-      const wasVideo = source instanceof HTMLVideoElement;
-      const [w, h] = [still.width, still.height];
-      if (next instanceof HTMLVideoElement) source = next;
-      else {
+    setSource(next: HTMLVideoElement | HTMLCanvasElement | ImageBitmap) {
+      const prev = source;
+      const [pw, ph] = sizeOf(prev);
+      if (next instanceof ImageBitmap) {
         [still.width, still.height] = sizeOf(next);
         still.getContext('2d')!.drawImage(next, 0, 0);
         source = still; // our own copy: re-renders (tints, frames, contacts) keep working after the bitmap is closed
-      }
-      // Texture storage is fixed-size, so a still of a new size needs a new background texture.
-      if (wasVideo !== (source instanceof HTMLVideoElement) || (source === still && (w !== still.width || h !== still.height))) setBackground();
-      else if (source === still) (scene.background as THREE.Texture).needsUpdate = true;
+      } else source = next;
+      // Texture storage is fixed-size, so a new source or size needs a new background texture.
+      const [w, h] = sizeOf(source);
+      if (source !== prev || w !== pw || h !== ph) setBackground();
+      else if (!(source instanceof HTMLVideoElement)) (scene.background as THREE.Texture).needsUpdate = true;
       lightCheckedAt = -Infinity;
     },
 
@@ -581,6 +587,11 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       const d = keyDir.clone().normalize();
       const deg = (r: number) => Math.round(THREE.MathUtils.radToDeg(r));
       return { right: deg(Math.atan2(d.x, d.z)), up: deg(Math.asin(d.y)), hardness: (skinShadow.opacity - 0.15) / 0.45 };
+    },
+
+    /** The shopper is wearing their own glasses (seen on two light checks in a row). */
+    get glassesWorn() {
+      return glassesSeen >= 2;
     },
 
     /** Average brightness of the background, 0–1. */

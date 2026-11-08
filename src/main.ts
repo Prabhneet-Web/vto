@@ -56,6 +56,7 @@ let shapeSum: Float32Array | undefined; // this person's face (fit.ts faceShape)
 let shapeCount = 0;
 const drops: Record<number, number> = {}; // quality drops per level
 let goodSince = 0;
+let slowWindows = 0;
 let turnFrames: TurnFrame[] = [];
 let pendingTurn: Promise<unknown>[] = [];
 let frame: Frame | undefined; // the glasses being tried on
@@ -136,8 +137,9 @@ const getTracker = () =>
       },
     ));
 
-// Hair over the temples (scene.ts setHair): MediaPipe's hair segmenter (781 KB), loaded after the first face is found
-// so it never slows the start, run on every 4th frame at ≤256 px at full quality only, and once on photos.
+// Hair over the temples (scene.ts setHair): MediaPipe's hair segmenter (781 KB), loaded during the consent screen
+// right after the face model (starting it mid-session stalled an iPhone for a second), run on every 4th frame at
+// ≤256 px at full quality only, and once on photos.
 let hairPromise: Promise<ImageSegmenter> | undefined;
 let hair: ImageSegmenter | undefined;
 const getHair = () =>
@@ -159,7 +161,7 @@ const getHair = () =>
     ));
 const hairIn = document.createElement('canvas');
 const hairCtx = hairIn.getContext('2d')!;
-function segmentHair(image: HTMLVideoElement | ImageBitmap, w: number, h: number, points: NormalizedLandmark[], now?: number) {
+function segmentHair(image: HTMLCanvasElement | ImageBitmap, w: number, h: number, points: NormalizedLandmark[], now?: number) {
   const k = 256 / Math.max(w, h); // hair edges need no more, and the mask is read back every time
   const [sw, sh] = [Math.round(w * k), Math.round(h * k)];
   if (hairIn.width !== sw || hairIn.height !== sh) [hairIn.width, hairIn.height] = [sw, sh];
@@ -174,19 +176,27 @@ function segmentHair(image: HTMLVideoElement | ImageBitmap, w: number, h: number
   else hair!.segmentForVideo(hairIn, now, done);
 }
 
-// MediaPipe always gets a canvas copy of the frame, never the video element: when the browser crops and scales the
+// MediaPipe always gets a canvas copy of the frame (or a photo), never the video element: when the browser crops and scales the
 // camera to the size we asked for (resizeMode "crop-and-scale"), MediaPipe reading the video directly sees the
 // uncropped frame, so its points don't match the picture (glasses double size, off the face; found at the lower quality level).
 // MediaPipe also assumes a 63° vertical camera. Laptop webcams see far less, so it would put the face too close:
 // exaggerated perspective, arms converging. Letterboxing the image (black bars) to 63° makes its assumption true;
 // landmarks are mapped back to the image. Portrait phones need no bars.
+// The live loop copies each camera frame once (camFrame) and both tracks and shows that copy, so the picture and the face
+// points always match, whatever a browser does with camera orientation or cropping (iPhones vary).
+const camFrame = document.createElement('canvas');
+const camCtx = camFrame.getContext('2d', { alpha: false })!;
 const padded = document.createElement('canvas');
 const padCtx = padded.getContext('2d', { alpha: false })!; // opaque: bars are black
-function track(image: HTMLVideoElement | ImageBitmap, w: number, h: number, now?: number) {
+function track(image: HTMLCanvasElement | ImageBitmap, w: number, h: number, now?: number) {
   const bar = Math.round(((TAN_HALF_FOV / tanHalfFov(w, h) - 1) * h) / 2);
-  if (padded.width !== w || padded.height !== h + 2 * bar) [padded.width, padded.height] = [w, h + 2 * bar];
-  padCtx.drawImage(image, 0, bar, w, h);
-  const result = now === undefined ? tracker.detect(padded) : tracker.detectForVideo(padded, now);
+  let input = image;
+  if (bar) {
+    if (padded.width !== w || padded.height !== h + 2 * bar) [padded.width, padded.height] = [w, h + 2 * bar];
+    padCtx.drawImage(image, 0, bar, w, h);
+    input = padded;
+  }
+  const result = now === undefined ? tracker.detect(input) : tracker.detectForVideo(input, now);
   const points = result.faceLandmarks[0]?.map((p) => (bar ? { ...p, y: (p.y * (h + 2 * bar) - bar) / h } : p));
   return { points, m: points && Array.from(result.facialTransformationMatrixes[0].data) };
 }
@@ -289,21 +299,28 @@ async function startCamera() {
   // the view and breaks MediaPipe's camera assumption.
   const portrait = innerHeight > innerWidth;
   const [long, short] = level >= 1 ? [640, portrait ? 480 : 360] : [1280, portrait ? 960 : 720];
-  const [width, height] = portrait ? [short, long] : [long, short];
-  stopCamera(); // a quality change re-opens the camera: release the old stream first, or it stays on
-  video.srcObject = await navigator.mediaDevices.getUserMedia({
-    audio: false,
-    video: { facingMode: 'user', width: { ideal: width }, height: { ideal: height }, resizeMode: 'none' } as MediaTrackConstraints,
-  });
-  await video.play();
+  // iPhones may answer a portrait request with landscape frames (a short band across the screen): ask once more with
+  // the sizes swapped and keep whichever matches the screen.
+  const asks = portrait ? [[short, long], [long, short]] : [[long, short], [short, long]];
+  for (const [width, height] of asks) {
+    stopCamera(); // a quality change re-opens the camera: release the old stream first, or it stays on
+    video.srcObject = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: 'user', width: { ideal: width }, height: { ideal: height }, resizeMode: 'none' } as MediaTrackConstraints,
+    });
+    await video.play();
+    asked = `${width}×${height}`;
+    if (video.videoHeight > video.videoWidth === portrait) break;
+  }
 }
+let asked = ''; // for ?stats: what the camera was asked for
 
-// Fill the screen only when that crops little of the camera's view; otherwise show the whole picture. A tall phone
-// screen would crop ~40% of a 4:3 camera's width: far more zoomed in than the phone's own camera app.
+// Phones (portrait): the CSS gives the camera a 3:4 box at the top, which it fills. Larger screens: fill the screen
+// when that crops little of the camera's view, otherwise show the whole picture.
 function fitView() {
   if (mode === 'photo' || !video.videoWidth) return; // photos are always shown whole
   const camera = video.videoWidth / video.videoHeight, screen = innerWidth / innerHeight;
-  canvas.classList.toggle('whole', Math.min(camera / screen, screen / camera) < 0.8);
+  canvas.classList.toggle('whole', screen > 1 && Math.min(camera / screen, screen / camera) < 0.8);
 }
 addEventListener('resize', fitView);
 video.addEventListener('resize', fitView); // the stream's size is known (or changed with the quality level)
@@ -326,7 +343,7 @@ async function startLive() {
     if (name === 'NotFoundError' || name === 'NotReadableError') return fail('No camera is available. You can use a photo instead.', true);
     return fail(`The try-on couldn't start (${name}). Please try again.`, true);
   }
-  view.setSource(video);
+  view.setSource(camFrame);
   canvas.classList.add('mirror');
   canvas.classList.remove('whole');
   fitView();
@@ -357,10 +374,12 @@ function loop(gen: number) {
   frameNo++;
   win.frames++;
 
+  const { videoWidth: w, videoHeight: h } = video;
+  if (camFrame.width !== w || camFrame.height !== h) [camFrame.width, camFrame.height] = [w, h];
+  camCtx.drawImage(video, 0, 0, w, h);
   // Quality level 2 tracks every other frame and reuses the last head position in between.
   if (level < 2 || frameNo % 2) {
-    const { videoWidth: w, videoHeight: h } = video;
-    const { points, m } = track(video, w, h, now);
+    const { points, m } = track(camFrame, w, h, now);
     win.trackMs += performance.now() - now;
     win.tracked++;
     if (points && m) {
@@ -371,8 +390,7 @@ function loop(gen: number) {
       win.iris.push({ x: points[468].x * w, y: points[468].y * h }); // and of the contact lenses
       measure(points, lastM);
       if (mode === 'turn' && frameNo % 3 === 0) recordTurn(lastM, points);
-      if (level === 0) getHair().catch(() => {}); // after the first face: never slows the start
-      if (hair && level < 2 && frameNo % 4 === 0) segmentHair(video, w, h, points, now);
+      if (hair && level < 2 && frameNo % 4 === 0) segmentHair(camFrame, w, h, points, now);
     }
     view.setEyes(points);
   }
@@ -396,6 +414,11 @@ function rms(points: P[]) {
 }
 
 function measure(points: NormalizedLandmark[], m: number[]) {
+  // The shopper's own glasses change how big the iris looks (the size ruler): measure again once they're off.
+  if (view.glassesWorn) {
+    if (samples.scale.length) [samples.scale, samples.pd, samples.face, shapeSum, shapeCount, pd, faceMm] = [[], [], [], undefined, 0, 0, 0];
+    return showFit();
+  }
   if (samples.scale.length >= MEASURE_FRAMES || !facingCamera(m)) return;
   const { videoWidth: w, videoHeight: h } = video;
   const px = toPx(points, w, h);
@@ -421,6 +444,7 @@ function measure(points: NormalizedLandmark[], m: number[]) {
 function guide(now: number) {
   if (now - lastSeen > LOST_MS) say('Move your face into the frame');
   else if (view.luma < 0.12) say('Find more light, facing a window or lamp');
+  else if (view.glassesWorn) say('Take off your glasses for the best fit');
   else if (!pd) say('Look straight at the camera');
   else say(level >= 3 ? 'Your phone is struggling. A photo works better.' : '');
 }
@@ -433,7 +457,9 @@ function report(now: number) {
   // window is over budget; climb back after 10 s well under it, but never retry a level that failed twice.
   const workMs = win.workMs / Math.max(win.frames, 1);
   if (mode === 'live' && now - liveSince > 5000) {
-    if (workMs > BUDGET_MS && level < 3) {
+    slowWindows = workMs > BUDGET_MS ? slowWindows + 1 : 0;
+    if (slowWindows >= 2 && level < 3) { // two slow windows in a row: one-off stalls (a shader compiling) don't count
+      slowWindows = 0;
       drops[level] = (drops[level] ?? 0) + 1;
       level++;
       goodSince = 0;
@@ -452,7 +478,7 @@ function report(now: number) {
     $('stats').hidden = false;
     $('stats').textContent = [
       `${fps.toFixed(1)} fps · min ${minFps === Infinity ? '–' : minFps.toFixed(1)} · tracking ${(win.trackMs / Math.max(win.tracked, 1)).toFixed(1)} ms · work ${workMs.toFixed(1)} ms`,
-      `face ${Math.round((100 * win.found) / Math.max(win.tracked, 1))}% · ${video.videoWidth}×${video.videoHeight} · ${delegate} · level ${level} · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`,
+      `face ${Math.round((100 * win.found) / Math.max(win.tracked, 1))}% · ${video.videoWidth}×${video.videoHeight} (asked ${asked}) · ${delegate} · level ${level} · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`,
       pd
         ? `PD ${pd.toFixed(1)} mm (near) · face ${faceMm.toFixed(0)} mm · frame scale ${scale.toFixed(3)} · eyes ${lastM ? eyeDistanceCm(lastM, scale).toFixed(0) : '–'} cm away`
         : 'measuring size: look straight at the camera',
@@ -468,7 +494,7 @@ function report(now: number) {
 function recordTurn(m: number[], points: Point[]) {
   const { videoWidth: w, videoHeight: h } = video;
   pendingTurn.push(
-    createImageBitmap(video, { resizeWidth: w >> 1, resizeHeight: h >> 1 }).then((image) =>
+    createImageBitmap(camFrame, { resizeWidth: w >> 1, resizeHeight: h >> 1 }).then((image) =>
       turnFrames.push({ image, m, points, yaw: yawOf(m) }),
     ),
   );
@@ -630,7 +656,7 @@ const unsupported = !document.createElement('canvas').getContext('webgl2') || ty
 if (unsupported) fail("This browser can't run the try-on. Please update it, or try another browser.");
 // Download and start MediaPipe (~7 MB) while the shopper reads the consent screen, not after they tap Start.
 // It only loads code and the model; the camera still waits for the tap.
-else getTracker().catch(() => {}); // a failure here is retried, and reported, by Start
+else getTracker().then(() => getHair()).catch(() => {}); // a failure here is retried, and reported, by Start
 addEventListener('keydown', (e) => e.key === 'Escape' && bridge?.hosted && $('close').click());
 canvas.addEventListener('webglcontextlost', (e) => {
   e.preventDefault();

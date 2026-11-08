@@ -162,7 +162,7 @@ Every model passes the same gate: gltf-validator, a check that the named parts a
 **Built and tested:** M0, M1, M1.5 and M2. The M5 tools are ready (see README status).
 
 **Test setup:**
-- 11 unit tests and 15 browser tests (Chrome plus Safari's WebKit), all passing, locally and against the live site.
+- 12 unit tests and 15 browser tests (Chrome plus Safari's WebKit), all passing, locally and against the live site.
 - The browser tests run headless Chrome, with a fake camera playing real-face clips made from MediaPipe's own test portrait. One clip is a 3D head turn rendered on MediaPipe's canonical face.
 - The in-app path was tested on an Android 16 emulator, through Flutter's WebView.
 
@@ -206,6 +206,14 @@ Every model passes the same gate: gltf-validator, a check that the named parts a
 30. **The camera looked zoomed in.** Phones were asked for 9:16, which their 4:3 front cameras deliver by cutting off the sides, and a tall screen then cropped the sides again: about 60% of the width the phone's own camera shows. Phones now ask for the whole 4:3 sensor (laptops keep 16:9), the browser must hand over a native camera mode uncropped (`resizeMode: 'none'`), and the picture fills the screen only when that hides under 20% of it; otherwise it is shown whole, a little above centre.
 31. **Guidance covered the face.** Prompts ("Look straight at the camera", "Slowly turn your head…") sat 40% down the screen, over the eyes and glasses; they are now under the top bar, and `?stats` sits above the controls. Found in the recorded walkthrough.
 32. **MediaPipe phones home.** tasks-vision 1.2.2 posts usage statistics (task type, timings; no images) to odml.pa.googleapis.com every minute with no switch. The CSP already blocked it; the page now refuses that address before any request is made, and the privacy test checks it.
+
+33. **First real iPhone test (8 Nov 2026)**, from the owner's screenshots:
+    - **Landscape frames on a portrait phone.** iOS answered a 960×1280 request with 1280×960, so the picture was a short band ("not the complete camera"); earlier, filled to the screen, the same frames looked far too zoomed in. The camera is now asked again with the sizes swapped when its shape doesn't match the screen, and on phones it fills a 3:4 box at the top with the controls below (never over the face), so any camera shape gives a usable view. `?stats` shows what was asked for.
+    - **Too much shine.** In a bright room the lighting level hit its ceiling and the flat clear lenses showed a green-yellow veil. Clear lenses now reflect well under 1%, near neutral (real anti-reflective glass), and the lighting level is capped lower.
+    - **A dot pattern in the shadows**: the per-pixel rotated sampling showed as a halftone screen at phone resolution; it is now one fixed 16-tap pattern.
+    - **A one-second stall dropped the quality level**: the hair model was started mid-session. It now loads during the consent screen, and quality drops only after two slow 2 s windows in a row.
+    - **Tracking and display could disagree**: each camera frame is now copied once and that same copy is both tracked and shown, whatever a browser does with orientation or cropping.
+    - **The shopper's own glasses**: a real frame's bridge across the nose is detected (fit.ts glassesOnFace, unit-tested; checked on a rendered face wearing glasses), the try-on asks "Take off your glasses for the best fit", and sizing waits until they're off (prescription lenses change how big the iris looks). The consent screen says it too.
 
 **Known limits and next steps:**
 - **Laptop webcams** assume a 75° diagonal view (fix 17). Calibrate on 2–3 real laptops: sit with your eyes a taped 50 cm from the camera, open `?stats`, and read "eyes … cm away". If it's off, adjust `TAN_HALF_DIAG` in `src/fit.ts`.

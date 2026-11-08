@@ -124,3 +124,17 @@ export function hairDown(mask: ArrayLike<number>, mw: number, mh: number, p: rea
   };
   return [side(p[454], p[397], 1), side(p[234], p[172], -1)];
 }
+
+/**
+ * The shopper is wearing their own glasses: a real frame's bridge crosses the nose between the eyes, where skin is
+ * otherwise even, as a band far darker (acetate) or brighter (polished metal) than the rest of the strip from between
+ * the brows (9: bridges sit anywhere from brow level down onto the nose) to the upper nose (197).
+ * luma(x, y): 0–1 at normalised image coordinates.
+ * ponytail: rimless and thin metal bridges can slip through; a learned glasses classifier if that matters.
+ */
+export function glassesOnFace(luma: (x: number, y: number) => number, p: readonly { x: number; y: number }[]) {
+  const [a, b] = [p[9], p[197]];
+  const strip = Array.from({ length: 16 }, (_, i) => luma(a.x + ((b.x - a.x) * i) / 15, a.y + ((b.y - a.y) * i) / 15));
+  const mid = Math.max(median(strip), 0.05);
+  return (mid - Math.min(...strip)) / mid > 0.4 || (Math.max(...strip) - mid) / mid > 0.8;
+}

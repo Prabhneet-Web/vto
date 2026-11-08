@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { eyeDistanceCm, faceShape, hairDown, faceWidthMm, fitBand, fitScale, median, pdMm, project, tanHalfFov, type P } from './fit';
+import { eyeDistanceCm, faceShape, glassesOnFace, hairDown, faceWidthMm, fitBand, fitScale, median, pdMm, project, tanHalfFov, type P } from './fit';
 
 const W = 1280, H = 720;
 const AHEAD_60CM = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -60, 1]; // head 60 cm in front, facing the camera
@@ -92,4 +92,15 @@ test('hairDown: only hair falling past the ear (beside the face, ear to jaw) may
   expect(hairDown(mask((x, y) => y < 0.47 && (x < 0.31 || x > 0.69)), mw, mh, p)).toEqual([false, false]); // sideburns at ear level
   expect(hairDown(mask((x) => x > 0.7), mw, mh, p)).toEqual([true, false]); // long hair down the image-right side (wearer's left)
   expect(hairDown(mask((x) => x < 0.3 || x > 0.7), mw, mh, p)).toEqual([true, true]);
+});
+
+test('glassesOnFace: a frame bridge across the nose, not skin shading or the nose highlight', () => {
+  const p = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5 }));
+  [p[9], p[197]] = [{ x: 0.5, y: 0.4 }, { x: 0.5, y: 0.55 }];
+  const skin = (y: number) => 0.45 + (y - 0.4) * 0.6; // shading down the nose
+  expect(glassesOnFace((x, y) => skin(y), p)).toBe(false);
+  expect(glassesOnFace((x, y) => (Math.abs(y - 0.5) < 0.01 ? 0.7 : skin(y)), p)).toBe(false); // the nose's own highlight
+  expect(glassesOnFace((x, y) => (y > 0.42 && y < 0.45 ? 0.08 : skin(y)), p)).toBe(true); // black acetate bridge
+  expect(glassesOnFace((x, y) => (y > 0.42 && y < 0.45 ? 0.95 : skin(y) * 0.5), p)).toBe(true); // polished metal
+  expect(glassesOnFace((x, y) => (y > 0.42 && y < 0.45 ? 0.05 : skin(y) * 0.4), p)).toBe(true); // dark frame, darker skin
 });
