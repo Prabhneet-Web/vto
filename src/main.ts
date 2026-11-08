@@ -1,7 +1,7 @@
 import { FaceLandmarker, FilesetResolver, ImageSegmenter, type ImageSegmenterResult, type NormalizedLandmark } from '@mediapipe/tasks-vision';
 import { createBridge, type Message } from './bridge';
 import { type Contact, type Frame, loadCatalog } from './catalog';
-import { anchorToEyes, CANON_FACE_MM, eyeDistanceCm, faceShape, nearPdMm, faceWidthMm, hairDown, type FitBand, fitBand, fitScale, median, type P, pdMm, project, TAN_HALF_FOV, tanHalfFov } from './fit';
+import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceShape, nearPdMm, faceWidthMm, hairDown, type FitBand, fitBand, fitScale, median, type P, pdMm, project, TAN_HALF_FOV, tanHalfFov } from './fit';
 import { createScene, type Tint } from './scene';
 import './style.css';
 
@@ -485,6 +485,8 @@ function guide(now: number) {
   if (now - lastSeen > LOST_MS) say('Move your face into the frame');
   else if (view.luma < 0.12) say('Find more light, facing a window or lamp');
   else if (view.glassesWorn) say('Take off your glasses for the best fit');
+  // How others see you, and how frames are judged: from far below, any glasses ride up above the eyes.
+  else if (lastM && Math.abs(cameraElevationDeg(lastM)) > 25) say('Hold your phone level with your eyes');
   else if (!pd) say('Look straight at the camera');
   else say(level >= 3 ? 'Your phone is struggling. A photo works better.' : '');
 }

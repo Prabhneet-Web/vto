@@ -68,6 +68,18 @@ export function anchorToEyes(m: ArrayLike<number>, p: P[], w: number, h: number)
   return [out, Math.hypot(seen.x - fit.x, seen.y - fit.y)];
 }
 
+/**
+ * How far the camera is above (+) or below (−) the face's straight-ahead line, degrees, seen from between the eyes.
+ * From well below, glasses (real or virtual: they stand ~1.3 cm in front of the eyes) rise above the eyes in the
+ * picture; at ~55° below (a real iPhone, Nov 2026) the eyes showed at the bottom rims.
+ */
+export function cameraElevationDeg(m: ArrayLike<number>) {
+  const [x, y, z] = CANON_EYE_MID;
+  const eye = [0, 1, 2].map((i) => m[i] * x + m[4 + i] * y + m[8 + i] * z + m[12 + i]); // camera space, cm
+  const up = [m[4], m[5], m[6]], d = Math.hypot(...eye) * Math.hypot(...up) || 1;
+  return (Math.asin(-(eye[0] * up[0] + eye[1] * up[1] + eye[2] * up[2]) / d) * 180) / Math.PI; // towards the camera, upwards
+}
+
 /** Camera to between the eyes, cm. The head matrix places a canonical-size face; a face `scale` times smaller
  * (fitScale) that looks as big is that much closer. */
 export function eyeDistanceCm(m: ArrayLike<number>, scale: number) {

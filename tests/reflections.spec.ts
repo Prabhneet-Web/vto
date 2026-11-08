@@ -19,7 +19,8 @@ test.use({
 test('phone held low: dark lenses show no bright reflection patch', async ({ page, context }) => {
   await page.goto('/?delegate=CPU');
   await page.getByRole('button', { name: 'Start camera' }).click();
-  await expect(page.locator('#prompt')).toContainText('Look straight', { timeout: 60_000 }); // tracking; too tilted to measure
+  // Tracking, and the shopper is asked to hold the phone level (it's ~28° below the eyes): the reflections still get checked.
+  await expect(page.locator('#prompt')).toContainText('Hold your phone level with your eyes', { timeout: 60_000 });
   const canvas = page.locator('#canvas');
   const shots: Record<string, string> = {};
   for (const frame of ['Oval tortoise', 'Rectangle black', 'Round gold']) {

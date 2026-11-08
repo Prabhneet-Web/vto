@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { anchorToEyes, eyeDistanceCm, faceShape, nearPdMm, glassesOnFace, hairDown, faceWidthMm, fitBand, fitScale, median, pdMm, project, tanHalfFov, type P } from './fit';
+import { anchorToEyes, cameraElevationDeg, eyeDistanceCm, faceShape, nearPdMm, glassesOnFace, hairDown, faceWidthMm, fitBand, fitScale, median, pdMm, project, tanHalfFov, type P } from './fit';
 
 const W = 1280, H = 720;
 const AHEAD_60CM = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -60, 1]; // head 60 cm in front, facing the camera
@@ -43,6 +43,14 @@ test('anchorToEyes: moves the head so the canonical eyes land on the seen eyes; 
   const now = project(moved, mid, W, H);
   expect(now.x).toBeCloseTo(fit.x + 30, 6);
   expect(now.y).toBeCloseTo(fit.y + 40, 6);
+});
+
+test('cameraElevationDeg: level with the eyes ≈ 0; a face turned 30° up (phone held low) has the camera 30° below', () => {
+  expect(Math.abs(cameraElevationDeg(AHEAD_60CM))).toBeLessThan(3); // the eyes sit 2.6 cm above the head's origin
+  const a = (-30 * Math.PI) / 180; // head pitched up: its forward axis tilts towards +y
+  const up30 = [1, 0, 0, 0, 0, Math.cos(a), Math.sin(a), 0, 0, -Math.sin(a), Math.cos(a), 0, 0, 0, -60, 1];
+  expect(cameraElevationDeg(up30)).toBeGreaterThan(-34.5); // −30°, give or take the eyes' offset from the head's origin
+  expect(cameraElevationDeg(up30)).toBeLessThan(-26);
 });
 
 test('nearPdMm: eyes converging on a phone 40 cm away bring a 64 mm PD in by ~1.5 mm, less further away', () => {
