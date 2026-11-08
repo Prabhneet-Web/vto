@@ -2,7 +2,7 @@
   "name": "Demo Optics",
   "origins": [
     "https://shop.example",
-    "https://vto-demo-client.pages.dev"
+    "https://vto-demo-client.imailcode.workers.dev"
   ],
   "brandColor": "#1a73e8",
   "frames": [

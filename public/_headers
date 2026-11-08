@@ -23,3 +23,8 @@
 
 /contacts/*
   Cache-Control: public, max-age=31536000, immutable
+
+# The model is a zip with no standard type, so Cloudflare sent it uncompressed (3.76 MB). Its tflite weights are
+# FlatBuffers, close enough to protobuf for a type Cloudflare Brotli-compresses: 3.15 MB. Only fetch() reads it.
+/mediapipe/1.2.2/face_landmarker.task
+  Content-Type: application/x-protobuf

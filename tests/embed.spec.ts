@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 // Plug-and-play: a client shop (https://shop.example, served by Playwright) adds sdk.js + a button.
 // The try-on (localhost:8787) only allows the demo client's origins to frame /c/demo/.
 const shop = readFileSync('demo/client-site.html', 'utf8');
-const VTO = 'http://localhost:8787';
+const VTO = process.env.BASE_URL ?? 'http://localhost:8787';
 
 // Chrome's Local Network Access blocks public sites (shop.example) from reaching localhost. In production
 // both are public, so switch that off here; frame-ancestors and the origin checks are what's under test.

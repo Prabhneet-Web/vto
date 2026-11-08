@@ -65,13 +65,15 @@ npm run test:e2e      # browser tests (headless Chrome, fake camera playing real
 The demo assets are regenerated with `npm run assets:demo`.
 
 ## M0 phone test
+Live now: the try-on at https://vto.imailcode.workers.dev/ and the demo shop at https://vto-demo-client.imailcode.workers.dev/client-site.html?vto=https://vto.imailcode.workers.dev. The full browser suite passes against them (`BASE_URL=https://vto.imailcode.workers.dev npx playwright test`), and the wasm and model are served with Brotli (7.9 MB first load, measured; then cached for a year).
+
 1. Run `npx wrangler login` (a free Cloudflare account), then `npm run deploy`. You get `https://vto.<you>.workers.dev/`.
 2. Check compression: `curl -sI -H 'Accept-Encoding: br' https://vto.<you>.workers.dev/mediapipe/1.2.2/vision_wasm_internal.wasm | grep -i content-encoding` should show `br`.
 3. Test on a budget Android, a mid-range Android, an older iPhone and a current iPhone. Open `/?stats`, tap **Start camera**, hold for 5 minutes, then screenshot the stats bar. Repeat with `&delegate=CPU`.
 4. Test the client-site path:
-   - run `npx wrangler pages deploy demo --project-name vto-demo-client`;
-   - add `https://vto-demo-client.pages.dev` to the `origins` in `data/clients/demo.json` (it's already there), then redeploy;
-   - open `https://vto-demo-client.pages.dev/client-site.html?vto=https://vto.<you>.workers.dev`.
+   - run `npx wrangler deploy --name vto-demo-client --assets demo --compatibility-date 2026-11-06`;
+   - make sure `https://vto-demo-client.<you>.workers.dev` is in the `origins` in `data/clients/demo.json` (it's already there), then redeploy;
+   - open `https://vto-demo-client.<you>.workers.dev/client-site.html?vto=https://vto.<you>.workers.dev`.
 5. Test the app path: `cd webview-test && flutter run --dart-define=VTO_URL=https://vto.<you>.workers.dev/c/demo/` on an Android phone and an iPhone.
 
 **Go:** at least 24 fps sustained for 5 minutes, steady glasses with jitter under 1 px while still, and the camera working in the iframe and in the WebView on both iOS and Android.

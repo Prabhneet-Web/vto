@@ -1,9 +1,11 @@
 import { defineConfig } from '@playwright/test';
 
 // Serves dist/ through wrangler, so _headers (the CSP and frame-ancestors) apply exactly as in production.
+// BASE_URL=https://vto.….workers.dev npx playwright test runs the same tests against the deployed site.
+const base = process.env.BASE_URL ?? 'http://localhost:8787';
 export default defineConfig({
   testDir: 'tests',
-  use: { baseURL: 'http://localhost:8787' },
+  use: { baseURL: base },
   projects: [
     {
       name: 'chrome',
@@ -19,7 +21,7 @@ export default defineConfig({
     // Safari's engine (what every iPhone browser and WKWebView uses). No fake camera there, so it drives photo mode.
     { name: 'webkit', testMatch: /webkit\.spec/, use: { browserName: 'webkit' } },
   ],
-  webServer: {
+  webServer: process.env.BASE_URL ? undefined : {
     command: 'WRANGLER_SEND_METRICS=false npx wrangler dev --port 8787',
     url: 'http://localhost:8787',
     reuseExistingServer: true,
