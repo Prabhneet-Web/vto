@@ -54,6 +54,7 @@ let level = params.get('res') === '480' ? 1 : 0; // quality: 0 720p · 1 360p ·
 const samples = { scale: [] as number[], pd: [] as number[], face: [] as number[] };
 let shapeSum: Float32Array | undefined; // this person's face (fit.ts faceShape), summed over the measuring frames
 let shapeCount = 0;
+let glassesWorn = false; // as last seen by measure()
 const drops: Record<number, number> = {}; // quality drops per level
 let goodSince = 0;
 let slowWindows = 0;
@@ -315,12 +316,14 @@ async function startCamera() {
 }
 let asked = ''; // for ?stats: what the camera was asked for
 
-// Phones (portrait): the CSS gives the camera a 3:4 box at the top, which it fills. Larger screens: fill the screen
-// when that crops little of the camera's view, otherwise show the whole picture.
+// Phones: full screen, like any selfie camera (an upright camera picture on an upright phone). If the camera still
+// sends landscape frames, a 3:4 box at the top instead (CSS .boxed). Larger screens: fill the screen when that crops
+// little of the camera's view, otherwise show the whole picture.
 function fitView() {
   if (mode === 'photo' || !video.videoWidth) return; // photos are always shown whole
   const camera = video.videoWidth / video.videoHeight, screen = innerWidth / innerHeight;
-  canvas.classList.toggle('whole', screen > 1 && Math.min(camera / screen, screen / camera) < 0.8);
+  canvas.classList.toggle('boxed', screen < 1 && camera > 1);
+  canvas.classList.toggle('whole', screen >= 1 && Math.min(camera / screen, screen / camera) < 0.8);
 }
 addEventListener('resize', fitView);
 video.addEventListener('resize', fitView); // the stream's size is known (or changed with the quality level)
@@ -414,11 +417,11 @@ function rms(points: P[]) {
 }
 
 function measure(points: NormalizedLandmark[], m: number[]) {
-  // The shopper's own glasses change how big the iris looks (the size ruler): measure again once they're off.
-  if (view.glassesWorn) {
-    if (samples.scale.length) [samples.scale, samples.pd, samples.face, shapeSum, shapeCount, pd, faceMm] = [[], [], [], undefined, 0, 0, 0];
-    return showFit();
-  }
+  // The shopper's own glasses change how big the iris looks (the size ruler): when they come off, measure again.
+  // Never waits on them: a missed or mistaken detection must not leave sizing stuck.
+  const worn = view.glassesWorn;
+  if (glassesWorn && !worn) [samples.scale, samples.pd, samples.face, shapeSum, shapeCount] = [[], [], [], undefined, 0];
+  glassesWorn = worn;
   if (samples.scale.length >= MEASURE_FRAMES || !facingCamera(m)) return;
   const { videoWidth: w, videoHeight: h } = video;
   const px = toPx(points, w, h);
@@ -579,6 +582,7 @@ async function usePhoto(file: File) {
     showFit();
     canvas.classList.remove('mirror'); // photos are shown as taken…
     canvas.classList.add('whole'); // …and whole: any shape of photo, so never crop the face off
+    canvas.classList.remove('boxed');
     view.setSource(image);
     view.setHead(m, scale);
     view.setEyes(points);

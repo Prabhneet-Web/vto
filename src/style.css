@@ -40,14 +40,12 @@ main {
 #canvas.whole {
   object-fit: contain;
 }
-/* Phones: the camera fills a 3:4 box at the top (a front camera's whole sensor), with the controls below it, never
-   over the face. Any camera shape fills the box, so an iPhone answering with landscape frames is still a usable view. */
-@media (orientation: portrait) {
-  #canvas {
-    height: auto;
-    aspect-ratio: 3 / 4;
-    max-height: 100%;
-  }
+/* A camera that still sends landscape frames on an upright phone (some iPhones) would be cropped to a third of its
+   width full screen: it fills a 3:4 box at the top instead, with the controls below. */
+#canvas.boxed {
+  height: auto;
+  aspect-ratio: 3 / 4;
+  max-height: 100%;
 }
 #canvas.mirror {
   transform: scaleX(-1); /* selfie view; the maths stays unmirrored */

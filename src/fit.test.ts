@@ -94,13 +94,22 @@ test('hairDown: only hair falling past the ear (beside the face, ear to jaw) may
   expect(hairDown(mask((x) => x < 0.3 || x > 0.7), mw, mh, p)).toEqual([true, true]);
 });
 
-test('glassesOnFace: a frame bridge across the nose, not skin shading or the nose highlight', () => {
+test('glassesOnFace: frame edges under both eyes or across the nose; not brows, beard edges, creases or shading', () => {
+  const [W, H] = [720, 1280]; // a portrait camera: x and y scale differently in normalised coordinates
   const p = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5 }));
-  [p[9], p[197]] = [{ x: 0.5, y: 0.4 }, { x: 0.5, y: 0.55 }];
-  const skin = (y: number) => 0.45 + (y - 0.4) * 0.6; // shading down the nose
-  expect(glassesOnFace((x, y) => skin(y), p)).toBe(false);
-  expect(glassesOnFace((x, y) => (Math.abs(y - 0.5) < 0.01 ? 0.7 : skin(y)), p)).toBe(false); // the nose's own highlight
-  expect(glassesOnFace((x, y) => (y > 0.42 && y < 0.45 ? 0.08 : skin(y)), p)).toBe(true); // black acetate bridge
-  expect(glassesOnFace((x, y) => (y > 0.42 && y < 0.45 ? 0.95 : skin(y) * 0.5), p)).toBe(true); // polished metal
-  expect(glassesOnFace((x, y) => (y > 0.42 && y < 0.45 ? 0.05 : skin(y) * 0.4), p)).toBe(true); // dark frame, darker skin
+  const set = (i: number, xPx: number, yPx: number) => (p[i] = { x: xPx / W, y: yPx / H });
+  set(33, 220, 500), set(133, 320, 500), set(159, 270, 490), set(145, 270, 510); // right eye (image left), 100 px wide
+  set(263, 500, 500), set(362, 400, 500), set(386, 450, 490), set(374, 450, 510); // left eye
+  set(9, 360, 420), set(168, 360, 495), set(197, 360, 600);
+  const skin = (x: number, y: number) => 0.45 + (y * H - 500) * 0.0004 + (x * W - 360) * 0.0002; // shading
+  const band = (y0: number, y1: number, v: number, base = skin) => (x: number, y: number) => (y * H > y0 && y * H < y1 ? v : base(x, y));
+  const run = (f: (x: number, y: number) => number) => glassesOnFace(f, p, W, H);
+  expect(run(skin)).toBe(false);
+  expect(run(band(420, 470, 0.08))).toBe(false); // thick brows meeting between the eyes
+  expect(run((x, y) => (y * H > 560 ? 0.1 : skin(x, y)))).toBe(false); // a beard's edge: one-sided
+  expect(run(band(535, 538, skin(0.5, 0.42) * 0.85))).toBe(false); // an under-eye crease
+  expect(run(band(570, 576, 0.06))).toBe(true); // black lower rims under both eyes (~0.65 eye widths down)
+  expect(run((x, y) => (x * W < 360 && y * H > 570 && y * H < 576 ? 0.06 : skin(x, y)))).toBe(true); // seen under one eye
+  expect(run((x, y) => (Math.abs(x * W - 360) < 20 && y * H > 500 && y * H < 512 ? 0.06 : skin(x, y)))).toBe(true); // a thick bridge
+  expect(run(band(570, 576, 0.95, (x, y) => skin(x, y) * 0.6))).toBe(false); // bright lines alone: too easily skin glare
 });

@@ -34,7 +34,7 @@ test('tracks a real face, measures a plausible size, shows the glasses', async (
 
 // Regression: at the lower quality level the browser once cropped and scaled the camera, and MediaPipe read the
 // uncropped frame (glasses double size, off the face); the picture also stopped filling the screen.
-test('lower quality level: same measurements, picture fills its box', async ({ page }) => {
+test('lower quality level: same measurements, picture fills the screen', async ({ page }) => {
   await page.goto('/?stats&delegate=CPU&res=480');
   await page.getByRole('button', { name: 'Start camera' }).click();
   const stats = page.locator('#stats');
@@ -45,5 +45,5 @@ test('lower quality level: same measurements, picture fills its box', async ({ p
   expect(Number(text.match(/eyes (\d+) cm/)?.[1])).toBeLessThan(62);
   expect(Number(text.match(/face (\d+) mm/)?.[1])).toBeGreaterThan(138); // 145 mm at 720p
   expect(Number(text.match(/face (\d+) mm/)?.[1])).toBeLessThan(152);
-  expect(await page.locator('#canvas').evaluate((c) => [c.clientWidth, c.clientHeight])).toEqual([390, 520]); // the 3:4 camera box
+  expect(await page.locator('#canvas').evaluate((c) => [c.clientWidth, c.clientHeight])).toEqual([390, 844]); // full screen
 });

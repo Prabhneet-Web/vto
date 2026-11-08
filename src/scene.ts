@@ -12,7 +12,7 @@ const OCCLUDER = '/models/face-occluder-v1.glb';
 // the lens's own reflection is added on top (Fresnel: faint face-on, stronger as the head turns away).
 // [transmission, reflection colour (linear RGB), reflection strength, metalness]
 const TINTS = {
-  clear: [[0.97, 0.97, 0.97], [0.9, 1, 0.93], 0.08, 0], // anti-reflective glass: well under 1% face-on (a green veil looked fake on a phone)
+  clear: [[0.97, 0.97, 0.97], [1, 1, 1], 0.08, 0], // anti-reflective glass: well under 1% face-on, neutral (a green veil looked fake on a phone)
   grey: [[0.16, 0.16, 0.16], [1, 1, 1], 1, 0], // category 3 sunglasses, ~15% light
   brown: [[0.3, 0.17, 0.07], [1, 1, 1], 1, 0],
   mirror: [[0.05, 0.05, 0.06], [0.35, 0.55, 0.95], 1, 1], // blue flash mirror
@@ -233,7 +233,28 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     depthWrite: false,
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
+    envMapIntensity: 0.3, // glass reflections stay a soft highlight, never a sheet
   });
+  // Real lenses are curved (a ~4 D front, ~125 mm radius): a light or window reflects as a small highlight. A flat lens
+  // reflects one patch of the room across its whole face, which turned whole lenses white on a phone held below
+  // the face. The reflection pass gets normals tilted outwards like that curve (~0.35 rad at the edge).
+  const curved = (geo: THREE.BufferGeometry) => {
+    const g = geo.clone();
+    g.computeBoundingBox();
+    const box = g.boundingBox!, c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+    const r = Math.max(size.x, size.y) / 2 || 1;
+    const pos = g.getAttribute('position'), nrm = g.getAttribute('normal');
+    if (!nrm) return g;
+    const n = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      n.fromBufferAttribute(nrm, i);
+      n.x += ((pos.getX(i) - c.x) / r) * 0.35 * Math.sign(n.z || 1);
+      n.y += ((pos.getY(i) - c.y) / r) * 0.35 * Math.sign(n.z || 1);
+      n.normalize();
+      nrm.setXYZ(i, n.x, n.y, n.z);
+    }
+    return g;
+  };
   const X = new THREE.Vector3(1, 0, 0);
   const tilt = (deg: number) => {
     const a = THREE.MathUtils.degToRad(deg);
@@ -349,6 +370,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   let luma = 0.5;
   let eyes: { x: number; y: number }[] | undefined; // latest landmarks (the skin is sampled for the light)
   const skinProbe = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+  const eyeProbe = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
   let skinNormals: THREE.Vector3[] | undefined; // face-mesh normals at the SKIN points, canonical space, outwards
   let glassesSeen = 0; // consecutive light checks (twice a second) that saw real glasses on the face
   const toCamera = new THREE.Matrix3();
@@ -372,9 +394,21 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     if (skinProbe.canvas.width !== pw || skinProbe.canvas.height !== ph) [skinProbe.canvas.width, skinProbe.canvas.height] = [pw, ph];
     skinProbe.drawImage(source, 0, 0, pw, ph);
     const img = skinProbe.getImageData(0, 0, pw, ph).data;
-    const lumaAt = (x: number, y: number) =>
-      lumaOf(img, (Math.min(ph - 1, Math.max(0, Math.round(y * (ph - 1)))) * pw + Math.min(pw - 1, Math.max(0, Math.round(x * (pw - 1))))) * 4);
-    glassesSeen = glassesOnFace(lumaAt, eyes) ? Math.min(glassesSeen + 1, 3) : Math.max(glassesSeen - 1, 0);
+    // Real glasses: the eyes and nose at full camera resolution (the light probe can't tell a rim from eyelashes).
+    const e = eyes;
+    const [x0, x1] = [Math.min(e[127].x, e[356].x), Math.max(e[127].x, e[356].x)]; // temple to temple
+    const [y0, y1] = [Math.min(e[9].y, e[168].y), Math.max(e[2].y, e[205].y, e[425].y)]; // brows to below the cheekbones
+    const [cw, ch] = [Math.max(8, Math.round((x1 - x0) * w)), Math.max(8, Math.round((y1 - y0) * h))];
+    const k2 = Math.min(1, 320 / cw);
+    [eyeProbe.canvas.width, eyeProbe.canvas.height] = [Math.round(cw * k2), Math.round(ch * k2)];
+    eyeProbe.drawImage(source, x0 * w, y0 * h, cw, ch, 0, 0, eyeProbe.canvas.width, eyeProbe.canvas.height);
+    const crop = eyeProbe.getImageData(0, 0, eyeProbe.canvas.width, eyeProbe.canvas.height);
+    const lumaAt = (x: number, y: number) => {
+      const cx = Math.min(crop.width - 1, Math.max(0, Math.round(((x - x0) / (x1 - x0)) * (crop.width - 1))));
+      const cy = Math.min(crop.height - 1, Math.max(0, Math.round(((y - y0) / (y1 - y0)) * (crop.height - 1))));
+      return lumaOf(crop.data, (cy * crop.width + cx) * 4);
+    };
+    glassesSeen = glassesOnFace(lumaAt, e, w, h) ? Math.min(glassesSeen + 1, 3) : Math.max(glassesSeen - 1, 0);
     if (!skinNormals) {
       const geo = faceMesh.geometry;
       geo.computeVertexNormals();
@@ -437,7 +471,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
         lens.userData.glass = true;
         lens.material = lensFilter;
         lens.renderOrder = 1;
-        const glare = new THREE.Mesh(lens.geometry, lensGlare);
+        const glare = new THREE.Mesh(curved(lens.geometry), lensGlare);
         glare.renderOrder = 2;
         const refract = new THREE.Mesh(lens.geometry, refractMaterial());
         refract.renderOrder = -0.5; // opaque pass: after the occluders (−1), before the frame (0)

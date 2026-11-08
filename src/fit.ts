@@ -126,15 +126,49 @@ export function hairDown(mask: ArrayLike<number>, mw: number, mh: number, p: rea
 }
 
 /**
- * The shopper is wearing their own glasses: a real frame's bridge crosses the nose between the eyes, where skin is
- * otherwise even, as a band far darker (acetate) or brighter (polished metal) than the rest of the strip from between
- * the brows (9: bridges sit anywhere from brow level down onto the nose) to the upper nose (197).
- * luma(x, y): 0–1 at normalised image coordinates.
- * ponytail: rimless and thin metal bridges can slip through; a learned glasses classifier if that matters.
+ * The shopper is wearing their own glasses. A frame edge is a dark band with brighter skin on both sides, looked for
+ * where brows, beards and shading can't fool it: under each eye (three parallel strips that must agree, since a rim
+ * is one continuous line, unlike lashes or creases) and across the nose below the brows (the bridge). Measured on
+ * test clips: faces without glasses score ≤0.13 under the eyes and ≤0.09 on the bridge; a rim scores 0.4–0.8 on at
+ * least one eye. luma(x, y): 0–1 at normalised coordinates of a w×h image.
+ * ponytail: rimless glasses slip through; a learned glasses classifier if that matters.
  */
-export function glassesOnFace(luma: (x: number, y: number) => number, p: readonly { x: number; y: number }[]) {
-  const [a, b] = [p[9], p[197]];
-  const strip = Array.from({ length: 16 }, (_, i) => luma(a.x + ((b.x - a.x) * i) / 15, a.y + ((b.y - a.y) * i) / 15));
-  const mid = Math.max(median(strip), 0.05);
-  return (mid - Math.min(...strip)) / mid > 0.4 || (Math.max(...strip) - mid) / mid > 0.8;
+export function glassesEdges(luma: (x: number, y: number) => number, p: readonly { x: number; y: number }[], w: number, h: number) {
+  type Pt = { x: number; y: number };
+  const px = (i: number): Pt => ({ x: p[i].x * w, y: p[i].y * h }); // geometry in pixels: x and y scale alike
+  const strip = (a: Pt, b: Pt, n = 32) => Array.from({ length: n }, (_, i) => luma((a.x + ((b.x - a.x) * i) / (n - 1)) / w, (a.y + ((b.y - a.y) * i) / (n - 1)) / h));
+  // Strongest dark band in a strip: how much darker than the brightest skin 2–6 samples away on both sides
+  // (relative), and where (0–1). Both sides must be brighter: a beard's edge or shading is one-sided.
+  const dip = (s: number[]) => {
+    const mid = Math.max(median(s), 0.05);
+    let best = { depth: 0, at: 0 };
+    for (let i = 6; i < s.length - 6; i++) {
+      const d = (Math.min(Math.max(...s.slice(i - 6, i - 1)), Math.max(...s.slice(i + 2, i + 7))) - s[i]) / mid;
+      if (d > best.depth) best = { depth: d, at: i / (s.length - 1) };
+    }
+    return best;
+  };
+  // Under an eye: three strips (inner, middle, outer) from below the lashes down the cheek; a rim is one line, so it
+  // shows in all three at about the same depth. Returns the weakest of the three, or 0 if they disagree.
+  const rim = (up: number, down: number, c1: number, c2: number) => {
+    const [a, b, lo, hi] = [px(c1), px(c2), px(down), px(up)];
+    const ew = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const axis = { x: (b.x - a.x) / ew, y: (b.y - a.y) / ew };
+    const dl = Math.hypot(lo.x - hi.x, lo.y - hi.y) || 1;
+    const dn = { x: (lo.x - hi.x) / dl, y: (lo.y - hi.y) / dl };
+    const dips = [-0.25, 0, 0.25].map((t) => {
+      const o = { x: lo.x + axis.x * ew * t, y: lo.y + axis.y * ew * t };
+      return dip(strip({ x: o.x + dn.x * ew * 0.25, y: o.y + dn.y * ew * 0.25 }, { x: o.x + dn.x * ew * 1.1, y: o.y + dn.y * ew * 1.1 }));
+    });
+    const ats = dips.map((d) => d.at);
+    return Math.max(...ats) - Math.min(...ats) < 0.2 ? Math.min(...dips.map((d) => d.depth)) : 0;
+  };
+  const above = { x: (px(9).x + px(168).x) / 2, y: (px(9).y + px(168).y) / 2 }; // halfway up to the brows: no brow hair
+  return { right: rim(159, 145, 33, 133), left: rim(386, 374, 263, 362), bridge: dip(strip(above, px(197))).depth };
 }
+
+export function glassesOnFace(luma: (x: number, y: number) => number, p: readonly { x: number; y: number }[], w: number, h: number) {
+  const e = glassesEdges(luma, p, w, h);
+  return Math.max(e.right, e.left) > GLASSES_RIM || e.bridge > GLASSES_BRIDGE;
+}
+const GLASSES_RIM = 0.35, GLASSES_BRIDGE = 0.4; // calibration knobs: band contrast, relative to the skin around it
