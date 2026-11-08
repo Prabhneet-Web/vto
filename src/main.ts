@@ -1,7 +1,7 @@
 import { FaceLandmarker, FilesetResolver, ImageSegmenter, type ImageSegmenterResult, type NormalizedLandmark } from '@mediapipe/tasks-vision';
 import { createBridge, type Message } from './bridge';
 import { type Contact, type Frame, loadCatalog } from './catalog';
-import { CANON_FACE_MM, eyeDistanceCm, faceShape, nearPdMm, faceWidthMm, hairDown, type FitBand, fitBand, fitScale, median, type P, pdMm, project, TAN_HALF_FOV, tanHalfFov } from './fit';
+import { anchorToEyes, CANON_FACE_MM, eyeDistanceCm, faceShape, nearPdMm, faceWidthMm, hairDown, type FitBand, fitBand, fitScale, median, type P, pdMm, project, TAN_HALF_FOV, tanHalfFov } from './fit';
 import { createScene, type Tint } from './scene';
 import './style.css';
 
@@ -202,8 +202,12 @@ function track(image: HTMLCanvasElement | ImageBitmap, w: number, h: number, now
   }
   const result = now === undefined ? tracker.detect(input) : tracker.detectForVideo(input, now);
   const points = result.faceLandmarks[0]?.map((p) => (bar ? { ...p, y: (p.y * (h + 2 * bar) - bar) / h } : p));
-  return { points, m: points && Array.from(result.facialTransformationMatrixes[0].data) };
+  if (!points) return { points };
+  const [m, shift] = anchorToEyes(result.facialTransformationMatrixes[0].data, toPx(points, w, h), w, h);
+  anchorShift = shift;
+  return { points, m };
 }
+let anchorShift = 0; // px the head was moved to sit on the eyes (fit.ts anchorToEyes), for ?stats
 
 // ---------- client catalogue and host bridge ----------
 
@@ -506,7 +510,7 @@ function report(now: number) {
       pd
         ? `PD ${pd.toFixed(1)} mm (near${givenPd ? `, from ${givenPd} given` : ''}) · face ${faceMm.toFixed(0)} mm · frame scale ${scale.toFixed(3)} · eyes ${lastM ? eyeDistanceCm(lastM, scale).toFixed(0) : '–'} cm away`
         : 'measuring size: look straight at the camera',
-      `jitter (hold still) glasses ${rms(win.bridge).toFixed(2)} px · eyes ${rms(win.iris).toFixed(2)} px`,
+      `jitter (hold still) glasses ${rms(win.bridge).toFixed(2)} px · eyes ${rms(win.iris).toFixed(2)} px · anchored ${anchorShift.toFixed(0)} px`,
       `light ${view.light.right}° right · ${view.light.up}° up · hardness ${view.light.hardness.toFixed(2)}`,
     ].join('\n');
   }

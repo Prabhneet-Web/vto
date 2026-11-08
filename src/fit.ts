@@ -48,6 +48,26 @@ export function fitScale(p: P[], m: ArrayLike<number>, w: number, h: number): nu
   return (CANON_EYE_MM * irisPx(p)) / (IRIS_MM * canonPx);
 }
 
+const CANON_EYE_MID = [0, 2.624618, 3.465663]; // between the eyes: the mean of corners 33, 133, 263, 362 (CANON_EYES)
+
+/**
+ * The head matrix moved across the view, at the eyes' depth, so the canonical eyes land on this person's eyes; also
+ * how far that was, px. MediaPipe fits one rigid canonical face to all its points, and a beanie over the forehead
+ * points, a beard below the jaw or the shopper's own glasses pull that compromise off the eyes: glasses placed by it
+ * floated above them (a real iPhone, Nov 2026). p: video pixels.
+ */
+export function anchorToEyes(m: ArrayLike<number>, p: P[], w: number, h: number): [number[], number] {
+  const corners = [33, 133, 263, 362];
+  const seen = { x: corners.reduce((a, i) => a + p[i].x, 0) / 4, y: corners.reduce((a, i) => a + p[i].y, 0) / 4 };
+  const fit = project(m, CANON_EYE_MID, w, h);
+  const [x, y, z] = CANON_EYE_MID;
+  const cmPerPx = -(m[2] * x + m[6] * y + m[10] * z + m[14]) / (h / 2 / tanHalfFov(w, h)); // depth / focal length
+  const out = Array.from(m);
+  out[12] += (seen.x - fit.x) * cmPerPx;
+  out[13] -= (seen.y - fit.y) * cmPerPx;
+  return [out, Math.hypot(seen.x - fit.x, seen.y - fit.y)];
+}
+
 /** Camera to between the eyes, cm. The head matrix places a canonical-size face; a face `scale` times smaller
  * (fitScale) that looks as big is that much closer. */
 export function eyeDistanceCm(m: ArrayLike<number>, scale: number) {

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { eyeDistanceCm, faceShape, nearPdMm, glassesOnFace, hairDown, faceWidthMm, fitBand, fitScale, median, pdMm, project, tanHalfFov, type P } from './fit';
+import { anchorToEyes, eyeDistanceCm, faceShape, nearPdMm, glassesOnFace, hairDown, faceWidthMm, fitBand, fitScale, median, pdMm, project, tanHalfFov, type P } from './fit';
 
 const W = 1280, H = 720;
 const AHEAD_60CM = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -60, 1]; // head 60 cm in front, facing the camera
@@ -29,6 +29,20 @@ test('project: canonical origin lands at the image centre; MediaPipe focal lengt
 test('eyeDistanceCm: canonical eyes 60 cm − 3.47 cm away; a face 1.1× smaller (fitScale 1.1) is 1.1× closer', () => {
   expect(eyeDistanceCm(AHEAD_60CM, 1)).toBeCloseTo(Math.hypot(2.624618, 60 - 3.465663), 9);
   expect(eyeDistanceCm(AHEAD_60CM, 1.1)).toBeCloseTo(Math.hypot(2.624618, 60 - 3.465663) / 1.1, 9);
+});
+
+test('anchorToEyes: moves the head so the canonical eyes land on the seen eyes; leaves a good fit alone', () => {
+  const mid = [0, 2.624618, 3.465663];
+  const at = (x: number, y: number) => Array.from({ length: 468 }, () => ({ x, y }));
+  const fit = project(AHEAD_60CM, mid, W, H);
+  const [same, none] = anchorToEyes(AHEAD_60CM, at(fit.x, fit.y), W, H);
+  expect(none).toBeCloseTo(0, 9);
+  expect(same).toEqual(Array.from(AHEAD_60CM));
+  const [moved, shift] = anchorToEyes(AHEAD_60CM, at(fit.x + 30, fit.y + 40), W, H); // eyes 50 px lower right
+  expect(shift).toBeCloseTo(50, 9);
+  const now = project(moved, mid, W, H);
+  expect(now.x).toBeCloseTo(fit.x + 30, 6);
+  expect(now.y).toBeCloseTo(fit.y + 40, 6);
 });
 
 test('nearPdMm: eyes converging on a phone 40 cm away bring a 64 mm PD in by ~1.5 mm, less further away', () => {
