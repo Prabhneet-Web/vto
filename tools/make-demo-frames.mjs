@@ -1,6 +1,6 @@
 // Demo frames that follow the GLB contract (metres, +Y up, front faces +Z, origin at the bridge contact point,
 // named parts, empty pad_/ear_ contact nodes), one per material family, until real CAD-based frames arrive (M3).
-// Each is compressed and checked by tools/optimize.sh into public/frames/<id>/v2.glb.
+// Each is compressed and checked by tools/optimize.sh into public/frames/<id>/v3.glb.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import * as THREE from 'three';
@@ -57,10 +57,12 @@ function build(id, f) {
   if (f.finish === 'gold') frame.setBaseColorFactor([1.0, 0.72, 0.3, 1]).setMetallicFactor(1).setRoughnessFactor(0.16); // linear (glTF), polished yellow gold
   if (f.finish === 'black') frame.setBaseColorFactor([0.012, 0.012, 0.014, 1]).setMetallicFactor(0).setRoughnessFactor(0.3).setExtension('KHR_materials_clearcoat', clearcoat);
   if (f.finish === 'tortoise') {
-    const tortoise = png(128, 128, 3, (u, v) => {
-      const t = (Math.sin(u * 23 + Math.sin(v * 17) * 2.4) + Math.sin(v * 29 + u * 9) + Math.sin((u + v) * 41) * 0.4) / 5 + 0.5;
-      const spot = smooth(0.62, 0.78, t);
-      return [26 + 150 * spot, 14 + 80 * spot * spot, 8 + 22 * spot];
+    // Real tortoiseshell acetate: warm amber with dark brown mottling, a few honey streaks; layered noise, not spots.
+    const n = (u, v, f) => Math.sin(u * f * 1.7 + Math.sin(v * f * 1.3) * 1.9) * Math.sin(v * f * 2.1 + Math.sin(u * f * 0.9) * 1.6);
+    const tortoise = png(256, 256, 3, (u, v) => {
+      const t = 0.5 + 0.32 * n(u, v, 6) + 0.18 * n(v + 0.3, u, 13) + 0.1 * n(u + 0.7, v + 0.2, 29);
+      const dark = smooth(0.38, 0.62, t), honey = smooth(0.78, 0.92, t);
+      return [118 - 88 * dark + 70 * honey, 62 - 48 * dark + 40 * honey, 22 - 16 * dark + 12 * honey];
     });
     frame.setBaseColorTexture(doc.createTexture('tortoise').setImage(tortoise).setMimeType('image/png'))
       .setMetallicFactor(0).setRoughnessFactor(0.35).setExtension('KHR_materials_clearcoat', clearcoat);
@@ -108,7 +110,8 @@ function build(id, f) {
   const tipMesh = f.finish === 'gold' ? mesh('tip', new THREE.CylinderGeometry(mm(1.8), mm(1.4), mm(40), 12).rotateX(Math.PI / 2).translate(0, 0, -armLen - mm(10)), tip) : undefined;
   const yaw = (a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a).toArray();
   const templeNode = (side) => {
-    const n = node(side > 0 ? 'temple_L' : 'temple_R', [side * hingeX, hingeY, -depth / 2], temple).setRotation(yaw(-side * splay));
+    // Hinge just inside the rim's outer edge and behind it, so the temple's flat front end never shows.
+    const n = node(side > 0 ? 'temple_L' : 'temple_R', [side * (hingeX - armW / 2), hingeY, -depth], temple).setRotation(yaw(-side * splay));
     if (tipMesh) n.addChild(node(side > 0 ? 'tip_L' : 'tip_R', [0, 0, 0], tipMesh));
     return n.addChild(node(side > 0 ? 'ear_L' : 'ear_R', [0, -mm(2), -armLen]));
   };
@@ -132,6 +135,6 @@ function build(id, f) {
 mkdirSync('assets-src', { recursive: true });
 for (const [id, f] of Object.entries(FRAMES)) {
   await new NodeIO().registerExtensions([KHRMaterialsClearcoat]).write(`assets-src/${id}.glb`, build(id, f));
-  execFileSync('sh', ['tools/optimize.sh', `assets-src/${id}.glb`, `public/frames/${id}/v2.glb`], { stdio: ['ignore', 'ignore', 'inherit'] });
-  console.log(`public/frames/${id}/v2.glb`);
+  execFileSync('sh', ['tools/optimize.sh', `assets-src/${id}.glb`, `public/frames/${id}/v3.glb`], { stdio: ['ignore', 'ignore', 'inherit'] });
+  console.log(`public/frames/${id}/v3.glb`);
 }

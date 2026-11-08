@@ -9,7 +9,7 @@
     "test": "vitest run src",
     "test:e2e": "npm run build && sh tools/make-test-clip.sh && node tools/make-turn-clip.mjs && playwright test",
     "deploy": "npm run build && wrangler deploy",
-    "assets:demo": "node tools/make-demo-frames.mjs && node tools/make-posters.mjs public/frames/*/v2.glb && node tools/make-contact-textures.mjs && node tools/make-occluder.mjs"
+    "assets:demo": "node tools/make-demo-frames.mjs && node tools/make-posters.mjs public/frames/*/v3.glb && node tools/make-contact-textures.mjs && node tools/make-occluder.mjs"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "1.2.2",

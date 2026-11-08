@@ -58,7 +58,7 @@ npm run test:e2e      # browser tests (headless Chrome, fake camera playing real
    - origin at the bridge contact point;
    - named parts `front`, `temple_L`, `temple_R`, `lens_L` and `lens_R`, with each temple's origin at its hinge (the try-on pivots the temples there so they run level to the ears);
    - lens materials are replaced at runtime by the physically based lens and its tints;
-   - empty contact nodes `pad_L`, `pad_R`, `ear_L` and `ear_R`.
+   - empty contact nodes `pad_L`, `pad_R`, `ear_L` and `ear_R`, with each `ear_` node a child of its temple (its direction aims the temple at the head).
 2. Run `sh tools/optimize.sh in.glb public/frames/<id>/v1.glb` (bump to v2, v3… whenever a model changes: these files are cached for a year). It compresses the file, validates it, and checks the parts and the 500 KB budget.
 3. Run `node tools/make-posters.mjs public/frames/<id>/v1.glb` to create the carousel thumbnail.
 4. Add the frame to the client's JSON. Then open `/?tune&sku=<sku>`, adjust the seating, and copy the JSON into the client's `fit`.

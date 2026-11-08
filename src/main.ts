@@ -1,7 +1,7 @@
 import { FaceLandmarker, FilesetResolver, type NormalizedLandmark } from '@mediapipe/tasks-vision';
 import { createBridge, type Message } from './bridge';
 import { type Contact, type Frame, loadCatalog } from './catalog';
-import { eyeDistanceCm, faceWidthMm, type FitBand, fitBand, fitScale, median, type P, pdMm, project, TAN_HALF_FOV, tanHalfFov } from './fit';
+import { CANON_FACE_MM, eyeDistanceCm, faceWidthMm, type FitBand, fitBand, fitScale, median, type P, pdMm, project, TAN_HALF_FOV, tanHalfFov } from './fit';
 import { createScene, type Tint } from './scene';
 import './style.css';
 
@@ -322,6 +322,7 @@ function measure(points: NormalizedLandmark[], m: number[]) {
   samples.face.push(faceWidthMm(px, m, w, h, s));
   if (samples.scale.length === MEASURE_FRAMES) {
     [scale, pd, faceMm] = [median(samples.scale), median(samples.pd), median(samples.face)];
+    view.setHeadWidth((faceMm * scale) / CANON_FACE_MM);
     showFit();
   }
 }
@@ -453,6 +454,7 @@ async function usePhoto(file: File) {
     const px = toPx(points, image.width, image.height);
     scale = fitScale(px, m, image.width, image.height);
     [pd, faceMm] = [pdMm(px), faceWidthMm(px, m, image.width, image.height, scale)];
+    view.setHeadWidth((faceMm * scale) / CANON_FACE_MM);
     showFit();
     canvas.classList.remove('mirror'); // photos are shown as taken…
     canvas.classList.add('whole'); // …and whole: any shape of photo, so never crop the face off

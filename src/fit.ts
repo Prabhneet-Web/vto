@@ -61,7 +61,7 @@ const CANON_EDGES = [
   [-7.664182, 0.673132, -2.435867], // face contour points 234/454 on the canonical face, cm
   [7.664182, 0.673132, -2.435867],
 ] as const;
-const CANON_FACE_MM = 153.28;
+export const CANON_FACE_MM = 153.28;
 
 /** Face width at the 234/454 contour points, mm. Live vs projected canonical points sit at the same depth, so perspective cancels. */
 export function faceWidthMm(p: P[], m: ArrayLike<number>, w: number, h: number, scale: number): number {

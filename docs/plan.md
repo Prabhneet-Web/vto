@@ -188,11 +188,17 @@ Every model passes the same gate: gltf-validator, a check that the named parts a
 19. **Clear lenses looked like a milky film.** Lenses are now drawn as glass: what's behind is multiplied by the lens transmission, then a Fresnel reflection is added (faint face-on, stronger at an angle, with an anti-reflective coating's green sheen). Sunglass tints filter the eyes instead of covering them.
 20. **The temples rose towards the ears.** The pantoscopic tilt rotated the whole frame; it now tilts the front only, and the temples pivot back at their hinges to run level, as on real frames.
 21. **Accessibility (European Accessibility Act, WCAG 2.1 AA).** The shop overlay is a native modal dialog (focus trapped, page inert, focus returned on close), landmarks and labels were added, and the build rejects brand colours too light for white text. axe-core reports 0 violations.
+22. **Glasses looked like they floated in front of the face.** Four physical cues were missing, now added and checked on the real-portrait and head-turn clips:
+    - **Contact shadows:** the key light casts a soft shadow map from the frame onto invisible copies of the face and head, darkening the image towards a warm skin-shadow tone. On the face the shadow fades with depth behind the frame (full at the nose, gone by ~3 cm), the way broad room light behaves. The light is held to the front, ~33° up, at most ~25° to the brighter side, since steeper guesses threw long shadows down the cheeks.
+    - **Nose contact:** the frame now settles back until it touches the face (1 mm), not only forward out of it.
+    - **Temples on the head:** each temple yaws about its hinge until it clears the head along its whole length and rests against it, instead of sticking out (or dipping in and out). The head proxy is widened or narrowed to the measured face.
+    - **Materials:** the demo tortoise is now warm amber with dark mottling, and hinge ends are tucked behind the rims (models v3).
+    - Tried and rejected: reflections from a camera panorama. An 8-bit, blurred camera image spreads into an even glow that turns black acetate silver; the studio environment (dim, with small bright panels) gives real highlights, so it stays, matched to the camera's brightness and room colours.
 
 **Known limits and next steps:**
 - **Laptop webcams** assume a 75° diagonal view (fix 17). Calibrate on 2–3 real laptops: sit with your eyes a taped 50 cm from the camera, open `?stats`, and read "eyes … cm away". If it's off, adjust `TAN_HALF_DIAG` in `src/fit.ts`.
-- **Full physical placement** (pads resting on the nose sides, arms bent to the ears) waits for real frames and real faces to tune against. Depth seating is already in.
+- **Physical placement** is in (fix 22): the frame settles onto the nose and the temples rest against the head. Per-person nose shape (rather than MediaPipe's canonical face) would need MediaPipe's metric face mesh; judge on real faces first.
 - **Quality levels** now step down when slow and back up after 10 good seconds. A level that fails twice is never retried.
-- **Skin shadows** wait for a patent review (Ditto US10013796).
+- **Skin shadows** shipped on 8 Nov 2026 at the owner's decision. They use a single-pass shadow map caught by face and head proxies; US10013796's independent claims (1, 12, 16) cover a different pipeline (rendering the face with and without glasses, a difference image, inversion, then multiplying). Have the lawyer confirm before launch.
 - **Translations and right-to-left layouts** come with the first non-English client. All text is in `index.html` and `src/main.ts`.
 - **Lens textures are PNG (about 150 KB).** Convert them to WebP when real lens scans arrive.
