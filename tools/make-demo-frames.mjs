@@ -1,6 +1,6 @@
 // Demo frames that follow the GLB contract (metres, +Y up, front faces +Z, origin at the bridge contact point,
 // named parts, empty pad_/ear_ contact nodes), one per material family, until real CAD-based frames arrive (M3).
-// Each is compressed and checked by tools/optimize.sh into public/frames/<id>/v1.glb.
+// Each is compressed and checked by tools/optimize.sh into public/frames/<id>/v2.glb.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import * as THREE from 'three';
@@ -78,9 +78,24 @@ function build(id, f) {
       .translate(x, lensY, -depth / 2);
   };
   const bridgeW = mm(f.bridge) + rim * 2;
+  // Metal: a thin arched wire. Acetate: a solid band that joins the rims a third of the way down and arches
+  // over the nose (a flat bar along the top reads as a brow bar, not a nose bridge).
+  const band = () => {
+    // Ends in the middle of the rim at that height: the lens opening's inner edge is further out on an oval.
+    const edge = mm(f.bridge) / 2 + (f.corner >= 1 ? (lw / 2) * (1 - Math.sqrt(1 - 0.4 ** 2)) : 0);
+    const xe = edge - rim / 2, y0 = lensY + lh * 0.2, t = rim + mm(1.6), rise = mm(2.5);
+    const s = new THREE.Shape()
+      .moveTo(-xe, y0 - t / 2)
+      .quadraticCurveTo(0, y0 - t / 2 + 2 * rise, xe, y0 - t / 2)
+      .lineTo(xe, y0 + t / 2)
+      .quadraticCurveTo(0, y0 + t / 2 + 2 * rise, -xe, y0 + t / 2)
+      .closePath();
+    return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelThickness: depth * 0.18, bevelSize: rim * 0.22, bevelSegments: 2, curveSegments: 24 })
+      .translate(0, 0, -depth / 2);
+  };
   const bridge = f.finish === 'gold'
-    ? new THREE.TorusGeometry(bridgeW / 2, mm(0.9), 8, 24, Math.PI).translate(0, lensY + lh * 0.18, 0) // arched metal bridge
-    : new THREE.BoxGeometry(bridgeW, mm(5), depth).translate(0, lensY + lh / 2 - mm(3), 0);
+    ? new THREE.TorusGeometry(bridgeW / 2, mm(0.9), 8, 24, Math.PI).translate(0, lensY + lh * 0.18, 0)
+    : band();
   const parts = [rimGeo(-lensX), rimGeo(lensX), bridge.index ? bridge.toNonIndexed() : bridge].map((g) => (g.index ? g.toNonIndexed() : g));
   const front = mergeGeometries(parts);
   front.attributes.uv.array.forEach((v, i, a) => (a[i] = v * 14)); // extrude UVs are metres; spread the pattern
@@ -117,6 +132,6 @@ function build(id, f) {
 mkdirSync('assets-src', { recursive: true });
 for (const [id, f] of Object.entries(FRAMES)) {
   await new NodeIO().registerExtensions([KHRMaterialsClearcoat]).write(`assets-src/${id}.glb`, build(id, f));
-  execFileSync('sh', ['tools/optimize.sh', `assets-src/${id}.glb`, `public/frames/${id}/v1.glb`], { stdio: ['ignore', 'ignore', 'inherit'] });
-  console.log(`public/frames/${id}/v1.glb`);
+  execFileSync('sh', ['tools/optimize.sh', `assets-src/${id}.glb`, `public/frames/${id}/v2.glb`], { stdio: ['ignore', 'ignore', 'inherit'] });
+  console.log(`public/frames/${id}/v2.glb`);
 }

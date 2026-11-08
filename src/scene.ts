@@ -7,12 +7,14 @@ import { tanHalfFov } from './fit';
 
 const OCCLUDER = '/models/face-occluder-v1.glb';
 
-// Lens looks: [colour, opacity, metalness].
+// Lenses are drawn the way glass works: what's behind is multiplied by the lens's transmission (its tint), then
+// the lens's own reflection is added on top (Fresnel: faint face-on, stronger as the head turns away).
+// [transmission, reflection colour (linear RGB), reflection strength, metalness]
 const TINTS = {
-  clear: [0xffffff, 0.08, 0],
-  grey: [0x2b2b2b, 0.75, 0],
-  brown: [0x5a3a1a, 0.7, 0],
-  mirror: [0x7090c8, 0.9, 1],
+  clear: [[0.97, 0.97, 0.97], [0.55, 1, 0.65], 0.6, 0], // anti-reflective coating: a faint green sheen
+  grey: [[0.16, 0.16, 0.16], [1, 1, 1], 1, 0], // category 3 sunglasses, ~15% light
+  brown: [[0.3, 0.17, 0.07], [1, 1, 1], 1, 0],
+  mirror: [[0.05, 0.05, 0.06], [0.35, 0.55, 0.95], 1, 1], // blue flash mirror
 } as const;
 export type Tint = keyof typeof TINTS;
 type Source = HTMLVideoElement | HTMLCanvasElement | ImageBitmap;
@@ -94,7 +96,36 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     });
     glasses.position.z += push;
   };
-  let lenses: THREE.MeshStandardMaterial[] = [];
+  // Shared by every frame's lenses (the GLB's own lens material is replaced): a multiply pass, then an additive one.
+  const lensFilter = new THREE.MeshBasicMaterial({
+    transparent: true,
+    depthWrite: false,
+    toneMapped: false, // a transmission factor, not a colour to display
+    side: THREE.DoubleSide,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.ZeroFactor,
+    blendDst: THREE.SrcColorFactor, // behind × transmission
+  });
+  const lensGlare = new THREE.MeshPhysicalMaterial({
+    color: 0x000000, // glass has no colour of its own: only reflection
+    roughness: 0.04,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+  });
+  const X = new THREE.Vector3(1, 0, 0);
+  const tilt = (deg: number) => {
+    const a = THREE.MathUtils.degToRad(deg);
+    glasses.rotation.x = a; // pantoscopic tilt: lower rims towards the cheeks
+    // Real frames build that tilt into the hinges, so the temples still run level back to the ears:
+    // turn each one back about its hinge (the temple node's origin, per the GLB contract).
+    for (const t of glasses.children[0]?.children ?? []) {
+      if (!/^temple_[LR]$/.test(t.name)) continue;
+      const rest = (t.userData.rest ??= t.quaternion.clone()) as THREE.Quaternion;
+      t.quaternion.copy(rest).premultiply(new THREE.Quaternion().setFromAxisAngle(X, -a));
+    }
+  };
   let tint: Tint = 'clear';
   // Parsed frames stay cached, so swiping back is instant and neighbours can be preloaded.
   const frames = new Map<string, Promise<THREE.Group>>();
@@ -182,16 +213,19 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       const ticket = ++loading;
       const frame = await fetchFrame(url);
       if (ticket !== loading) return; // a later choice won the race
-      glasses.rotation.x = THREE.MathUtils.degToRad(fit.tiltDeg); // pantoscopic tilt: lower rim towards the face
-      lenses = [];
-      frame.traverse((o) => {
-        if (o instanceof THREE.Mesh && o.name.startsWith('lens_')) {
-          o.renderOrder = 1;
-          lenses.push(o.material);
-        }
-      });
+      const glass: THREE.Mesh[] = [];
+      frame.traverse((o) => o instanceof THREE.Mesh && o.name.startsWith('lens_') && !o.userData.glass && glass.push(o));
+      for (const lens of glass) {
+        lens.userData.glass = true;
+        lens.material = lensFilter;
+        lens.renderOrder = 1;
+        const glare = new THREE.Mesh(lens.geometry, lensGlare);
+        glare.renderOrder = 2;
+        lens.add(glare);
+      }
       glasses.clear();
       glasses.add(frame);
+      tilt(fit.tiltDeg);
       await faceReady;
       seatFit = fit.offsetCm;
       seatedFor = '';
@@ -200,7 +234,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
 
     /** Live seating change from the tuning panel: offset (cm) and pantoscopic tilt (degrees). */
     setFit(fit: { offsetCm: number[]; tiltDeg: number }) {
-      glasses.rotation.x = THREE.MathUtils.degToRad(fit.tiltDeg);
+      tilt(fit.tiltDeg);
       seatFit = fit.offsetCm;
       seatedFor = ''; // re-seat on the next setHead
     },
@@ -213,13 +247,12 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
 
     setTint(name: Tint) {
       tint = name;
-      const [color, opacity, metalness] = TINTS[name];
-      for (const m of lenses) {
-        m.color.set(color);
-        m.opacity = opacity;
-        m.metalness = metalness;
-        m.roughness = metalness ? 0.05 : 0.1;
-      }
+      const [transmit, reflect, strength, metal] = TINTS[name];
+      lensFilter.color.fromArray(transmit);
+      lensGlare.metalness = metal;
+      lensGlare.color.fromArray(metal ? reflect : [0, 0, 0]); // a mirror coating reflects in its own colour
+      lensGlare.specularColor.fromArray(reflect);
+      lensGlare.specularIntensity = strength;
     },
 
     /** Show live video (pass the video element) or a still image. */

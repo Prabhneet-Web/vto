@@ -56,16 +56,17 @@ npm run test:e2e      # browser tests (headless Chrome, fake camera playing real
 1. Model it to the GLB contract:
    - metres, +Y up, the front facing +Z;
    - origin at the bridge contact point;
-   - named parts `front`, `temple_L`, `temple_R`, `lens_L` and `lens_R`;
+   - named parts `front`, `temple_L`, `temple_R`, `lens_L` and `lens_R`, with each temple's origin at its hinge (the try-on pivots the temples there so they run level to the ears);
+   - lens materials are replaced at runtime by the physically based lens and its tints;
    - empty contact nodes `pad_L`, `pad_R`, `ear_L` and `ear_R`.
-2. Run `sh tools/optimize.sh in.glb public/frames/<id>/v1.glb`. It compresses the file, validates it, and checks the parts and the 500 KB budget.
+2. Run `sh tools/optimize.sh in.glb public/frames/<id>/v1.glb` (bump to v2, v3… whenever a model changes: these files are cached for a year). It compresses the file, validates it, and checks the parts and the 500 KB budget.
 3. Run `node tools/make-posters.mjs public/frames/<id>/v1.glb` to create the carousel thumbnail.
 4. Add the frame to the client's JSON. Then open `/?tune&sku=<sku>`, adjust the seating, and copy the JSON into the client's `fit`.
 
 The demo assets are regenerated with `npm run assets:demo`.
 
 ## M0 phone test
-Live now: the try-on at https://vto.imailcode.workers.dev/ and the demo shop at https://vto-demo-client.imailcode.workers.dev/client-site.html?vto=https://vto.imailcode.workers.dev. The full browser suite passes against them (`BASE_URL=https://vto.imailcode.workers.dev npx playwright test`), and the wasm and model are served with Brotli (7.9 MB first load, measured; then cached for a year).
+Live now: the try-on at https://vto.imailcode.workers.dev/ and the demo shop at https://vto-demo-client.imailcode.workers.dev/client-site.html?vto=https://vto.imailcode.workers.dev. The full browser suite passes against them (`BASE_URL=https://vto.imailcode.workers.dev npx playwright test`), and the wasm and model are served with Brotli (7.35 MB first load, measured; then cached for a year).
 
 1. Run `npx wrangler login` (a free Cloudflare account), then `npm run deploy`. You get `https://vto.<you>.workers.dev/`.
 2. Check compression: `curl -sI -H 'Accept-Encoding: br' https://vto.<you>.workers.dev/mediapipe/1.2.2/vision_wasm_internal.wasm | grep -i content-encoding` should show `br`.
