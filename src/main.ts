@@ -642,7 +642,7 @@ async function usePhoto(file: File) {
     }
     view.render();
     image.close();
-    say();
+    say(view.glassesWorn ? 'For the best fit, use a photo without glasses' : '');
   } catch (e) {
     say(`That photo couldn't be used (${(e as Error).name}).`);
   }

@@ -18,10 +18,13 @@ test('WebKit: glasses and coloured contacts on a photo, no errors', async ({ pag
   const canvas = () => quietly(() => page.locator('#canvas').screenshot());
 
   await page.goto('/');
-  await page.locator('#photo-input').setInputFiles('tests/fixtures/portrait.jpg');
+  // As iPhones save photos: the pixels on their side plus an EXIF tag to turn them (orientation 6, 90° clockwise).
+  // portrait-exif6.jpg is portrait.jpg turned and tagged; a decoder that ignored the tag would find no face.
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/portrait-exif6.jpg');
   await expect(page.getByRole('button', { name: 'Back to camera' })).toBeVisible();
   await expect(page.locator('#prompt')).toBeHidden({ timeout: 60_000 });
   await expect(page.locator('#fit')).toBeVisible(); // face measured
+  expect(await page.locator('#canvas').evaluate((c: HTMLCanvasElement) => c.height > c.width)).toBe(true); // upright
   await shot('test-results/webkit-glasses.png');
 
   // Choosing a lens after the photo must recolour the eyes (stills have no frame loop).

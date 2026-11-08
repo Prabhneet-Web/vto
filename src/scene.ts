@@ -488,7 +488,12 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       const cy = Math.min(crop.height - 1, Math.max(0, Math.round(((y - y0) / (y1 - y0)) * (crop.height - 1))));
       return lumaOf(crop.data, (cy * crop.width + cx) * 4);
     };
-    glassesSeen = glassesOnFace(lumaAt, e, w, h) ? Math.min(glassesSeen + 1, 3) : Math.max(glassesSeen - 1, 0);
+    // Judged only on a face within ~20° of facing the camera: the strips it reads are laid out for a frontal face, and on
+    // a turned head (a real iPhone, Nov 2026: no glasses, head turned ~30°) brows and nose shading passed for a frame.
+    const m = head.matrix.elements, frontal = m[10] / Math.hypot(m[8], m[9], m[10]) > 0.94;
+    const worn = frontal && glassesOnFace(lumaAt, e, w, h);
+    if (source === still) glassesSeen = worn ? 4 : 0; // a photo has no frame-to-frame noise: one look decides
+    else glassesSeen = worn ? Math.min(glassesSeen + 1, 4) : Math.max(glassesSeen - 1, 0);
     if (!skinNormals) {
       const geo = faceMesh.geometry;
       geo.computeVertexNormals();
@@ -720,7 +725,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
 
     /** The shopper is wearing their own glasses (seen on two light checks in a row). */
     get glassesWorn() {
-      return glassesSeen >= 2;
+      return glassesSeen >= 3; // three checks in a row (1.5 s) live
     },
 
     /** Average brightness of the background, 0–1. */

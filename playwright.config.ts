@@ -8,6 +8,9 @@ export default defineConfig({
   // Tests wait up to 60 s for the camera and MediaPipe (CPU, several browsers at once); the default 30 s test limit
   // cut them short under load and failed the suite for nothing.
   timeout: 90_000,
+  // Two browsers at a time: with four, MediaPipe on the CPU sometimes didn't start within 60 s (3 runs in 5 failed);
+  // with two, every run passed.
+  workers: 2,
   use: { baseURL: base },
   projects: [
     {
