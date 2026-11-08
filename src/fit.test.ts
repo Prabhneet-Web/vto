@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { eyeDistanceCm, faceWidthMm, fitBand, fitScale, median, pdMm, project, tanHalfFov, type P } from './fit';
+import { eyeDistanceCm, faceShape, hairDown, faceWidthMm, fitBand, fitScale, median, pdMm, project, tanHalfFov, type P } from './fit';
 
 const W = 1280, H = 720;
 const AHEAD_60CM = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -60, 1]; // head 60 cm in front, facing the camera
@@ -59,4 +59,37 @@ test('fitBand: a 132 mm frame suits the average face, not a small or a large one
 
 test('median ignores outliers', () => {
   expect(median([1.0, 1.02, 3, 0.98, 0.1])).toBe(1.0);
+});
+
+test('faceShape: recovers a person-specific nose from landmarks, whatever MediaPipe\'s depth origin and scale', () => {
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 2;
+  const canon = Float32Array.from({ length: 468 * 3 }, (_, i) => rnd() * [7, 9, 4][i % 3]); // a face-sized cloud, cm
+  const person = canon.map((v, i) => (i % 3 === 2 && i / 3 < 40 ? v + 0.4 : i % 3 === 2 && i / 3 >= 428 ? v - 0.4 : v)); // higher nose, flatter elsewhere
+  const [w, h] = [720, 1280];
+  const yaw = 0.2, c = Math.cos(yaw), s = Math.sin(yaw);
+  const m = [c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 1.5, -2, -45, 1]; // turned 11°, 45 cm away
+  const f = h / 2 / tanHalfFov(w, h);
+  const landmarks = Array.from({ length: 468 }, (_, i) => {
+    const [x, y, z] = [person[i * 3], person[i * 3 + 1], person[i * 3 + 2]];
+    const P = [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]];
+    const d = -P[2];
+    return { x: 0.5 + (P[0] * f) / d / w, y: 0.5 - (P[1] * f) / d / h, z: (1.3 * (d - 45) * f) / (45 * w) + 0.02 }; // z 30% off scale, shifted
+  });
+  const got = faceShape(landmarks, m, w, h, canon);
+  const err = (i: number, k: number) => Math.abs(got[i * 3 + k] - person[i * 3 + k]);
+  const worst = Math.max(...Array.from({ length: 468 * 3 }, (_, j) => err(Math.floor(j / 3), j % 3)));
+  expect(worst).toBeLessThan(0.15); // cm, against a 0.4 cm shape difference
+  expect(got[2] - canon[2]).toBeCloseTo(0.4, 0);
+});
+
+test('hairDown: only hair falling past the ear (beside the face, ear to jaw) may cover that temple', () => {
+  const p = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5 }));
+  [p[234], p[454], p[172], p[397]] = [{ x: 0.3, y: 0.45 }, { x: 0.7, y: 0.45 }, { x: 0.33, y: 0.6 }, { x: 0.67, y: 0.6 }];
+  const [mw, mh] = [100, 100];
+  const mask = (hair: (x: number, y: number) => boolean) => Float32Array.from({ length: mw * mh }, (_, i) => (hair((i % mw) / mw, Math.floor(i / mw) / mh) ? 1 : 0));
+  expect(hairDown(mask((x, y) => y < 0.3), mw, mh, p)).toEqual([false, false]); // short hair: only above the forehead
+  expect(hairDown(mask((x, y) => y < 0.47 && (x < 0.31 || x > 0.69)), mw, mh, p)).toEqual([false, false]); // sideburns at ear level
+  expect(hairDown(mask((x) => x > 0.7), mw, mh, p)).toEqual([true, false]); // long hair down the image-right side (wearer's left)
+  expect(hairDown(mask((x) => x < 0.3 || x > 0.7), mw, mh, p)).toEqual([true, true]);
 });

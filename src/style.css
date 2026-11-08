@@ -3,7 +3,8 @@
   font: 16px/1.4 system-ui, sans-serif;
 }
 html,
-body {
+body,
+main {
   margin: 0;
   height: 100%;
   overflow: hidden;
@@ -190,6 +191,15 @@ input:focus-visible {
   height: 40px;
   border-radius: 50%;
   background: #6b4a3a; /* a brown eye under the lens pattern */
+}
+#rx {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 22px;
+  background: rgb(255 255 255 / 0.9);
+  color: #000;
+  font: inherit;
 }
 button:disabled {
   opacity: 0.5;

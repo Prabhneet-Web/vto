@@ -3,10 +3,31 @@ import * as THREE from 'three';
 // Coloured contact lenses, drawn straight onto the camera image (screen space, no 3D needed).
 // Each eye is a fan of triangles over its 16 eyelid-contour landmarks, so the lens can never cover the
 // lids; the shader recolours the iris under it using the lens texture centred on MediaPipe's iris points.
-const EYES = [
-  { center: 468, ring: [469, 471], contour: [33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246] },
-  { center: 473, ring: [474, 476], contour: [263, 249, 390, 373, 374, 380, 381, 382, 362, 398, 384, 385, 386, 387, 388, 466] },
+// ring: the iris's horizontal pair (the vertical pair follows each: 470/472, 475/477); lids: upper and lower lid
+// centres, corners: the eye's corners.
+export const EYES = [
+  { center: 468, ring: [469, 471], lids: [159, 145], corners: [33, 133], contour: [33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246] },
+  { center: 473, ring: [474, 476], lids: [386, 374], corners: [263, 362], contour: [263, 249, 390, 373, 374, 380, 381, 382, 362, 398, 384, 385, 386, 387, 388, 466] },
 ];
+
+/**
+ * The iris as the camera sees it, in pixels. It is a disc on the eyeball, so looking sideways (or a turned head)
+ * narrows it into an ellipse: radii = [across the ring axis, the other way], the larger of the two ring diameters
+ * standing in for the full size (lids squash the vertical one). open = lid gap / eye width (~0.3 open, <0.1 closed).
+ */
+export function irisShape(p: readonly { x: number; y: number }[], eye: (typeof EYES)[number], w: number, h: number) {
+  const px = (i: number) => [p[i].x * w, p[i].y * h];
+  const dist = (i: number, j: number) => Math.hypot(px(i)[0] - px(j)[0], px(i)[1] - px(j)[1]);
+  const [a, b] = eye.ring;
+  const across = dist(a, b) / 2, other = dist(a + 1, b + 1) / 2;
+  const len = dist(a, b) || 1;
+  return {
+    center: px(eye.center),
+    axis: [(px(b)[0] - px(a)[0]) / len, (px(b)[1] - px(a)[1]) / len],
+    radii: [across, Math.max(across, other)],
+    open: dist(eye.lids[0], eye.lids[1]) / (dist(eye.corners[0], eye.corners[1]) || 1),
+  };
+}
 const LENS_OVER_IRIS = 1.04; // printed pattern spans slightly more than the visible iris (11.7 mm)
 
 const vertexShader = /* glsl */ `
@@ -18,22 +39,27 @@ const vertexShader = /* glsl */ `
   }`;
 
 // Blend from the design doc: lens colour lit by the eye's own brightness, so lid shadows and gaze still read
-// naturally; transparent pupil and edge come from the texture; bright reflections are restored on top.
+// naturally; transparent pupil and edge come from the texture; bright reflections are restored on top. Works on sRGB
+// values and writes them as they are: three keeps video textures sRGB-encoded, while stills decode to linear.
+// The lens follows the iris as an ellipse (irisShape) and fades as the lids close, so a blink never leaves a
+// coloured sliver on the lash line; the fan over the lid contour keeps it off the lids at all times.
 const fragmentShader = /* glsl */ `
   uniform sampler2D uVideo, uLens;
-  uniform vec2 uVideoPx, uCenterPx;
-  uniform float uRadiusPx, uOpacity;
+  uniform bool uRaw;
+  uniform vec2 uVideoPx, uCenterPx, uRadii, uAxis;
+  uniform float uOpacity, uOpen;
   varying vec2 vUv;
   void main() {
-    vec3 eye = pow(texture2D(uVideo, vec2(vUv.x, 1.0 - vUv.y)).rgb, vec3(1.0 / 2.2)); // to sRGB-ish
-    vec2 lensUv = (vUv * uVideoPx - uCenterPx) / (2.0 * uRadiusPx) + 0.5;
+    vec4 t = texture2D(uVideo, vec2(vUv.x, 1.0 - vUv.y));
+    vec3 eye = uRaw ? t.rgb : sRGBTransferOETF(t).rgb;
+    vec2 d = vUv * uVideoPx - uCenterPx;
+    vec2 lensUv = vec2(dot(d, uAxis), dot(d, vec2(-uAxis.y, uAxis.x))) / (2.0 * uRadii) + 0.5;
     vec4 lens = texture2D(uLens, vec2(lensUv.x, 1.0 - lensUv.y));
     lens.a *= step(0.0, lensUv.x) * step(lensUv.x, 1.0) * step(0.0, lensUv.y) * step(lensUv.y, 1.0);
     float light = dot(eye, vec3(0.299, 0.587, 0.114));
-    vec3 color = mix(eye, lens.rgb * (0.55 + 0.9 * light), lens.a * uOpacity);
+    vec3 color = mix(eye, lens.rgb * (0.55 + 0.9 * light), lens.a * uOpacity * smoothstep(0.06, 0.14, uOpen));
     color = max(color, smoothstep(0.75, 0.95, light) * eye); // keep the catchlights
-    gl_FragColor = vec4(pow(color, vec3(2.2)), 1.0);
-    #include <colorspace_fragment>
+    gl_FragColor = vec4(color, 1.0);
   }`;
 
 export function createContacts(scene: THREE.Scene) {
@@ -51,7 +77,10 @@ export function createContacts(scene: THREE.Scene) {
         uLens: { value: lens },
         uVideoPx: { value: new THREE.Vector2() },
         uCenterPx: { value: new THREE.Vector2() },
-        uRadiusPx: { value: 1 },
+        uRadii: { value: new THREE.Vector2(1, 1) },
+        uAxis: { value: new THREE.Vector2(1, 0) },
+        uRaw: { value: false },
+        uOpen: { value: 1 },
         uOpacity: { value: 0.85 },
       },
       depthTest: false,
@@ -106,11 +135,14 @@ export function createContacts(scene: THREE.Scene) {
         uv.setXY(0, cx, cy);
         uv.needsUpdate = true;
         const u = (m.material as THREE.ShaderMaterial).uniforms;
-        const [a, b] = eye.ring.map((i) => points[i]);
+        const iris = irisShape(points, eye, w, h);
         u.uVideo.value = video;
+        u.uRaw.value = video instanceof THREE.VideoTexture;
         u.uVideoPx.value.set(w, h);
-        u.uCenterPx.value.set(points[eye.center].x * w, points[eye.center].y * h);
-        u.uRadiusPx.value = (Math.hypot((a.x - b.x) * w, (a.y - b.y) * h) / 2) * LENS_OVER_IRIS;
+        u.uCenterPx.value.fromArray(iris.center);
+        u.uAxis.value.fromArray(iris.axis);
+        u.uRadii.value.fromArray(iris.radii).multiplyScalar(LENS_OVER_IRIS);
+        u.uOpen.value = iris.open;
       });
     },
   };

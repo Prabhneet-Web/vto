@@ -19,13 +19,13 @@ An in-house virtual try-on for glasses and coloured contact lenses, built so any
 nvm use               # Node 24 (wrangler needs 22 or later)
 npm install           # also fetches the pinned MediaPipe files and checks the model's hash
 npm run dev           # http://localhost:5173 (demo client)
-npm test              # unit tests: fit maths
+npm test              # unit tests: fit maths, face shape, light fitting, iris shape
 npm run test:e2e      # browser tests (headless Chrome, fake camera playing real-face clips)
 ```
 
 **What the browser tests cover:**
 - `privacy`: only our domain is contacted, nothing is uploaded, no security-policy errors, and the camera is released on close, even after a quality drop.
-- `tracking`: real-face tracking and a plausible size.
+- `tracking`: real-face tracking and a plausible size, and the same at the lower quality level (360p).
 - `laptop`: a landscape webcam places the face at its true distance.
 - `steadiness`: at most 1 px of jitter.
 - `modes`: the 180° view, save, photo mode and the tune panel.
@@ -36,9 +36,10 @@ npm run test:e2e      # browser tests (headless Chrome, fake camera playing real
 
 **URL options:**
 - `?sku=…`: open on a given product.
+- `?rx=-2.5`: preview a prescription (dioptres, −8 to +6).
 - `?stats`: performance overlay with fps, tracking time, size, distance to the camera and jitter.
 - `?tune`: seating panel.
-- `?delegate=CPU` and `?res=480`: phone-test variants.
+- `?delegate=CPU` and `?res=480`: phone-test variants (`res=480` starts at the lower quality level, 360×640).
 
 ## Adding a client
 1. Create `data/clients/<id>.json` with these fields:

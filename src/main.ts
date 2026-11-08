@@ -1,7 +1,7 @@
-import { FaceLandmarker, FilesetResolver, type NormalizedLandmark } from '@mediapipe/tasks-vision';
+import { FaceLandmarker, FilesetResolver, ImageSegmenter, type ImageSegmenterResult, type NormalizedLandmark } from '@mediapipe/tasks-vision';
 import { createBridge, type Message } from './bridge';
 import { type Contact, type Frame, loadCatalog } from './catalog';
-import { CANON_FACE_MM, eyeDistanceCm, faceWidthMm, type FitBand, fitBand, fitScale, median, type P, pdMm, project, TAN_HALF_FOV, tanHalfFov } from './fit';
+import { CANON_FACE_MM, eyeDistanceCm, faceShape, faceWidthMm, hairDown, type FitBand, fitBand, fitScale, median, type P, pdMm, project, TAN_HALF_FOV, tanHalfFov } from './fit';
 import { createScene, type Tint } from './scene';
 import './style.css';
 
@@ -41,8 +41,10 @@ let mode: Mode = 'off';
 let scale = 1;
 let pd = 0;
 let faceMm = 0;
-let level = params.get('res') === '480' ? 1 : 0; // quality: 0 720p · 1 480p · 2 track every other frame · 3 suggest a photo
+let level = params.get('res') === '480' ? 1 : 0; // quality: 0 720p · 1 360p · 2 track every other frame · 3 suggest a photo
 const samples = { scale: [] as number[], pd: [] as number[], face: [] as number[] };
+let shapeSum: Float32Array | undefined; // this person's face (fit.ts faceShape), summed over the measuring frames
+let shapeCount = 0;
 const drops: Record<number, number> = {}; // quality drops per level
 let goodSince = 0;
 let turnFrames: TurnFrame[] = [];
@@ -125,19 +127,57 @@ const getTracker = () =>
       },
     ));
 
-// MediaPipe assumes a 63° vertical camera. Laptop webcams see far less, so it would put the face too close:
+// Hair over the temples (scene.ts setHair): MediaPipe's hair segmenter (781 KB), loaded after the first face is found
+// so it never slows the start, run on every 4th frame at ≤256 px at full quality only, and once on photos.
+let hairPromise: Promise<ImageSegmenter> | undefined;
+let hair: ImageSegmenter | undefined;
+const getHair = () =>
+  (hairPromise ??= FilesetResolver.forVisionTasks(MP)
+    .then((files) =>
+      ImageSegmenter.createFromOptions(files, {
+        baseOptions: { modelAssetPath: `${MP}/hair_segmenter.tflite`, delegate },
+        runningMode: 'VIDEO',
+        outputConfidenceMasks: true,
+        outputCategoryMask: false,
+      }),
+    )
+    .then(
+      (s) => (hair = s),
+      (e) => {
+        hairPromise = undefined;
+        throw e;
+      },
+    ));
+const hairIn = document.createElement('canvas');
+const hairCtx = hairIn.getContext('2d')!;
+function segmentHair(image: HTMLVideoElement | ImageBitmap, w: number, h: number, points: NormalizedLandmark[], now?: number) {
+  const k = 256 / Math.max(w, h); // hair edges need no more, and the mask is read back every time
+  const [sw, sh] = [Math.round(w * k), Math.round(h * k)];
+  if (hairIn.width !== sw || hairIn.height !== sh) [hairIn.width, hairIn.height] = [sw, sh];
+  hairCtx.drawImage(image, 0, 0, sw, sh);
+  const done = (r: ImageSegmenterResult) => {
+    const m = r.confidenceMasks?.at(-1); // hair (after background); only valid inside this callback
+    if (!m) return;
+    const mask = m.getAsFloat32Array();
+    view.setHair(mask, m.width, m.height, hairDown(mask, m.width, m.height, points));
+  };
+  if (now === undefined) hair!.segment(hairIn, done);
+  else hair!.segmentForVideo(hairIn, now, done);
+}
+
+// MediaPipe always gets a canvas copy of the frame, never the video element: when the browser crops and scales the
+// camera to the size we asked for (resizeMode "crop-and-scale"), MediaPipe reading the video directly sees the
+// uncropped frame, so its points don't match the picture (glasses double size, off the face; found at the lower quality level).
+// MediaPipe also assumes a 63° vertical camera. Laptop webcams see far less, so it would put the face too close:
 // exaggerated perspective, arms converging. Letterboxing the image (black bars) to 63° makes its assumption true;
-// landmarks are mapped back to the image. Portrait phones go straight through (no bars).
+// landmarks are mapped back to the image. Portrait phones need no bars.
 const padded = document.createElement('canvas');
 const padCtx = padded.getContext('2d', { alpha: false })!; // opaque: bars are black
 function track(image: HTMLVideoElement | ImageBitmap, w: number, h: number, now?: number) {
   const bar = Math.round(((TAN_HALF_FOV / tanHalfFov(w, h) - 1) * h) / 2);
-  if (bar) {
-    if (padded.width !== w || padded.height !== h + 2 * bar) [padded.width, padded.height] = [w, h + 2 * bar];
-    padCtx.drawImage(image, 0, bar);
-  }
-  const input = bar ? padded : image;
-  const result = now === undefined ? tracker.detect(input) : tracker.detectForVideo(input, now);
+  if (padded.width !== w || padded.height !== h + 2 * bar) [padded.width, padded.height] = [w, h + 2 * bar];
+  padCtx.drawImage(image, 0, bar, w, h);
+  const result = now === undefined ? tracker.detect(padded) : tracker.detectForVideo(padded, now);
   const points = result.faceLandmarks[0]?.map((p) => (bar ? { ...p, y: (p.y * (h + 2 * bar) - bar) / h } : p));
   return { points, m: points && Array.from(result.facialTransformationMatrixes[0].data) };
 }
@@ -167,6 +207,7 @@ catalog.then(
 function onHostMessage(m: Message) {
   if (m.type === 'vto:setFrame' && typeof m.sku === 'string') selectProduct(m.sku);
   if (m.type === 'vto:setLens' && typeof m.lens === 'string') setTint(m.lens as Tint);
+  if (m.type === 'vto:setRx' && typeof m.sph === 'number') setRx(m.sph);
   if (m.type === 'vto:close') stopCamera();
 }
 
@@ -203,6 +244,21 @@ async function selectProduct(sku: string) {
   }
 }
 
+// Prescription preview: how strong lenses change the look of the eyes (scene.ts setRx). Dioptres, SPH.
+const rxSelect = $<HTMLSelectElement>('rx');
+const steps = (from: number, to: number) => Array.from({ length: Math.abs(to - from) * 2 + 1 }, (_, i) => from + Math.sign(to - from) * i * 0.5);
+rxSelect.append(
+  new Option('No prescription', '0'),
+  ...[...steps(-0.5, -8), ...steps(0.5, 6)].map((v) => new Option(`Rx ${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2)}`, String(v))),
+);
+rxSelect.onchange = () => setRx(Number(rxSelect.value));
+function setRx(sph: number) {
+  if (!Number.isFinite(sph) || sph < -8 || sph > 6) return;
+  view.setRx(sph);
+  rxSelect.value = String(Math.round(sph * 2) / 2);
+  refresh();
+}
+
 function setTint(name: Tint) {
   tint = name;
   for (const b of $('tints').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.tint === name));
@@ -218,7 +274,7 @@ function showFit() {
 // ---------- live camera ----------
 
 async function startCamera() {
-  const [long, short] = level >= 1 ? [640, 480] : [1280, 720];
+  const [long, short] = level >= 1 ? [640, 360] : [1280, 720]; // same 16:9 shape: the browser only scales, never crops the view
   // Ask in the screen's orientation; a landscape request on a portrait phone gets cropped to a square.
   const [width, height] = innerHeight > innerWidth ? [short, long] : [long, short];
   stopCamera(); // a quality change re-opens the camera: release the old stream first, or it stays on
@@ -240,6 +296,7 @@ async function startLive() {
   try {
     await Promise.all([startCamera(), getTracker(), catalog]);
     await tracker.setOptions({ runningMode: 'VIDEO' });
+    await hair?.setOptions({ runningMode: 'VIDEO' }); // back from a photo
   } catch (e) {
     const name = (e as Error).name;
     if (name === 'NotAllowedError') return fail('Camera access was blocked. Allow the camera in your browser settings, or use a photo instead.', true);
@@ -290,6 +347,8 @@ function loop(gen: number) {
       win.iris.push({ x: points[468].x * w, y: points[468].y * h }); // and of the contact lenses
       measure(points, lastM);
       if (mode === 'turn' && frameNo % 3 === 0) recordTurn(lastM, points);
+      if (level === 0) getHair().catch(() => {}); // after the first face: never slows the start
+      if (hair && level < 2 && frameNo % 4 === 0) segmentHair(video, w, h, points, now);
     }
     view.setEyes(points);
   }
@@ -320,9 +379,17 @@ function measure(points: NormalizedLandmark[], m: number[]) {
   samples.scale.push(s);
   samples.pd.push(pdMm(px));
   samples.face.push(faceWidthMm(px, m, w, h, s));
+  const canon = view.canonicalFace();
+  if (canon) {
+    const shape = faceShape(points, m, w, h, canon);
+    shapeSum ??= new Float32Array(shape.length);
+    shape.forEach((v, i) => (shapeSum![i] += v));
+    shapeCount++;
+  }
   if (samples.scale.length === MEASURE_FRAMES) {
     [scale, pd, faceMm] = [median(samples.scale), median(samples.pd), median(samples.face)];
     view.setHeadWidth((faceMm * scale) / CANON_FACE_MM);
+    if (shapeSum) view.setFaceShape(shapeSum.map((v) => v / shapeCount));
     showFit();
   }
 }
@@ -346,7 +413,7 @@ function report(now: number) {
       drops[level] = (drops[level] ?? 0) + 1;
       level++;
       goodSince = 0;
-      if (level === 1) startCamera(); // 480p; the loop keeps running on the new stream
+      if (level === 1) startCamera(); // 360p; the loop keeps running on the new stream
     } else if (level > 0 && workMs < 0.6 * BUDGET_MS && (drops[level - 1] ?? 0) < 2) {
       goodSince ||= now;
       if (now - goodSince > 10_000) {
@@ -366,6 +433,7 @@ function report(now: number) {
         ? `PD ${pd.toFixed(1)} mm (near) · face ${faceMm.toFixed(0)} mm · frame scale ${scale.toFixed(3)} · eyes ${lastM ? eyeDistanceCm(lastM, scale).toFixed(0) : '–'} cm away`
         : 'measuring size: look straight at the camera',
       `jitter (hold still) glasses ${rms(win.bridge).toFixed(2)} px · eyes ${rms(win.iris).toFixed(2)} px`,
+      `light ${view.light.right}° right · ${view.light.up}° up · hardness ${view.light.hardness.toFixed(2)}`,
     ].join('\n');
   }
   win = newWindow(now);
@@ -405,6 +473,7 @@ async function finishTurn() {
 
 function showTurn() {
   const f = turnFrames[Number(slider.value)];
+  view.setHair(); // recorded frames carry no hair mask
   view.setSource(f.image);
   view.setHead(f.m, scale);
   view.setEyes(f.points);
@@ -455,12 +524,19 @@ async function usePhoto(file: File) {
     scale = fitScale(px, m, image.width, image.height);
     [pd, faceMm] = [pdMm(px), faceWidthMm(px, m, image.width, image.height, scale)];
     view.setHeadWidth((faceMm * scale) / CANON_FACE_MM);
+    const canon = view.canonicalFace();
+    if (canon) view.setFaceShape(faceShape(points, m, image.width, image.height, canon));
     showFit();
     canvas.classList.remove('mirror'); // photos are shown as taken…
     canvas.classList.add('whole'); // …and whole: any shape of photo, so never crop the face off
     view.setSource(image);
     view.setHead(m, scale);
     view.setEyes(points);
+    const seg = await getHair().catch(() => undefined);
+    if (seg) {
+      await seg.setOptions({ runningMode: 'IMAGE' });
+      segmentHair(image, image.width, image.height, points);
+    }
     view.render();
     image.close();
     say();
@@ -483,6 +559,7 @@ function setMode(next: Mode) {
 
 /** Re-render stills after a change; the live loop renders on its own. */
 const refresh = () => (mode === 'review' || mode === 'photo') && view.render();
+setRx(Number(params.get('rx') ?? 0)); // ?rx=-2.5 from the client
 
 $('start').onclick = () => startLive();
 $('photo-instead').onclick = $('photo').onclick = () => $('photo-input').click();

@@ -162,7 +162,7 @@ Every model passes the same gate: gltf-validator, a check that the named parts a
 **Built and tested:** M0, M1, M1.5 and M2. The M5 tools are ready (see README status).
 
 **Test setup:**
-- 7 unit tests and 14 browser tests (Chrome plus Safari's WebKit), all passing, locally and against the live site.
+- 11 unit tests and 15 browser tests (Chrome plus Safari's WebKit), all passing, locally and against the live site.
 - The browser tests run headless Chrome, with a fake camera playing real-face clips made from MediaPipe's own test portrait. One clip is a 3D head turn rendered on MediaPipe's canonical face.
 - The in-app path was tested on an Android 16 emulator, through Flutter's WebView.
 
@@ -194,6 +194,14 @@ Every model passes the same gate: gltf-validator, a check that the named parts a
     - **Temples on the head:** each temple yaws about its hinge until it clears the head along its whole length and rests against it, instead of sticking out (or dipping in and out). The head proxy is widened or narrowed to the measured face.
     - **Materials:** the demo tortoise is now warm amber with dark mottling, and hinge ends are tucked behind the rims (models v3).
     - Tried and rejected: reflections from a camera panorama. An 8-bit, blurred camera image spreads into an even glow that turns black acetate silver; the studio environment (dim, with small bright panels) gives real highlights, so it stays, matched to the camera's brightness and room colours.
+
+23. **Light read from the face.** The key light's direction and hardness now come from fitting ambient + one directional light to skin brightness at ~45 forehead, cheek and nose points with known surface directions (src/light.ts, unit-tested: within 4° despite glare and dark hair). Held in front of the face. Shown in `?stats`.
+24. **Contact-hardening shadows.** A raw-depth shadow map lets each skin point find the frame parts shading it and how far away they are: crisp at the nose, wider and fainter with distance, gone by ~3.5 cm.
+25. **The wearer's own face shape.** MediaPipe's per-point depth is calibrated against the canonical face in this pose, unprojected and averaged over the measuring second (fit.ts faceShape, unit-tested). Used at half strength, ≤6 mm per point: on the head-turn clip, whose head *is* the canonical face, single-camera depth still reads 3 mm off on average (7 mm worst), about the size of real nose differences.
+26. **Prescription lens effect.** A "Prescription" selector (and `?rx=-2.5`, `vto:setRx`) redraws the eyes behind each lens scaled by the spectacle magnification 1/(1 − 0.015·P): minus lenses shrink the eyes and step the face outline at the lens edge, plus lenses magnify; thick minus edges get a faint ring.
+27. **Temples behind the ear and under long hair.** Temples are hidden past the ear root (where real ones bend down). MediaPipe's hair segmenter (781 KB, loaded after the first face, every 4th frame at ≤256 px, full quality only) hides a temple under hair only on a side where hair falls past the ear, since a flat mask can't tell hair over a temple from short hair under it.
+28. **Coloured contacts follow the eye.** The lens is an ellipse that narrows with gaze and head turn and rolls with the head, and it fades as the lids close, so a blink leaves no coloured sliver. It was also drawn too bright on live video (three keeps video textures sRGB-encoded); fixed for video and stills.
+29. **Two bugs found while testing the above.** (a) The accessibility `<main>` wrapper stopped the camera picture filling the screen whenever the camera's shape differed from the screen's (black band). (b) At the lower quality level the browser crops and scales the camera, and MediaPipe reading the video element saw the uncropped frame: glasses double size and off the face, contacts on the cheek. MediaPipe now always gets a canvas copy, the lower level keeps 16:9 (360×640), and a regression test checks both.
 
 **Known limits and next steps:**
 - **Laptop webcams** assume a 75° diagonal view (fix 17). Calibrate on 2–3 real laptops: sit with your eyes a taped 50 cm from the camera, open `?stats`, and read "eyes … cm away". If it's off, adjust `TAN_HALF_DIAG` in `src/fit.ts`.

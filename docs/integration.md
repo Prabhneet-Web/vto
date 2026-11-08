@@ -32,6 +32,7 @@ Other events on `window`:
 Optional API:
 - `VTO.open('SKU123')` opens the try-on.
 - `VTO.setFrame('SKU456')` switches the frame while it's open.
+- `VTO.setRx(-2.5)` previews the shopper's prescription (dioptres, −8 to +6) once the try-on is open: strong lenses change how big the eyes look. The shopper can also pick it in the try-on. Apps: add `&rx=-2.5` to the address, or run `vto.receive({ type: 'vto:setRx', sph: -2.5 })`.
 - `VTO.close()` closes it.
 
 **If your site uses a Content Security Policy**, add our address to these directives:

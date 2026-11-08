@@ -80,3 +80,47 @@ export function fitBand(frameTotalMm: number, faceMm: number): FitBand {
 }
 
 export const median = (a: number[]) => [...a].sort((x, y) => x - y)[a.length >> 1];
+
+/**
+ * This person's face in canonical head space (cm, 468 points), from one frame's landmarks. MediaPipe's z is depth in
+ * image-width units with its own origin and only roughly to scale, so it is first calibrated against the depths the
+ * canonical face would have in this pose (person-specific shape is small next to the face's own depth range); each
+ * landmark is then unprojected at its depth and moved into head space with the head matrix. Average it over still,
+ * frontal frames before use.
+ */
+export function faceShape(p: readonly { x: number; y: number; z: number }[], m: ArrayLike<number>, w: number, h: number, canon: ArrayLike<number>) {
+  const f = h / 2 / tanHalfFov(w, h);
+  const depth = -m[14];
+  const raw = Array.from({ length: 468 }, (_, i) => (p[i].z * w * depth) / f); // cm, MediaPipe's depth scale and origin
+  const want = Array.from({ length: 468 }, (_, i) => -(m[2] * canon[i * 3] + m[6] * canon[i * 3 + 1] + m[10] * canon[i * 3 + 2] + m[14]) - depth);
+  const [mr, mw] = [raw.reduce((a, v) => a + v, 0) / 468, want.reduce((a, v) => a + v, 0) / 468];
+  let num = 0, den = 0;
+  for (let i = 0; i < 468; i++) [num, den] = [num + (raw[i] - mr) * (want[i] - mw), den + (raw[i] - mr) ** 2];
+  const scale = den ? num / den : 1;
+  const out = new Float32Array(468 * 3);
+  for (let i = 0; i < 468; i++) {
+    const d = depth + mw + (raw[i] - mr) * scale;
+    const [X, Y, Z] = [((p[i].x - 0.5) * w * d) / f - m[12], (-(p[i].y - 0.5) * h * d) / f - m[13], -d - m[14]];
+    out[i * 3] = m[0] * X + m[1] * Y + m[2] * Z; // rigid inverse: Rᵀ(P − t)
+    out[i * 3 + 1] = m[4] * X + m[5] * Y + m[6] * Z;
+    out[i * 3 + 2] = m[8] * X + m[9] * Y + m[10] * Z;
+  }
+  return out;
+}
+
+/**
+ * Which temples hair may cover: only where hair falls past the ear, i.e. hair beside the face from ear level down to
+ * the jaw. A 2D hair mask can't tell hair over a temple from short hair under it, so sideburns and short cuts never
+ * hide a temple. mask: hair confidence 0–1, row-major over the camera image; p: normalised landmarks.
+ * Returns [wearer's left (image right), wearer's right].
+ */
+export function hairDown(mask: ArrayLike<number>, mw: number, mh: number, p: readonly { x: number; y: number }[]): [boolean, boolean] {
+  const fw = Math.abs(p[454].x - p[234].x);
+  const at = (x: number, y: number) => mask[Math.min(mh - 1, Math.max(0, Math.round(y * mh))) * mw + Math.min(mw - 1, Math.max(0, Math.round(x * mw)))];
+  const side = (ear: { x: number; y: number }, jaw: { x: number; y: number }, out: number) => {
+    let sum = 0;
+    for (const t of [0, 1 / 3, 2 / 3, 1]) sum += at(ear.x + (jaw.x - ear.x) * t + out * 0.1 * fw, ear.y + (jaw.y - ear.y) * t) / 4;
+    return sum > 0.5;
+  };
+  return [side(p[454], p[397], 1), side(p[234], p[172], -1)];
+}

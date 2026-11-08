@@ -43,3 +43,11 @@ writeFileSync(out, Buffer.concat([d.subarray(0, cut), cd, end]));
 EOF
 echo "4edf2c158cd43791dbe44e172fc19888b83f280c11f6d84489d92a24e66c6a82  $D/face_landmarker.task" | shasum -a 256 -c -s \
   || { echo "trimmed face_landmarker.task hash mismatch" >&2; exit 1; }
+
+# Hair segmenter (hair over the temples), pinned like the face model.
+if [ ! -f "$D/hair_segmenter.tflite" ]; then
+  curl -sfL -o "$D/hair_segmenter.tflite" \
+    https://storage.googleapis.com/mediapipe-models/image_segmenter/hair_segmenter/float32/1/hair_segmenter.tflite
+fi
+echo "2628cf3ce5f695f604cbea2841e00befcaa3624bf80caf3664bef2656d59bf84  $D/hair_segmenter.tflite" | shasum -a 256 -c -s \
+  || { rm -f "$D/hair_segmenter.tflite"; echo "hair_segmenter.tflite hash mismatch" >&2; exit 1; }

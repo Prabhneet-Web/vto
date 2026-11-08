@@ -3,6 +3,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createContacts } from './contacts';
+import { fitLight, SKIN } from './light';
 import { tanHalfFov } from './fit';
 
 const OCCLUDER = '/models/face-occluder-v1.glb';
@@ -19,6 +20,42 @@ const TINTS = {
 export type Tint = keyof typeof TINTS;
 type Source = HTMLVideoElement | HTMLCanvasElement | ImageBitmap;
 
+// Contact-hardening shadow for the shadow catchers, like broad room light: crisp where the frame nearly touches the
+// skin (nose), wider and fainter with distance (cheeks), gone by ~3.5 cm. A basic shadow map holds raw depth, so each
+// skin point finds the frame parts shading it and how far away they are (blocker search), then filters that wide.
+const CONTACT_SHADOW = /* glsl */ `
+#define SHADOW_SPAN_CM 24.0  // key.shadow.camera: 24 cm square…
+#define SHADOW_DEPTH_CM 40.0 // …and 40 cm deep
+#define LIGHT_SPREAD 0.25    // penumbra width per cm of gap: a broad room light (~14° half-angle)
+float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+vec2 disk(int i, int n, float phi) {
+  float t = float(i) * 2.39996323 + phi;
+  return vec2(cos(t), sin(t)) * sqrt((float(i) + 0.5) / float(n));
+}
+float contactShadow() {
+#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+  vec4 c = vDirectionalShadowCoord[ 0 ];
+  c.xyz /= c.w;
+  float z = c.z + directionalLightShadows[ 0 ].shadowBias;
+  if (c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || z > 1.0) return 0.0;
+  float phi = ign(gl_FragCoord.xy) * PI2;
+  float blocker = 0.0, found = 0.0;
+  for (int i = 0; i < 8; i++) {
+    float d = texture2D(directionalShadowMap[ 0 ], c.xy + disk(i, 8, phi) * (0.9 / SHADOW_SPAN_CM)).r;
+    if (d < z) { blocker += d; found += 1.0; }
+  }
+  if (found == 0.0) return 0.0;
+  float gap = (z - blocker / found) * SHADOW_DEPTH_CM; // cm from the frame to this skin, along the light
+  float radius = max(gap * LIGHT_SPREAD, 0.06) / SHADOW_SPAN_CM;
+  float lit = 0.0;
+  for (int i = 0; i < 12; i++) lit += step(z, texture2D(directionalShadowMap[ 0 ], c.xy + disk(i, 12, phi + 1.7) * radius).r);
+  return (1.0 - lit / 12.0) * (1.0 - smoothstep(0.5, 3.5, gap)); // smoothstep needs edge0 < edge1 (GLSL spec)
+#else
+  return 0.0;
+#endif
+}
+`;
+
 const sizeOf = (s: Source) => (s instanceof HTMLVideoElement ? [s.videoWidth, s.videoHeight] : [s.width, s.height]);
 
 export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) {
@@ -26,9 +63,9 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   // Product-accurate colours on the glasses; sRGB backgrounds (the camera image) are never tone-mapped.
   renderer.toneMapping = THREE.NeutralToneMapping;
   // Soft contact shadows of the frame on the face: a shadow map from the key light, caught by invisible copies of
-  // the face and head (single pass, no with/without-glasses difference images).
+  // the face and head (single pass, no with/without-glasses difference images). Raw depth for CONTACT_SHADOW.
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.type = THREE.BasicShadowMap;
   const scene = new THREE.Scene();
   // Reflections: a studio room (dim, with a few small bright panels) gives glossy acetate and metal real highlights.
   // A panorama from the camera was tried: an 8-bit, blurred image spreads into an even glow that turns black acetate
@@ -55,16 +92,10 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   head.add(shell);
   // Where the frame's shadow lands: darkens the camera image towards a warm skin-shadow tone (skin scatters red light).
   const skinShadow = new THREE.ShadowMaterial({ color: 0x2a0d04, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false });
-  // On the face, a contact shadow: full where the skin is within ~8 mm behind the frame (the nose under the bridge),
-  // gone by ~32 mm (cheeks, jaw). Under broad room light, far shadows wash out; a shadow map alone keeps them crisp.
-  const frameZ = { value: 5.6 }; // the frame's depth on the canonical face (cm), set when seating
-  const faceShadow = skinShadow.clone();
-  faceShadow.onBeforeCompile = (shader) => {
-    shader.uniforms.uFrameZ = frameZ;
-    shader.vertexShader = shader.vertexShader.replace('void main() {', 'varying float vZ;\nvoid main() {\n  vZ = position.z;');
+  skinShadow.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader
-      .replace('void main() {', 'uniform float uFrameZ;\nvarying float vZ;\nvoid main() {')
-      .replace('#include <tonemapping_fragment>', 'gl_FragColor.a *= smoothstep(3.2, 0.8, uFrameZ - vZ);\n#include <tonemapping_fragment>');
+      .replace('void main() {', `${CONTACT_SHADOW}\nvoid main() {`)
+      .replace('gl_FragColor = vec4( color, opacity * ( 1.0 - getShadowMask() ) );', 'gl_FragColor = vec4( color, opacity * contactShadow() );');
   };
   const catcher = (m: THREE.Mesh, material: THREE.Material) => Object.assign(m.clone(), { material, receiveShadow: true, renderOrder: 0 });
   const shellShadow = catcher(shell, skinShadow);
@@ -80,6 +111,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
 
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   let faceMesh: THREE.Mesh | undefined;
+  let canonical: Float32Array | undefined; // its original vertices: MediaPipe's canonical face, landmark order
   const faceReady = loader.loadAsync(OCCLUDER).then(({ scene: face }) => {
     face.traverse((o) => {
       if (o instanceof THREE.Mesh) {
@@ -88,7 +120,8 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
         faceMesh = o;
       }
     });
-    faceMesh?.parent?.add(catcher(faceMesh, faceShadow)); // canonical cm, so position.z is depth on the face
+    faceMesh?.parent?.add(catcher(faceMesh, skinShadow));
+    canonical = Float32Array.from(faceMesh!.geometry.getAttribute('position').array);
     head.add(face);
   });
 
@@ -125,7 +158,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       }
     });
     if (Number.isFinite(push)) glasses.position.z += push;
-    frameZ.value = glasses.position.z;
+    templeUniforms.uHairZ.value = glasses.position.z - 1.2; // hair may fall over the temple behind the hinge area
     head.updateMatrixWorld(true);
     for (const t of frame.children) {
       if (!/^temple_[LR]$/.test(t.name)) continue;
@@ -145,6 +178,44 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       const axis = Y.clone().applyQuaternion(t.parent!.getWorldQuaternion(new THREE.Quaternion()).invert());
       t.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(axis, -turn)); // +angle about +Y swings −z towards −x
     }
+  };
+  // Temples get their own material copy that hides them:
+  //  - behind the ear root, where real temples bend down behind the ear (they're straight here, so they'd poke out);
+  //  - under long hair: on a side where hair falls past the ear (fit.ts hairDown), behind the hinge area, wherever the
+  //    hair mask says hair, with a dithered soft edge.
+  const hairTex = new THREE.DataTexture(new Uint8Array(1), 1, 1, THREE.RedFormat);
+  const templeUniforms = {
+    uHeadInv: { value: new THREE.Matrix4() },
+    uEarCut: { value: EAR_Z - 0.8 },
+    uHair: { value: hairTex },
+    uHairOn: { value: new THREE.Vector2() }, // wearer's left, right
+    uHairZ: { value: 4.0 }, // head-space depth behind which hair may cover a temple (set when seating)
+    uRes: { value: new THREE.Vector2(1, 1) },
+  };
+  const templeMaterial = (m: THREE.Material, side: number) => {
+    const c = m.clone();
+    c.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, templeUniforms, { uSide: { value: side } });
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform mat4 uHeadInv;\nvarying float vHeadZ;')
+        .replace('#include <project_vertex>', '#include <project_vertex>\nvHeadZ = (uHeadInv * modelMatrix * vec4(transformed, 1.0)).z;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace(
+          '#include <common>',
+          '#include <common>\nuniform float uEarCut, uHairZ, uSide;\nuniform sampler2D uHair;\nuniform vec2 uHairOn, uRes;\nvarying float vHeadZ;',
+        )
+        .replace(
+          'void main() {',
+          `void main() {
+  if (vHeadZ < uEarCut) discard;
+  if ((uSide > 0.0 ? uHairOn.x : uHairOn.y) > 0.5 && vHeadZ < uHairZ) {
+    vec2 s = gl_FragCoord.xy / uRes;
+    float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    if (texture2D(uHair, vec2(s.x, 1.0 - s.y)).r > 0.35 + 0.3 * dither) discard;
+  }`,
+        );
+    };
+    return c;
   };
   // Shared by every frame's lenses (the GLB's own lens material is replaced): a multiply pass, then an additive one.
   const lensFilter = new THREE.MeshBasicMaterial({
@@ -177,6 +248,56 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     }
   };
   let tint: Tint = 'clear';
+  // Prescription: the camera image behind each lens, redrawn scaled about the lens's optical centre by the lens's
+  // spectacle magnification M = 1 / (1 − h·P), h ≈ 15 mm from lens to eye: −4 D shows the eyes ~6% smaller and steps
+  // the face's outline at the lens edge, +3 D ~5% bigger. Thick minus edges add a faint light ring. Before the tint and
+  // reflection passes, after the face occluder.
+  let rx = 0;
+  const refractMaterial = () =>
+    new THREE.ShaderMaterial({
+      uniforms: { uBg: { value: null }, uVideo: { value: false }, uRes: { value: new THREE.Vector2() }, uCenter: { value: new THREE.Vector2() }, uHalf: { value: new THREE.Vector2(1, 1) }, uScale: { value: 1 }, uRing: { value: 0 } },
+      vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: /* glsl */ `
+        uniform sampler2D uBg;
+        uniform vec2 uRes, uCenter, uHalf;
+        uniform float uScale, uRing;
+        uniform bool uVideo; // three keeps video textures sRGB-encoded (decoding them in its own shaders); stills decode on the GPU
+        void main() {
+          vec2 uv = gl_FragCoord.xy / uRes;
+          vec4 c = texture2D(uBg, uCenter + (uv - uCenter) * uScale);
+          if (!uVideo) c = sRGBTransferOETF(c); // back to the canvas's sRGB, like the background itself
+          float r = length((uv - uCenter) / uHalf); // 1 at the lens's outline
+          c.rgb *= 1.0 + uRing * (smoothstep(0.82, 0.97, r) - 0.6 * smoothstep(0.80, 0.82, r) * (1.0 - smoothstep(0.84, 0.86, r)));
+          gl_FragColor = c;
+        }`,
+      depthWrite: false,
+      toneMapped: false,
+    });
+  const lensPoint = new THREE.Vector3();
+  const toUv = (local: THREE.Vector3, o: THREE.Object3D) => {
+    const p = lensPoint.copy(local).applyMatrix4(o.matrixWorld).project(camera);
+    return new THREE.Vector2((p.x + 1) / 2, (p.y + 1) / 2);
+  };
+  const aimLenses = () => {
+    head.updateMatrixWorld(true);
+    glasses.traverse((o) => {
+      const r = o.userData.refract as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | undefined;
+      if (!r?.visible) return;
+      const box = (r.geometry.boundingBox ??= (r.geometry.computeBoundingBox(), r.geometry.boundingBox))!;
+      const c = box.getCenter(new THREE.Vector3()), half = box.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+      const u = r.material.uniforms;
+      u.uCenter.value.copy(toUv(c, o));
+      u.uHalf.value.set(
+        Math.max(1e-4, Math.abs(toUv(c.clone().setX(c.x + half.x), o).x - u.uCenter.value.x)),
+        Math.max(1e-4, Math.abs(toUv(c.clone().setY(c.y + half.y), o).y - u.uCenter.value.y)),
+      );
+      u.uBg.value = scene.background;
+      u.uVideo.value = scene.background instanceof THREE.VideoTexture;
+      u.uRes.value.set(canvas.width, canvas.height);
+      u.uScale.value = 1 - 0.015 * rx; // 1/M
+      u.uRing.value = Math.max(0, -rx) / 8 * 0.12;
+    });
+  };
   // Parsed frames stay cached, so swiping back is instant and neighbours can be preloaded.
   const frames = new Map<string, Promise<THREE.Group>>();
   const fetchFrame = (url: string) => {
@@ -206,16 +327,15 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   // Light matching, twice a second:
   //  - room brightness → reflection strength, so frames don't glow in a dim room;
   //  - room colours above / below → a soft hemisphere fill, so metal and lenses pick up the room's tones;
-  //  - left vs right cheek brightness → a key light from the brighter side, so highlights and the frame's shadow
-  //    fall like the real light.
+  //  - the face's own shading (light.ts) → where the key light comes from and how hard it is, so highlights and the
+  //    frame's shadow fall like the real light.
   const probe = Object.assign(document.createElement('canvas'), { width: 16, height: 9 }).getContext('2d', { willReadFrequently: true })!; // not OffscreenCanvas: Safari < 16.4 lacks it
   const key = new THREE.DirectionalLight(0xffffff, 0); // follows the head (render): highlights and the frame's shadow
   key.castShadow = true;
   key.shadow.mapSize.set(512, 512);
-  key.shadow.radius = 5; // ~2.5 mm penumbra: frames sit ~1 cm off the skin under broad room light
   key.shadow.bias = -0.0005;
   Object.assign(key.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 20, far: 60 }); // cm around the glasses
-  const keyDir = new THREE.Vector3(0, 0.65, 1);
+  const keyDir = new THREE.Vector3(0, 0.55, 1); // until the face's shading says otherwise
   const fill = new THREE.HemisphereLight(0xffffff, 0xffffff, 0);
   scene.add(key, key.target, fill);
 
@@ -227,7 +347,10 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   };
   let lightCheckedAt = -Infinity;
   let luma = 0.5;
-  let eyes: { x: number; y: number }[] | undefined; // latest landmarks (cheeks are sampled for light direction)
+  let eyes: { x: number; y: number }[] | undefined; // latest landmarks (the skin is sampled for the light)
+  const skinProbe = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+  let skinNormals: THREE.Vector3[] | undefined; // face-mesh normals at the SKIN points, canonical space, outwards
+  const toCamera = new THREE.Matrix3();
   const matchLight = (now: number, ease: number) => {
     if (now - lightCheckedAt < 500) return;
     lightCheckedAt = now;
@@ -241,20 +364,39 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     fill.groundColor.lerp(colourOf(px, 16 * 5 * 4, px.length), ease); // bottom 4 rows
     fill.intensity = 0.5 * level;
     if (!eyes) return;
+    if (!faceMesh || !head.visible) return;
     const [w, h] = sizeOf(source);
-    const cheek = (i: number) => {
-      probe.drawImage(source, eyes![i].x * w - 6, eyes![i].y * h - 6, 12, 12, 0, 0, 1, 1); // average a 12 px patch
-      return lumaOf(probe.getImageData(0, 0, 1, 1).data);
-    };
-    const [right, left] = [cheek(50), cheek(280)]; // the wearer's right cheek is on the image's left
-    const side = THREE.MathUtils.clamp(((left - right) / Math.max(left + right, 0.01)) * 3, -1, 1); // + = image right brighter
-    // Someone trying glasses on faces their screen and room light: the key comes from the front, ~33° up and at most
-    // ~25° to the brighter side, so the bridge's shadow shows on the nose just below it (straight-on light hides every
-    // shadow behind the frame; wide guesses from two cheeks throw grazing ones).
-    keyDir.lerp(new THREE.Vector3(side * 0.45, 0.65, 1), ease);
-    key.intensity += (level * (0.4 + 0.8 * Math.abs(side)) - key.intensity) * ease;
-    skinShadow.opacity += (0.3 + 0.2 * Math.abs(side) - skinShadow.opacity) * ease; // harder light, darker shadow
-    faceShadow.opacity = skinShadow.opacity;
+    const k = Math.min(1, 192 / Math.max(w, h));
+    const [pw, ph] = [Math.round(w * k), Math.round(h * k)];
+    if (skinProbe.canvas.width !== pw || skinProbe.canvas.height !== ph) [skinProbe.canvas.width, skinProbe.canvas.height] = [pw, ph];
+    skinProbe.drawImage(source, 0, 0, pw, ph);
+    const img = skinProbe.getImageData(0, 0, pw, ph).data;
+    if (!skinNormals) {
+      const geo = faceMesh.geometry;
+      geo.computeVertexNormals();
+      const nrm = geo.getAttribute('normal');
+      const out = nrm.getZ(1) < 0 ? -1 : 1; // landmark 1 is the nose tip: its normal must face forwards
+      skinNormals = SKIN.map((i) => new THREE.Vector3().fromBufferAttribute(nrm, i).multiplyScalar(out));
+    }
+    toCamera.setFromMatrix4(head.matrix);
+    const normals: number[][] = [];
+    const lumas: number[] = [];
+    SKIN.forEach((i, j) => {
+      const x = Math.round(eyes![i].x * (pw - 1)), y = Math.round(eyes![i].y * (ph - 1));
+      if (x < 0 || y < 0 || x >= pw || y >= ph) return;
+      const v = lumaOf(img, (y * pw + x) * 4);
+      lumas.push(v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+      normals.push(skinNormals![j].clone().applyMatrix3(toCamera).normalize().toArray());
+    });
+    const fit = normals.length > 20 ? fitLight(normals, lumas) : undefined;
+    if (!fit) return;
+    // Held in front of the face (within ~55° of the camera) and not from below, so even a poor fit casts plausible shadows.
+    const dir = new THREE.Vector3(...fit.dir);
+    dir.y = Math.max(dir.y, -0.1);
+    dir.z = Math.max(dir.z, 0.6);
+    keyDir.lerp(dir.normalize(), ease);
+    key.intensity += (level * (0.3 + 0.9 * fit.directional) - key.intensity) * ease;
+    skinShadow.opacity += (0.15 + 0.45 * fit.directional - skinShadow.opacity) * ease; // harder light, darker shadow
   };
 
   const render = (now = performance.now()) => {
@@ -267,6 +409,9 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       camera.updateProjectionMatrix();
     }
     matchLight(now, source === video ? 0.3 : 1);
+    templeUniforms.uHeadInv.value.copy(head.matrix).invert();
+    templeUniforms.uRes.value.set(canvas.width, canvas.height);
+    if (rx && head.visible) aimLenses();
     if (head.visible) {
       glasses.getWorldPosition(key.target.position); // the light (and its shadow camera) follows the head
       key.position.copy(key.target.position).addScaledVector(keyDir.clone().normalize(), 40);
@@ -288,11 +433,20 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
         lens.renderOrder = 1;
         const glare = new THREE.Mesh(lens.geometry, lensGlare);
         glare.renderOrder = 2;
-        lens.add(glare);
+        const refract = new THREE.Mesh(lens.geometry, refractMaterial());
+        refract.renderOrder = -0.5; // opaque pass: after the occluders (−1), before the frame (0)
+        lens.add(glare, refract);
+        lens.userData.refract = refract;
       }
-      frame.traverse((o) => (o.castShadow = o instanceof THREE.Mesh && !o.userData.glass && !(o.parent?.userData.glass)));
+      frame.traverse((o) => {
+        o.castShadow = o instanceof THREE.Mesh && !o.userData.glass && !o.parent?.userData.glass;
+        let t: THREE.Object3D | null = o;
+        while (t && !/^temple_[LR]$/.test(t.name)) t = t.parent;
+        if (t && o instanceof THREE.Mesh) o.material = o.userData.temple ??= templeMaterial(o.material, t.name.endsWith('_L') ? 1 : -1);
+      });
       glasses.clear();
       glasses.add(frame);
+      this.setRx(rx);
       tilt(fit.tiltDeg);
       await faceReady;
       seatFit = fit.offsetCm;
@@ -321,6 +475,28 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       lensGlare.color.fromArray(metal ? reflect : [0, 0, 0]); // a mirror coating reflects in its own colour
       lensGlare.specularColor.fromArray(reflect);
       lensGlare.specularIntensity = strength;
+    },
+
+    /** Hair over the temples: a hair-confidence mask (0–1, row-major over the camera image) and, per side, whether hair
+     * falls past the ear there (fit.ts hairDown). No mask: temples are never hidden by hair. */
+    setHair(mask?: Float32Array, w = 1, h = 1, [left, right] = [false, false]) {
+      templeUniforms.uHairOn.value.set(mask && left ? 1 : 0, mask && right ? 1 : 0);
+      if (!mask) return;
+      let tex = templeUniforms.uHair.value;
+      if (tex.image.width !== w || tex.image.height !== h) {
+        tex.dispose();
+        tex = templeUniforms.uHair.value = new THREE.DataTexture(new Uint8Array(w * h), w, h, THREE.RedFormat);
+        tex.magFilter = tex.minFilter = THREE.LinearFilter;
+      }
+      const data = tex.image.data as Uint8Array;
+      for (let i = 0; i < data.length; i++) data[i] = mask[i] * 255;
+      tex.needsUpdate = true;
+    },
+
+    /** Prescription strength, dioptres (SPH: minus for short sight). 0 = plain lenses. */
+    setRx(sph: number) {
+      rx = sph;
+      glasses.traverse((o) => o.userData.refract && (o.userData.refract.visible = rx !== 0));
     },
 
     /** Show live video (pass the video element) or a still image. */
@@ -352,6 +528,27 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       head.visible = true;
     },
 
+    /** The canonical face (468 points, cm) once loaded: what faceShape() aligns to. */
+    canonicalFace() {
+      return canonical;
+    },
+
+    /** This person's face (fit.ts faceShape, averaged): the frame seats on their nose, and their face hides the
+     * temples and catches the shadows. Taken at half strength, at most 6 mm per point: on the head-turn clip, whose head
+     * is exactly the canonical face, single-camera depth still reads 3 mm off on average (7 mm at worst), about the
+     * size of real differences between noses. ponytail: tune SHAPE_TRUST on real faces with known nose heights. */
+    setFaceShape(shape: Float32Array) {
+      if (!faceMesh || !canonical) return;
+      const SHAPE_TRUST = 0.5;
+      const pos = faceMesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < canonical.length; i++) pos.array[i] = canonical[i] + THREE.MathUtils.clamp((shape[i] - canonical[i]) * SHAPE_TRUST, -0.6, 0.6);
+      pos.needsUpdate = true;
+      faceMesh.geometry.computeBoundingSphere();
+      faceMesh.geometry.computeBoundingBox();
+      skinNormals = undefined; // recomputed from the new surface
+      seatedFor = '';
+    },
+
     /** The wearer's head width relative to the canonical head (measured face contour): the head shape, the shadows
      * on it and where the temples meet it follow this face. */
     setHeadWidth(ratio: number) {
@@ -378,6 +575,13 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     },
 
     render,
+
+    /** The key light as matched to the face, for ?stats: degrees right (image) / up of the camera axis, hardness 0–1. */
+    get light() {
+      const d = keyDir.clone().normalize();
+      const deg = (r: number) => Math.round(THREE.MathUtils.radToDeg(r));
+      return { right: deg(Math.atan2(d.x, d.z)), up: deg(Math.asin(d.y)), hardness: (skinShadow.opacity - 0.15) / 0.45 };
+    },
 
     /** Average brightness of the background, 0–1. */
     get luma() {
