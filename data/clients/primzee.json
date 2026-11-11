@@ -102,6 +102,54 @@
       "name": "Smoke Grey",
       "texture": "/contacts/primzee/prz-cl-16/v1.webp",
       "opacity": 0.9
+    },
+    {
+      "sku": "PRZ-CL-17",
+      "name": "Aqua Lemon",
+      "texture": "/contacts/primzee/prz-cl-17/v1.webp",
+      "opacity": 0.9
+    },
+    {
+      "sku": "PRZ-CL-18",
+      "name": "Silver Lemon",
+      "texture": "/contacts/primzee/prz-cl-18/v1.webp",
+      "opacity": 0.9
+    },
+    {
+      "sku": "PRZ-CL-19",
+      "name": "Starlight",
+      "texture": "/contacts/primzee/prz-cl-19/v1.webp",
+      "opacity": 0.9
+    },
+    {
+      "sku": "PRZ-CL-20",
+      "name": "Emerald Night",
+      "texture": "/contacts/primzee/prz-cl-20/v1.webp",
+      "opacity": 0.9
+    },
+    {
+      "sku": "PRZ-CL-21",
+      "name": "Cream Star",
+      "texture": "/contacts/primzee/prz-cl-21/v1.webp",
+      "opacity": 0.9
+    },
+    {
+      "sku": "PRZ-CL-22",
+      "name": "Lemon Drop",
+      "texture": "/contacts/primzee/prz-cl-22/v1.webp",
+      "opacity": 0.9
+    },
+    {
+      "sku": "PRZ-CL-23",
+      "name": "Golden Hazel",
+      "texture": "/contacts/primzee/prz-cl-23/v1.webp",
+      "opacity": 0.9
+    },
+    {
+      "sku": "PRZ-CL-24",
+      "name": "Ash Brown",
+      "texture": "/contacts/primzee/prz-cl-24/v1.webp",
+      "opacity": 0.9
     }
   ]
 }
