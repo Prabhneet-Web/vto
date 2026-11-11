@@ -529,10 +529,11 @@ function guide(now: number) {
   else if (now - lastSeen > LOST_MS) say('Move your face into the frame');
   else if (view.luma < 0.12) say('Find more light, facing a window or lamp');
   else if (view.glassesWorn) say('Take off your glasses for the best fit');
-  // How others see you, and how frames are judged: from far below, any glasses ride up above the eyes.
-  else if (lastM && Math.abs(cameraElevationDeg(lastM)) > 25) say('Hold your phone level with your eyes');
-  // Closer than ~25 cm, the camera's own perspective swells the nose and shrinks the face's edges: frames look oversized.
-  else if (lastM && eyeDistanceCm(lastM, scale) < 25) say('Hold your phone a little further away');
+  // Frames only (coloured lenses look right from any angle, and best up close): from far below, any glasses ride up
+  // above the eyes; closer than ~25 cm, the camera's perspective swells the nose and shrinks the face's edges, so
+  // frames look oversized.
+  else if (frame && lastM && Math.abs(cameraElevationDeg(lastM)) > 25) say('Hold your phone level with your eyes');
+  else if (frame && lastM && eyeDistanceCm(lastM, scale) < 25) say('Hold your phone a little further away');
   else if (!pd) say('Look straight at the camera');
   else say(level >= 3 ? 'Your phone is struggling. A photo works better.' : '');
 }

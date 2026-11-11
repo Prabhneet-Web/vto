@@ -70,6 +70,12 @@ const fragmentShader = /* glsl */ `
       around = max(around, dot(picture(p), vec3(0.299, 0.587, 0.114)));
     }
     float lit = clamp(around / 0.8, 0.1, 1.15);
+    // The white of the eye: nearly as bright as the brightest point around the iris, and nearly colourless. The lens's
+    // outer band stays off it: looking sideways, MediaPipe's iris circle reaches ~1 mm onto the white, and pale lens
+    // dots there showed as a crescent beside the iris. The iris itself (even a light grey one) is far darker.
+    float chroma = max(max(eye.r, eye.g), eye.b) - min(min(eye.r, eye.g), eye.b);
+    float white = smoothstep(0.72, 0.9, light / max(around, 0.05)) * (1.0 - smoothstep(0.1, 0.22, chroma));
+    lens.a *= 1.0 - white * smoothstep(0.7, 0.92, length(lensUv - 0.5) * 2.0);
     vec3 color = mix(eye, lens.rgb * lit * (0.75 + 0.5 * light), lens.a * uOpacity * smoothstep(0.06, 0.14, uOpen));
     color = max(color, smoothstep(0.75, 0.95, light) * eye); // keep the catchlights
     gl_FragColor = vec4(color, 1.0);
