@@ -35,7 +35,7 @@ test('180° view: record a head turn, swipe through it, save a picture', async (
   await page.getByRole('button', { name: '180° view' }).click();
   await expect(page.locator('#prompt')).toContainText('turn your head');
   const slider = page.getByRole('slider', { name: 'Turn the view' });
-  await expect(slider).toBeVisible({ timeout: 10_000 });
+  await expect(slider).toBeVisible({ timeout: 90_000 }); // ~7 s on a laptop; software rendering on CI is far slower
   await expect(slider).toBeFocused(); // the "180° view" button is gone: focus follows, not dropped on the page
   const max = Number(await slider.getAttribute('max'));
   expect(max).toBeGreaterThanOrEqual(5);
