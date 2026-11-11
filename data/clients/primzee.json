@@ -1,0 +1,120 @@
+{
+  "name": "Primzee",
+  "origins": [
+    "https://primzee.com",
+    "https://www.primzee.com"
+  ],
+  "brandColor": "#1a56db",
+  "frames": [
+    {
+      "sku": "DEMO-OVAL-52",
+      "name": "Oval tortoise",
+      "glb": "/frames/oval-tortoise/v7.glb",
+      "poster": "/frames/oval-tortoise/v7.png",
+      "size": {
+        "lens": 52,
+        "bridge": 18,
+        "temple": 140,
+        "total": 132
+      },
+      "lenses": [
+        "clear",
+        "grey",
+        "brown",
+        "mirror"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "DEMO-RECT-54",
+      "name": "Rectangle black",
+      "glb": "/frames/rect-black/v7.glb",
+      "poster": "/frames/rect-black/v7.png",
+      "size": {
+        "lens": 54,
+        "bridge": 18,
+        "temple": 145,
+        "total": 140
+      },
+      "lenses": [
+        "clear",
+        "grey",
+        "brown",
+        "mirror"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "DEMO-ROUND-49",
+      "name": "Round gold",
+      "glb": "/frames/round-gold/v7.glb",
+      "poster": "/frames/round-gold/v7.png",
+      "size": {
+        "lens": 49,
+        "bridge": 21,
+        "temple": 145,
+        "total": 124
+      },
+      "lenses": [
+        "clear",
+        "grey",
+        "brown",
+        "mirror"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 8
+      }
+    }
+  ],
+  "contacts": [
+    {
+      "sku": "DEMO-CL-HAZEL",
+      "name": "Hazel",
+      "texture": "/contacts/hazel/v2.png",
+      "opacity": 0.85
+    },
+    {
+      "sku": "DEMO-CL-BLUE",
+      "name": "Blue",
+      "texture": "/contacts/blue/v2.png",
+      "opacity": 0.85
+    },
+    {
+      "sku": "DEMO-CL-GREEN",
+      "name": "Green",
+      "texture": "/contacts/green/v2.png",
+      "opacity": 0.85
+    },
+    {
+      "sku": "DEMO-CL-GREY",
+      "name": "Grey",
+      "texture": "/contacts/grey/v2.png",
+      "opacity": 0.85
+    },
+    {
+      "sku": "DEMO-CL-HONEY",
+      "name": "Honey",
+      "texture": "/contacts/honey/v2.png",
+      "opacity": 0.85
+    }
+  ]
+}
