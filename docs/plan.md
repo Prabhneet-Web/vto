@@ -280,6 +280,8 @@ Every model passes the same gate: gltf-validator, a check that the named parts a
     - **Error visibility**: none by design (nothing is uploaded). The choice is between staying blind, or a small Worker that counts errors and try-on starts without any face data. That changes the "no Worker" setup and needs a line in the privacy text.
     - **A pilot client** with 10–20 real frames, to prove the photo builder on their photo style.
 
+56. **First client: Primzee** (`/c/primzee/`, primzee.com, blue), 11 Nov 2026. Coloured lenses only for now: 16 lens designs from the owner's artwork with placeholder names and SKUs (PRZ-CL-01…16), to be replaced with real details; frames to follow. `tools/import-lenses.mjs` turns a lens artwork image (printed dots on a light background) into a 256 px WebP texture: the background and pupil made transparent, each dot's colour unmixed from the background, ink strength setting transparency (~60 KB each). A client with lenses and no frames now has a test (`robustness`).
+
 **Known limits and next steps:**
 - **Photo-built frames** get a standard 5° front curve and standard arms and hinges. They are true to size, outline and colour, but a front photo can't show the real curve or arm design. CAD files or a 3D artist cover those.
 - **Camera field of view.** Laptops assume a 75° diagonal (fix 17), phones MediaPipe's 63° vertical; recent iPhone front cameras may be wider. Calibrate on real devices: open `?stats&pd=<your PD>` (so the size is exact), hold your eyes a taped 40 cm (phone) or 50 cm (laptop) from the camera, and read "eyes … cm away". If it's off, adjust `TAN_HALF_DIAG` in `src/fit.ts`.

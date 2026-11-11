@@ -89,3 +89,20 @@ test.describe('a phone on its side', () => {
     await page.screenshot({ path: 'test-results/landscape-phone.png' });
   });
 });
+
+test('a client with coloured lenses and no frames: lenses only, no glasses controls', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.route(/\/c\/demo\/catalog\.json/, async (route) => {
+    const c = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...c, frames: [] } });
+  });
+  await page.goto('/?delegate=CPU&sku=DEMO-OVAL-52'); // a frame link from the shop: falls back to the first lens
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  await expect(page.locator('#contacts button').first()).toHaveAttribute('aria-pressed', 'true', { timeout: 60_000 });
+  await expect(page.locator('#canvas')).toHaveAttribute('aria-label', /wearing Hazel/);
+  for (const id of ['#kinds', '#frames', '#tints', '#fit']) await expect(page.locator(id)).toBeHidden();
+  await page.getByRole('button', { name: 'Blue' }).click();
+  await expect(page.locator('#canvas')).toHaveAttribute('aria-label', /wearing Blue/);
+  expect(errors).toEqual([]);
+});

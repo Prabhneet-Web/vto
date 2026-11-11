@@ -5,116 +5,103 @@
     "https://www.primzee.com"
   ],
   "brandColor": "#1a56db",
-  "frames": [
-    {
-      "sku": "DEMO-OVAL-52",
-      "name": "Oval tortoise",
-      "glb": "/frames/oval-tortoise/v7.glb",
-      "poster": "/frames/oval-tortoise/v7.png",
-      "size": {
-        "lens": 52,
-        "bridge": 18,
-        "temple": 140,
-        "total": 132
-      },
-      "lenses": [
-        "clear",
-        "grey",
-        "brown",
-        "mirror"
-      ],
-      "fit": {
-        "offsetCm": [
-          0,
-          0,
-          0
-        ],
-        "tiltDeg": 6
-      }
-    },
-    {
-      "sku": "DEMO-RECT-54",
-      "name": "Rectangle black",
-      "glb": "/frames/rect-black/v7.glb",
-      "poster": "/frames/rect-black/v7.png",
-      "size": {
-        "lens": 54,
-        "bridge": 18,
-        "temple": 145,
-        "total": 140
-      },
-      "lenses": [
-        "clear",
-        "grey",
-        "brown",
-        "mirror"
-      ],
-      "fit": {
-        "offsetCm": [
-          0,
-          0,
-          0
-        ],
-        "tiltDeg": 6
-      }
-    },
-    {
-      "sku": "DEMO-ROUND-49",
-      "name": "Round gold",
-      "glb": "/frames/round-gold/v7.glb",
-      "poster": "/frames/round-gold/v7.png",
-      "size": {
-        "lens": 49,
-        "bridge": 21,
-        "temple": 145,
-        "total": 124
-      },
-      "lenses": [
-        "clear",
-        "grey",
-        "brown",
-        "mirror"
-      ],
-      "fit": {
-        "offsetCm": [
-          0,
-          0,
-          0
-        ],
-        "tiltDeg": 8
-      }
-    }
-  ],
+  "frames": [],
   "contacts": [
     {
-      "sku": "DEMO-CL-HAZEL",
-      "name": "Hazel",
-      "texture": "/contacts/hazel/v2.png",
-      "opacity": 0.85
+      "sku": "PRZ-CL-01",
+      "name": "Honey Beige",
+      "texture": "/contacts/primzee/prz-cl-01/v1.webp",
+      "opacity": 0.9
     },
     {
-      "sku": "DEMO-CL-BLUE",
-      "name": "Blue",
-      "texture": "/contacts/blue/v2.png",
-      "opacity": 0.85
+      "sku": "PRZ-CL-02",
+      "name": "Lilac Grey",
+      "texture": "/contacts/primzee/prz-cl-02/v1.webp",
+      "opacity": 0.9
     },
     {
-      "sku": "DEMO-CL-GREEN",
-      "name": "Green",
-      "texture": "/contacts/green/v2.png",
-      "opacity": 0.85
+      "sku": "PRZ-CL-03",
+      "name": "Olive Green",
+      "texture": "/contacts/primzee/prz-cl-03/v1.webp",
+      "opacity": 0.9
     },
     {
-      "sku": "DEMO-CL-GREY",
-      "name": "Grey",
-      "texture": "/contacts/grey/v2.png",
-      "opacity": 0.85
+      "sku": "PRZ-CL-04",
+      "name": "Moss Green",
+      "texture": "/contacts/primzee/prz-cl-04/v1.webp",
+      "opacity": 0.9
     },
     {
-      "sku": "DEMO-CL-HONEY",
-      "name": "Honey",
-      "texture": "/contacts/honey/v2.png",
-      "opacity": 0.85
+      "sku": "PRZ-CL-05",
+      "name": "Hazel Brown",
+      "texture": "/contacts/primzee/prz-cl-05/v1.webp",
+      "opacity": 0.9
+    },
+    {
+      "sku": "PRZ-CL-06",
+      "name": "Ocean Mist",
+      "texture": "/contacts/primzee/prz-cl-06/v1.webp",
+      "opacity": 0.9
+    },
+    {
+      "sku": "PRZ-CL-07",
+      "name": "Caramel",
+      "texture": "/contacts/primzee/prz-cl-07/v1.webp",
+      "opacity": 0.9
+    },
+    {
+      "sku": "PRZ-CL-08",
+      "name": "Violet",
+      "texture": "/contacts/primzee/prz-cl-08/v1.webp",
+      "opacity": 0.9
+    },
+    {
+      "sku": "PRZ-CL-09",
+      "name": "Sunset Orange",
+      "texture": "/contacts/primzee/prz-cl-09/v1.webp",
+      "opacity": 0.9
+    },
+    {
+      "sku": "PRZ-CL-10",
+      "name": "Forest Green",
+      "texture": "/contacts/primzee/prz-cl-10/v1.webp",
+      "opacity": 0.9
+    },
+    {
+      "sku": "PRZ-CL-11",
+      "name": "Natural Black",
+      "texture": "/contacts/primzee/prz-cl-11/v1.webp",
+      "opacity": 0.9
+    },
+    {
+      "sku": "PRZ-CL-12",
+      "name": "Choco Brown",
+      "texture": "/contacts/primzee/prz-cl-12/v1.webp",
+      "opacity": 0.9
+    },
+    {
+      "sku": "PRZ-CL-13",
+      "name": "Lemon Star",
+      "texture": "/contacts/primzee/prz-cl-13/v1.webp",
+      "opacity": 0.9
+    },
+    {
+      "sku": "PRZ-CL-14",
+      "name": "Amber Star",
+      "texture": "/contacts/primzee/prz-cl-14/v1.webp",
+      "opacity": 0.9
+    },
+    {
+      "sku": "PRZ-CL-15",
+      "name": "Sage Grey",
+      "texture": "/contacts/primzee/prz-cl-15/v1.webp",
+      "opacity": 0.9
+    },
+    {
+      "sku": "PRZ-CL-16",
+      "name": "Smoke Grey",
+      "texture": "/contacts/primzee/prz-cl-16/v1.webp",
+      "opacity": 0.9
     }
   ]
 }
