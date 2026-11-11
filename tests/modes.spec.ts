@@ -29,7 +29,7 @@ test.afterEach(async ({ page }) => expect((page as unknown as { errors: string[]
 test('180° view: record a head turn, swipe through it, save a picture', async ({ page }) => {
   await page.goto('/?stats&delegate=CPU');
   await page.getByRole('button', { name: 'Start camera' }).click();
-  await expect(page.locator('#stats')).toContainText('PD ', { timeout: 60_000 });
+  await expect(page.locator('#stats')).toContainText('PD ', { timeout: 180_000 }); // slow CI: few straight-on frames per loop of the clip
   await page.screenshot({ path: 'test-results/turn-live.png' });
 
   await page.getByRole('button', { name: '180° view' }).click();
