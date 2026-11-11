@@ -3,6 +3,7 @@
 # connect-src needs blob: because GLTFLoader fetches embedded textures from blob: URLs.
 /*
   Permissions-Policy: camera=(self)
+  Strict-Transport-Security: max-age=31536000
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
 

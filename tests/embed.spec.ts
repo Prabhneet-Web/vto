@@ -28,8 +28,10 @@ test('client shop: button appears, try-on opens, add to cart reaches the shop, c
   await expect(page.locator('[data-vto-sku="NO-MODEL"]')).toBeHidden(); // no 3D model, no button
 
   await tryOn.click();
+  await page.evaluate(() => (window as unknown as { VTO: { setRx(sph: number): void } }).VTO.setRx(-4)); // right after opening, as a shop would
   expect(await page.evaluate(() => document.querySelector('dialog')?.matches(':modal'))).toBe(true); // shop page inert behind it
   const vto = page.frameLocator('iframe[title="Virtual try-on"]');
+  await expect(vto.locator('#rx')).toHaveValue('-4'); // held until the try-on had loaded (it used to be dropped)
   await vto.getByRole('button', { name: 'Start camera' }).click();
   await vto.getByRole('button', { name: 'Add to cart' }).click();
   await expect(page.locator('#cart')).toHaveText('1');

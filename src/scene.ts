@@ -144,7 +144,10 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       '#include <project_vertex>\nmvPosition.xyz += normalize(mvPosition.xyz) * 0.6;\ngl_Position = projectionMatrix * mvPosition;',
     );
   };
-  const faceReady = loader.loadAsync(OCCLUDER).then(({ scene: face }) => {
+  // Loaded now, and again by the next frame choice if it failed (once, a failed download left the whole session
+  // without glasses, silently).
+  let facePromise: Promise<void> | undefined;
+  const faceReady = () => (facePromise ??= loader.loadAsync(OCCLUDER).then(({ scene: face }) => {
     face.traverse((o) => {
       if (o instanceof THREE.Mesh) {
         o.material = faceDepth;
@@ -155,7 +158,11 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     faceMesh?.parent?.add(catcher(faceMesh, skinShadow));
     canonical = Float32Array.from(faceMesh!.geometry.getAttribute('position').array);
     head.add(face);
-  });
+  }, (e) => {
+    facePromise = undefined;
+    throw e;
+  }));
+  faceReady().catch(() => {});
 
   // Physical seating, once per frame choice / size change (~400 rays × 898 triangles), never per video frame:
   //  - the frame settles back onto the face until its closest point (usually the bridge on the nose) touches it,
@@ -391,10 +398,15 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   };
   // Parsed frames stay cached, so swiping back is instant and neighbours can be preloaded.
   const frames = new Map<string, Promise<THREE.Group>>();
+  const failures = new Map<string, number>();
   const fetchFrame = (url: string) => {
     if (!frames.has(url)) {
-      frames.set(url, loader.loadAsync(url).then((g) => g.scene, (e) => {
+      // A retry asks under a new address: frames are served "immutable for a year", and that header also rides on a
+      // 404 (seen on the live site), which a browser may then keep answering from its cache.
+      const n = failures.get(url);
+      frames.set(url, loader.loadAsync(n ? `${url}?retry=${n}` : url).then((g) => g.scene, (e) => {
         frames.delete(url); // allow a retry
+        failures.set(url, (n ?? 0) + 1);
         throw e;
       }));
     }
@@ -576,7 +588,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       glasses.add(frame);
       this.setRx(rx);
       tilt(fit.tiltDeg);
-      await faceReady;
+      await faceReady();
       seatFit = fit.offsetCm;
       seatedFor = '';
       if (lastHead) this.setHead(...lastHead); // a photo sets the head once: seat the new frame now

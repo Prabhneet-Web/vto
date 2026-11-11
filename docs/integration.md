@@ -32,7 +32,7 @@ Other events on `window`:
 Optional API:
 - `VTO.open('SKU123')` opens the try-on.
 - `VTO.setFrame('SKU456')` switches the frame while it's open.
-- `VTO.setRx(-2.5)` previews the shopper's prescription (dioptres, −8 to +6) once the try-on is open: strong lenses change how big the eyes look. The shopper can also pick it in the try-on. Apps: add `&rx=-2.5` to the address, or run `vto.receive({ type: 'vto:setRx', sph: -2.5 })`.
+- `VTO.setRx(-2.5)` previews the shopper's prescription (dioptres, −8 to +6) (call it any time after `VTO.open`, even straight away): strong lenses change how big the eyes look. The shopper can also pick it in the try-on. Apps: add `&rx=-2.5` to the address, or run `vto.receive({ type: 'vto:setRx', sph: -2.5 })`.
 - `VTO.setPd(63)` gives the shopper's PD (pupillary distance, mm, from their prescription) if you have it. Frames are then sized exactly to their face; without it, size is estimated from the eyes, typically within a few percent. Apps: add `&pd=63` to the address, or run `vto.receive({ type: 'vto:setPd', mm: 63 })`.
 - `VTO.close()` closes it.
 

@@ -2,5 +2,6 @@
 {
   "name": "vto",
   "compatibility_date": "2026-11-06",
-  "assets": { "directory": "./dist" }
+  // A wrong address (a mistyped client id) gets public/404.html, not a blank browser error.
+  "assets": { "directory": "./dist", "not_found_handling": "404-page" }
 }

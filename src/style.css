@@ -161,6 +161,29 @@ input:focus-visible {
   outline: 3px solid #4da3ff;
   outline-offset: 2px;
 }
+/* A phone on its side: the controls would cover the face (they need ~250 px of a ~390 px tall screen), so they
+   become a column on the right and the picture keeps the rest. */
+@media (orientation: landscape) and (max-height: 520px) {
+  #canvas {
+    width: calc(100% - 21rem);
+  }
+  #controls {
+    inset: 0 0 0 auto;
+    box-sizing: border-box;
+    width: 21rem;
+    align-content: center;
+    overflow-y: auto;
+    padding: 8px max(8px, env(safe-area-inset-right)) 8px 8px;
+    background: rgb(0 0 0 / 0.55);
+  }
+  #prompt,
+  #stats {
+    right: calc(21rem + 16px);
+  }
+  #stats {
+    bottom: 8px;
+  }
+}
 @media (prefers-reduced-motion: no-preference) {
   button {
     transition: transform 0.1s;

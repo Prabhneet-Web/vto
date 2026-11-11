@@ -79,19 +79,31 @@
     overlay?.close?.();
     overlay?.remove();
     overlay = frame = undefined;
+    ready = false;
+    queue = [];
     document.documentElement.style.overflow = overflow;
     if (opener instanceof HTMLElement) opener.focus(); // back to the "Try on" button
   }
 
+  // Messages sent before the try-on has loaded (VTO.open(sku); VTO.setRx(-2.5) in one go) wait for its 'vto:ready':
+  // they used to be dropped.
+  let ready = false;
+  /** @type {object[]} */ let queue = [];
   /** @param {string} type @param {Record<string, unknown>} [data] */
   function send(type, data = {}) {
-    frame?.contentWindow?.postMessage({ v: 1, type, ...data }, base);
+    const message = { v: 1, type, ...data };
+    if (ready) frame?.contentWindow?.postMessage(message, base);
+    else if (frame) queue.push(message);
   }
 
   addEventListener('message', (e) => {
     if (e.origin !== base || !frame || e.source !== frame.contentWindow || e.data?.v !== 1) return;
     const { type, v, ...detail } = e.data;
     if (type === 'vto:close') close();
+    if (type === 'vto:ready') {
+      ready = true;
+      for (const m of queue.splice(0)) frame.contentWindow?.postMessage(m, base);
+    }
     dispatchEvent(new CustomEvent(String(type).toLowerCase(), { detail }));
   });
 

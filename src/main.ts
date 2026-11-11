@@ -80,7 +80,7 @@ if (params.has('tune')) {
 const catalog = loadCatalog();
 let bridge: ReturnType<typeof createBridge> | undefined;
 
-function fail(text: string, offerPhoto = false) {
+function fail(text: string, offerPhoto = false, action?: [label: string, run: () => void]) {
   stopCamera();
   setMode('off');
   $('consent').hidden = $('controls').hidden = true;
@@ -88,11 +88,13 @@ function fail(text: string, offerPhoto = false) {
   const p = document.createElement('p');
   p.textContent = text;
   const actions: HTMLElement[] = [];
+  if (action) actions.push(button(...action));
   if (offerPhoto) actions.push(button('Use a photo', () => $('photo-input').click()));
   // Inside a client's site, the site may not allow the camera in frames; a top-level tab can still ask.
-  if (offerPhoto && bridge?.embedded) actions.push(button('Open in a new tab', () => open(location.href, '_blank')));
+  if (offerPhoto && !action && bridge?.embedded) actions.push(button('Open in a new tab', () => open(location.href, '_blank')));
   $('message').replaceChildren(p, ...actions);
   $('message').hidden = false;
+  actions[0]?.focus(); // the way on, for keyboard users; the text itself is announced (role="alert")
 }
 
 /** Carousel item: product thumbnail (or lens swatch) above its name. */
@@ -233,12 +235,13 @@ catalog.then(
     selectProduct(params.get('sku') ?? (c.frames[0] ?? contacts[0]).sku);
     bridge.send(unsupported ? 'vto:unsupported' : 'vto:ready'); // unsupported: the client shows its product photos
   },
-  () => fail('This try-on is not available right now. Please try again later.'),
+  () => fail('This try-on is not available right now. Please try again later.', false, ['Try again', () => location.reload()]),
 );
 
 function onHostMessage(m: Message) {
+  if (!m || typeof m !== 'object') return; // apps call vto.receive() directly: anything may arrive
   if (m.type === 'vto:setFrame' && typeof m.sku === 'string') selectProduct(m.sku);
-  if (m.type === 'vto:setLens' && typeof m.lens === 'string') setTint(m.lens as Tint);
+  if (m.type === 'vto:setLens' && frame?.lenses.includes(m.lens as Tint)) setTint(m.lens as Tint); // unknown names once threw
   if (m.type === 'vto:setRx' && typeof m.sph === 'number') setRx(m.sph);
   if (m.type === 'vto:setPd' && typeof m.mm === 'number') setPd(m.mm);
   if (m.type === 'vto:close') stopCamera();
@@ -273,10 +276,13 @@ async function selectProduct(sku: string) {
       getTracker().then(() => [c.frames[i + 1], c.frames[i - 1]].forEach((f) => f && view.preload(f.glb)), () => {});
     }
     refresh();
+    loadError = '';
   } catch {
-    say("This product couldn't be loaded. Please try another one.");
+    // Kept until a product loads: the live guidance (guide) rewrites the prompt every frame and used to wipe this at once.
+    say((loadError = "This product couldn't be loaded. Check your connection, then tap it again."));
   }
 }
+let loadError = '';
 
 // Prescription preview: how strong lenses change the look of the eyes (scene.ts setRx). Dioptres, SPH.
 const rxSelect = $<HTMLSelectElement>('rx');
@@ -376,7 +382,9 @@ async function startLive() {
     const name = (e as Error).name;
     if (name === 'NotAllowedError') return fail('Camera access was blocked. Allow the camera in your browser settings, or use a photo instead.', true);
     if (name === 'NotFoundError' || name === 'NotReadableError') return fail('No camera is available. You can use a photo instead.', true);
-    return fail(`The try-on couldn't start (${name}). Please try again.`, true);
+    console.warn('start failed', e);
+    // Usually the 6 MB tracker download failing on a weak connection: getTracker() starts over on the next try.
+    return fail("The try-on couldn't start. Check your connection and try again.", false, ['Try again', () => startLive()]);
   }
   view.setSource(camFrame);
   canvas.classList.add('mirror');
@@ -490,7 +498,8 @@ function measure(points: NormalizedLandmark[], m: number[]) {
 }
 
 function guide(now: number) {
-  if (now - lastSeen > LOST_MS) say('Move your face into the frame');
+  if (loadError) say(loadError);
+  else if (now - lastSeen > LOST_MS) say('Move your face into the frame');
   else if (view.luma < 0.12) say('Find more light, facing a window or lamp');
   else if (view.glassesWorn) say('Take off your glasses for the best fit');
   // How others see you, and how frames are judged: from far below, any glasses ride up above the eyes.
@@ -622,8 +631,11 @@ async function usePhoto(file: File) {
       image = small;
     }
     const { points, m } = track(image, image.width, image.height);
-    if (!points || !m) return say('No face found. Try a clear, front-facing photo.');
+    if (!points || !m) return photoFailed('No face found in that photo. Try a clear, front-facing one.');
     const px = toPx(points, image.width, image.height);
+    // Size comes from the iris: under ~40 px between the eyes' outer corners it is 5 px or less, and the same face
+    // read as "narrow" at 60 px wide and "wide" at 800.
+    if (Math.hypot(px[33].x - px[263].x, px[33].y - px[263].y) < 40) return photoFailed('The face in that photo is too small. Try a closer or larger photo.');
     const s = fitScale(px, m, image.width, image.height);
     measured = { scale: s, pd: pdMm(px), face: faceWidthMm(px, m, image.width, image.height, s), m };
     applySize();
@@ -644,19 +656,28 @@ async function usePhoto(file: File) {
     image.close();
     say(view.glassesWorn ? 'For the best fit, use a photo without glasses' : '');
   } catch (e) {
-    say(`That photo couldn't be used (${(e as Error).name}).`);
+    console.warn('photo failed', e);
+    photoFailed("That file couldn't be read as a photo. Try another one.");
   }
 }
+/** A photo that can't be used: say why, with both ways on (not a blank picture with "Save picture" under it). */
+const photoFailed = (text: string) => fail(text, true, ['Use the camera', () => startLive()]);
 
 // ---------- controls ----------
 
 function setMode(next: Mode) {
   mode = next;
+  const focused = document.activeElement;
   $('controls').hidden = next === 'off';
   $('turn').hidden = next !== 'review';
   $('turn-start').hidden = next !== 'live';
   $('live').hidden = next !== 'photo';
   $('save').hidden = next === 'turn';
+  // Keyboard and screen-reader users keep their place: if the control they were on went away with the old mode
+  // ("Start camera", "180° view"), focus moves to the first control of the new one instead of falling to the page.
+  const lost = focused instanceof HTMLElement && focused !== document.body && !focused.offsetParent;
+  if (next === 'review' && (lost || $('controls').contains(focused))) $('turn-slider').focus(); // the recorded turn's one new control
+  else if (lost) [...$('controls').querySelectorAll<HTMLElement>('button, input, select')].find((el) => el.offsetParent)?.focus();
   bridge?.send('vto:state', { state: next });
 }
 

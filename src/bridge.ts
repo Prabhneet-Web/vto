@@ -25,7 +25,7 @@ export function createBridge(allowedOrigins: string[], onMessage: (m: Message) =
   addEventListener('message', (e) => {
     if (e.source === window.parent && allowedOrigins.includes(e.origin) && e.data?.v === 1) onMessage(e.data);
   });
-  window.vto = { receive: onMessage };
+  window.vto = { receive: onMessage }; // apps (WebView): vto.receive({ type: 'vto:setFrame', sku })
 
   return {
     /** Inside a client's site or app (so "Add to cart" and "Close" mean something). */
