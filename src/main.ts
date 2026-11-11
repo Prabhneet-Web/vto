@@ -406,6 +406,7 @@ let minFps = Infinity;
 const newWindow = (t: number) => ({ t, frames: 0, tracked: 0, found: 0, trackMs: 0, workMs: 0, copyMs: 0, hairMs: 0, renderMs: 0, bridge: [] as P[], iris: [] as P[] });
 let win = newWindow(0);
 let turnUntil = 0;
+let turnShot = 0; // when the last 180° frame was kept
 
 // One frame loop at a time: after the camera restarts (tab shown again, back from a photo) a callback from the
 // previous loop can still be pending on the video element; its old generation number makes it stop.
@@ -433,7 +434,11 @@ function loop(gen: number) {
       win.bridge.push(project(lastM, BRIDGE, w, h)); // steadiness of the glasses, in video pixels
       win.iris.push({ x: points[468].x * w, y: points[468].y * h }); // and of the contact lenses
       measure(points, lastM);
-      if (mode === 'turn' && frameNo % 3 === 0) recordTurn(lastM, points);
+      // By time, not frame count: ~30 frames whatever the frame rate or quality level (level 2 tracks every other frame).
+      if (mode === 'turn' && now - turnShot >= TURN_MS / 30) {
+        turnShot = now;
+        recordTurn(lastM, points);
+      }
       // Every 12th frame: one run costs about a frame (~30 ms), and the mask follows the head in between (scene.ts).
       if (hair && level < 2 && frameNo % 12 === 0) {
         const t = performance.now();
@@ -456,7 +461,8 @@ function loop(gen: number) {
   win.renderMs += performance.now() - t;
   win.workMs += performance.now() - now;
 
-  if (mode === 'turn' && now > turnUntil) return void finishTurn();
+  // A slow phone keeps recording (up to 3× as long) until it has enough frames to swipe through.
+  if (mode === 'turn' && now > turnUntil && (pendingTurn.length >= 12 || now > turnUntil + 2 * TURN_MS)) return void finishTurn();
   if (mode === 'live') guide(now);
   if (now - win.t >= 2000) report(now);
   next(() => loop(gen));
@@ -697,6 +703,8 @@ $<HTMLInputElement>('photo-input').onchange = (e) => {
 $('live').onclick = () => startLive();
 $('turn-start').onclick = () => {
   turnFrames = [];
+  turnShot = 0;
+  pendingTurn = [];
   turnUntil = performance.now() + TURN_MS;
   setMode('turn');
   say('Slowly turn your head left, then right');

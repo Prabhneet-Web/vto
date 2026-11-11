@@ -20,9 +20,6 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      # ffmpeg makes the fake-camera clips. A stuck package mirror once held this step until the job's time ran out.
-      - run: which ffmpeg || (sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends ffmpeg)
-        timeout-minutes: 8
       - run: npm ci
       - run: npx playwright install --with-deps webkit chrome
       - run: npm test

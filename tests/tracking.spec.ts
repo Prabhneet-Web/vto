@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 
 // Recorded-face run: MediaPipe's own test portrait played through Chrome's fake camera
-// (clip made by tools/make-test-clip.sh: 3 s still, then tilt and drift).
+// (clip made by tools/make-clips.mjs: 3 s still, then tilt and drift).
 test.use({
   viewport: { width: 390, height: 844 }, // phone, portrait
   deviceScaleFactor: 2,

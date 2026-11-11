@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 
-// Steadiness: a still head with per-frame sensor noise (tools/make-test-clip.sh → still.mjpeg).
+// Steadiness: a still head with per-frame sensor noise (tools/make-clips.mjs → still.mjpeg).
 // Design target: the glasses and the contact lenses move at most 1 px RMS while the head is still.
 test.use({
   viewport: { width: 390, height: 844 },

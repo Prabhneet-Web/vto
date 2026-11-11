@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 
 // 180° view, save and photo mode. The fake camera plays a real 3D head turn
-// (tools/make-turn-clip.mjs: MediaPipe's test portrait on its canonical face mesh, turning ±35°).
+// (tools/make-clips.mjs: MediaPipe's test portrait on its canonical face mesh, turning ±35°).
 test.use({
   viewport: { width: 390, height: 844 },
   deviceScaleFactor: 2,
@@ -27,9 +27,7 @@ test.beforeEach(async ({ page }) => {
 test.afterEach(async ({ page }) => expect((page as unknown as { errors: string[] }).errors).toEqual([]));
 
 test('180° view: record a head turn, swipe through it, save a picture', async ({ page }) => {
-  // A 3.5 s recording needs 6 frames across 20° of turn. GitHub's machines draw in software at ~2 fps, so the app
-  // rightly asks to try again there. It runs on every developer machine and before every deploy (npm run deploy).
-  test.skip(Boolean(process.env.CI), 'needs a real-time camera (10 fps or more)');
+  // The recording keeps frames by time and runs longer on a slow device, so it works even on CI's ~2 fps.
   await page.goto('/?stats&delegate=CPU');
   await page.getByRole('button', { name: 'Start camera' }).click();
   await expect(page.locator('#stats')).toContainText('PD ', { timeout: 180_000 }); // slow CI: few straight-on frames per loop of the clip

@@ -1,3 +1,8 @@
+// Fake-camera clips for the browser tests, drawn in the browser (no ffmpeg, so CI needs nothing from a package mirror).
+// Flat clips: MediaPipe's test portrait framed like a phone selfie (720×1280, face ≈ 55% of the width, so MediaPipe's
+// 63° camera puts it ~40 cm away, as on a real phone):
+//  - tests/fixtures/clip.mjpeg: 3 s still, then 6 s of in-plane tilt and drift (the glasses must follow).
+//  - tests/fixtures/still.mjpeg: a still head with per-frame sensor noise (steadiness: the glasses must not jitter).
 // Synthetic 3D-head clips. No freely licensed head-turn footage exists, so: MediaPipe's test portrait projected
 // onto its canonical face mesh (UVs from MediaPipe's own expected landmarks for that photo), rendered through a
 // known camera at a known distance:
@@ -18,7 +23,13 @@ const clips = [
   { out: 'tests/fixtures/laptop.mjpeg', w: 1280, h: 720, fov: laptopFov, pos: [0, -2, -55], yaws: Array(FPS * 3).fill(0) }, // camera above the screen
   { out: 'tests/fixtures/below.mjpeg', w: 720, h: 960, fov: 63, pos: [0, 2, -37], pitch: -25, yaws: Array(FPS).fill(0) },
 ].filter((c) => !existsSync(c.out));
-if (!clips.length) process.exit(0);
+// Flat clips, per frame: [tilt (radians, clockwise), crop x, crop y] of a 460×818 crop of the 820×1024 portrait.
+const wave = (t, a, period) => (t < 3 ? 0 : a * Math.sin((2 * Math.PI * (t - 3)) / period));
+const flats = [
+  { out: 'tests/fixtures/clip.mjpeg', noise: 0, moves: Array.from({ length: FPS * 9 }, (_, i) => i / FPS).map((t) => [wave(t, 0.12, 3), 170 + wave(t, 25, 2.5), 15 + wave(t, 15, 2)]) },
+  { out: 'tests/fixtures/still.mjpeg', noise: 8, moves: Array(FPS * 3).fill([0, 170, 15]) },
+].filter((c) => !existsSync(c.out));
+if (!clips.length && !flats.length) process.exit(0);
 
 const OBJ = 'https://raw.githubusercontent.com/google-ai-edge/mediapipe/29d3038de5e0532868b2e982ce3d5b5c9757c8f7/mediapipe/modules/face_geometry/data/canonical_face_model.obj';
 const LANDMARKS = 'https://storage.googleapis.com/mediapipe-assets/portrait_expected_face_landmarks_with_attention.pbtxt';
@@ -53,6 +64,34 @@ await page.route('http://clip.local/**', (route) => {
   route.fulfill({ contentType, body });
 });
 await page.goto('http://clip.local/index.html');
+for (const clip of flats) {
+  const frames = await page.evaluate(async ({ noise, moves }) => {
+    const img = await createImageBitmap(await (await fetch('http://clip.local/portrait.jpg')).blob());
+    const c = document.createElement('canvas');
+    [c.width, c.height] = [720, 1280];
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    const out = [];
+    for (const [tilt, x, y] of moves) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, 720, 1280);
+      ctx.setTransform(720 / 460, 0, 0, 1280 / 818, (-x * 720) / 460, (-y * 1280) / 818); // crop, scaled up
+      ctx.translate(img.width / 2, img.height / 2); // tilted about the photo's centre
+      ctx.rotate(tilt);
+      ctx.translate(-img.width / 2, -img.height / 2);
+      ctx.drawImage(img, 0, 0);
+      if (noise) {
+        const px = ctx.getImageData(0, 0, 720, 1280);
+        for (let i = 0; i < px.data.length; i++) if (i % 4 !== 3) px.data[i] += Math.round((Math.random() * 2 - 1) * noise);
+        ctx.putImageData(px, 0, 0);
+      }
+      out.push(c.toDataURL('image/jpeg', 0.9).split(',')[1]);
+    }
+    return out;
+  }, clip);
+  writeFileSync(clip.out, Buffer.concat(frames.map((b64) => Buffer.from(b64, 'base64'))));
+  console.log(`${clip.out}: ${frames.length} frames`);
+}
 for (const clip of clips) {
   const frames = await page.evaluate(async ({ positions, index, uv, clip: { w, h, fov, pos, pitch = 0, yaws } }) => {
     const THREE = await import('http://clip.local/three.module.js');

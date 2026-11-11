@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 
-// A phone held low (tools/make-turn-clip.mjs → below.mjpeg): the lenses face the room in front of and above the face.
+// A phone held low (tools/make-clips.mjs → below.mjpeg): the lenses face the room in front of and above the face.
 // Glass reflects ~4% face-on, so a dark lens may show a faint sheen of the room, but never a bright patch: a studio
 // light in the reflection room once showed in every lens as a white square on a real iPhone.
 test.use({

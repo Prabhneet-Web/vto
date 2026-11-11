@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 
-// Laptop webcam: landscape 1280×720 with a 75° diagonal view, the synthetic head (tools/make-turn-clip.mjs) 55 cm
+// Laptop webcam: landscape 1280×720 with a 75° diagonal view, the synthetic head (tools/make-clips.mjs) 55 cm
 // away, so its eyes are 51.5 cm from the camera. MediaPipe's 63° assumption alone would put them ~32 cm away:
 // a too-close face means exaggerated perspective and frame arms that converge.
 test.use({
