@@ -68,6 +68,64 @@ test('photo mode: glasses on an uploaded photo, shown unmirrored', async ({ page
   await page.screenshot({ path: 'test-results/photo.png' });
 });
 
+test('on a photo: swipe to the next frame, hold to compare, lens intensity', async ({ page }) => {
+  await page.goto('/?delegate=CPU');
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/portrait.jpg');
+  await expect(page.locator('#prompt')).toBeHidden({ timeout: 30_000 });
+  const canvas = page.locator('#canvas');
+  await expect(canvas).toHaveAttribute('aria-label', /wearing Oval tortoise/);
+  const box = (await canvas.boundingBox())!;
+  const swipe = async (from: number, to: number) => {
+    await page.mouse.move(box.x + box.width * from, box.y + box.height * 0.4);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * to, box.y + box.height * 0.42, { steps: 5 });
+    await page.mouse.up();
+  };
+  await swipe(0.8, 0.2);
+  await expect(canvas).toHaveAttribute('aria-label', /wearing Rectangle black/);
+  await expect(page.locator('#name')).toHaveText('Rectangle black');
+  await swipe(0.2, 0.8);
+  await expect(canvas).toHaveAttribute('aria-label', /wearing Oval tortoise/);
+
+  const picture = () => canvas.screenshot({ mask: [page.locator('#rail, #intensity, #dock')] }); // the picture, not the controls over it
+  // Pixels that clearly changed (a re-render isn't bit-exact: a few pixels of the glasses' edges move by a step or two).
+  const changed = (a: Buffer, b: Buffer) =>
+    page.evaluate(async ([a, b]) => {
+      const pixels = async (b64: string) => {
+        const bmp = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+        const ctx = new OffscreenCanvas(bmp.width, bmp.height).getContext('2d')!;
+        ctx.drawImage(bmp, 0, 0);
+        return ctx.getImageData(0, 0, bmp.width, bmp.height).data;
+      };
+      const [p, q] = [await pixels(a), await pixels(b)];
+      let n = 0;
+      for (let i = 0; i < p.length; i += 4) if (Math.abs(p[i] - q[i]) + Math.abs(p[i + 1] - q[i + 1]) + Math.abs(p[i + 2] - q[i + 2]) > 48) n++;
+      return n;
+    }, [a.toString('base64'), b.toString('base64')]);
+  await page.waitForTimeout(500); // the frame is in
+  const worn = await picture();
+  const compare = page.getByRole('button', { name: 'Hold to compare' });
+  await compare.hover();
+  await page.mouse.down();
+  await expect(compare).toHaveAttribute('aria-pressed', 'true');
+  expect(await changed(worn, await picture())).toBeGreaterThan(2000); // without the glasses
+  await page.mouse.up();
+  await expect(compare).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(async () => changed(worn, await picture())).toBeLessThan(100); // and back on
+
+  await page.getByRole('button', { name: 'Contacts' }).click();
+  await expect(canvas).toHaveAttribute('aria-label', /wearing Hazel/);
+  await expect(page.locator('#rx')).toBeHidden(); // glasses only
+  const slider = page.getByRole('slider', { name: 'Lens intensity' });
+  await page.waitForTimeout(500);
+  const full = await picture();
+  await slider.fill('40');
+  await expect(page.locator('#intensity-value')).toHaveText('40%');
+  expect(await changed(full, await picture())).toBeGreaterThan(20); // two irises, ~20 px across
+  await page.getByRole('button', { name: 'Blue' }).click(); // kept for the next lens
+  await expect(slider).toHaveValue('40');
+});
+
 test('tune panel (?tune): moving a slider changes the seating JSON for the current frame', async ({ page }) => {
   await page.goto('/?delegate=CPU&tune');
   await page.getByRole('button', { name: 'Start camera' }).click();

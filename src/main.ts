@@ -89,7 +89,9 @@ function fail(text: string, offerPhoto = false, action?: [label: string, run: ()
   p.textContent = text;
   const actions: HTMLElement[] = [];
   if (action) actions.push(button(...action));
+  actions[0]?.classList.add('primary');
   if (offerPhoto) actions.push(button('Use a photo', () => $('photo-input').click()));
+  actions[0]?.classList.add('primary');
   // Inside a client's site, the site may not allow the camera in frames; a top-level tab can still ask.
   if (offerPhoto && !action && bridge?.embedded) actions.push(button('Open in a new tab', () => open(location.href, '_blank')));
   $('message').replaceChildren(p, ...actions);
@@ -97,10 +99,11 @@ function fail(text: string, offerPhoto = false, action?: [label: string, run: ()
   actions[0]?.focus(); // the way on, for keyboard users; the text itself is announced (role="alert")
 }
 
-/** Carousel item: product thumbnail (or lens swatch) above its name. */
+/** Carousel item: product thumbnail (or lens swatch); the chosen one's name shows above the strip. */
 function card(name: string, image: string | undefined, kind: 'card' | 'swatch', onclick: () => void) {
-  const b = button('', onclick);
+  const b = button(image ? '' : name, onclick);
   b.className = kind;
+  b.title = name;
   b.setAttribute('aria-label', name);
   if (image) {
     const img = document.createElement('img');
@@ -110,9 +113,6 @@ function card(name: string, image: string | undefined, kind: 'card' | 'swatch', 
     img.loading = 'lazy'; // only when on screen: hidden rows (lens swatches while trying glasses) and long carousels cost nothing
     b.append(img);
   }
-  const label = document.createElement('span');
-  label.textContent = name;
-  b.append(label);
   return b;
 }
 
@@ -227,12 +227,22 @@ catalog.then(
     $('frames').replaceChildren(...c.frames.map((f) => card(f.name, f.poster, 'card', () => selectProduct(f.sku))));
     $('contacts').replaceChildren(...contacts.map((l) => card(l.name, l.texture, 'swatch', () => selectProduct(l.sku))));
     $('kinds').hidden = !(c.frames.length && contacts.length);
+    $('brand').textContent = c.name;
+    $('tip-glasses').hidden = !c.frames.length;
     $('kinds').onclick = (e) => {
       const kind = (e.target as HTMLElement).closest('button')?.dataset.kind;
       if (kind === 'frame' && !frame) selectProduct((lastFrame ?? c.frames[0]).sku);
       if (kind === 'contact' && !contact) selectProduct((lastContact ?? contacts[0]).sku);
     };
-    selectProduct(params.get('sku') ?? (c.frames[0] ?? contacts[0]).sku);
+    selectProduct(params.get('sku') ?? (c.frames[0] ?? contacts[0]).sku).then(() => {
+      const image = frame?.poster ?? contact?.texture;
+      if (!image) return;
+      const img = new Image();
+      img.src = image;
+      img.alt = '';
+      $('hero').classList.toggle('lens', !frame);
+      $('hero').replaceChildren(img);
+    });
     bridge.send(unsupported ? 'vto:unsupported' : 'vto:ready'); // unsupported: the client shows its product photos
   },
   () => fail('This try-on is not available right now. Please try again later.', false, ['Try again', () => location.reload()]),
@@ -262,12 +272,19 @@ async function selectProduct(sku: string) {
   $('frames').hidden = !frame || c.frames.length < 2;
   $('contacts').hidden = !contact || contacts.length < 2;
   $('kinds').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.kind === 'contact') === Boolean(contact))));
+  $('name').textContent = (frame ?? contact)?.name ?? '';
+  $('intensity').hidden = !contact;
+  $('rx').hidden = !frame;
+  const strip = $(frame ? 'frames' : 'contacts');
+  const chosen = strip.querySelector<HTMLElement>('[aria-pressed="true"]');
+  if (chosen) strip.scrollTo({ left: chosen.offsetLeft - (strip.clientWidth - chosen.offsetWidth) / 2, behavior: mode === 'off' ? 'instant' : 'smooth' });
   view.showGlasses(Boolean(frame));
   canvas.setAttribute('aria-label', `Camera view, wearing ${(frame ?? contact)?.name ?? 'nothing'}`);
   tune?.show(frame, contact);
   showFit();
   try {
     await view.setContacts(contact);
+    view.setContactOpacity(lensOpacity());
     if (frame) {
       for (const b of $('tints').querySelectorAll('button')) b.hidden = !frame.lenses.includes(b.dataset.tint as Tint);
       if (!frame.lenses.includes(tint)) setTint(frame.lenses[0]);
@@ -288,8 +305,8 @@ let loadError = '';
 const rxSelect = $<HTMLSelectElement>('rx');
 const steps = (from: number, to: number) => Array.from({ length: Math.abs(to - from) * 2 + 1 }, (_, i) => from + Math.sign(to - from) * i * 0.5);
 rxSelect.append(
-  new Option('No prescription', '0'),
-  ...[...steps(-0.5, -8), ...steps(0.5, 6)].map((v) => new Option(`Rx ${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2)}`, String(v))),
+  new Option('No Rx', '0'), // a round button beside the picture: short labels (aria-label says what it is)
+  ...[...steps(-0.5, -8), ...steps(0.5, 6)].map((v) => new Option(`${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2)}`, String(v))),
 );
 rxSelect.onchange = () => setRx(Number(rxSelect.value));
 function setRx(sph: number) {
@@ -326,7 +343,11 @@ function setPd(mm: number) {
 
 function showFit() {
   $('fit').hidden = !(faceMm && frame);
-  if (faceMm && frame) $('fit').textContent = FIT_TEXT[fitBand(frame.size.total, faceMm)];
+  if (faceMm && frame) {
+    const band = fitBand(frame.size.total, faceMm);
+    $('fit').textContent = FIT_TEXT[band];
+    $('fit').dataset.band = band;
+  }
 }
 
 // ---------- live camera ----------
@@ -607,7 +628,11 @@ function closeTurn() {
 slider.oninput = showTurn;
 // Swipe on the picture as well as the slider, like turning a product photo.
 let drag: { x: number; i: number } | undefined;
-canvas.onpointerdown = (e) => (drag = mode === 'review' ? { x: e.clientX, i: Number(slider.value) } : undefined);
+let swipe: { x: number; y: number } | undefined; // live and photo: a sideways swipe tries the next product
+canvas.onpointerdown = (e) => {
+  drag = mode === 'review' ? { x: e.clientX, i: Number(slider.value) } : undefined;
+  swipe = mode === 'live' || mode === 'photo' ? { x: e.clientX, y: e.clientY } : undefined;
+};
 canvas.onpointermove = (e) => {
   if (!drag) return;
   const i = Math.round(drag.i + ((e.clientX - drag.x) / canvas.clientWidth) * 1.5 * turnFrames.length);
@@ -617,7 +642,18 @@ canvas.onpointermove = (e) => {
     showTurn();
   }
 };
-canvas.onpointerup = canvas.onpointercancel = () => (drag = undefined);
+canvas.onpointerup = (e) => {
+  const [dx, dy] = swipe ? [e.clientX - swipe.x, e.clientY - swipe.y] : [0, 0];
+  drag = swipe = undefined;
+  if (Math.abs(dx) < 50 || Math.abs(dx) < 2 * Math.abs(dy)) return;
+  const items = [...$(frame ? 'frames' : 'contacts').querySelectorAll('button')];
+  const i = items.findIndex((b) => b.getAttribute('aria-pressed') === 'true');
+  const to = items[i + (dx < 0 ? 1 : -1)]; // swipe left: the next one, as the strip below moves
+  if (!to) return;
+  navigator.vibrate?.(5);
+  to.click();
+};
+canvas.onpointercancel = () => (drag = swipe = undefined);
 
 // ---------- photo mode ----------
 
@@ -674,6 +710,7 @@ const photoFailed = (text: string) => fail(text, true, ['Use the camera', () => 
 
 function setMode(next: Mode) {
   mode = next;
+  document.body.dataset.mode = next;
   const focused = document.activeElement;
   $('controls').hidden = next === 'off';
   $('turn').hidden = next !== 'review';
@@ -683,7 +720,8 @@ function setMode(next: Mode) {
   // Keyboard and screen-reader users keep their place: if the control they were on went away with the old mode
   // ("Start camera", "180° view"), focus moves to the first control of the new one instead of falling to the page.
   const lost = focused instanceof HTMLElement && focused !== document.body && !focused.offsetParent;
-  if (next === 'review' && (lost || $('controls').contains(focused))) $('turn-slider').focus(); // the recorded turn's one new control
+  // The recorded turn's one new control. While recording, every control is hidden and focus fell to the page.
+  if (next === 'review' && (lost || focused === document.body || $('controls').contains(focused))) $('turn-slider').focus();
   else if (lost) [...$('controls').querySelectorAll<HTMLElement>('button, input, select')].find((el) => el.offsetParent)?.focus();
   bridge?.send('vto:state', { state: next });
 }
@@ -717,6 +755,34 @@ $('tints').onclick = (e) => {
   const b = (e.target as HTMLElement).closest('button');
   if (b) setTint(b.dataset.tint as Tint);
 };
+// Hold to compare: yourself without the product, back on release.
+const compare = $('compare');
+const peek = (on: boolean) => {
+  if (compare.getAttribute('aria-pressed') === String(on)) return;
+  compare.setAttribute('aria-pressed', String(on));
+  view.showGlasses(!on && Boolean(frame));
+  view.setContactOpacity(on ? 0 : lensOpacity());
+  refresh();
+};
+compare.onpointerdown = (e) => {
+  compare.setPointerCapture(e.pointerId);
+  peek(true);
+};
+compare.onpointerup = compare.onpointercancel = () => peek(false);
+compare.onkeydown = (e) => (e.key === ' ' || e.key === 'Enter') && peek(true);
+compare.onkeyup = () => peek(false);
+compare.onblur = () => peek(false);
+compare.oncontextmenu = (e) => e.preventDefault(); // a long press on Android would open a menu
+
+// Coloured lenses: how strongly the pattern shows, as a share of the client's own opacity.
+const intensity = $<HTMLInputElement>('intensity-slider');
+const lensOpacity = () => ((contact?.opacity ?? 0) * Number(intensity.value)) / 100;
+intensity.oninput = () => {
+  $('intensity-value').textContent = `${intensity.value}%`;
+  view.setContactOpacity(lensOpacity());
+  refresh();
+};
+
 $('cart').onclick = () => bridge?.send('vto:addToCart', frame ? { sku: frame.sku, lens: tint } : { sku: contact?.sku });
 $('close').onclick = () => {
   stopCamera();
@@ -725,6 +791,10 @@ $('close').onclick = () => {
   bridge?.send('vto:close');
 };
 $('save').onclick = async () => {
+  $('flash').classList.remove('on');
+  void $('flash').offsetWidth; // restart the animation
+  $('flash').classList.add('on');
+  navigator.vibrate?.(10);
   const blob = await view.snapshot(canvas.classList.contains('mirror'));
   const file = new File([blob], 'try-on.jpg', { type: 'image/jpeg' });
   if (navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] }).catch(() => {});
