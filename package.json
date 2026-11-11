@@ -8,7 +8,8 @@
     "build": "tsc && vite build && node tools/build-clients.mjs",
     "test": "vitest run src",
     "test:e2e": "npm run build && sh tools/make-test-clip.sh && node tools/make-turn-clip.mjs && playwright test",
-    "deploy": "npm run build && wrangler deploy",
+    "deploy": "npm test && npm run test:e2e && wrangler deploy && npm run smoke",
+    "smoke": "BASE_URL=https://vto.imailcode.workers.dev playwright test tests/tracking.spec.ts tests/embed.spec.ts tests/privacy.spec.ts",
     "assets:demo": "node tools/make-demo-frames.mjs && node tools/make-posters.mjs public/frames/*/v7.glb && node tools/make-contact-textures.mjs && node tools/make-occluder.mjs"
   },
   "dependencies": {

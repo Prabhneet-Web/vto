@@ -3,6 +3,7 @@
 //   dist/c/<id>/catalog.json   public catalogue, fetched by the page and by sdk.js on the client's site
 //   dist/_headers              + `frame-ancestors <client origins>` for /c/<id>/*, so only their sites can embed it
 // ponytail: static _headers allow 100 rules (~95 clients); past that, a ~20-line Worker sets the header instead.
+import { execSync } from 'node:child_process';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const TINTS = ['clear', 'grey', 'brown', 'mirror'];
@@ -18,6 +19,13 @@ const luminance = (hex) => // WCAG relative luminance of #rrggbb
     .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
     .reduce((l, c, k) => l + [0.2126, 0.7152, 0.0722][k] * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4), 0);
 const origin = /^(https:\/\/[a-z0-9.-]+(:\d+)?|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/; // https only (localhost for dev)
+
+// Which build a shopper or client is on (shown in ?stats, asked for in support): commit and build date.
+let version = 'dev';
+try {
+  version = `${execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim()}${execSync('git status --porcelain', { encoding: 'utf8' }).trim() ? '+' : ''} ${new Date().toISOString().slice(0, 10)}`;
+} catch {} // no git (a tarball): 'dev'
+writeFileSync('dist/index.html', readFileSync('dist/index.html', 'utf8').replace('<meta charset="utf-8" />', `<meta charset="utf-8" />\n    <meta name="vto-version" content="${version}" />`));
 
 let rules = `\n/\n  Content-Security-Policy: ${CSP("'self'")}\n`;
 for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json'))) {

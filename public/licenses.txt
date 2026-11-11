@@ -1,0 +1,16 @@
+Third-party software in this try-on
+
+three.js 0.187.0 - MIT License
+Copyright (c) 2010-2026 three.js authors
+https://github.com/mrdoob/three.js/blob/r187/LICENSE
+
+MediaPipe Tasks Vision 1.2.2 (runtime, Face Landmarker and Hair Segmenter models) - Apache License 2.0
+Copyright The MediaPipe Authors
+https://github.com/google-ai-edge/mediapipe/blob/master/LICENSE
+The Face Landmarker model bundle is served without its unused face-expression model; nothing else is changed.
+
+meshoptimizer decoder 1.2.0 (bundled with three.js) - MIT License
+Copyright (c) 2016-2026 Arseny Kapoulkine
+https://github.com/zeux/meshoptimizer/blob/master/LICENSE.md
+
+Full licence texts: the links above. Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0

@@ -545,6 +545,7 @@ function report(now: number) {
         ? `PD ${pd.toFixed(1)} mm (near${givenPd ? `, from ${givenPd} given` : ''}) · face ${faceMm.toFixed(0)} mm · frame scale ${scale.toFixed(3)} · lenses ${view.lensGapMm.toFixed(0)} mm from the eyes · eyes ${lastM ? eyeDistanceCm(lastM, scale).toFixed(0) : '–'} cm away`
         : 'measuring size: look straight at the camera',
       `jitter (hold still) glasses ${rms(win.bridge).toFixed(2)} px · eyes ${rms(win.iris).toFixed(2)} px · anchored ${anchorShift.toFixed(0)} px`,
+      `build ${document.querySelector<HTMLMetaElement>('meta[name="vto-version"]')?.content ?? 'dev'}`,
       `light ${view.light.right}° right · ${view.light.up}° up · hardness ${view.light.hardness.toFixed(2)}`,
     ].join('\n');
   }

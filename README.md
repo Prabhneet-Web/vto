@@ -100,3 +100,7 @@ Live now: the try-on at https://vto.imailcode.workers.dev/ and the demo shop at 
 | `tools/` | Asset pipeline: MediaPipe fetch, frame compression and checks, posters, occluder, demo assets, test clips, per-client build |
 | `data/clients/` | One JSON file per client |
 | `webview-test/` | Flutter reference app, used for the in-app WebView test |
+
+## Production
+
+Releasing, rolling back, adding clients and first checks when something is wrong: [docs/operations.md](docs/operations.md). Third-party licences: `public/licenses.txt`.

@@ -1,0 +1,46 @@
+# Running the try-on in production
+
+## Releasing
+
+1. Commit to `main` and push. GitHub Actions runs the type check, unit tests and browser tests on every push.
+2. `npm run deploy` on a developer machine (Node 22 or newer). It runs the unit and browser tests, deploys only if they pass, then runs a smoke test against the live site.
+3. Open `https://<try-on address>/c/<client>/?stats` and check the `build` line shows the new commit.
+
+Models, textures and scripts are cached for a year under versioned names (`v7.glb`, hashed script names). A changed file must get a new name; the build refuses unversioned model paths.
+
+## Rolling back
+
+```sh
+npx wrangler deployments list     # find the last good version
+npx wrangler rollback <version>   # live within seconds
+```
+
+Then fix forward on `main`. A rollback also restores that version's client catalogues.
+
+## Adding or changing a client
+
+1. `data/clients/<id>.json`: name, brand colour, the client's `https://` origins, frames and lenses. The build checks every field.
+2. Frames from a spreadsheet: `node tools/import-catalog.mjs <id> frames.csv` (docs/frame-models.md).
+3. `npm run deploy`. Send the client docs/integration.md with their id.
+
+Removing a client: delete the file and deploy. Their pages then answer "not set up" and the SDK hides their try-on buttons.
+
+## When something is wrong
+
+| Report | First check |
+|---|---|
+| "The try-on doesn't open on our site" | The client's origin is in their JSON (`origins`), exactly as in the browser's address bar. Their page's own security policy allows frames from our address. |
+| "No Try on button" | The SKU on the button matches the catalogue. `https://<address>/c/<id>/catalog.json` loads. |
+| "Glasses are missing / wrong size / floating" | Ask for a screenshot of `…/c/<id>/?stats&dots`. The build, camera size, distances and tracking points are on it. |
+| "Camera doesn't start" | Inside an app: the WebView grants camera permission (docs/integration.md). On a site: the iframe has `allow="camera"` (the SDK sets it). |
+| Everything is down | `npx wrangler deployments list`, then roll back. Cloudflare status: https://www.cloudflarestatus.com |
+
+## What is not monitored
+
+The try-on uploads nothing and calls no third-party service, by design: that is the privacy promise on the consent screen and in the security policy. So there is no error reporting and no usage count today. A failure on shoppers' phones is only known when a client reports it. Options are in docs/plan.md ("Production readiness").
+
+## Limits of the free hosting
+
+- 20,000 files and 25 MB per file (today: 25 files, 21 MB).
+- 100 header rules, one per client: about 95 clients. Past that, a small Worker sets the embedding rule.
+- No per-client usage numbers (needed for billing by use): also a Worker.

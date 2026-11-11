@@ -273,6 +273,13 @@ Every model passes the same gate: gltf-validator, a check that the named parts a
     - Clean: no axe violations on five screens; double-tapping Start opens one camera stream; rapid product switching ends on the last choice; opening and closing the embed five times leaves nothing behind.
     - Noted, not fixed: an upside-down photo is accepted as it is; a photo with two faces uses one without saying which; the 404 cache header itself needs a Worker to vary by status.
 
+55. **Production readiness (11 Nov 2026).** Added: CI on GitHub Actions (types, unit and browser tests on every push); `npm run deploy` now runs all tests first and a smoke test against the live site after; the build's commit and date are stamped into the page and shown in `?stats`; third-party licence notices at `/licenses.txt` (three.js MIT, MediaPipe Apache-2.0); a runbook with rollback in docs/operations.md. Production dependencies have no known vulnerabilities (`npm audit`); four moderate ones are in build tools only. Open, each needing the owner:
+    - **Own domain** before the first client: clients put the address in their code and security settings, and `workers.dev` can't be moved later without every client changing it.
+    - **Lawyer**: client agreement, data processing agreement, the consent wording per market (BIPA, GDPR, DPDP), and the shadow patent check (section 7).
+    - **Real devices**: a budget and a mid-range Android phone have never run it; iPhone checks so far are the owner's screenshots.
+    - **Error visibility**: none by design (nothing is uploaded). The choice is between staying blind, or a small Worker that counts errors and try-on starts without any face data. That changes the "no Worker" setup and needs a line in the privacy text.
+    - **A pilot client** with 10–20 real frames, to prove the photo builder on their photo style.
+
 **Known limits and next steps:**
 - **Photo-built frames** get a standard 5° front curve and standard arms and hinges. They are true to size, outline and colour, but a front photo can't show the real curve or arm design. CAD files or a 3D artist cover those.
 - **Camera field of view.** Laptops assume a 75° diagonal (fix 17), phones MediaPipe's 63° vertical; recent iPhone front cameras may be wider. Calibrate on real devices: open `?stats&pd=<your PD>` (so the size is exact), hold your eyes a taped 40 cm (phone) or 50 cm (laptop) from the camera, and read "eyes … cm away". If it's off, adjust `TAN_HALF_DIAG` in `src/fit.ts`.
