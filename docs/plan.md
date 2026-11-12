@@ -281,6 +281,12 @@ Every model passes the same gate: gltf-validator, a check that the named parts a
     - **A pilot client** with 10–20 real frames, to prove the photo builder on their photo style.
 
 56. **First client: Primzee** (`/c/primzee/`, primzee.com, blue), 11 Nov 2026. Coloured lenses only for now: 16 lens designs from the owner's artwork with placeholder names and SKUs (PRZ-CL-01…16), to be replaced with real details; frames to follow. `tools/import-lenses.mjs` turns a lens artwork image (printed dots on a light background) into a 256 px WebP texture: the background and pupil made transparent, each dot's colour unmixed from the background, ink strength setting transparency (~60 KB each). A client with lenses and no frames now has a test (`robustness`).
+57. **Eyes and blinks: this frame's own points, no smoothing lag** (12 Nov 2026). Measured on real blink footage (`node tools/eval-eyes.mjs`, an openly licensed clip, 174 frames with 10 blinks, 720×1280):
+    - MediaPipe's video mode smooths its points with a filter that needs about two frames to notice movement. On a blink the eyelid outline was a frame behind the picture: 7 px on average, up to 15 px. A coloured lens was drawn on the closing lid, and an opening eye had no lens for a frame.
+    - Its smoothing strength comes from the time between frames, so live frames now get timestamps 1000 s apart. The points are then each frame's own: 1.6 px from the per-frame reference on average, at no extra cost (tracking 12 ms against 13 ms). A still head with sensor noise stays within 0.3 px for glasses and 0.35 px for eyes (target 1 px). Head movement lags less too.
+    - Every frame shown is tracked, at every quality level. Level 2 used to track every other frame, so glasses and lenses sat where the face had been in between; it now only drops the hair mask.
+    - The lens fades over the last 2 pixels before the lid margin, and only fades out fully when the eye is shut (opening under 5% of the eye's width; a half-shut or downcast eye keeps its lens at full strength).
+    - Checked and left alone: the iris radius is steady as tracked (0.5% frame to frame), and the smaller face model without blink scores is kept (the lids themselves are now accurate).
 
 **Known limits and next steps:**
 - **Photo-built frames** get a standard 5° front curve and standard arms and hinges. They are true to size, outline and colour, but a front photo can't show the real curve or arm design. CAD files or a 3D artist cover those.

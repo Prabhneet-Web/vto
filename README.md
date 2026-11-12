@@ -43,6 +43,7 @@ npm run test:e2e      # browser tests (headless Chrome, fake camera playing real
 - `?dots`: marks where MediaPipe sees the eyes, pupils and nose bridge (green) and where the frame's bridge rests (red), for debugging on a device.
 - `?pd=63`: the shopper's PD from their prescription (mm): sizes frames exactly instead of estimating from the iris.
 - `?stats`: performance overlay with fps, tracking time, size, distance to the camera and jitter.
+- `node tools/eval-eyes.mjs`: how closely the tracked eyelids follow real blinks (downloads an openly licensed clip; needs a connection).
 - `?tune`: seating panel.
 - `?delegate=CPU` and `?res=480`: phone-test variants (`res=480` starts at the lower quality level, 360×640).
 

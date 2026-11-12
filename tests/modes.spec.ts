@@ -119,11 +119,11 @@ test('on a photo: swipe to the next frame, hold to compare, lens intensity', asy
   const slider = page.getByRole('slider', { name: 'Lens intensity' });
   await page.waitForTimeout(500);
   const full = await picture();
-  await slider.fill('40');
-  await expect(page.locator('#intensity-value')).toHaveText('40%');
-  expect(await changed(full, await picture())).toBeGreaterThan(20); // two irises, ~20 px across
+  await slider.fill('20');
+  await expect(page.locator('#intensity-value')).toHaveText('20%');
+  expect(await changed(full, await picture())).toBeGreaterThan(10); // two small irises (~20 px across, soft-edged at the lids)
   await page.getByRole('button', { name: 'Blue' }).click(); // kept for the next lens
-  await expect(slider).toHaveValue('40');
+  await expect(slider).toHaveValue('20');
 });
 
 test('tune panel (?tune): moving a slider changes the seating JSON for the current frame', async ({ page }) => {

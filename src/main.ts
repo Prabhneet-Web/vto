@@ -53,7 +53,7 @@ let faceMm = 0;
 // The shopper's PD from their prescription (?pd=63, vto:setPd): an exact ruler where the iris is only an average.
 let givenPd = 0;
 let measured: { scale: number; pd: number; face: number; m: number[] } | undefined; // by the iris (fit.ts IRIS_MM)
-let level = params.get('res') === '480' ? 1 : 0; // quality: 0 720p · 1 360p · 2 track every other frame · 3 suggest a photo
+let level = params.get('res') === '480' ? 1 : 0; // quality: 0 720p · 1 360p · 2 no hair mask · 3 suggest a photo
 const samples = { scale: [] as number[], pd: [] as number[], face: [] as number[] };
 let shapeSum: Float32Array | undefined; // this person's face (fit.ts faceShape), summed over the measuring frames
 let shapeCount = 0;
@@ -207,13 +207,19 @@ function track(image: HTMLCanvasElement | ImageBitmap, w: number, h: number, now
     padCtx.drawImage(image, 0, bar, w, h);
     input = padded;
   }
-  const result = now === undefined ? tracker.detect(input) : tracker.detectForVideo(input, now);
+  // Live frames get timestamps 1000 s apart. MediaPipe smooths its points with a filter that takes ~2 frames to notice
+  // movement, so on a blink the eyelids it reported were a frame behind the picture (measured on real blink footage:
+  // 7 px on average, 15 px at worst, at 720p) and a coloured lens was drawn on the closing lid. Its smoothing strength
+  // comes from the time between frames: this far apart there is none, and the points are this frame's own (lag 0;
+  // a still head stays within 0.3 px). tools/eval-eyes.mjs measures both.
+  const result = now === undefined ? tracker.detect(input) : tracker.detectForVideo(input, ++trackNo * 1e6);
   const points = result.faceLandmarks[0]?.map((p) => (bar ? { ...p, y: (p.y * (h + 2 * bar) - bar) / h } : p));
   if (!points) return { points };
   const [m, shift] = anchorToEyes(result.facialTransformationMatrixes[0].data, toPx(points, w, h), w, h);
   anchorShift = shift;
   return { points, m };
 }
+let trackNo = 0;
 let anchorShift = 0; // px the head was moved to sit on the eyes (fit.ts anchorToEyes), for ?stats
 
 // ---------- client catalogue and host bridge ----------
@@ -443,8 +449,9 @@ function loop(gen: number) {
   if (camFrame.width !== w || camFrame.height !== h) [camFrame.width, camFrame.height] = [w, h];
   camCtx.drawImage(video, 0, 0, w, h);
   win.copyMs += performance.now() - now;
-  // Quality level 2 tracks every other frame and reuses the last head position in between.
-  if (level < 2 || frameNo % 2) {
+  // Every frame shown is tracked, at every quality level: the picture and what's drawn on it always belong together.
+  // (Level 2 once tracked every other frame; in between, glasses and lenses sat where the face had been.)
+  {
     const { points, m } = track(camFrame, w, h, now);
     win.trackMs += performance.now() - now;
     win.tracked++;
@@ -455,7 +462,7 @@ function loop(gen: number) {
       win.bridge.push(project(lastM, BRIDGE, w, h)); // steadiness of the glasses, in video pixels
       win.iris.push({ x: points[468].x * w, y: points[468].y * h }); // and of the contact lenses
       measure(points, lastM);
-      // By time, not frame count: ~30 frames whatever the frame rate or quality level (level 2 tracks every other frame).
+      // By time, not frame count: ~30 frames whatever the frame rate or quality level (a slow phone shows fewer).
       if (mode === 'turn' && now - turnShot >= TURN_MS / 30) {
         turnShot = now;
         recordTurn(lastM, points);

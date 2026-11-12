@@ -32,9 +32,12 @@ const LENS_OVER_IRIS = 1.04; // printed pattern spans slightly more than the vis
 
 const vertexShader = /* glsl */ `
   attribute vec2 videoUv; // MediaPipe normalised image coords (y down)
+  attribute float inside; // 1 at the fan's centre, 0 on the lid contour
   varying vec2 vUv;
+  varying float vInside;
   void main() {
     vUv = videoUv;
+    vInside = inside;
     gl_Position = vec4(videoUv.x * 2.0 - 1.0, 1.0 - videoUv.y * 2.0, 0.0, 1.0);
   }`;
 
@@ -49,6 +52,7 @@ const fragmentShader = /* glsl */ `
   uniform vec2 uVideoPx, uCenterPx, uRadii, uAxis;
   uniform float uOpacity, uOpen;
   varying vec2 vUv;
+  varying float vInside;
   vec3 picture(vec2 px) { // the camera image at a pixel, as sRGB values
     vec4 t = texture2D(uVideo, vec2(px.x / uVideoPx.x, 1.0 - px.y / uVideoPx.y));
     return uRaw ? t.rgb : sRGBTransferOETF(t).rgb;
@@ -76,7 +80,12 @@ const fragmentShader = /* glsl */ `
     float chroma = max(max(eye.r, eye.g), eye.b) - min(min(eye.r, eye.g), eye.b);
     float white = smoothstep(0.72, 0.9, light / max(around, 0.05)) * (1.0 - smoothstep(0.1, 0.22, chroma));
     lens.a *= 1.0 - white * smoothstep(0.7, 0.92, length(lensUv - 0.5) * 2.0);
-    vec3 color = mix(eye, lens.rgb * lit * (0.75 + 0.5 * light), lens.a * uOpacity * smoothstep(0.06, 0.14, uOpen));
+    // Under the lids: the lens fades out over the last 2 screen pixels before the lid margin (vInside is 0 on it and
+    // linear within each triangle, so value / gradient = distance in pixels), not cut off along a jagged line.
+    lens.a *= smoothstep(0.0, 2.0, vInside / max(fwidth(vInside), 1e-5));
+    // Shut eyes: the lid contour still leaves a 1–5 px slit along the lashes (0.01–0.05 of the eye's width on real
+    // blink footage; an open eye is 0.2–0.3, a half-shut or downcast one 0.09 and up, where the lens must still show).
+    vec3 color = mix(eye, lens.rgb * lit * (0.75 + 0.5 * light), lens.a * uOpacity * smoothstep(0.05, 0.1, uOpen));
     color = max(color, smoothstep(0.75, 0.95, light) * eye); // keep the catchlights
     gl_FragColor = vec4(color, 1.0);
   }`;
@@ -87,6 +96,7 @@ export function createContacts(scene: THREE.Scene) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('videoUv', new THREE.BufferAttribute(new Float32Array(17 * 2), 2));
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(17 * 3), 3)); // unused, required by three
+    geo.setAttribute('inside', new THREE.BufferAttribute(Float32Array.from({ length: 17 }, (_, i) => Number(i === 0)), 1));
     geo.setIndex(Array.from({ length: 16 }, (_, i) => [0, i + 1, ((i + 1) % 16) + 1]).flat());
     const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
       vertexShader,
