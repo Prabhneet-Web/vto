@@ -592,7 +592,10 @@ if (side) {
     const x = Math.min(ax1, Math.max(ax0, Math.round(ax0 + g.attributes.position.getX(i) / m)));
     const [t, b] = edges.get(x) ?? [0, sh];
     const inset = Math.min(4, (b - t) / 4);
-    uvs.setXY(i, x / sw, Math.min(b - inset, Math.max(t + inset, hy - g.attributes.position.getY(i) / m)) / sh);
+    // The arm's narrow top and bottom faces (vertices between the two flat sides) take its middle colour: the photo's
+    // edge pixel stretched along them showed as grey streaks from the front.
+    const z = g.attributes.position.getZ(i), side = z <= -0.0004 + 1e-6 || z >= thick + 0.0004 - 1e-6;
+    uvs.setXY(i, x / sw, (side ? Math.min(b - inset, Math.max(t + inset, hy - g.attributes.position.getY(i) / m)) : (t + b) / 2) / sh);
   }
   arm = g.translate(0, 0, -thick / 2).rotateY(Math.PI / 2).translate(0, 0, -0.002); // along the photo → back along -Z
   // the ear: where the arm starts to bend down (its top edge leaves the straight line of its first half by 2 mm)

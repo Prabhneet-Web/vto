@@ -7,33 +7,10 @@
   "brandColor": "#1a56db",
   "frames": [
     {
-      "sku": "PRZ-FR-01",
-      "name": "Boyfriend Two",
-      "glb": "/frames/prz-fr-01/v2.glb",
-      "poster": "/frames/prz-fr-01/v2.png",
-      "size": {
-        "lens": 60,
-        "bridge": 18,
-        "temple": 145,
-        "total": 154
-      },
-      "lenses": [
-        "brown"
-      ],
-      "fit": {
-        "offsetCm": [
-          0,
-          0,
-          0
-        ],
-        "tiltDeg": 6
-      }
-    },
-    {
       "sku": "PRZ-FR-02",
       "name": "Hexagonal",
-      "glb": "/frames/prz-fr-02/v2.glb",
-      "poster": "/frames/prz-fr-02/v2.png",
+      "glb": "/frames/prz-fr-02/v3.glb",
+      "poster": "/frames/prz-fr-02/v3.png",
       "size": {
         "lens": 54,
         "bridge": 21,
@@ -53,59 +30,10 @@
       }
     },
     {
-      "sku": "PRZ-FR-03",
-      "name": "Aviator Classic",
-      "glb": "/frames/prz-fr-03/v2.glb",
-      "poster": "/frames/prz-fr-03/v2.png",
-      "size": {
-        "lens": 58,
-        "bridge": 14,
-        "temple": 135,
-        "total": 141
-      },
-      "lenses": [
-        "green"
-      ],
-      "fit": {
-        "offsetCm": [
-          0,
-          0,
-          0
-        ],
-        "tiltDeg": 6
-      }
-    },
-    {
-      "sku": "PRZ-FR-04",
-      "name": "Pink Gradient",
-      "glb": "/frames/prz-fr-04/v2.glb",
-      "poster": "/frames/prz-fr-04/v2.png",
-      "size": {
-        "lens": 54,
-        "bridge": 17,
-        "temple": 140,
-        "total": 140
-      },
-      "lenses": [
-        "clear",
-        "grey",
-        "brown",
-        "mirror"
-      ],
-      "fit": {
-        "offsetCm": [
-          0,
-          0,
-          0
-        ],
-        "tiltDeg": 6
-      }
-    },
-    {
       "sku": "PRZ-FR-05",
       "name": "Square Noir",
-      "glb": "/frames/prz-fr-05/v1.glb",
-      "poster": "/frames/prz-fr-05/v1.png",
+      "glb": "/frames/prz-fr-05/v2.glb",
+      "poster": "/frames/prz-fr-05/v2.png",
       "size": {
         "lens": 52,
         "bridge": 20,
@@ -127,8 +55,8 @@
     {
       "sku": "PRZ-FR-06",
       "name": "Oval Tortoise",
-      "glb": "/frames/prz-fr-06/v1.glb",
-      "poster": "/frames/prz-fr-06/v1.png",
+      "glb": "/frames/prz-fr-06/v2.glb",
+      "poster": "/frames/prz-fr-06/v2.png",
       "size": {
         "lens": 52,
         "bridge": 20,
@@ -150,8 +78,8 @@
     {
       "sku": "PRZ-FR-07",
       "name": "Round Gold",
-      "glb": "/frames/prz-fr-07/v1.glb",
-      "poster": "/frames/prz-fr-07/v1.png",
+      "glb": "/frames/prz-fr-07/v2.glb",
+      "poster": "/frames/prz-fr-07/v2.png",
       "size": {
         "lens": 48,
         "bridge": 21,
@@ -173,8 +101,8 @@
     {
       "sku": "PRZ-FR-08",
       "name": "Aviator Gold",
-      "glb": "/frames/prz-fr-08/v1.glb",
-      "poster": "/frames/prz-fr-08/v1.png",
+      "glb": "/frames/prz-fr-08/v2.glb",
+      "poster": "/frames/prz-fr-08/v2.png",
       "size": {
         "lens": 57,
         "bridge": 15,
@@ -196,8 +124,8 @@
     {
       "sku": "PRZ-FR-09",
       "name": "Rectangle Black",
-      "glb": "/frames/prz-fr-09/v1.glb",
-      "poster": "/frames/prz-fr-09/v1.png",
+      "glb": "/frames/prz-fr-09/v2.glb",
+      "poster": "/frames/prz-fr-09/v2.png",
       "size": {
         "lens": 54,
         "bridge": 17,
@@ -222,8 +150,8 @@
     {
       "sku": "PRZ-FR-10",
       "name": "Cat-Eye Black",
-      "glb": "/frames/prz-fr-10/v1.glb",
-      "poster": "/frames/prz-fr-10/v1.png",
+      "glb": "/frames/prz-fr-10/v2.glb",
+      "poster": "/frames/prz-fr-10/v2.png",
       "size": {
         "lens": 53,
         "bridge": 18,
@@ -248,39 +176,13 @@
     {
       "sku": "PRZ-FR-11",
       "name": "Panto Tortoise",
-      "glb": "/frames/prz-fr-11/v1.glb",
-      "poster": "/frames/prz-fr-11/v1.png",
+      "glb": "/frames/prz-fr-11/v2.glb",
+      "poster": "/frames/prz-fr-11/v2.png",
       "size": {
         "lens": 49,
         "bridge": 21,
         "temple": 145,
         "total": 133
-      },
-      "lenses": [
-        "clear",
-        "grey",
-        "brown",
-        "mirror"
-      ],
-      "fit": {
-        "offsetCm": [
-          0,
-          0,
-          0
-        ],
-        "tiltDeg": 6
-      }
-    },
-    {
-      "sku": "PRZ-FR-12",
-      "name": "Silver Bar",
-      "glb": "/frames/prz-fr-12/v1.glb",
-      "poster": "/frames/prz-fr-12/v1.png",
-      "size": {
-        "lens": 54,
-        "bridge": 18,
-        "temple": 140,
-        "total": 142
       },
       "lenses": [
         "clear",
