@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { anchorToEyes, cameraElevationDeg, eyeDistanceCm, faceShape, nearPdMm, glassesOnFace, hairDown, faceWidthMm, fitBand, fitScale, median, pdMm, project, tanHalfFov, type P } from './fit';
+import { anchorToEyes, cameraElevationDeg, eyeDistanceCm, faceShape, nearPdMm, glassesOnFace, hairDown, steadyHead, faceWidthMm, fitBand, fitScale, median, pdMm, project, tanHalfFov, type P } from './fit';
 
 const W = 1280, H = 720;
 const AHEAD_60CM = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -60, 1]; // head 60 cm in front, facing the camera
@@ -139,4 +139,28 @@ test('glassesOnFace: frame edges under both eyes or across the nose; not brows, 
   expect(run((x, y) => (x * W < 360 && y * H > 570 && y * H < 576 ? 0.06 : skin(x, y)))).toBe(true); // seen under one eye
   expect(run((x, y) => (Math.abs(x * W - 360) < 20 && y * H > 500 && y * H < 512 ? 0.06 : skin(x, y)))).toBe(true); // a thick bridge
   expect(run(band(570, 576, 0.95, (x, y) => skin(x, y) * 0.6))).toBe(false); // bright lines alone: too easily skin glare
+});
+
+test('steadyHead: noise-sized steps are averaged, real movement passes straight through', () => {
+  const head = (x: number, z: number, yawDeg: number) => {
+    const [c, s] = [Math.cos((yawDeg * Math.PI) / 180), Math.sin((yawDeg * Math.PI) / 180)];
+    return [c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, x, 0, z, 1];
+  };
+  const yaw = (m: number[]) => (Math.atan2(m[8], m[10]) * 180) / Math.PI;
+  // still head, wobbling by the noise: 0.01 cm across, 0.1 cm in depth, 0.2° of turn
+  let m = head(0, -40, 0);
+  const seen: number[][] = [];
+  for (let i = 0; i < 200; i++) {
+    const k = i % 2 ? 1 : -1;
+    m = steadyHead(m, head(0.01 * k, -40 + 0.1 * k, 0.2 * k));
+    seen.push([m[12], m[14], yaw(m)]);
+  }
+  const swing = (j: number) => Math.max(...seen.slice(50).map((v) => v[j])) - Math.min(...seen.slice(50).map((v) => v[j]));
+  expect(swing(1)).toBeLessThan(0.2 * 0.15); // depth wobble (0.2 cm peak to peak) cut to under 15%
+  expect(swing(2)).toBeLessThan(0.4 * 0.15); // and turn wobble
+  // a quick turn and step sideways: taken whole, in the same frame
+  const moved = steadyHead(head(0, -40, 0), head(1, -40, 10));
+  expect(moved[12]).toBeCloseTo(1, 5);
+  expect(yaw(moved)).toBeCloseTo(10, 4);
+  expect(steadyHead(undefined, head(3, -30, 5))).toEqual(head(3, -30, 5)); // first sight of a face: as it is
 });

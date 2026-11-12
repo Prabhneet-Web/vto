@@ -1,3 +1,5 @@
+import { Matrix4, Quaternion, Vector3 } from 'three';
+
 // Size maths. Points are video pixels (x * videoWidth, y * videoHeight); m is MediaPipe's head matrix
 // (column-major, rigid: it renders every head at the canonical face's size, so the iris supplies real scale).
 export const IRIS_MM = 11.7; // calibration knob: tune against a PD meter on real people (M5)
@@ -213,3 +215,29 @@ export function glassesOnFace(luma: (x: number, y: number) => number, p: readonl
 // (was 18 at 0.35 / 0.4). Missed: two faces in one photo, someone lying down, two dark frames whose rims fall outside
 // the strips. Live, two checks in a row must agree.
 const GLASSES_RIM = 0.3, GLASSES_BRIDGE = 0.3; // 0.25 let a thick-browed face through on an iPhone
+
+const [mA, mB, qA, qB, vA, vB, one] = [new Matrix4(), new Matrix4(), new Quaternion(), new Quaternion(), new Vector3(), new Vector3(), new Vector3(1, 1, 1)];
+const ease = (lo: number, hi: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - lo) / (hi - lo)));
+  return t * t * (3 - 2 * t);
+};
+/**
+ * The head, held steady: tracking noise is averaged out, real movement passes straight through. Each part of the pose
+ * follows the new frame by a share that grows with how far it moved since the last one: a step the size of the noise
+ * mostly averages, a step clearly larger than the noise is taken whole (no lag on a turn or a nod). Noise differs by
+ * part, so each has its own scale: across the picture the head is pinned to the eye corners (fine, ~0.02 cm); its
+ * distance and its rotation come from the whole face's perspective and wobble far more (~0.1 cm, ~0.3°), which shows
+ * as glasses that shiver in size and tilt on a still face. prev: the last steadied head (none: next is taken as is).
+ */
+export function steadyHead(prev: ArrayLike<number> | undefined, next: ArrayLike<number>): number[] {
+  if (!prev) return Array.from(next);
+  mA.fromArray(prev).decompose(vA, qA, one);
+  mB.fromArray(next).decompose(vB, qB, one);
+  const move = Math.hypot(vB.x - vA.x, vB.y - vA.y); // cm
+  const kXY = 0.25 + 0.75 * ease(0.04, 0.16, move);
+  const kZ = 0.1 + 0.9 * Math.max(ease(0.2, 1.2, Math.abs(vB.z - vA.z)), ease(0.15, 0.6, move)); // a moving head: its depth is fresh too
+  const turnDeg = qA.angleTo(qB) * (180 / Math.PI);
+  const kTurn = 0.12 + 0.88 * ease(0.4, 2.5, turnDeg);
+  vA.set(vA.x + (vB.x - vA.x) * kXY, vA.y + (vB.y - vA.y) * kXY, vA.z + (vB.z - vA.z) * kZ);
+  return mA.compose(vA, qA.slerp(qB, kTurn), one.set(1, 1, 1)).toArray();
+}

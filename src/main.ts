@@ -1,7 +1,7 @@
 import { FaceLandmarker, FilesetResolver, ImageSegmenter, type ImageSegmenterResult, type NormalizedLandmark } from '@mediapipe/tasks-vision';
 import { createBridge, type Message } from './bridge';
 import { type Contact, type Frame, loadCatalog } from './catalog';
-import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceShape, nearPdMm, faceWidthMm, hairDown, type FitBand, fitBand, fitScale, median, type P, pdMm, project, TAN_HALF_FOV, tanHalfFov } from './fit';
+import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceShape, nearPdMm, faceWidthMm, hairDown, steadyHead, type FitBand, fitBand, fitScale, median, type P, pdMm, project, TAN_HALF_FOV, tanHalfFov } from './fit';
 import { createScene, type Tint } from './scene';
 import './style.css';
 
@@ -430,7 +430,7 @@ let lastM: number[] | undefined;
 let frameNo = 0;
 let liveSince = 0;
 let minFps = Infinity;
-const newWindow = (t: number) => ({ t, frames: 0, tracked: 0, found: 0, trackMs: 0, workMs: 0, copyMs: 0, hairMs: 0, renderMs: 0, bridge: [] as P[], iris: [] as P[] });
+const newWindow = (t: number) => ({ t, frames: 0, tracked: 0, found: 0, trackMs: 0, workMs: 0, copyMs: 0, hairMs: 0, renderMs: 0, bridge: [] as P[], iris: [] as P[], tips: [] as P[] });
 let win = newWindow(0);
 let turnUntil = 0;
 let turnShot = 0; // when the last 180° frame was kept
@@ -456,10 +456,14 @@ function loop(gen: number) {
     win.trackMs += performance.now() - now;
     win.tracked++;
     if (points && m) {
-      lastM = m;
+      // Steady against the last frame's head, unless the face was lost in between (then this frame's, as it is).
+      lastM = params.has('raw') ? m : steadyHead(now - lastSeen < LOST_MS ? lastM : undefined, m);
       lastSeen = now;
       win.found++;
       win.bridge.push(project(lastM, BRIDGE, w, h)); // steadiness of the glasses, in video pixels
+      // …and of their size and tilt: one temple tip as seen from the other (it shakes when the head's distance or turn does)
+      const [l, r] = [project(lastM, [-7, 2.77, -4], w, h), project(lastM, [7, 2.77, -4], w, h)];
+      win.tips.push({ x: r.x - l.x, y: r.y - l.y });
       win.iris.push({ x: points[468].x * w, y: points[468].y * h }); // and of the contact lenses
       measure(points, lastM);
       // By time, not frame count: ~30 frames whatever the frame rate or quality level (a slow phone shows fewer).
@@ -579,7 +583,7 @@ function report(now: number) {
       pd
         ? `PD ${pd.toFixed(1)} mm (near${givenPd ? `, from ${givenPd} given` : ''}) · face ${faceMm.toFixed(0)} mm · frame scale ${scale.toFixed(3)} · lenses ${view.lensGapMm.toFixed(0)} mm from the eyes · eyes ${lastM ? eyeDistanceCm(lastM, scale).toFixed(0) : '–'} cm away`
         : 'measuring size: look straight at the camera',
-      `jitter (hold still) glasses ${rms(win.bridge).toFixed(2)} px · eyes ${rms(win.iris).toFixed(2)} px · anchored ${anchorShift.toFixed(0)} px`,
+      `jitter (hold still) glasses ${rms(win.bridge).toFixed(2)} px · their size and tilt ${rms(win.tips).toFixed(2)} px · eyes ${rms(win.iris).toFixed(2)} px · anchored ${anchorShift.toFixed(0)} px`,
       `build ${document.querySelector<HTMLMetaElement>('meta[name="vto-version"]')?.content ?? 'dev'}`,
       `light ${view.light.right}° right · ${view.light.up}° up · hardness ${view.light.hardness.toFixed(2)}`,
     ].join('\n');

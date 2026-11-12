@@ -23,7 +23,8 @@ test('glasses and lenses hold still on a still head (≤ 1 px RMS)', async ({ pa
   await page.waitForTimeout(4500); // two full 2 s windows after measuring
   const text = (await stats.textContent()) ?? '';
   console.log(text);
-  const [, glasses, eyes] = text.match(/glasses ([\d.]+) px · eyes ([\d.]+) px/) ?? [];
+  const [, glasses, sizeAndTilt, eyes] = text.match(/glasses ([\d.]+) px · their size and tilt ([\d.]+) px · eyes ([\d.]+) px/) ?? [];
   expect(Number(glasses)).toBeLessThanOrEqual(1);
+  expect(Number(sizeAndTilt)).toBeLessThanOrEqual(0.5); // unsteadied, the head's distance and turn shook the glasses on a real phone
   expect(Number(eyes)).toBeLessThanOrEqual(1);
 });
