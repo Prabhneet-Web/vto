@@ -177,10 +177,13 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   const ray = new THREE.Raycaster();
   const toHead = new THREE.Matrix4();
   const v = new THREE.Vector3();
-  const EAR_Z = -3.4; // canonical cm: the ear root, ~1 cm behind the tragus contour point (234/454 at z −2.44)
-  // Calibration knob: the ear root's height, where a temple rests (canonical cm). Anatomy puts it level with to ~1 cm
-  // below the outer eye corners (the eye line is at y 2.62).
-  const EAR_Y = 2.1;
+  // Calibration knobs: the ear root, where a temple rests on the ear (canonical cm; the canonical face is to scale,
+  // its eye corners 63 mm apart). Depth: an adult's tragion is ~9.5 cm behind the brow ridge (glabella, here the
+  // bridge point at z 5.24), the ear root a few mm behind that. Height: about level with the outer eye corners
+  // (y 2.66). At z −3.4 (the old value, set from the face outline) temples ended ~1 cm short of the ear in mid-air,
+  // and aimed 0.5 cm low they still looked high on the owner's phone only because they were cut before the ear.
+  const EAR_Z = -4.5;
+  const EAR_Y = 2.5;
   const Y = new THREE.Vector3(0, 1, 0);
   const shellX = (y: number, z: number) => // the head ellipsoid's half-width at height y, depth z
     shell.scale.x * Math.sqrt(Math.max(0, 1 - ((y - shell.position.y) / shell.scale.y) ** 2 - ((z - shell.position.z) / shell.scale.z) ** 2));
@@ -235,20 +238,22 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       if (ear) {
         t.updateMatrixWorld(true);
         const e = ear.getWorldPosition(new THREE.Vector3());
+        // the arm's underside (its ear point) should cross the ear root's depth at the ear root's height
         const run = Math.hypot(e.x - hinge.x, e.z - hinge.z);
-        const tip = THREE.MathUtils.clamp(Math.atan2(EAR_Y - hinge.y, run) - Math.atan2(e.y - hinge.y, run), -0.3, 0.3);
+        const toRoot = (run * (hinge.z - EAR_Z)) / Math.max(0.5, hinge.z - e.z);
+        const tip = THREE.MathUtils.clamp(Math.atan2(EAR_Y - hinge.y, toRoot) - Math.atan2(e.y - hinge.y, run), -0.3, 0.3);
         t.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), tip)); // +angle lifts the back
       }
     }
   };
   // Temples get their own material copy that hides them:
-  //  - behind the ear root, where real temples bend down behind the ear (they're straight here, so they'd poke out);
+  //  - behind the ear root, where real temples go behind the ear: faded out over 1.2 cm, not cut off flat;
   //  - under long hair: on a side where hair falls past the ear (fit.ts hairDown), behind the hinge area, wherever the
   //    hair mask says hair, with a dithered soft edge.
   const hairTex = new THREE.DataTexture(new Uint8Array(1), 1, 1, THREE.RedFormat);
   const templeUniforms = {
     uHeadInv: { value: new THREE.Matrix4() },
-    uEarCut: { value: EAR_Z - 0.8 },
+    uEarCut: { value: EAR_Z - 0.3 }, // behind the ear root the temple fades out over 1.2 cm, as it goes behind the ear
     uHair: { value: hairTex },
     uHairOn: { value: new THREE.Vector2() }, // wearer's left, right
     uHairZ: { value: 4.0 }, // head-space depth behind which hair may cover a temple (set when seating)
@@ -285,7 +290,8 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
         .replace(
           'void main() {',
           `void main() {
-  if (vHead.z < uEarCut) discard;
+  float earDither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  if (vHead.z < uEarCut - 1.2 * earDither) discard; // a dithered fade, not a cut end hanging in the air
   if ((uSide > 0.0 ? uHairOn.x : uHairOn.y) > 0.5 && vHead.z < uHairZ) {
     // Where this point of the temple was in the picture the hair mask came from: the mask follows the head between
     // updates (it is taken every 12th frame; read in screen space, it lagged a turning head).

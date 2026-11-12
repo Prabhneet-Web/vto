@@ -476,22 +476,24 @@ const k = formK((lensMm + bridgeMm) / 2000);
 const front = wrap(extruded, k);
 
 // The photo as texture. A shop photo holds the studio's reflections too, and the try-on adds its own: highlights are
-// pulled back to the frame's typical colour, then for acetate the gloss a studio photo always shows (STUDIO_GLOSS) is
-// taken off, leaving the plastic's own colour (black stays black). Metal's colour is its reflection: kept.
-// ponytail: fixed studio assumptions; per-shoot calibration (a grey card in one photo) if a client's colours drift.
-const STUDIO_GLOSS = 0.08; // calibration knob: linear light a glossy frame reflects in a typical white-background shoot
+// pulled back to the frame's typical colour, then for acetate the studio's even sheen is taken off, leaving the
+// plastic's own colour. The sheen is read from the photo itself: the frame's darkest 5% of pixels hold almost
+// nothing but it. (A fixed 0.08 was more than a dark frame's whole brightness: black and tortoiseshell acetate came
+// out at 30–50% of their photo, the tortoiseshell's amber crushed to black.) Metal's colour is its reflection: kept.
 const tex = Buffer.from(rgba);
 const lin = (v) => (v / 255) ** 2.2, srgb = (v) => Math.round(255 * Math.min(1, v) ** (1 / 2.2));
 const frameLuma = [];
 for (let i = 0; i < w * h; i += 7) if (solid[i]) frameLuma.push(0.2126 * lin(rgba[i * 4]) + 0.7152 * lin(rgba[i * 4 + 1]) + 0.0722 * lin(rgba[i * 4 + 2]));
 // (Twice the typical brightness, or the 95th percentile if that's higher: tortoiseshell's amber is pattern, not shine.)
-const ceiling = Math.max(2 * median(frameLuma), [...frameLuma].sort((a, b) => a - b)[Math.floor(frameLuma.length * 0.95)]);
+const sortedLuma = [...frameLuma].sort((a, b) => a - b);
+const ceiling = Math.max(2 * median(frameLuma), sortedLuma[Math.floor(frameLuma.length * 0.95)]);
+const sheen = 0.8 * sortedLuma[Math.floor(frameLuma.length * 0.05)];
 for (let i = 0; i < w * h; i++) {
   if (!solid[i]) continue;
   const c = [0, 1, 2].map((k) => lin(rgba[i * 4 + k]));
   const l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
   const k = l > ceiling ? ceiling / l : 1;
-  for (let j = 0; j < 3; j++) tex[i * 4 + j] = srgb(metal ? c[j] * k * 0.9 : Math.max(0.004, (c[j] * k - STUDIO_GLOSS) / 1.1));
+  for (let j = 0; j < 3; j++) tex[i * 4 + j] = srgb(metal ? c[j] * k * 0.9 : Math.max(0.004, c[j] * k - sheen));
 }
 // …and the frame's colours spread into the background along its edge (no white fringe).
 let edge = Uint8Array.from(solid);
