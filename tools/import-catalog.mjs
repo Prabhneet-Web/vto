@@ -1,9 +1,10 @@
 // A client's frames from a spreadsheet, one row per frame, with columns every shop already has:
 //   node tools/import-catalog.mjs <client-id> <frames.csv>
-//   sku,name,size,material,photo
-//   ACME-101,Ava round,49-21-145,metal,https://shop.example/images/ava-front.jpg
+//   sku,name,size,material,photo[,side]
+//   ACME-101,Ava round,49-21-145,metal,https://shop.example/images/ava-front.jpg,https://shop.example/images/ava-arm.jpg
 // size: lens-bridge-temple from the inside of the arm · material: acetate or metal · photo: a straight-on front shot on
-// a plain background (link or file). Each frame is built by tools/photo-to-frame.mjs, gets a thumbnail, and is added to
+// a plain background (link or file) · side (optional): one arm from the outside, hinge on the left, for its real
+// shape and colours (otherwise a standard arm). Each frame is built by tools/photo-to-frame.mjs, gets a thumbnail, and is added to
 // (or updated in) data/clients/<client-id>.json. Rows it can't build are listed for a 3D artist; nothing else changes.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -35,21 +36,24 @@ const config = JSON.parse(readFileSync(configFile, 'utf8'));
 const built = [], failed = [];
 mkdirSync('assets-src/photos', { recursive: true });
 for (const row of rows) {
-  const [sku, name, size, material, photo] = ['sku', 'name', 'size', 'material', 'photo'].map((c) => col(row, c));
+  const [sku, name, size, material, photo, side] = ['sku', 'name', 'size', 'material', 'photo', 'side'].map((c) => col(row, c));
   const slug = sku.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   try {
     if (!/^\d+-\d+-\d+$/.test(size)) throw new Error(`size "${size}" should look like 52-18-140`);
-    let file = photo;
-    if (/^https?:\/\//.test(photo)) {
-      const res = await fetch(photo);
-      if (!res.ok) throw new Error(`photo download failed (${res.status})`);
-      file = `assets-src/photos/${slug}.${(res.headers.get('content-type') ?? '').includes('png') ? 'png' : 'jpg'}`;
+    const fetched = async (src, kind) => {
+      if (!/^https?:\/\//.test(src)) return src;
+      const res = await fetch(src);
+      if (!res.ok) throw new Error(`${kind} photo download failed (${res.status})`);
+      const file = `assets-src/photos/${slug}-${kind}.${(res.headers.get('content-type') ?? '').includes('png') ? 'png' : 'jpg'}`;
       writeFileSync(file, Buffer.from(await res.arrayBuffer()));
-    }
+      return file;
+    };
+    const file = await fetched(photo, 'front');
+    const sideFile = side ? await fetched(side, 'side') : '';
     let v = 1;
     while (existsSync(`public/frames/${slug}/v${v}.glb`)) v++; // a new version: published files are cached for a year
     const glb = `public/frames/${slug}/v${v}.glb`;
-    const log = execFileSync('node', ['tools/photo-to-frame.mjs', file, size, material || 'acetate', glb], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const log = execFileSync('node', ['tools/photo-to-frame.mjs', file, size, material || 'acetate', glb, ...(sideFile ? [sideFile] : [])], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     const front = Number(log.match(/front ([\d.]+) mm wide/)?.[1]);
     const [lens, bridge, temple] = size.split('-').map(Number);
     built.push({ glb, entry: {

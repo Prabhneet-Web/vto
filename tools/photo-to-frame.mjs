@@ -17,10 +17,10 @@ import * as THREE from 'three';
 import { formK, formZ, wrap } from './face-form.mjs';
 import { png } from './png.mjs';
 
-const [photo, size, material = 'acetate', out] = process.argv.slice(2);
+const [photo, size, material = 'acetate', out, sidePhoto] = process.argv.slice(2);
 const [lensMm, bridgeMm, templeMm] = (size ?? '').split('-').map(Number);
 if (!photo || !out || !(lensMm > 0 && bridgeMm > 0 && templeMm > 0) || !['acetate', 'metal'].includes(material)) {
-  console.error('usage: node tools/photo-to-frame.mjs <front-photo> <52-18-140> <acetate|metal> <out.glb>');
+  console.error('usage: node tools/photo-to-frame.mjs <front-photo> <52-18-140> <acetate|metal> <out.glb> [side-photo]');
   process.exit(1);
 }
 const metal = material === 'metal';
@@ -29,8 +29,7 @@ const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
 // 1. Pixels: the browser decodes any image format.
 const browser = await chromium.launch({ channel: 'chrome' });
 const page = await browser.newPage();
-const ext = photo.toLowerCase().endsWith('.png') ? 'png' : 'jpeg';
-const { w, h, b64 } = await page.evaluate(async (src) => {
+const decode = (file) => page.evaluate(async (src) => {
   const img = new Image();
   img.src = src;
   await img.decode();
@@ -44,7 +43,9 @@ const { w, h, b64 } = await page.evaluate(async (src) => {
   let s = '';
   for (let i = 0; i < d.length; i += 0x8000) s += String.fromCharCode(...d.subarray(i, i + 0x8000));
   return { w: c.width, h: c.height, b64: btoa(s) };
-}, `data:image/${ext};base64,${readFileSync(photo).toString('base64')}`);
+}, `data:image/${file.toLowerCase().endsWith('.png') ? 'png' : 'jpeg'};base64,${readFileSync(file).toString('base64')}`);
+const { w, h, b64 } = await decode(photo);
+const side = sidePhoto && (await decode(sidePhoto)); // one arm seen from the outside, hinge on the left
 await browser.close();
 const rgba = Buffer.from(b64, 'base64');
 
@@ -134,8 +135,64 @@ let lensTint = '';
     };
     if (b && a.n + b.n > 0.45 * n && b.n > 0.7 * a.n && solid(a.id) && solid(b.id) && a.n + b.n > (best?.n ?? 0)) best = { n: a.n + b.n, label, ids: [a.id, b.id] }; // two matching patches that are most of what's in the picture
   }
+  // Region growing: from seed pixels, step by step while neighbouring colours stay close (a smooth tint).
+  // A lens is enclosed by its rim: a growth that reaches the background outside the frame leaked through it.
+  const outside = Uint8Array.from(bgLabel, (l) => (touches.has(l) ? 1 : 0));
+  const grow = (seeds, tol) => {
+    const out = new Uint8Array(w * h), stack = [...seeds];
+    for (const i of stack) out[i] = 1;
+    let n = 0;
+    while (stack.length) {
+      const i = stack.pop();
+      n++;
+      for (const j of [i - 1, i + 1, i - w, i + w]) {
+        if (outside[j]) return { out, n: Infinity }; // leaked
+        if (out[j] || !fg[j]) continue;
+        if (Math.max(...[0, 1, 2].map((k) => Math.abs(rgba[i * 4 + k] - rgba[j * 4 + k]))) > tol) continue;
+        out[j] = 1;
+        stack.push(j);
+      }
+    }
+    return { out, n };
+  };
+  // Gradient lenses (dark at the top, lighter below) are no one colour: grow each lens from its middle instead, step
+  // by step while neighbouring colours stay close (a smooth tint), stopping at the rim's edge. The middles: a pair of
+  // glasses' lenses sit about a quarter of the front's width in from each end.
+  if (!best) {
+    let [x0, x1, y0, y1] = [w, 0, h, 0];
+    for (let i = 0; i < w * h; i++) if (fg[i]) [x0, x1, y0, y1] = [Math.min(x0, i % w), Math.max(x1, i % w), Math.min(y0, (i / w) | 0), Math.max(y1, (i / w) | 0)];
+    const area = (x1 - x0) * (y1 - y0);
+    for (const tol of [6, 4, 9]) {
+      const [l, r] = [0.27, 0.73].map((f) => grow([Math.round(y0 + 0.5 * (y1 - y0)) * w + Math.round(x0 + f * (x1 - x0))], tol));
+      // two matching lenses, each a fair part of the front, neither leaking into the rim
+      if (l.n > 0.12 * area && r.n > 0.12 * area && l.n < 0.42 * area && r.n < 0.42 * area && Math.min(l.n, r.n) > 0.8 * Math.max(l.n, r.n)) {
+        const label = new Int32Array(w * h).fill(-1);
+        for (let i = 0; i < w * h; i++) label[i] = l.out[i] ? 0 : r.out[i] ? 1 : -1;
+        best = { n: l.n + r.n, label, ids: [0, 1] };
+        break;
+      }
+    }
+  }
   if (best) {
     const { label, ids } = best;
+    // A lens found by its colour is only the part of a gradient near that colour: it is grown on through the
+    // gradient to the rim (one lens at a time: the bridge keeps them apart).
+    // A dark lens beside a black rim would leak into it: a grown lens must stay under 42% of the front's box and
+    // away from the other lens, else a gentler step, else the lens as its colour found it.
+    let [fx0, fx1, fy0, fy1] = [w, 0, h, 0];
+    for (let i = 0; i < w * h; i++) if (fg[i]) [fx0, fx1, fy0, fy1] = [Math.min(fx0, i % w), Math.max(fx1, i % w), Math.min(fy0, (i / w) | 0), Math.max(fy1, (i / w) | 0)];
+    for (const id of ids) {
+      const seeds = [];
+      for (let i = 0; i < w * h; i++) if (label[i] === id) seeds.push(i);
+      for (const tol of [6, 3]) {
+        const { out, n } = grow(seeds, tol);
+        let other = false;
+        for (let i = 0; i < w * h && !other; i++) other = out[i] && label[i] >= 0 && label[i] !== id && ids.includes(label[i]);
+        if (other || n > 0.42 * (fx1 - fx0) * (fy1 - fy0)) continue;
+        for (let i = 0; i < w * h; i++) if (out[i] && label[i] < 0) label[i] = id;
+        break;
+      }
+    }
     const tone = [0, 1, 2].map((k) => { const v = []; for (let i = 0; i < w * h; i += 5) if (label[i] === ids[0]) v.push(rgba[i * 4 + k]); return median(v); });
     lensTint = tone[0] > 1.1 * tone[1] && tone[0] > 1.3 * tone[2] ? 'brown' : tone[1] >= tone[0] && tone[1] > tone[2] ? 'green' : 'grey';
     ids.forEach((id, k) => {
@@ -271,7 +328,7 @@ function trace(inside) {
   const n = pts.length, R = 3;
   const smooth = pts.map((_, i) => {
     let [sx2, sy2] = [0, 0];
-    for (let k = -R; k <= R; k++) [sx2, sy2] = [sx2 + pts[(i + k + n) % n][0], sy2 + pts[(i + k + n) % n][1]];
+    for (let k = -R; k <= R; k++) [sx2, sy2] = [sx2 + pts[(((i + k) % n) + n) % n][0], sy2 + pts[(((i + k) % n) + n) % n][1]];
     return [sx2 / (2 * R + 1), sy2 / (2 * R + 1)];
   });
   return simplify(smooth, 0.8);
@@ -286,9 +343,38 @@ function simplify(pts, eps) {
   }
   return far > eps ? [...simplify(pts.slice(0, at + 1), eps).slice(0, -1), ...simplify(pts.slice(at), eps)] : [a, b];
 }
-const inFrame = (x, y) => x >= 0 && y >= 0 && x < w && y < h && fg[y * w + x] === 1;
+const erode = (mask, r) => {
+  for (let k = 0; k < r; k++) mask = Uint8Array.from(mask, (v, i) => (v && mask[i - 1] && mask[i + 1] && mask[i - w] && mask[i + w] ? 1 : 0));
+  return mask;
+};
+// Edge pixels are part frame, part white background: a light fringe all round the frame on a face. The outline is
+// traced one pixel in, and the photo's colours are only taken from deeper inside (a quarter of the rim's width, up
+// to 4 px), then spread outwards over the edge (below).
+const pxPerMm = (holes[1].cx - holes[0].cx) / (lensMm + bridgeMm);
+const solid = erode(fg, Math.max(1, Math.min(4, Math.round(rimMm * pxPerMm * 0.25))));
+const wire = rimMm * pxPerMm < 8; // thin wire rims: one pixel in could break the outline apart; traced as they are
+const inFrame = (x, y) => x > 0 && y > 0 && x < w - 1 && y < h - 1 && fg[y * w + x] === 1 && (wire || fg[y * w + x - 1] + fg[y * w + x + 1] + fg[(y - 1) * w + x] + fg[(y + 1) * w + x] === 4);
 const outer = trace(inFrame);
 const openings = holes.map((hole) => trace((x, y) => x >= 0 && y >= 0 && x < w && y < h && bgLabel[y * w + x] === hole.id));
+// Other gaps the frame encloses (between an aviator's two bridge bars, inside a keyhole bridge): see-through too.
+// They were filled in as solid frame, coloured like the background.
+const gaps = [];
+{
+  const { label, sizes } = components(0);
+  const open = new Set([0, w - 1, (h - 1) * w, w * h - 1].map((i) => label[i]));
+  for (let i = 0; i < w; i++) open.add(label[i]).add(label[(h - 1) * w + i]);
+  for (let y = 0; y < h; y++) open.add(label[y * w]).add(label[y * w + w - 1]);
+  for (let i = 0; i < w * h; i++) if (bgLabel[i] === holes[0].id || bgLabel[i] === holes[1].id) open.add(label[i]); // the lenses themselves
+  // A real gap has room in it: some point at least 0.75 mm from any frame (a highlight line along a rim, however
+  // long or curved, has none). Erode the background by that much and see what of the gap is left.
+  const roomy = erode(Uint8Array.from(fg, (v) => 1 - v), Math.round(0.75 * pxPerMm));
+  const keep = new Set();
+  for (let i = 0; i < w * h; i++) if (roomy[i]) keep.add(label[i]);
+  sizes.forEach((n, id) => {
+    if (open.has(id) || !keep.has(id)) return;
+    gaps.push(trace((x, y) => x >= 0 && y >= 0 && x < w && y < h && label[y * w + x] === id));
+  });
+}
 
 // 5. True size and the origin: the bridge's underside, where it rests on the nose. Lenses sit in a groove, so the
 // visible openings are narrower than the printed lens width; the distance between the two lens centres is lens +
@@ -335,7 +421,7 @@ console.log(`read: openings ${mm(holes[0].maxX - holes[0].minX + 1)} / ${mm(hole
 const depth = metal ? 0.0016 : 0.0045;
 const toM = ([x, y]) => new THREE.Vector2((x - cx) * s, (cy - y) * s);
 const shape = new THREE.Shape(outer.map(toM));
-shape.holes = openings.map((o) => new THREE.Path(o.map(toM)));
+shape.holes = [...openings, ...gaps].map((o) => new THREE.Path(o.map(toM)));
 const half = ((maxX - minX) / 2) * s;
 // Rounded like real rims (a quarter of the rim's width), turned inwards (bevelOffset) so the outline stays the photo's.
 const round = Math.min(0.0015, (rimMm / 1000) * (metal ? 0.35 : 0.25));
@@ -354,19 +440,19 @@ const STUDIO_GLOSS = 0.08; // calibration knob: linear light a glossy frame refl
 const tex = Buffer.from(rgba);
 const lin = (v) => (v / 255) ** 2.2, srgb = (v) => Math.round(255 * Math.min(1, v) ** (1 / 2.2));
 const frameLuma = [];
-for (let i = 0; i < w * h; i += 7) if (fg[i]) frameLuma.push(0.2126 * lin(rgba[i * 4]) + 0.7152 * lin(rgba[i * 4 + 1]) + 0.0722 * lin(rgba[i * 4 + 2]));
+for (let i = 0; i < w * h; i += 7) if (solid[i]) frameLuma.push(0.2126 * lin(rgba[i * 4]) + 0.7152 * lin(rgba[i * 4 + 1]) + 0.0722 * lin(rgba[i * 4 + 2]));
 // (Twice the typical brightness, or the 95th percentile if that's higher: tortoiseshell's amber is pattern, not shine.)
 const ceiling = Math.max(2 * median(frameLuma), [...frameLuma].sort((a, b) => a - b)[Math.floor(frameLuma.length * 0.95)]);
 for (let i = 0; i < w * h; i++) {
-  if (!fg[i]) continue;
+  if (!solid[i]) continue;
   const c = [0, 1, 2].map((k) => lin(rgba[i * 4 + k]));
   const l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
   const k = l > ceiling ? ceiling / l : 1;
   for (let j = 0; j < 3; j++) tex[i * 4 + j] = srgb(metal ? c[j] * k * 0.9 : Math.max(0.004, (c[j] * k - STUDIO_GLOSS) / 1.1));
 }
 // …and the frame's colours spread into the background along its edge (no white fringe).
-let edge = Uint8Array.from(fg);
-for (let pass = 0; pass < Math.ceil(round / s) + 4; pass++) { // as far as the rounded edges reach past the outline
+let edge = Uint8Array.from(solid);
+for (let pass = 0; pass < Math.ceil(round / s) + 8; pass++) { // as far as the rounded edges reach past the outline
   const next = Uint8Array.from(edge);
   for (let y = 1; y < h - 1; y++)
     for (let x = 1; x < w - 1; x++) {
@@ -386,7 +472,7 @@ const texture = png(tw, th, 3, (u, v) => {
 });
 // Arms take the colour of the frame's ends (the end pieces), where they meet it.
 const ends = [];
-for (let i = 0; i < w * h; i++) if (fg[i] && Math.abs((i % w) - (minX + maxX) / 2) > (maxX - minX) * 0.44) ends.push(i);
+for (let i = 0; i < w * h; i++) if (solid[i] && Math.abs((i % w) - (minX + maxX) / 2) > (maxX - minX) * 0.44) ends.push(i);
 const armColor = [0, 1, 2].map((k) => median(ends.map((i) => tex[i * 4 + k])) / 255).map((v) => v ** 2.2); // material colour, linear
 
 // 7. The GLB, to our contract.
@@ -429,15 +515,80 @@ const [holeTop, holeH] = [Math.min(holes[0].minY, holes[1].minY), Math.max(holes
 const stub = widest.filter((y) => y < holeTop + 0.4 * holeH);
 const hingeY = toM([0, stub.length ? median(stub) : holeTop + 0.28 * holeH]).y;
 const hingeX = half + toM([minX + (maxX - minX) / 2, 0]).x - 0.003; // just inside the front's end
-const arm = metal
+let arm = metal
   ? new THREE.CylinderGeometry(armW / 2, armW / 2, armLen, 10).rotateX(Math.PI / 2).translate(0, 0, -armLen / 2 - 0.002)
   : new THREE.BoxGeometry(armW, armH, armLen).translate(0, 0, -armLen / 2 - 0.002);
-const armMesh = mesh('temple', arm, armMat);
+let [earY, earZ, sideMat] = [-0.002, -armLen, armMat];
+// The arm from its side photo, when there is one: its real outline (taper, bend, tip) and its colours (hinge, metal
+// core, tortoiseshell tip), at the printed arm length. Per column, the arm's top and bottom edge (an arm never folds
+// back on itself along its length), so prongs and gaps in a hinge just fill in.
+if (side) {
+  const [sw, sh, px] = [side.w, side.h, Buffer.from(side.b64, 'base64')];
+  const ring = [];
+  for (let x = 0; x < sw; x++) ring.push(x, (sh - 1) * sw + x);
+  for (let y = 0; y < sh; y++) ring.push(y * sw, y * sw + sw - 1);
+  const sbg = [0, 1, 2].map((k) => median(ring.map((i) => px[i * 4 + k])));
+  const on = (x, y) => Math.hypot(px[(y * sw + x) * 4] - sbg[0], px[(y * sw + x) * 4 + 1] - sbg[1], px[(y * sw + x) * 4 + 2] - sbg[2]) > 40;
+  const cols = [];
+  for (let x = 0; x < sw; x++) {
+    let [t, b] = [-1, -1];
+    for (let y = 0; y < sh; y++) if (on(x, y)) (t < 0 && (t = y)), (b = y);
+    if (t >= 0 && b - t > 2) cols.push([x, t, b]);
+  }
+  // the arm is the longest unbroken run of columns (specks and shadows elsewhere fall away)
+  let [best, from] = [[0, 0], 0];
+  for (let k = 1; k <= cols.length; k++) if (k === cols.length || cols[k][0] !== cols[k - 1][0] + 1) ([best, from] = [k - from > best[1] - best[0] ? [from, k] : best, k]);
+  const run = cols.slice(...best);
+  const [ax0, ax1] = [run[0][0], run.at(-1)[0]];
+  const m = templeMm / 1000 / (ax1 - ax0); // metres per pixel: the arm's length is its printed length
+  const hy = (run[0][1] + run[0][2]) / 2; // the hinge end's middle sits at the hinge
+  const P = ([x, y]) => [(x - ax0) * m, (hy - y) * m];
+  const outline = simplify([...run.map(([x, t]) => [x, t]), ...[...run].reverse().map(([x, , b]) => [x, b])], 0.6).map(P);
+  const thick = metal ? 0.0018 : 0.0035; // across the arm, which a side photo can't show
+  const g = new THREE.ExtrudeGeometry(new THREE.Shape(outline.map(([a, b]) => new THREE.Vector2(a, b))), { depth: thick, bevelEnabled: true, bevelThickness: 0.0004, bevelSize: 0.0004, bevelOffset: -0.0004, bevelSegments: 2, curveSegments: 1 });
+  const uvs = g.attributes.uv;
+  // (a few pixels inside the edge: the arm's top and bottom faces would otherwise stretch its highlight line along it)
+  const edges = new Map(run.map(([x, t, b]) => [x, [t, b]]));
+  for (let i = 0; i < uvs.count; i++) {
+    const x = Math.min(ax1, Math.max(ax0, Math.round(ax0 + g.attributes.position.getX(i) / m)));
+    const [t, b] = edges.get(x) ?? [0, sh];
+    const inset = Math.min(4, (b - t) / 4);
+    uvs.setXY(i, x / sw, Math.min(b - inset, Math.max(t + inset, hy - g.attributes.position.getY(i) / m)) / sh);
+  }
+  arm = g.translate(0, 0, -thick / 2).rotateY(Math.PI / 2).translate(0, 0, -0.002); // along the photo → back along -Z
+  // the ear: where the arm starts to bend down (its top edge leaves the straight line of its first half by 2 mm)
+  const half = run.filter(([x]) => x < ax0 + 0.5 * (ax1 - ax0));
+  const slope = (half.at(-1)[1] - half[0][1]) / (half.at(-1)[0] - half[0][0] || 1);
+  const bend = run.find(([x, t]) => x > ax0 + 0.5 * (ax1 - ax0) && t - (half[0][1] + slope * (x - half[0][0])) > 0.002 / m) ?? run.at(-0.25 * run.length | 0);
+  [earZ, earY] = [-(bend[0] - ax0) * m - 0.002, (hy - bend[2]) * m]; // the arm's underside rests on the ear
+  // the photo's colours, spread past the outline (no white fringe on the bevel)
+  let mask = Uint8Array.from({ length: sw * sh }, (_, i) => (on(i % sw, (i / sw) | 0) ? 1 : 0));
+  for (let pass = 0; pass < 6; pass++) {
+    const next = Uint8Array.from(mask);
+    for (let i = sw; i < sw * sh - sw; i++) {
+      if (mask[i]) continue;
+      const ns = [i - 1, i + 1, i - sw, i + sw].filter((j) => mask[j]);
+      if (!ns.length) continue;
+      for (let k = 0; k < 3; k++) px[i * 4 + k] = ns.reduce((a, j) => a + px[j * 4 + k], 0) / ns.length;
+      next[i] = 1;
+    }
+    mask = next;
+  }
+  const tw2 = Math.min(1024, sw), th2 = Math.round((sh * tw2) / sw);
+  const tex2 = png(tw2, th2, 3, (u, v) => {
+    const i = (Math.min(sh - 1, Math.round(v * (sh - 1))) * sw + Math.min(sw - 1, Math.round(u * (sw - 1)))) * 4;
+    return [px[i], px[i + 1], px[i + 2]];
+  });
+  sideMat = doc.createMaterial('arm').setBaseColorTexture(doc.createTexture('side').setImage(tex2).setMimeType('image/png')).setMetallicFactor(0).setRoughnessFactor(0.3)
+    .setExtension('KHR_materials_clearcoat', clearcoat); // the photo already holds the metal's shine
+  console.log(`arm: ${templeMm} mm long, ear bend ${((bend[0] - ax0) * m * 1000).toFixed(0)} mm from the hinge`);
+}
+const armMesh = mesh('temple', arm, sideMat);
 const hingeMesh = mesh('hinge', new THREE.CylinderGeometry(0.001, 0.001, armH + 0.001, 12), metal ? armMat : steel); // metal hinges match the frame
 const yaw = (a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a).toArray();
 for (const side of [1, -1]) {
   const t = node(side > 0 ? 'temple_L' : 'temple_R', [side * hingeX, hingeY, -depth + formZ(k, hingeX)], armMesh).setRotation(yaw(-side * THREE.MathUtils.degToRad(8)));
-  t.addChild(node(side > 0 ? 'hinge_L' : 'hinge_R', [0, 0, 0], hingeMesh)).addChild(node(side > 0 ? 'ear_L' : 'ear_R', [0, -0.002, -armLen]));
+  t.addChild(node(side > 0 ? 'hinge_L' : 'hinge_R', [0, 0, 0], hingeMesh)).addChild(node(side > 0 ? 'ear_L' : 'ear_R', [0, earY, earZ]));
   scene.addChild(t).addChild(node(side > 0 ? 'pad_L' : 'pad_R', [side * (bridgeMm / 2000 - 0.001), -0.003, -depth - 0.001 + formZ(k, bridgeMm / 2000 - 0.001)]));
 }
 

@@ -141,26 +141,31 @@ test('glassesOnFace: frame edges under both eyes or across the nose; not brows, 
   expect(run(band(570, 576, 0.95, (x, y) => skin(x, y) * 0.6))).toBe(false); // bright lines alone: too easily skin glare
 });
 
-test('steadyHead: noise-sized steps are averaged, real movement passes straight through', () => {
+test('steadyHead: tracking noise is averaged, a real turn follows within a few frames', () => {
   const head = (x: number, z: number, yawDeg: number) => {
     const [c, s] = [Math.cos((yawDeg * Math.PI) / 180), Math.sin((yawDeg * Math.PI) / 180)];
     return [c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, x, 0, z, 1];
   };
   const yaw = (m: number[]) => (Math.atan2(m[8], m[10]) * 180) / Math.PI;
-  // still head, wobbling by the noise: 0.01 cm across, 0.1 cm in depth, 0.2° of turn
-  let m = head(0, -40, 0);
+  // a still head at 30 fps, wobbling by phone-sized noise: ±0.6° of turn, ±0.2 cm of depth, ±0.01 cm across
+  const steady = steadyHead();
   const seen: number[][] = [];
-  for (let i = 0; i < 200; i++) {
+  for (let i = 0; i < 120; i++) {
     const k = i % 2 ? 1 : -1;
-    m = steadyHead(m, head(0.01 * k, -40 + 0.1 * k, 0.2 * k));
-    seen.push([m[12], m[14], yaw(m)]);
+    const m = steady(head(0.01 * k, -40 + 0.2 * k, 0.6 * k), i * 33);
+    seen.push([m[14], yaw(m)]);
   }
-  const swing = (j: number) => Math.max(...seen.slice(50).map((v) => v[j])) - Math.min(...seen.slice(50).map((v) => v[j]));
-  expect(swing(1)).toBeLessThan(0.2 * 0.15); // depth wobble (0.2 cm peak to peak) cut to under 15%
-  expect(swing(2)).toBeLessThan(0.4 * 0.15); // and turn wobble
-  // a quick turn and step sideways: taken whole, in the same frame
-  const moved = steadyHead(head(0, -40, 0), head(1, -40, 10));
-  expect(moved[12]).toBeCloseTo(1, 5);
-  expect(yaw(moved)).toBeCloseTo(10, 4);
-  expect(steadyHead(undefined, head(3, -30, 5))).toEqual(head(3, -30, 5)); // first sight of a face: as it is
+  const swing = (j: number) => Math.max(...seen.slice(30).map((v) => v[j])) - Math.min(...seen.slice(30).map((v) => v[j]));
+  expect(swing(1)).toBeLessThan(1.2 * 0.25); // turn wobble (1.2° peak to peak) cut to under a quarter
+  expect(swing(0)).toBeLessThan(0.4 * 0.25); // and depth wobble
+  // a real turn at 90°/s: after a third of a second the glasses are within 3° of the head
+  const turning = steadyHead();
+  let m: number[] = [];
+  for (let i = 0; i <= 10; i++) m = turning(head(0, -40, 3 * i), i * 33);
+  expect(Math.abs(yaw(m) - 30)).toBeLessThan(3);
+  expect(steadyHead()(head(3, -30, 5), 0)).toEqual(head(3, -30, 5)); // first sight of a face: as it is
+  // a gap (face lost for over 300 ms) starts afresh: no gliding in from where the face was
+  const gap = steadyHead();
+  gap(head(0, -40, 0), 0);
+  expect(yaw(gap(head(0, -40, 20), 500))).toBeCloseTo(20, 5);
 });

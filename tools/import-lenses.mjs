@@ -40,10 +40,16 @@ for (const row of rows) {
       for (const [x0, y0] of [[0, 0], [w - 8, 0], [0, h - 8], [w - 8, h - 8]])
         for (let y = y0; y < y0 + 8; y++) for (let x = x0; x < x0 + 8; x++) corner.push((y * w + x) * 4);
       const bg = [0, 1, 2].map((k) => corner.map((i) => d[i + k]).sort((a, b) => a - b)[corner.length >> 1]);
+      // A checkerboard (an editor's "transparent", flattened into the image): the corners aren't one colour. Then any
+      // light, colourless pixel is background.
+      const lum = corner.map((i) => d[i] + d[i + 1] + d[i + 2]);
+      const mean = lum.reduce((a, b) => a + b, 0) / lum.length;
+      const checker = Math.sqrt(lum.reduce((a, b) => a + (b - mean) ** 2, 0) / lum.length) > 30;
       // Ink: how far a pixel is from the background; its colour unmixed from it, so faint dots keep their hue.
       const xs = [], ys = [];
       for (let i = 0; i < d.length; i += 4) {
-        const diff = Math.max(...[0, 1, 2].map((k) => Math.abs(d[i + k] - bg[k]))) / 255;
+        const pale = checker && Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) < 20 && d[i] + d[i + 1] + d[i + 2] > 450;
+        const diff = pale ? 0 : Math.max(...[0, 1, 2].map((k) => Math.abs(d[i + k] - bg[k]))) / 255;
         // Printed ink on a clear lens: dark dots are dense, pale tints thin (a steep ramp turned pale tints into a solid
         // light layer, and every lens into a whitish disc over a dark eye).
         const a = Math.min(1, Math.max(0, (diff - 0.03) / 0.25));

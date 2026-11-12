@@ -221,23 +221,42 @@ const ease = (lo: number, hi: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - lo) / (hi - lo)));
   return t * t * (3 - 2 * t);
 };
+/** Share of the way to follow a new value, for a low-pass filter at this cutoff (Hz) over a dt-second step. */
+const follow = (cutoffHz: number, dt: number) => 1 / (1 + 1 / (2 * Math.PI * cutoffHz * dt));
+// Calibration knobs, tuned on the owner's iPhone recording (turn shake 2.25° → 0.83° frame to frame, depth 5.7 → 2.3 mm)
+// against the synthetic head turn (at 88°/s the turn trails by 1.3° on average, 2.7° at most).
+export const STEADY = { turnHz: 1, turnPerDeg: 0.05, depthHz: 0.7, depthPerCm: 0.3 };
+
 /**
- * The head, held steady: tracking noise is averaged out, real movement passes straight through. Each part of the pose
- * follows the new frame by a share that grows with how far it moved since the last one: a step the size of the noise
- * mostly averages, a step clearly larger than the noise is taken whole (no lag on a turn or a nod). Noise differs by
- * part, so each has its own scale: across the picture the head is pinned to the eye corners (fine, ~0.02 cm); its
- * distance and its rotation come from the whole face's perspective and wobble far more (~0.1 cm, ~0.3°), which shows
- * as glasses that shiver in size and tilt on a still face. prev: the last steadied head (none: next is taken as is).
+ * The head, held steady: tracking noise is averaged out, real movement passes through. Across the picture the head
+ * is pinned to the eye corners (fine, ~0.02 cm of noise) and only noise-sized steps are averaged. Its turn and its
+ * distance come from the whole face's perspective and wobble far more: on the owner's iPhone, 1–2° and several mm
+ * from one frame to the next, as big as real movement in a single frame. Those follow a speed-adaptive low-pass
+ * ("One Euro" filter): the speed is itself smoothed, so one noisy jump can't pass for movement, while a real turn
+ * raises the cutoff within a few frames. Returns a function of (head matrix, time in ms); a gap of more than
+ * 300 ms (face lost) starts afresh.
  */
-export function steadyHead(prev: ArrayLike<number> | undefined, next: ArrayLike<number>): number[] {
-  if (!prev) return Array.from(next);
-  mA.fromArray(prev).decompose(vA, qA, one);
-  mB.fromArray(next).decompose(vB, qB, one);
-  const move = Math.hypot(vB.x - vA.x, vB.y - vA.y); // cm
-  const kXY = 0.25 + 0.75 * ease(0.04, 0.16, move);
-  const kZ = 0.1 + 0.9 * Math.max(ease(0.2, 1.2, Math.abs(vB.z - vA.z)), ease(0.15, 0.6, move)); // a moving head: its depth is fresh too
-  const turnDeg = qA.angleTo(qB) * (180 / Math.PI);
-  const kTurn = 0.12 + 0.88 * ease(0.4, 2.5, turnDeg);
-  vA.set(vA.x + (vB.x - vA.x) * kXY, vA.y + (vB.y - vA.y) * kXY, vA.z + (vB.z - vA.z) * kZ);
-  return mA.compose(vA, qA.slerp(qB, kTurn), one.set(1, 1, 1)).toArray();
+export function steadyHead(k = STEADY) {
+  let last: { t: number; p: Vector3; q: Quaternion; turn: number; depth: number } | undefined;
+  return (next: ArrayLike<number>, t: number): number[] => {
+    mB.fromArray(next).decompose(vB, qB, one);
+    if (!last || t - last.t > 300 || t <= last.t) {
+      last = { t, p: vB.clone(), q: qB.clone(), turn: 0, depth: 0 };
+      return Array.from(next);
+    }
+    const dt = (t - last.t) / 1000;
+    const { p, q } = last;
+    // turn: smoothed speed (deg/s) sets the cutoff
+    last.turn += follow(1, dt) * ((q.angleTo(qB) * (180 / Math.PI)) / dt - last.turn);
+    q.slerp(qB, follow(k.turnHz + k.turnPerDeg * last.turn, dt));
+    // distance: likewise (cm/s); a head moving across the picture brings fresh depth too
+    const across = Math.hypot(vB.x - p.x, vB.y - p.y);
+    last.depth += follow(1, dt) * (Math.abs(vB.z - p.z) / dt - last.depth);
+    p.z += (vB.z - p.z) * follow(k.depthHz + k.depthPerCm * (last.depth + across / dt), dt);
+    const kXY = 0.25 + 0.75 * ease(0.04, 0.16, across);
+    p.x += (vB.x - p.x) * kXY;
+    p.y += (vB.y - p.y) * kXY;
+    last.t = t;
+    return mA.compose(p, q, one.set(1, 1, 1)).toArray();
+  };
 }

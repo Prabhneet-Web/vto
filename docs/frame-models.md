@@ -6,14 +6,15 @@ Every frame shoppers try on is a 3D model of that exact product. You don't need 
 
 Send one row per frame, with information you already have on your product pages:
 
-| sku | name | size | material | photo |
-|---|---|---|---|---|
-| ACME-101 | Ava round | 49-21-145 | metal | https://yourshop.com/images/ava-front.jpg |
-| ACME-102 | Milo square | 54-18-145 | acetate | https://yourshop.com/images/milo-front.jpg |
+| sku | name | size | material | photo | side |
+|---|---|---|---|---|---|
+| ACME-101 | Ava round | 49-21-145 | metal | https://yourshop.com/images/ava-front.jpg | https://yourshop.com/images/ava-arm.jpg |
+| ACME-102 | Milo square | 54-18-145 | acetate | https://yourshop.com/images/milo-front.jpg | |
 
 - **size** is printed on the inside of the arm: lens width, bridge, arm length in mm.
 - **material** is `acetate` (plastic) or `metal`.
 - **photo** is a link to (or a file of) your **straight-on front photo**, the frame facing the camera on a plain white or light background, arms open. Most shops already have one; Shopify and similar exports include the image links.
+- **side** (optional) is a photo of one arm from the outside, hinge on the left, on a plain background. We use it for the arm's real shape and colours; without it the arm is a standard one in the frame's colour.
 
 We build each frame from its photo at true size, with its real colour and pattern, and send you a preview link to approve. Sunglasses are built the same way and show their own lens colour (brown, green or grey). Catalogue shots on a mirrored floor are fine: the reflection is removed. Frames we can't build from a photo (rimless frames; thin pale metal on a pale background; rims the same colour as their lenses; photos taken at an angle) come back on a short list, and for those we use one of the routes below.
 

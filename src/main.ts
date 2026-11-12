@@ -427,6 +427,7 @@ const next = (f: () => void) =>
 
 let lastSeen = -Infinity;
 let lastM: number[] | undefined;
+const steady = steadyHead(); // the head's turn and distance held steady (fit.ts); a lost face starts afresh
 let frameNo = 0;
 let liveSince = 0;
 let minFps = Infinity;
@@ -456,8 +457,7 @@ function loop(gen: number) {
     win.trackMs += performance.now() - now;
     win.tracked++;
     if (points && m) {
-      // Steady against the last frame's head, unless the face was lost in between (then this frame's, as it is).
-      lastM = params.has('raw') ? m : steadyHead(now - lastSeen < LOST_MS ? lastM : undefined, m);
+      lastM = params.has('raw') ? m : steady(m, now);
       lastSeen = now;
       win.found++;
       win.bridge.push(project(lastM, BRIDGE, w, h)); // steadiness of the glasses, in video pixels
