@@ -18,6 +18,31 @@ Send one row per frame, with information you already have on your product pages:
 
 We build each frame from its photo at true size, with its real colour and pattern, and send you a preview link to approve. Sunglasses are built the same way and show their own lens colour (brown, green or grey). Catalogue shots on a mirrored floor are fine: the reflection is removed. Frames we can't build from a photo (rimless frames; thin pale metal on a pale background; rims the same colour as their lenses; photos taken at an angle) come back on a short list, and for those we use one of the routes below.
 
+## Photo guidelines
+
+The try-on frame is traced from your photo, so the photo sets the quality. Photos that follow these rules build right first time.
+
+**Front photo** (one per colourway)
+- Dead straight on: camera at lens height, centred on the bridge, so both lenses are the same size in the picture. Shoot from at least 1 m with a long lens (85 mm or more) or zoomed in, so there is no perspective.
+- Frame level, arms open.
+- Background: a transparent PNG cut-out is best. Otherwise plain white, seamless, with **no floor, no reflection and no shadow** under the frame. For silver, white or clear frames, use a mid-grey background so the thin rim stands out.
+- Soft, even light: no bright glare along the rims.
+- At least 2000 px wide, the frame filling 70–90% of the width, nothing touching the edges.
+- Optical frames with clear demo lenses (or none); sunglasses with their real lenses.
+- No watermark, text, props or model wearing the frame.
+
+**Side photo** (one arm, recommended)
+- The arm's outside face, hinge on the left, laid flat and fully open, camera square to it.
+- Same background and size rules.
+
+**Details per frame**
+- SKU and name.
+- Size as printed inside the arm, for example `52□18 145` (lens width, bridge, arm length in mm).
+- Lens height in mm, if you have it.
+- Material (acetate or metal) and the lens colour.
+
+**Not usable:** three-quarter or angled views, catalogue shots on a shiny floor, lifestyle photos, photos on a face, small web thumbnails (under about 1500 px), coloured or gradient backgrounds.
+
 ## Also tell us
 
 - **Lens options** the shopper can choose for each frame: clear, grey, brown, green or mirror (clear, grey, brown and mirror if unsure; sunglasses get their own colour).
