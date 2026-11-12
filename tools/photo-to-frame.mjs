@@ -105,6 +105,7 @@ let holes = bgSizes
 // cover far more of a pair of sunglasses than its rims). They leave the front and become the openings; the tint
 // nearest their colour is the one the try-on shows. Rims the same colour as the lenses can't be told apart: 3D artist.
 let lensTint = '';
+let lensRGB; // sunglasses: the lens's typical colour
 {
   const bins = new Map(); // colours to 4 bits a channel
   for (let i = 0; i < w * h; i++) if (fg[i]) { const k = ((rgba[i * 4] >> 4) << 8) | ((rgba[i * 4 + 1] >> 4) << 4) | (rgba[i * 4 + 2] >> 4); bins.set(k, (bins.get(k) ?? 0) + 1); }
@@ -194,6 +195,7 @@ let lensTint = '';
       }
     }
     const tone = [0, 1, 2].map((k) => { const v = []; for (let i = 0; i < w * h; i += 5) if (label[i] === ids[0]) v.push(rgba[i * 4 + k]); return median(v); });
+    lensRGB = tone;
     lensTint = tone[0] > 1.1 * tone[1] && tone[0] > 1.3 * tone[2] ? 'brown' : tone[1] >= tone[0] && tone[1] > tone[2] ? 'green' : 'grey';
     ids.forEach((id, k) => {
       for (let i = 0; i < w * h; i++) if (label[i] === id) [fg[i], bgLabel[i]] = [0, bgSizes.length + k];
@@ -278,6 +280,43 @@ for (const hole of holes) {
       near = grown;
     }
     for (let i = Math.round(Math.max(holes[0].cy, holes[1].cy)) * w; i < w * h; i++) if (!near[i]) fg[i] = 0;
+  }
+  // What a shiny studio floor leaves on a frame's lower edge: its underside lit from below, the seam with its
+  // reflection, clear silicone nose pads. All pale and colourless, and all reach the background. Below the lenses'
+  // middles, pale colourless pixels connected to the background go (enclosed ones, like a highlight on a rim, stay).
+  // Not for frames that are themselves pale and colourless (silver, clear): their rims would go with it.
+  {
+    const lumaOf = (i) => 0.3 * rgba[i * 4] + 0.59 * rgba[i * 4 + 1] + 0.11 * rgba[i * 4 + 2];
+    const chromaOf = (i) => Math.max(rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2]) - Math.min(rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2]);
+    const own = [];
+    for (let i = 0; i < w * h; i += 3) if (fg[i]) own.push(i);
+    const [frameLuma, frameChroma] = [median(own.map(lumaOf)), median(own.map(chromaOf))];
+    if (!(frameLuma > 120 && frameChroma < 30)) {
+      const y0 = Math.round(Math.max(holes[0].cy, holes[1].cy));
+      // A rim hugs its lens, and a thin metal one catches the floor light too: nothing within 1.5 mm of a lens goes.
+      let rim = Uint8Array.from(bgLabel, (l) => (l === holes[0].id || l === holes[1].id ? 1 : 0));
+      const mmPx = (holes[1].cx - holes[0].cx) / (lensMm + bridgeMm);
+      for (let r = 0; r < Math.round(1.5 * mmPx); r++) rim = Uint8Array.from(rim, (v, i) => (v || rim[i - 1] || rim[i + 1] || rim[i - w] || rim[i + w] ? 1 : 0));
+      // Pale and colourless (lit underside, seam, clear pads); on a coloured frame (gold, tortoiseshell) any grey,
+      // colourless pixel (a shadow on the floor) too.
+      // …and on sunglasses, the lens's own reflection: lens-coloured pixels below the lens (a rim is never lens-coloured).
+      const lensBottom = new Int32Array(w).fill(-1);
+      for (let i = 0; i < w * h; i++) if (bgLabel[i] === holes[0].id || bgLabel[i] === holes[1].id) lensBottom[i % w] = (i / w) | 0;
+      const lowest = Math.max(holes[0].maxY, holes[1].maxY);
+      const mirrored = (i) => lensRGB && ((i / w) | 0) > (lensBottom[i % w] >= 0 ? lensBottom[i % w] : lowest) && Math.hypot(rgba[i * 4] - lensRGB[0], rgba[i * 4 + 1] - lensRGB[1], rgba[i * 4 + 2] - lensRGB[2]) < 45;
+      const pale = (i) => fg[i] && ((i / w) | 0) >= y0 && (mirrored(i) || (!rim[i] && ((chromaOf(i) < 28 && lumaOf(i) > Math.max(120, frameLuma + 40)) || (frameChroma >= 40 && chromaOf(i) < 18 && lumaOf(i) > 50))));
+      const stack = [];
+      for (let i = y0 * w; i < w * h; i++) if (pale(i) && [i - 1, i + 1, i - w, i + w].some((j) => !fg[j] && bgLabel[j] !== holes[0].id && bgLabel[j] !== holes[1].id)) stack.push(i);
+      let n = 0;
+      while (stack.length) {
+        const i = stack.pop();
+        if (!fg[i]) continue;
+        fg[i] = 0;
+        n++;
+        for (const j of [i - 1, i + 1, i - w, i + w]) if (pale(j)) stack.push(j);
+      }
+      if (n) console.log(`trimmed ${n} pale px off the lower edge (floor light, nose pads)`);
+    }
   }
   const { label, sizes } = components(1); // …and whatever that cut loose
   const biggest = sizes.indexOf(Math.max(...sizes));
