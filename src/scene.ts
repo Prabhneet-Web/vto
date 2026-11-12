@@ -14,6 +14,7 @@ const TINTS = {
   clear: [[0.97, 0.97, 0.97], [1, 1, 1], 0.08, 0], // anti-reflective glass: well under 1% face-on, neutral (a green veil looked fake on a phone)
   grey: [[0.16, 0.16, 0.16], [1, 1, 1], 1, 0], // category 3 sunglasses, ~15% light
   brown: [[0.3, 0.17, 0.07], [1, 1, 1], 1, 0],
+  green: [[0.13, 0.17, 0.11], [1, 1, 1], 1, 0], // the classic grey-green sunglass lens
   mirror: [[0.05, 0.05, 0.06], [0.35, 0.55, 0.95], 1, 1], // blue flash mirror
 } as const;
 export type Tint = keyof typeof TINTS;

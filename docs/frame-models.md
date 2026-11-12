@@ -15,11 +15,11 @@ Send one row per frame, with information you already have on your product pages:
 - **material** is `acetate` (plastic) or `metal`.
 - **photo** is a link to (or a file of) your **straight-on front photo**, the frame facing the camera on a plain white or light background, arms open. Most shops already have one; Shopify and similar exports include the image links.
 
-We build each frame from its photo at true size, with its real colour and pattern, and send you a preview link to approve. Frames we can't build from a photo (sunglasses, whose dark lenses hide the shape; rimless frames; photos taken at an angle) come back on a short list, and for those we use one of the routes below.
+We build each frame from its photo at true size, with its real colour and pattern, and send you a preview link to approve. Sunglasses are built the same way and show their own lens colour (brown, green or grey). Catalogue shots on a mirrored floor are fine: the reflection is removed. Frames we can't build from a photo (rimless frames; thin pale metal on a pale background; rims the same colour as their lenses; photos taken at an angle) come back on a short list, and for those we use one of the routes below.
 
 ## Also tell us
 
-- **Lens options** the shopper can choose for each frame: clear, grey, brown or mirror (all four if unsure).
+- **Lens options** the shopper can choose for each frame: clear, grey, brown, green or mirror (clear, grey, brown and mirror if unsure; sunglasses get their own colour).
 - **Colourways:** each colour is its own SKU, with its own front photo.
 
 ## Routes to a 3D model
@@ -29,7 +29,7 @@ We build each frame from its photo at true size, with its real colour and patter
 | **Front photo** (the spreadsheet above) | A straight-on front photo and the printed size | True size, real colours and pattern; the front's curve, arms and hinges are standard parts | Same day |
 | **Manufacturer CAD** | The frame's design files from your supplier (STEP, IGES, OBJ, FBX or GLB). Frame makers design every frame in CAD, so ask your supplier: it usually costs nothing | Exact, including arms, hinges and engravings | About a day per frame |
 | **Ready-made model** | A GLB that follows the model rules below, from your own 3D studio | Exact if the rules are followed | Same day once it passes the checks |
-| **3D artist** | Front, side and three-quarter photos | For sunglasses, rimless and unusual frames | A few days per frame, quoted per frame |
+| **3D artist** | Front, side and three-quarter photos | For rimless and unusual frames | A few days per frame, quoted per frame |
 
 Send files through a shared folder (Google Drive, Dropbox or similar), one folder per SKU, named with the SKU.
 

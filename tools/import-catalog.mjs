@@ -55,7 +55,7 @@ for (const row of rows) {
     built.push({ glb, entry: {
       sku, name: name || sku, glb: glb.slice('public'.length), poster: glb.slice('public'.length).replace(/\.glb$/, '.png'),
       size: { lens, bridge, temple, total: Math.round(front || lens * 2 + bridge + 10) },
-      lenses: ['clear', 'grey', 'brown', 'mirror'], fit: { offsetCm: [0, 0, 0], tiltDeg: 6 },
+      lenses: log.match(/lenses: (\w+)/) ? [log.match(/lenses: (\w+)/)[1]] : ['clear', 'grey', 'brown', 'mirror'], fit: { offsetCm: [0, 0, 0], tiltDeg: 6 },
     } });
     console.log(`✓ ${sku}: ${glb} (${log.match(/read: .*/)?.[0] ?? ''})`);
   } catch (e) {

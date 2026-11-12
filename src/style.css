@@ -411,6 +411,9 @@ select:focus-visible {
 [data-tint='brown'] i {
   background: #7a5235;
 }
+[data-tint='green'] i {
+  background: #3f4a35;
+}
 [data-tint='mirror'] i {
   background: linear-gradient(135deg, #e8f1ff, #7f9bd1 50%, #dfe8f7);
 }

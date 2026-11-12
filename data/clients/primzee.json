@@ -5,7 +5,103 @@
     "https://www.primzee.com"
   ],
   "brandColor": "#1a56db",
-  "frames": [],
+  "frames": [
+    {
+      "sku": "PRZ-FR-01",
+      "name": "Boyfriend Two",
+      "glb": "/frames/prz-fr-01/v1.glb",
+      "poster": "/frames/prz-fr-01/v1.png",
+      "size": {
+        "lens": 60,
+        "bridge": 18,
+        "temple": 145,
+        "total": 154
+      },
+      "lenses": [
+        "brown"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "PRZ-FR-02",
+      "name": "Hexagonal",
+      "glb": "/frames/prz-fr-02/v1.glb",
+      "poster": "/frames/prz-fr-02/v1.png",
+      "size": {
+        "lens": 54,
+        "bridge": 21,
+        "temple": 145,
+        "total": 142
+      },
+      "lenses": [
+        "brown"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "PRZ-FR-03",
+      "name": "Aviator Classic",
+      "glb": "/frames/prz-fr-03/v1.glb",
+      "poster": "/frames/prz-fr-03/v1.png",
+      "size": {
+        "lens": 58,
+        "bridge": 14,
+        "temple": 135,
+        "total": 141
+      },
+      "lenses": [
+        "green"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "PRZ-FR-04",
+      "name": "Pink Gradient",
+      "glb": "/frames/prz-fr-04/v1.glb",
+      "poster": "/frames/prz-fr-04/v1.png",
+      "size": {
+        "lens": 54,
+        "bridge": 17,
+        "temple": 140,
+        "total": 140
+      },
+      "lenses": [
+        "clear",
+        "grey",
+        "brown",
+        "mirror"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    }
+  ],
   "contacts": [
     {
       "sku": "PRZ-CL-01",

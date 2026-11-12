@@ -5,8 +5,8 @@
 // the true size. The front is extruded to the material's thickness with rounded edges and a slight wrap and textured
 // with the photo itself (the real colour and pattern); arms, hinges and nose contact points complete our GLB contract.
 // The result goes through tools/optimize.sh like any model. Prints the measurements it read, to check against the label.
-// ponytail: clear-lens frames shot straight on; sunglasses (dark lenses hide the openings), rimless and angled photos
-// go to a 3D artist.
+// Sunglasses work too (their lenses are found by colour), and so do catalogue shots on a mirror floor.
+// ponytail: frames shot straight on; rimless frames, angled photos and rims the colour of their lenses go to a 3D artist.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -34,7 +34,7 @@ const { w, h, b64 } = await page.evaluate(async (src) => {
   const img = new Image();
   img.src = src;
   await img.decode();
-  const k = Math.min(1, 1600 / img.naturalWidth);
+  const k = Math.min(2.5, 1600 / img.naturalWidth); // small web images are enlarged (smoothly): outlines are traced per pixel
   const c = Object.assign(document.createElement('canvas'), { width: Math.round(img.naturalWidth * k), height: Math.round(img.naturalHeight * k) });
   const ctx = c.getContext('2d');
   ctx.fillStyle = '#fff'; // transparent cut-outs become white background
@@ -54,10 +54,10 @@ for (let x = 0; x < w; x++) border.push(x, (h - 1) * w + x);
 for (let y = 0; y < h; y++) border.push(y * w, y * w + w - 1);
 const bg = [0, 1, 2].map((k) => median(border.map((i) => rgba[i * 4 + k])));
 let fg = Uint8Array.from({ length: w * h }, (_, i) => (Math.hypot(rgba[i * 4] - bg[0], rgba[i * 4 + 1] - bg[1], rgba[i * 4 + 2] - bg[2]) > 40 ? 1 : 0));
-const components = (want) => {
+const components = (want, mask = fg) => {
   const label = new Int32Array(w * h).fill(-1), sizes = [];
   for (let s = 0; s < w * h; s++) {
-    if (fg[s] !== want || label[s] >= 0) continue;
+    if (mask[s] !== want || label[s] >= 0) continue;
     const id = sizes.length, stack = [s];
     label[s] = id;
     let n = 0;
@@ -68,7 +68,7 @@ const components = (want) => {
         const [nx, ny] = [x + dx, y + dy];
         if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
         const j = ny * w + nx;
-        if (fg[j] === want && label[j] < 0) (label[j] = id), stack.push(j);
+        if (mask[j] === want && label[j] < 0) (label[j] = id), stack.push(j);
       }
     }
     sizes.push(n);
@@ -84,22 +84,67 @@ const components = (want) => {
 // 3. Lens openings: background pieces enclosed by the frame (not touching the border); the two largest.
 const { label: bgLabel, sizes: bgSizes } = components(0);
 const touches = new Set(border.map((i) => bgLabel[i]));
-const holes = bgSizes
+const statsOf = (id) => {
+  let [minX, maxX, minY, maxY, sx, sy, n] = [w, 0, h, 0, 0, 0, 0];
+  for (let i = 0; i < w * h; i++) {
+    if (bgLabel[i] !== id) continue;
+    const x = i % w, y = (i / w) | 0;
+    [minX, maxX, minY, maxY] = [Math.min(minX, x), Math.max(maxX, x), Math.min(minY, y), Math.max(maxY, y)];
+    [sx, sy, n] = [sx + x, sy + y, n + 1];
+  }
+  return { id, n, minX, maxX, minY, maxY, cx: sx / n, cy: sy / n };
+};
+let holes = bgSizes
   .map((n, id) => ({ id, n }))
   .filter((c) => !touches.has(c.id) && c.n > w * h * 0.002)
   .sort((a, b) => b.n - a.n)
   .slice(0, 2)
-  .map(({ id }) => {
-    let [minX, maxX, minY, maxY, sx, sy, n] = [w, 0, h, 0, 0, 0, 0];
-    for (let i = 0; i < w * h; i++) {
-      if (bgLabel[i] !== id) continue;
-      const x = i % w, y = (i / w) | 0;
-      [minX, maxX, minY, maxY] = [Math.min(minX, x), Math.max(maxX, x), Math.min(minY, y), Math.max(maxY, y)];
-      [sx, sy, n] = [sx + x, sy + y, n + 1];
+  .map(({ id }) => statsOf(id));
+// Sunglasses: the lenses are the two big patches of one colour inside the frame (its most common colour: lenses
+// cover far more of a pair of sunglasses than its rims). They leave the front and become the openings; the tint
+// nearest their colour is the one the try-on shows. Rims the same colour as the lenses can't be told apart: 3D artist.
+let lensTint = '';
+{
+  const bins = new Map(); // colours to 4 bits a channel
+  for (let i = 0; i < w * h; i++) if (fg[i]) { const k = ((rgba[i * 4] >> 4) << 8) | ((rgba[i * 4 + 1] >> 4) << 4) | (rgba[i * 4 + 2] >> 4); bins.set(k, (bins.get(k) ?? 0) + 1); }
+  let n = 0;
+  for (let i = 0; i < w * h; i++) n += fg[i];
+  let best;
+  // Colours within 70 of it (a graded lens), or closer if that finds no pair: tortoiseshell holds the lens's own brown.
+  for (const within of [70, 45, 28]) for (const [top] of best ? [] : [...bins].sort((a, b) => b[1] - a[1]).slice(0, 4)) { // a dark rim can outnumber any one shade of a graded lens
+    const lensColor = [((top >> 8) & 15) * 16 + 8, ((top >> 4) & 15) * 16 + 8, (top & 15) * 16 + 8];
+    const like = Uint8Array.from({ length: w * h }, (_, i) => (fg[i] && Math.hypot(rgba[i * 4] - lensColor[0], rgba[i * 4 + 1] - lensColor[1], rgba[i * 4 + 2] - lensColor[2]) < within ? 1 : 0));
+    // A patterned rim (tortoiseshell) passes through the lens's colour here and there and would join the two lenses
+    // across the bridge: thin links are worn away first (4 px), and the patches then grow back to their own edges.
+    const near = (mask, test) => Uint8Array.from(mask, (v, i) => (test(v, [i - 1, i + 1, i - w, i + w].map((j) => mask[j] ?? 0)) ? 1 : 0));
+    let core = like;
+    for (let r = 0; r < 4; r++) core = near(core, (v, ns) => v && ns.every(Boolean));
+    const { label, sizes } = components(1, core);
+    const [a, b] = sizes.map((n, id) => ({ id, n })).sort((p, q) => q.n - p.n);
+    for (let r = 0; b && r < 5; r++) {
+      const grown = Int32Array.from(label);
+      for (let i = w; i < w * h - w; i++) if (like[i] && label[i] < 0) for (const j of [i - 1, i + 1, i - w, i + w]) if (label[j] === a.id || label[j] === b.id) grown[i] = label[j];
+      label.set(grown);
     }
-    return { id, minX, maxX, minY, maxY, cx: sx / n, cy: sy / n };
-  })
-  .sort((a, b) => a.cx - b.cx);
+    // …and solid (a lens fills its bounding box; a clear-lens frame's own rims are two matching patches too, but rings).
+    const solid = (id) => {
+      let [x0, x1, y0, y1, m] = [w, 0, h, 0, 0];
+      for (let i = 0; i < w * h; i++) if (label[i] === id) [x0, x1, y0, y1, m] = [Math.min(x0, i % w), Math.max(x1, i % w), Math.min(y0, (i / w) | 0), Math.max(y1, (i / w) | 0), m + 1];
+      return m > 0.6 * (x1 - x0 + 1) * (y1 - y0 + 1);
+    };
+    if (b && a.n + b.n > 0.45 * n && b.n > 0.7 * a.n && solid(a.id) && solid(b.id) && a.n + b.n > (best?.n ?? 0)) best = { n: a.n + b.n, label, ids: [a.id, b.id] }; // two matching patches that are most of what's in the picture
+  }
+  if (best) {
+    const { label, ids } = best;
+    const tone = [0, 1, 2].map((k) => { const v = []; for (let i = 0; i < w * h; i += 5) if (label[i] === ids[0]) v.push(rgba[i * 4 + k]); return median(v); });
+    lensTint = tone[0] > 1.1 * tone[1] && tone[0] > 1.3 * tone[2] ? 'brown' : tone[1] >= tone[0] && tone[1] > tone[2] ? 'green' : 'grey';
+    ids.forEach((id, k) => {
+      for (let i = 0; i < w * h; i++) if (label[i] === id) [fg[i], bgLabel[i]] = [0, bgSizes.length + k];
+    });
+    holes = [statsOf(bgSizes.length), statsOf(bgSizes.length + 1)];
+  }
+}
+holes.sort((a, b) => a.cx - b.cx);
 if (holes.length < 2) {
   console.error('No two lens openings found: use a straight-on photo of a clear-lens frame on a plain background.');
   process.exit(2);
@@ -132,6 +177,54 @@ for (const hole of holes) {
     if (xs.length < 2) continue;
     for (let x = Math.ceil(Math.min(...xs)); x <= Math.floor(Math.max(...xs)); x++) [fg[y * w + x], bgLabel[y * w + x]] = [0, hole.id];
   }
+}
+
+// Catalogue shots on a mirror floor: the frame's reflection hangs below it, fainter, and touches it wherever the
+// frame's underside is flat. The floor is the row the picture mirrors about: just under the lenses, the strength of
+// what's drawn (distance from the background) at each step below the row matches the same step above it. No such row
+// (a correlation under 0.5): no reflection, nothing is cut.
+{
+  const [bottom, tall] = [Math.max(holes[0].maxY, holes[1].maxY), Math.max(holes[0].maxY - holes[0].minY, holes[1].maxY - holes[1].minY)];
+  const [x0, x1] = [holes[0].minX, holes[1].maxX];
+  const ink = (x, y) => Math.hypot(rgba[(y * w + x) * 4] - bg[0], rgba[(y * w + x) * 4 + 1] - bg[1], rgba[(y * w + x) * 4 + 2] - bg[2]);
+  let [floor, best] = [h, 0.5];
+  for (let f = bottom + 1; f < Math.min(h - 2, bottom + 0.5 * tall); f++) {
+    const reach = Math.min(Math.round(0.3 * tall), h - 1 - f);
+    let [sa, sb, saa, sbb, sab, n] = [0, 0, 0, 0, 0, 0];
+    for (let d = 1; d <= reach; d += 2)
+      for (let x = x0; x <= x1; x += 2) {
+        const [a, b] = [ink(x, f - d), ink(x, f + d)];
+        [sa, sb, saa, sbb, sab, n] = [sa + a, sb + b, saa + a * a, sbb + b * b, sab + a * b, n + 1];
+      }
+    const r = (sab - (sa * sb) / n) / (Math.sqrt((saa - (sa * sa) / n) * (sbb - (sb * sb) / n)) || 1);
+    if (r > best) [floor, best] = [f, r];
+  }
+  if (floor < h) floor -= Math.round(w / 400); // the dark line where frame and floor meet goes too
+  for (let i = floor * w; i < w * h; i++) fg[i] = 0;
+  // A matt floor, or a soft shadow that mirrors only loosely: a rim's underside is about as thick as its top
+  // (measured above each lens's middle), so below the lenses' middles, frame is only what lies within 1.3× that plus
+  // half a millimetre of a lens. Shadows spreading under and beside the rims go (and nose pads: ours replace them).
+  // ponytail: a bottom-heavy rim (thicker below than above, rare) would be trimmed; pass a cut-out photo for those.
+  {
+    const pxMm = ((holes[1].minX + holes[1].maxX) / 2 - (holes[0].minX + holes[0].maxX) / 2) / (lensMm + bridgeMm);
+    const top = Math.max(...holes.map((o) => {
+      let [y, x] = [o.minY - 1, Math.round(o.cx)];
+      while (y > 0 && !fg[y * w + x]) y--; // the lens's convex outline can stand a pixel or two off the rim
+      const start = y;
+      while (y > 0 && fg[y * w + x]) y--;
+      return start - y;
+    }));
+    let near = Uint8Array.from(bgLabel, (l) => (l === holes[0].id || l === holes[1].id ? 1 : 0));
+    for (let r = 0; r < Math.round(1.3 * top + 0.5 * pxMm); r++) {
+      const grown = Uint8Array.from(near);
+      for (let i = w; i < w * h - w; i++) if (!near[i] && (near[i - 1] || near[i + 1] || near[i - w] || near[i + w])) grown[i] = 1;
+      near = grown;
+    }
+    for (let i = Math.round(Math.max(holes[0].cy, holes[1].cy)) * w; i < w * h; i++) if (!near[i]) fg[i] = 0;
+  }
+  const { label, sizes } = components(1); // …and whatever that cut loose
+  const biggest = sizes.indexOf(Math.max(...sizes));
+  fg = Uint8Array.from(label, (l) => (l === biggest ? 1 : 0));
 }
 
 let rimMm = 3; // the rim's width beside the lens, measured below
@@ -216,7 +309,7 @@ for (let i = 0; i < w * h; i++) if (fg[i]) [minX, maxX, minY, maxY] = [Math.min(
 const mm = (px) => (px * s * 1000).toFixed(1);
 console.log(`read: openings ${mm(holes[0].maxX - holes[0].minX + 1)} / ${mm(holes[1].maxX - holes[1].minX + 1)} mm wide (lens ${lensMm} ` +
   `less the groove), ${mm(holes[0].maxY - holes[0].minY + 1)} mm high · gap ${mm(holes[1].minX - holes[0].maxX - 1)} mm (bridge ${bridgeMm} ` +
-  `plus the groove) · front ${mm(maxX - minX + 1)} mm wide`);
+  `plus the groove) · front ${mm(maxX - minX + 1)} mm wide${lensTint ? ` · lenses: ${lensTint}` : ''}`);
 // A real pair of glasses, or nothing: two matching, level openings close to the printed lens width, a gap close to
 // the printed bridge, a front of a plausible width. Anything else isn't a straight-on frame photo.
 {
@@ -262,7 +355,8 @@ const tex = Buffer.from(rgba);
 const lin = (v) => (v / 255) ** 2.2, srgb = (v) => Math.round(255 * Math.min(1, v) ** (1 / 2.2));
 const frameLuma = [];
 for (let i = 0; i < w * h; i += 7) if (fg[i]) frameLuma.push(0.2126 * lin(rgba[i * 4]) + 0.7152 * lin(rgba[i * 4 + 1]) + 0.0722 * lin(rgba[i * 4 + 2]));
-const ceiling = 2 * median(frameLuma);
+// (Twice the typical brightness, or the 95th percentile if that's higher: tortoiseshell's amber is pattern, not shine.)
+const ceiling = Math.max(2 * median(frameLuma), [...frameLuma].sort((a, b) => a - b)[Math.floor(frameLuma.length * 0.95)]);
 for (let i = 0; i < w * h; i++) {
   if (!fg[i]) continue;
   const c = [0, 1, 2].map((k) => lin(rgba[i * 4 + k]));
@@ -314,7 +408,8 @@ const frameMat = doc.createMaterial('frame').setBaseColorTexture(doc.createTextu
 const armMat = doc.createMaterial('arm').setBaseColorFactor([...armColor, 1]).setMetallicFactor(metal ? 1 : 0).setRoughnessFactor(metal ? 0.25 : 0.32);
 if (!metal) [frameMat, armMat].forEach((m) => m.setExtension('KHR_materials_clearcoat', clearcoat));
 const steel = doc.createMaterial('steel').setBaseColorFactor([0.8, 0.8, 0.82, 1]).setMetallicFactor(1).setRoughnessFactor(0.3);
-const lensMat = doc.createMaterial('lens').setBaseColorFactor([0.9, 0.9, 0.9, 0.08]).setAlphaMode('BLEND').setRoughnessFactor(0.05);
+const lensMat = doc.createMaterial('lens').setBaseColorFactor({ brown: [0.3, 0.17, 0.07, 0.85], green: [0.13, 0.17, 0.11, 0.85], grey: [0.16, 0.16, 0.16, 0.85] }[lensTint] ?? [0.9, 0.9, 0.9, 0.08])
+  .setAlphaMode('BLEND').setRoughnessFactor(0.05); // the thumbnail's lenses; the try-on draws its own
 
 const scene = doc.createScene('glasses').addChild(node('front', [0, 0, 0], mesh('front', front, frameMat)));
 openings.forEach((o, i) => {

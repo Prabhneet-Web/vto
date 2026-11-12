@@ -6,7 +6,7 @@
 import { execSync } from 'node:child_process';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 
-const TINTS = ['clear', 'grey', 'brown', 'mirror'];
+const TINTS = ['clear', 'grey', 'brown', 'green', 'mirror'];
 const CSP = (ancestors) =>
   `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; ` +
   `media-src 'self' blob:; connect-src 'self' blob: data:; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; ` +
