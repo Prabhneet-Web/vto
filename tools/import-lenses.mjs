@@ -6,8 +6,18 @@
 // layout the try-on expects (src/contacts.ts): a square spanning the pattern, background and pupil transparent, each
 // printed dot keeping its own colour. Output: public/contacts/<client>/<sku>/vN.webp (256 px, ~20 KB), merged into
 // data/clients/<client-id>.json by sku (other lenses and all frames stay as they are).
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
+
+/** Version numbers (vN.*) ever committed under a folder, deleted files included. */
+const pastVersions = (dir) => {
+  try {
+    return [...execFileSync('git', ['log', '--all', '--format=', '--name-only', '--', dir], { encoding: 'utf8' }).matchAll(/\/v(\d+)\.\w+$/gm)].map((m) => Number(m[1]));
+  } catch {
+    return []; // not a git checkout: the files on disk are all there is
+  }
+};
 
 const [client, csvFile] = process.argv.slice(2);
 const configFile = `data/clients/${client}.json`;
@@ -78,8 +88,9 @@ for (const row of rows) {
     }, bytes.toString('base64'));
     if (out.error) throw new Error(out.error);
     const slug = sku.toLowerCase();
-    let v = 1;
-    while (existsSync(`public/contacts/${client}/${slug}/v${v}.webp`)) v++; // published files are cached for a year
+    // past any version this lens ever had (published files are cached for a year; git remembers deleted ones)
+    let v = Math.max(0, ...pastVersions(`public/contacts/${client}/${slug}`)) + 1;
+    while (existsSync(`public/contacts/${client}/${slug}/v${v}.webp`)) v++;
     const file = `public/contacts/${client}/${slug}/v${v}.webp`;
     mkdirSync(`public/contacts/${client}/${slug}`, { recursive: true });
     writeFileSync(file, Buffer.from(out.png));

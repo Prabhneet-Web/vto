@@ -348,8 +348,10 @@ function setPd(mm: number) {
 }
 
 function showFit() {
-  $('fit').hidden = !(faceMm && frame);
-  if (faceMm && frame) {
+  // Only from a printed size: an assumed one can be a few mm off per lens, and the badge would say so with confidence.
+  const known = frame && !frame.size.assumed;
+  $('fit').hidden = !(faceMm && known);
+  if (faceMm && frame && known) {
     const band = fitBand(frame.size.total, faceMm);
     $('fit').textContent = FIT_TEXT[band];
     $('fit').dataset.band = band;

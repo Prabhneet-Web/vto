@@ -11,7 +11,7 @@ Send one row per frame, with information you already have on your product pages:
 | ACME-101 | Ava round | 49-21-145 | metal | https://yourshop.com/images/ava-front.jpg | https://yourshop.com/images/ava-arm.jpg |
 | ACME-102 | Milo square | 54-18-145 | acetate | https://yourshop.com/images/milo-front.jpg | |
 
-- **size** is printed on the inside of the arm: lens width, bridge, arm length in mm.
+- **size** is printed on the inside of the arm: lens width, bridge, arm length in mm. Without it we assume a typical size, and the "fit for your face" badge stays off for that frame (an assumed size can be a few mm out).
 - **material** is `acetate` (plastic) or `metal`.
 - **photo** is a link to (or a file of) your **straight-on front photo**, the frame facing the camera on a plain white or light background, arms open. Most shops already have one; Shopify and similar exports include the image links.
 - **side** (optional) is a photo of one arm from the outside, hinge on the left, on a plain background. We use it for the arm's real shape and colours; without it the arm is a standard one in the frame's colour.

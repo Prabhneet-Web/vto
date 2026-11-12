@@ -9,6 +9,15 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
+/** Version numbers (vN.*) ever committed under a folder, deleted files included. */
+const pastVersions = (dir) => {
+  try {
+    return [...execFileSync('git', ['log', '--all', '--format=', '--name-only', '--', dir], { encoding: 'utf8' }).matchAll(/\/v(\d+)\.\w+$/gm)].map((m) => Number(m[1]));
+  } catch {
+    return []; // not a git checkout: the files on disk are all there is
+  }
+};
+
 const [client, csvFile] = process.argv.slice(2);
 const configFile = `data/clients/${client}.json`;
 if (!client || !csvFile || !existsSync(configFile)) {
@@ -50,15 +59,17 @@ for (const row of rows) {
     };
     const file = await fetched(photo, 'front');
     const sideFile = side ? await fetched(side, 'side') : '';
-    let v = 1;
-    while (existsSync(`public/frames/${slug}/v${v}.glb`)) v++; // a new version: published files are cached for a year
+    // A new version, past any this product ever had: published files are cached by browsers for a year, so a reused
+    // name (after files were deleted, say) would keep showing the old model. Git remembers every one.
+    let v = Math.max(0, ...pastVersions(`public/frames/${slug}`)) + 1;
+    while (existsSync(`public/frames/${slug}/v${v}.glb`)) v++;
     const glb = `public/frames/${slug}/v${v}.glb`;
     const log = execFileSync('node', ['tools/photo-to-frame.mjs', file, size, material || 'acetate', glb, ...(sideFile ? [sideFile] : [])], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     const front = Number(log.match(/front ([\d.]+) mm wide/)?.[1]);
     const [lens, bridge, temple] = size.split('-').map(Number);
     built.push({ glb, entry: {
       sku, name: name || sku, glb: glb.slice('public'.length), poster: glb.slice('public'.length).replace(/\.glb$/, '.png'),
-      size: { lens, bridge, temple, total: Math.round(front || lens * 2 + bridge + 10) },
+      size: { lens, bridge, temple, total: Math.round(front || lens * 2 + bridge + 10), ...(/assumed/i.test(col(row, 'note')) && { assumed: true }) },
       lenses: log.match(/lenses: (\w+)/) ? [log.match(/lenses: (\w+)/)[1]] : ['clear', 'grey', 'brown', 'mirror'], fit: { offsetCm: [0, 0, 0], tiltDeg: 6 },
     } });
     console.log(`✓ ${sku}: ${glb} (${log.match(/read: .*/)?.[0] ?? ''})`);
