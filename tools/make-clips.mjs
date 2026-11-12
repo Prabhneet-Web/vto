@@ -19,9 +19,12 @@ const FPS = 30;
 const turnYaws = Array.from({ length: FPS * 6 }, (_, i) => (i < FPS ? 0 : 35 * Math.sin((2 * Math.PI * (i - FPS)) / (FPS * 2.5))));
 const laptopFov = 2 * Math.atan((Math.tan((37.5 * Math.PI) / 180) * 720) / Math.hypot(1280, 720)) * (180 / Math.PI);
 const clips = [
-  { out: 'tests/fixtures/turn.mjpeg', w: 720, h: 1280, fov: 63, pos: [0, 3, -42], yaws: turnYaws }, // a little above centre
+  { out: 'tests/fixtures/turn.mjpeg', w: 720, h: 1280, fov: 63, pos: [0, 3, -42], yaws: turnYaws, truth: 'tests/fixtures/turn-eyes.json' }, // a little above centre
   { out: 'tests/fixtures/laptop.mjpeg', w: 1280, h: 720, fov: laptopFov, pos: [0, -2, -55], yaws: Array(FPS * 3).fill(0) }, // camera above the screen
   { out: 'tests/fixtures/below.mjpeg', w: 720, h: 960, fov: 63, pos: [0, 2, -37], pitch: -25, yaws: Array(FPS).fill(0) },
+  // the hard case: phone held well below the face (35°) while the head turns ±40°; truth: the eyes' true image positions
+  { out: 'tests/fixtures/steep.mjpeg', w: 720, h: 1280, fov: 63, pos: [0, 3, -37], pitch: -35, truth: 'tests/fixtures/steep-eyes.json',
+    yaws: Array.from({ length: FPS * 5 }, (_, i) => (i < FPS ? 0 : 40 * Math.sin((2 * Math.PI * (i - FPS)) / (FPS * 3)))) },
 ].filter((c) => !existsSync(c.out));
 // Flat clips, per frame: [tilt (radians, clockwise), crop x, crop y] of a 460×818 crop of the 820×1024 portrait.
 const wave = (t, a, period) => (t < 3 ? 0 : a * Math.sin((2 * Math.PI * (t - 3)) / period));
@@ -93,7 +96,7 @@ for (const clip of flats) {
   console.log(`${clip.out}: ${frames.length} frames`);
 }
 for (const clip of clips) {
-  const frames = await page.evaluate(async ({ positions, index, uv, clip: { w, h, fov, pos, pitch = 0, yaws } }) => {
+  const { frames, eyes } = await page.evaluate(async ({ positions, index, uv, clip: { w, h, fov, pos, pitch = 0, yaws } }) => {
     const THREE = await import('http://clip.local/three.module.js');
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(w, h);
@@ -111,16 +114,22 @@ for (const clip of clips) {
     scene.background = new THREE.Color(0x3a3633);
     scene.add(face);
     const camera = new THREE.PerspectiveCamera(fov, w / h, 1, 1000);
-    const out = [];
+    const out = [], eyes = [];
+    // each eye's centre: the mean of its two corners (canonical vertices = MediaPipe landmarks 33/133, 263/362)
+    const corner = (i) => new THREE.Vector3(positions[3 * i], positions[3 * i + 1], positions[3 * i + 2]);
+    const centres = [[33, 133], [263, 362]].map(([a, b]) => corner(a).add(corner(b)).multiplyScalar(0.5));
     for (const yaw of yaws) {
       face.rotation.y = THREE.MathUtils.degToRad(yaw);
+      face.updateMatrixWorld(true);
       renderer.render(scene, camera);
       out.push(renderer.domElement.toDataURL('image/jpeg', 0.9).split(',')[1]);
+      eyes.push(centres.map((c) => { const p = c.clone().applyMatrix4(face.matrixWorld).project(camera); return [Math.round(((p.x + 1) / 2) * w * 10) / 10, Math.round(((1 - p.y) / 2) * h * 10) / 10]; }));
     }
     renderer.domElement.remove();
-    return out;
+    return { frames: out, eyes };
   }, { positions, index, uv, clip });
   writeFileSync(clip.out, Buffer.concat(frames.map((b64) => Buffer.from(b64, 'base64'))));
+  if (clip.truth) writeFileSync(clip.truth, JSON.stringify(eyes));
   if (clip.yaws === turnYaws) writeFileSync('tests/fixtures/turn-yaw.json', JSON.stringify(turnYaws.map((y) => Math.round(y * 10) / 10)));
   console.log(`${clip.out}: ${frames.length} frames`);
 }

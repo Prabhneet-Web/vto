@@ -215,9 +215,10 @@ function track(image: HTMLCanvasElement | ImageBitmap, w: number, h: number, now
   const result = now === undefined ? tracker.detect(input) : tracker.detectForVideo(input, ++trackNo * 1e6);
   const points = result.faceLandmarks[0]?.map((p) => (bar ? { ...p, y: (p.y * (h + 2 * bar) - bar) / h } : p));
   if (!points) return { points };
-  const [m, shift] = anchorToEyes(result.facialTransformationMatrixes[0].data, toPx(points, w, h), w, h);
+  const raw = result.facialTransformationMatrixes[0].data;
+  const [m, shift] = anchorToEyes(raw, toPx(points, w, h), w, h);
   anchorShift = shift;
-  return { points, m };
+  return { points, m, raw };
 }
 let trackNo = 0;
 let anchorShift = 0; // px the head was moved to sit on the eyes (fit.ts anchorToEyes), for ?stats
@@ -455,11 +456,13 @@ function loop(gen: number) {
   // Every frame shown is tracked, at every quality level: the picture and what's drawn on it always belong together.
   // (Level 2 once tracked every other frame; in between, glasses and lenses sat where the face had been.)
   {
-    const { points, m } = track(camFrame, w, h, now);
+    const { points, m, raw } = track(camFrame, w, h, now);
     win.trackMs += performance.now() - now;
     win.tracked++;
     if (points && m) {
-      lastM = params.has('raw') ? m : steady(m, now);
+      // Steadied first, then pinned to this frame's eyes: the other way round, the steadying's lag pulled the glasses
+      // off the eyes on a turning head (synthetic turn with known eyes: 4.7 px off on average, now 3.8; 3.6 unsteadied).
+      lastM = params.has('raw') ? m : anchorToEyes(steady(raw!, now), toPx(points, w, h), w, h)[0];
       lastSeen = now;
       win.found++;
       win.bridge.push(project(lastM, BRIDGE, w, h)); // steadiness of the glasses, in video pixels
