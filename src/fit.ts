@@ -260,3 +260,37 @@ export function steadyHead(k = STEADY) {
     return mA.compose(p, q, one.set(1, 1, 1)).toArray();
   };
 }
+
+/** Y, Cb, Cr (0–255) of an sRGB pixel. */
+export const ycc = (r: number, g: number, b: number) => [0.299 * r + 0.587 * g + 0.114 * b, 128 - 0.169 * r - 0.331 * g + 0.5 * b, 128 + 0.5 * r - 0.419 * g - 0.081 * b];
+
+/**
+ * This face's skin, from pixels known to be skin (cheeks, nose): a test for "is this pixel skin too?". Skin keeps its
+ * hue in shadow and light, so colour is compared relative to brightness ((Cb−128)/Y, (Cr−128)/Y: unchanged when the
+ * light dims), in a tight band (3 × the spread seen, at least 0.06), and brightness itself in a wide one (0.4–2.2×).
+ * Fabric fails on colour; dark hair, though skin-hued, on brightness.
+ */
+export function skinTest(samples: readonly (readonly number[])[]) {
+  const hue = ([y, cb, cr]: readonly number[]) => [(cb - 128) / Math.max(y, 20), (cr - 128) / Math.max(y, 20)];
+  const h = samples.map(hue);
+  const y0 = median(samples.map((s) => s[0]));
+  const [hb, hr] = [0, 1].map((k) => median(h.map((v) => v[k])));
+  const [tb, tr] = [[0, hb], [1, hr]].map(([k, c]) => Math.max(0.06, 3 * median(h.map((v) => Math.abs(v[k] - c)))));
+  return (p: readonly number[]) => {
+    const [b, r] = hue(p);
+    return p[0] > 0.4 * y0 && p[0] < 2.2 * y0 && Math.abs(b - hb) < tb && Math.abs(r - hr) < tr;
+  };
+}
+
+/**
+ * Where a temple goes into a head covering. path: is the picture skin at points from the hinge back to the ear root;
+ * ear: at points down the upper ear. A visible ear (mostly skin) means bare head or short hair: the temple lies on top
+ * all the way (−1). A covered ear (turban, cap, hair over the ear) means the temple goes inside the covering from
+ * where the covering starts: the first point after which the path is covering all the way back.
+ */
+export function coverStart(path: readonly boolean[], ear: readonly boolean[]): number {
+  if (ear.filter(Boolean).length * 2 >= ear.length) return -1;
+  let k = path.length;
+  while (k > 0 && !path[k - 1]) k--;
+  return k;
+}

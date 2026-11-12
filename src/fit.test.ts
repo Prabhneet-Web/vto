@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { anchorToEyes, cameraElevationDeg, eyeDistanceCm, faceShape, nearPdMm, glassesOnFace, hairDown, steadyHead, faceWidthMm, fitBand, fitScale, median, pdMm, project, tanHalfFov, type P } from './fit';
+import { anchorToEyes, cameraElevationDeg, eyeDistanceCm, faceShape, nearPdMm, glassesOnFace, hairDown, steadyHead, skinTest, coverStart, ycc, faceWidthMm, fitBand, fitScale, median, pdMm, project, tanHalfFov, type P } from './fit';
 
 const W = 1280, H = 720;
 const AHEAD_60CM = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -60, 1]; // head 60 cm in front, facing the camera
@@ -168,4 +168,24 @@ test('steadyHead: tracking noise is averaged, a real turn follows within a few f
   const gap = steadyHead();
   gap(head(0, -40, 0), 0);
   expect(yaw(gap(head(0, -40, 20), 500))).toBeCloseTo(20, 5);
+});
+
+test('skinTest and coverStart: a temple goes into a turban or cap, lies on a visible ear', () => {
+  // cheek skin, light and in shadow; then a black turban, a blue cap, dark hair and the same skin in deep shadow
+  const skin = [[200, 150, 120], [180, 132, 105], [210, 160, 128], [150, 110, 88], [190, 140, 112]].map(([r, g, b]) => ycc(r, g, b));
+  const isSkin = skinTest(skin);
+  expect(skin.every(isSkin)).toBe(true);
+  expect(isSkin(ycc(95, 68, 54))).toBe(true); // skin in shadow: same colour, half as bright
+  expect(isSkin(ycc(25, 25, 28))).toBe(false); // black fabric
+  expect(isSkin(ycc(40, 60, 140))).toBe(false); // blue cap
+  expect(isSkin(ycc(60, 45, 35))).toBe(false); // dark hair: too dark for this skin
+  // turban: skin at the temple, fabric from the 4th point back, ear covered → goes in at point 3
+  const T = true, F = false;
+  expect(coverStart([T, T, T, F, F, F, F, F], [F, F, F, F])).toBe(3);
+  // bare head: ear visible → on top all the way
+  expect(coverStart([T, T, F, T, T, T, F, T], [T, T, F, T])).toBe(-1);
+  // a highlight on the fabric doesn't pull the entry point back: covering is from the last skin point onwards
+  expect(coverStart([T, F, T, F, F, F], [F, F, F])).toBe(3);
+  // covering right from the hinge (cap pulled low)
+  expect(coverStart([F, F, F, F], [F, F])).toBe(0);
 });

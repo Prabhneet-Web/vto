@@ -70,6 +70,7 @@ let lastContact: Contact | undefined;
 let tint: Tint = 'clear';
 
 const view = createScene(canvas, video);
+if (params.has('stats')) Object.assign(window, { vtoView: view }); // for checks on a device and in tests
 let tune: { show(f: Frame | undefined, c: Contact | undefined): void } | undefined;
 if (params.has('tune')) {
   import('./tune').then((m) => {
@@ -403,6 +404,7 @@ function stopCamera() {
 
 async function startLive() {
   $('consent').hidden = $('message').hidden = true;
+  view.forgetCoverings();
   say('Starting the camera…');
   try {
     await Promise.all([startCamera(), getTracker(), catalog]);
@@ -589,6 +591,7 @@ function report(now: number) {
         ? `PD ${pd.toFixed(1)} mm (near${givenPd ? `, from ${givenPd} given` : ''}) · face ${faceMm.toFixed(0)} mm · frame scale ${scale.toFixed(3)} · lenses ${view.lensGapMm.toFixed(0)} mm from the eyes · eyes ${lastM ? eyeDistanceCm(lastM, scale).toFixed(0) : '–'} cm away`
         : 'measuring size: look straight at the camera',
       `jitter (hold still) glasses ${rms(win.bridge).toFixed(2)} px · their size and tilt ${rms(win.tips).toFixed(2)} px · eyes ${rms(win.iris).toFixed(2)} px · anchored ${anchorShift.toFixed(0)} px`,
+      `temples: ${view.coverInfo || 'not checked yet'}`,
       `build ${document.querySelector<HTMLMetaElement>('meta[name="vto-version"]')?.content ?? 'dev'}`,
       `light ${view.light.right}° right · ${view.light.up}° up · hardness ${view.light.hardness.toFixed(2)}`,
     ].join('\n');
@@ -676,6 +679,7 @@ canvas.onpointercancel = () => (drag = swipe = undefined);
 
 async function usePhoto(file: File) {
   stopCamera();
+  view.forgetCoverings();
   closeTurn();
   setMode('photo');
   $('consent').hidden = $('message').hidden = true;
