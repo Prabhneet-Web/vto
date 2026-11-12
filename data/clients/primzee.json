@@ -7,33 +7,10 @@
   "brandColor": "#1a56db",
   "frames": [
     {
-      "sku": "PRZ-FR-02",
-      "name": "Hexagonal",
-      "glb": "/frames/prz-fr-02/v3.glb",
-      "poster": "/frames/prz-fr-02/v3.png",
-      "size": {
-        "lens": 54,
-        "bridge": 21,
-        "temple": 145,
-        "total": 140
-      },
-      "lenses": [
-        "brown"
-      ],
-      "fit": {
-        "offsetCm": [
-          0,
-          0,
-          0
-        ],
-        "tiltDeg": 6
-      }
-    },
-    {
       "sku": "PRZ-FR-05",
       "name": "Square Noir",
-      "glb": "/frames/prz-fr-05/v2.glb",
-      "poster": "/frames/prz-fr-05/v2.png",
+      "glb": "/frames/prz-fr-05/v3.glb",
+      "poster": "/frames/prz-fr-05/v3.png",
       "size": {
         "lens": 52,
         "bridge": 20,
@@ -55,8 +32,8 @@
     {
       "sku": "PRZ-FR-06",
       "name": "Oval Tortoise",
-      "glb": "/frames/prz-fr-06/v2.glb",
-      "poster": "/frames/prz-fr-06/v2.png",
+      "glb": "/frames/prz-fr-06/v3.glb",
+      "poster": "/frames/prz-fr-06/v3.png",
       "size": {
         "lens": 52,
         "bridge": 20,
@@ -78,8 +55,8 @@
     {
       "sku": "PRZ-FR-07",
       "name": "Round Gold",
-      "glb": "/frames/prz-fr-07/v2.glb",
-      "poster": "/frames/prz-fr-07/v2.png",
+      "glb": "/frames/prz-fr-07/v3.glb",
+      "poster": "/frames/prz-fr-07/v3.png",
       "size": {
         "lens": 48,
         "bridge": 21,
@@ -101,8 +78,8 @@
     {
       "sku": "PRZ-FR-08",
       "name": "Aviator Gold",
-      "glb": "/frames/prz-fr-08/v2.glb",
-      "poster": "/frames/prz-fr-08/v2.png",
+      "glb": "/frames/prz-fr-08/v3.glb",
+      "poster": "/frames/prz-fr-08/v3.png",
       "size": {
         "lens": 57,
         "bridge": 15,
@@ -124,8 +101,8 @@
     {
       "sku": "PRZ-FR-09",
       "name": "Rectangle Black",
-      "glb": "/frames/prz-fr-09/v2.glb",
-      "poster": "/frames/prz-fr-09/v2.png",
+      "glb": "/frames/prz-fr-09/v3.glb",
+      "poster": "/frames/prz-fr-09/v3.png",
       "size": {
         "lens": 54,
         "bridge": 17,
@@ -150,8 +127,8 @@
     {
       "sku": "PRZ-FR-10",
       "name": "Cat-Eye Black",
-      "glb": "/frames/prz-fr-10/v2.glb",
-      "poster": "/frames/prz-fr-10/v2.png",
+      "glb": "/frames/prz-fr-10/v3.glb",
+      "poster": "/frames/prz-fr-10/v3.png",
       "size": {
         "lens": 53,
         "bridge": 18,
@@ -176,8 +153,8 @@
     {
       "sku": "PRZ-FR-11",
       "name": "Panto Tortoise",
-      "glb": "/frames/prz-fr-11/v2.glb",
-      "poster": "/frames/prz-fr-11/v2.png",
+      "glb": "/frames/prz-fr-11/v3.glb",
+      "poster": "/frames/prz-fr-11/v3.png",
       "size": {
         "lens": 49,
         "bridge": 21,

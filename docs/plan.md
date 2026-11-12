@@ -300,6 +300,10 @@ Every model passes the same gate: gltf-validator, a check that the named parts a
     - **Arms from a side photo** (optional `side` column in `tools/import-catalog.mjs`): the arm's real outline, bend and colours at the printed length, the ear where it starts to bend.
     - **Lens import** handles a checkerboard "transparent" background.
     - Primzee now has 12 frames (PRZ-FR-01…12, incl. the silver bar frame, which builds with the new edge handling) and 31 lenses (PRZ-CL-25…31 added). Sizes for the 8 frames without a printed size are assumed.
+60. **Placement fixes from the owner's iPhone screenshots; Primzee's frames are exactly the owner's 7** (12 Nov 2026).
+    - Aviators sat ~8 mm low: the builder took the first bar down the middle (an aviator's top bar) as the nose contact. It now takes the lowest bar above the lenses' middles, the real bridge.
+    - Temples pointed up past the ear into the hair: they turned sideways to meet the head but stayed rigid with the tilted front. Each now also tips about its hinge until its ear point is at the ear root's height (`EAR_Y`, a calibration knob: 2.1 cm on the canonical face, ~0.5 cm below the eye line).
+    - Primzee frames: PRZ-FR-05…11 only (Square Noir, Oval Tortoise, Round Gold, Aviator Gold, Rectangle Black, Cat-Eye Black, Panto Tortoise), at v3 (v1 and v2 were published and are cached by browsers for a year).
 
 **Known limits and next steps:**
 - **Photo-built frames** get a standard 5° front curve and standard arms and hinges. They are true to size, outline and colour, but a front photo can't show the real curve or arm design. CAD files or a 3D artist cover those.

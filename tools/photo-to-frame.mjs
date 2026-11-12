@@ -423,11 +423,15 @@ const s = (lensMm + bridgeMm) / (centre(holes[1]) - centre(holes[0])) / 1000; //
 const cx = (holes[0].maxX + holes[1].minX) / 2;
 let cy = (holes[0].cy + holes[1].cy) / 2;
 {
-  const col = Math.round(cx);
-  let y = 0;
-  while (y < h && !fg[y * w + col]) y++;
-  while (y < h && fg[y * w + col]) y++;
-  if (y < h) cy = y; // the first run of frame down the middle is the bridge; its bottom edge is the contact
+  // Down the middle, the bridge is the lowest run of frame that starts above the lenses' middles; its bottom edge
+  // rests on the nose. (The first run alone was an aviator's top bar: the whole frame sat ~8 mm low.)
+  const col = Math.round(cx), mid = cy;
+  for (let y = 0; y < h && y < mid; ) {
+    while (y < h && !fg[y * w + col]) y++;
+    if (y >= mid) break;
+    while (y < h && fg[y * w + col]) y++;
+    if (y < h) cy = y;
+  }
 }
 let [minX, maxX, minY, maxY] = [w, 0, h, 0];
 for (let i = 0; i < w * h; i++) if (fg[i]) [minX, maxX, minY, maxY] = [Math.min(minX, i % w), Math.max(maxX, i % w), Math.min(minY, (i / w) | 0), Math.max(maxY, (i / w) | 0)];

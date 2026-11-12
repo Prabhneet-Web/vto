@@ -178,6 +178,9 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   const toHead = new THREE.Matrix4();
   const v = new THREE.Vector3();
   const EAR_Z = -3.4; // canonical cm: the ear root, ~1 cm behind the tragus contour point (234/454 at z −2.44)
+  // Calibration knob: the ear root's height, where a temple rests (canonical cm). Anatomy puts it level with to ~1 cm
+  // below the outer eye corners (the eye line is at y 2.62).
+  const EAR_Y = 2.1;
   const Y = new THREE.Vector3(0, 1, 0);
   const shellX = (y: number, z: number) => // the head ellipsoid's half-width at height y, depth z
     shell.scale.x * Math.sqrt(Math.max(0, 1 - ((y - shell.position.y) / shell.scale.y) ** 2 - ((z - shell.position.z) / shell.scale.z) ** 2));
@@ -227,6 +230,15 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       const turn = want - Math.atan2(dir.x, -dir.z);
       const axis = Y.clone().applyQuaternion(t.parent!.getWorldQuaternion(new THREE.Quaternion()).invert());
       t.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(axis, -turn)); // +angle about +Y swings −z towards −x
+      // …and tips up or down about the hinge until its ear point is at the ear root's height, as a real temple sits
+      // on the ear. Rigid with the tilted front, temples pointed up past the ear into the hair (owner's screenshots).
+      if (ear) {
+        t.updateMatrixWorld(true);
+        const e = ear.getWorldPosition(new THREE.Vector3());
+        const run = Math.hypot(e.x - hinge.x, e.z - hinge.z);
+        const tip = THREE.MathUtils.clamp(Math.atan2(EAR_Y - hinge.y, run) - Math.atan2(e.y - hinge.y, run), -0.3, 0.3);
+        t.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), tip)); // +angle lifts the back
+      }
     }
   };
   // Temples get their own material copy that hides them:
