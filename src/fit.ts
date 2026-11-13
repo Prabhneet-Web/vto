@@ -224,8 +224,11 @@ const ease = (lo: number, hi: number, x: number) => {
 /** Share of the way to follow a new value, for a low-pass filter at this cutoff (Hz) over a dt-second step. */
 const follow = (cutoffHz: number, dt: number) => 1 / (1 + 1 / (2 * Math.PI * cutoffHz * dt));
 // Calibration knobs, tuned on the owner's iPhone recording (turn shake 2.25° → 0.83° frame to frame, depth 5.7 → 2.3 mm)
-// against the synthetic head turn (at 88°/s the turn trails by 1.3° on average, 2.7° at most).
-export const STEADY = { turnHz: 1, turnPerDeg: 0.05, depthHz: 0.7, depthPerCm: 0.3 };
+// against the synthetic head turn. The turn then trailed by 1.3° on average at 88°/s, which a temple's far end, 10 cm
+// back, shows as ~2–5 mm behind a turning head (a shopper's recording: "the arms lag"): it now follows sooner as soon
+// as the head moves (simulated at that noise, 20–30 fps: shake 0.41 → 0.43°, lag 1.49 → 1.17°). Less lag costs shake
+// with any filter that can't see ahead; one predicting from the turn's speed cut more but overshot 2–3° at each stop.
+export const STEADY = { turnHz: 0.6, turnPerDeg: 0.08, depthHz: 0.7, depthPerCm: 0.3 };
 
 /**
  * The head, held steady: tracking noise is averaged out, real movement passes through. Across the picture the head

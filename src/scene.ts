@@ -191,17 +191,28 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   // sets the goal twice a second; every frame eases towards it, so the temple glides instead of stepping).
   const ears = [{ y: EAR_Y, z: EAR_Z }, { y: EAR_Y, z: EAR_Z }]; // wearer's left, right
   const earGoal = [{ y: EAR_Y, z: EAR_Z }, { y: EAR_Y, z: EAR_Z }];
-  // The last 5 ears found per side (2.5 s): the goal is their median, and moves only by more than 2 mm. Each look
-  // differs by up to ~7 mm (a strand of hair, a beard edge) with the odd 1–2 cm outlier, and a temple following every
-  // one travelled 21 cm up and down the head in 12 s on the owner's recording.
+  // The ears found per side: the goal is the median of the last 7 looks, moving only by more than 2 mm, and once 5
+  // looks agree it's locked, as an ear doesn't move on the head. Each look differs by up to ~7 mm (a strand of hair, a
+  // beard edge, the angle) with the odd 1–2 cm outlier: a temple following every one travelled 21 cm up and down the
+  // head in 12 s on the owner's recording, and one following the median still drifted 8 mm at a time, which read as
+  // lag on a shopper's. Only a lasting change (4 looks in a row over 8 mm away: a cap put on) moves a locked ear.
   const earSeen: { y: number; z: number }[][] = [[], []];
+  const earLocked = [false, false];
   const median = (a: number[]) => [...a].sort((p, q) => p - q)[a.length >> 1];
+  const medianEar = (es: { y: number; z: number }[]) => ({ y: median(es.map((e) => e.y)), z: median(es.map((e) => e.z)) });
   const seeEar = (k: number, ear: { y: number; z: number }) => {
-    const seen = earSeen[k];
+    const seen = earSeen[k], goal = earGoal[k];
     seen.push(ear);
-    if (seen.length > 5) seen.shift();
-    const m = { y: median(seen.map((e) => e.y)), z: median(seen.map((e) => e.z)) };
-    if (Math.hypot(m.y - earGoal[k].y, m.z - earGoal[k].z) > 0.2 || source === still) Object.assign(earGoal[k], m);
+    if (seen.length > 7) seen.shift();
+    if (source === still) return void Object.assign(goal, medianEar(seen));
+    if (!earLocked[k]) {
+      const m = medianEar(seen);
+      if (Math.hypot(m.y - goal.y, m.z - goal.z) > 0.2) Object.assign(goal, m);
+      earLocked[k] = seen.length >= 5;
+      return;
+    }
+    const recent = seen.slice(-4);
+    if (recent.length === 4 && recent.every((e) => Math.hypot(e.y - goal.y, e.z - goal.z) > 0.8)) Object.assign(goal, medianEar(recent));
   };
   // Knob: a temple runs over the top of the ear and bends down this far behind where it rests (cm), into the groove
   // behind the ear. Each frame's own bend (its ear point, from the GLB: where its top edge starts to leave the straight
@@ -660,6 +671,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     if (glassesSeen >= 3) {
       for (const e of earGoal) Object.assign(e, { y: EAR_Y, z: EAR_Z });
       for (const seen of earSeen) seen.length = 0;
+      earLocked.fill(false);
       coverInfo = 'not checked while your own glasses are on';
       coverDots = [];
       return;
@@ -929,6 +941,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       earShown.fill(false);
       for (const e of [...ears, ...earGoal]) Object.assign(e, { y: EAR_Y, z: EAR_Z });
       for (const seen of earSeen) seen.length = 0;
+      earLocked.fill(false);
       templeUniforms.uCoverZ.value.set(-100, -100);
       coverInfo = '';
     },
