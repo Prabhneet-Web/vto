@@ -187,21 +187,64 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   // Knob: where a temple rests, in the crease behind the top of the ear, relative to where the picture shows the ear's
   // top front beside the face outline (fit.ts earInPicture), cm down and back.
   const CREASE = { down: 0, back: 0.6 };
-  // Where each temple rests on the ear (head space): the usual root until the ear is found in the picture (coverTemples).
+  // Where each temple rests on the ear (head space): the usual root until the ear is found in the picture (coverTemples
+  // sets the goal twice a second; every frame eases towards it, so the temple glides instead of stepping).
   const ears = [{ y: EAR_Y, z: EAR_Z }, { y: EAR_Y, z: EAR_Z }]; // wearer's left, right
-  /** Tip a temple about its hinge so its underside crosses depth z at height y (head space). */
-  const aimTemple = (t: THREE.Object3D, { y, z }: { y: number; z: number }) => {
+  const earGoal = [{ y: EAR_Y, z: EAR_Z }, { y: EAR_Y, z: EAR_Z }];
+  // Knob: a temple runs over the top of the ear and bends down this far behind where it rests (cm), into the groove
+  // behind the ear. Each frame's own bend (its ear point, from the GLB: where its top edge starts to leave the straight
+  // line) is moved there, as an optician bends a temple to fit: the middle of the arm shortens or lengthens, the hinge
+  // end and the curved tip keep their shape. The steep part of the curve follows 1–2 cm later, behind the ear.
+  const BEND_BEHIND = 0;
+  // Knob: the tip is cut (dithered, over 1.2 cm) this far past the bend (cm), inside the ear occluder: past it, on a
+  // pose as far off as the owner's iPhone's, the tip floated in the air beside the head (the head's back is as far off
+  // as the ear was).
+  const TIP_KEPT = 1.8;
+  /** Tip a temple about its hinge so its underside crosses depth z at height y (head space). shift: how far its ear
+   * point (the bend) has been moved towards the hinge, in the temple's own units. */
+  const aimTemple = (t: THREE.Object3D, { y, z }: { y: number; z: number }, shift = 0) => {
     const ear = t.getObjectByName(t.name.replace('temple', 'ear'));
     if (!ear) return;
     t.updateMatrixWorld(true);
     const toHead = head.matrixWorld.clone().invert();
     const hinge = t.getWorldPosition(new THREE.Vector3()).applyMatrix4(toHead);
-    const e = ear.getWorldPosition(new THREE.Vector3()).applyMatrix4(toHead);
+    const e = t.localToWorld(ear.position.clone().add(new THREE.Vector3(0, 0, shift))).applyMatrix4(toHead);
     const run = Math.hypot(e.x - hinge.x, e.z - hinge.z);
     const toRoot = (run * (hinge.z - z)) / Math.max(0.5, hinge.z - e.z);
     const tip = THREE.MathUtils.clamp(Math.atan2(y - hinge.y, toRoot) - Math.atan2(e.y - hinge.y, run), -0.3, 0.3);
     t.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), tip)); // +angle lifts the back
     t.updateMatrixWorld(true);
+  };
+  // Behind each ear, an occluder like the ear itself (an ellipsoid: 5.5 cm tall, 4 cm front to back, from just inside
+  // the head to 2 cm out), just under where the temple rests: the bent tip goes behind it, as behind a real ear,
+  // instead of fading out in the air beside it.
+  const earOccluders = [1, -1].map(() => {
+    const o = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), depthOnly);
+    o.renderOrder = -1;
+    o.visible = false;
+    head.add(o);
+    return o;
+  });
+  /** Fit one temple to its ear: move its bend there, aim it, place the ear behind it. */
+  const fitArm = (t: THREE.Object3D, e: { y: number; z: number }) => {
+    const ear = t.getObjectByName(t.name.replace('temple', 'ear'));
+    const k = t.name.endsWith('_L') ? 0 : 1, side = k === 0 ? 1 : -1;
+    let shift = 0;
+    if (ear && ear.parent === t && ear.position.z < 0) {
+      t.updateMatrixWorld(true);
+      const toHead = head.matrixWorld.clone().invert();
+      const hinge = t.getWorldPosition(new THREE.Vector3()).applyMatrix4(toHead);
+      const e0 = ear.getWorldPosition(new THREE.Vector3()).applyMatrix4(toHead);
+      const f = (hinge.z - (e.z - BEND_BEHIND)) / Math.max(0.5, hinge.z - e0.z); // the bend's share of the way back
+      shift = THREE.MathUtils.clamp((1 - f) * -ear.position.z, 0.15 * ear.position.z, -0.3 * ear.position.z);
+    }
+    templeUniforms.uBend.value.setComponent(k, shift);
+    aimTemple(t, e, shift);
+    templeUniforms.uEarCut.value.setComponent(k, e.z - BEND_BEHIND - TIP_KEPT);
+    const [y, z] = [e.y - 2.9, e.z - 1.4];
+    earOccluders[k].position.set(side * (shellX(y, z) + 0.8), y, z);
+    earOccluders[k].scale.set(1.1, 2.75, 2);
+    earOccluders[k].visible = Boolean(ear);
   };
   const Y = new THREE.Vector3(0, 1, 0);
   const shellX = (y: number, z: number) => // the head ellipsoid's half-width at height y, depth z
@@ -254,17 +297,18 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       t.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(axis, -turn)); // +angle about +Y swings −z towards −x
       // …and tips up or down about the hinge until its ear point is at the ear root's height, as a real temple sits
       // on the ear. Rigid with the tilted front, temples pointed up past the ear into the hair (owner's screenshots).
-      aimTemple(t, ears[side > 0 ? 0 : 1]);
+      fitArm(t, ears[side > 0 ? 0 : 1]);
     }
   };
-  // Temples get their own material copy that hides them:
-  //  - behind the ear root, where real temples go behind the ear: faded out over 1.2 cm, not cut off flat;
+  // Temples get their own material copy that bends them to the ear (fitArm) and hides them:
+  //  - behind the ear: the ear occluders; past them (TIP_KEPT), the tip fades out over 1.2 cm;
   //  - under long hair: on a side where hair falls past the ear (fit.ts hairDown), behind the hinge area, wherever the
   //    hair mask says hair, with a dithered soft edge.
   const hairTex = new THREE.DataTexture(new Uint8Array(1), 1, 1, THREE.RedFormat);
   const templeUniforms = {
     uHeadInv: { value: new THREE.Matrix4() },
-    uEarCut: { value: new THREE.Vector2(EAR_Z - 0.3, EAR_Z - 0.3) }, // behind each ear root the temple fades out over 1.2 cm, as it goes behind the ear
+    uEarCut: { value: new THREE.Vector2(EAR_Z - 1.8, EAR_Z - 1.8) }, // head-space depth where a temple's tip fades out (fitArm)
+    uBend: { value: new THREE.Vector2() }, // how far each temple's bend moved towards its hinge (fitArm), temple units
     uHair: { value: hairTex },
     uHairOn: { value: new THREE.Vector2() }, // wearer's left, right
     uCoverZ: { value: new THREE.Vector2(-100, -100) }, // head-space depth where each temple goes into a turban, cap or hair
@@ -286,13 +330,23 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     c.onBeforeCompile = addGrain;
     return c;
   };
-  const templeMaterial = (m: THREE.Material, side: number) => {
+  /** arm: the temple's ear point (its bend) and where the arm starts to shorten, along the temple (its own z), and the
+   * mesh's own vector for one unit of that z; geometry attribute armZ: each vertex's z along the temple. */
+  const templeMaterial = (m: THREE.Material, side: number, arm: { axis: THREE.Vector3; ear: number; mid: number }) => {
     const c = m.clone();
     c.onBeforeCompile = (sh) => {
       addGrain(sh);
-      Object.assign(sh.uniforms, templeUniforms, { uSide: { value: side } });
+      Object.assign(sh.uniforms, templeUniforms, { uSide: { value: side }, uArmAxis: { value: arm.axis }, uArmEarMid: { value: new THREE.Vector2(arm.ear, arm.mid) } });
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform mat4 uHeadInv;\nvarying vec3 vHead;')
+        .replace('#include <common>', '#include <common>\nuniform mat4 uHeadInv;\nuniform vec3 uArmAxis;\nuniform vec2 uArmEarMid, uBend;\nuniform float uSide;\nattribute float armZ;\nvarying vec3 vHead;')
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+  // the bend moved d towards the hinge: the middle shortens, the tip moves with it, the hinge end stays
+  float d = uSide > 0.0 ? uBend.x : uBend.y, zE = uArmEarMid.x, zA = uArmEarMid.y;
+  float zn = armZ >= zA ? armZ : armZ > zE ? zA + (armZ - zA) * (zA - zE - d) / (zA - zE) : armZ + d;
+  transformed += uArmAxis * (zn - armZ);`,
+        )
         .replace('#include <project_vertex>', '#include <project_vertex>\nvHead = (uHeadInv * modelMatrix * vec4(transformed, 1.0)).xyz;');
       sh.fragmentShader = sh.fragmentShader
         .replace(
@@ -303,7 +357,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
           'void main() {',
           `void main() {
   float earDither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-  if (vHead.z < (uSide > 0.0 ? uEarCut.x : uEarCut.y) - 1.2 * earDither) discard; // a dithered fade, not a cut end hanging in the air
+  if (vHead.z < (uSide > 0.0 ? uEarCut.x : uEarCut.y) - 1.2 * earDither) discard; // a dithered fade, not a cut end
   if (vHead.z < (uSide > 0.0 ? uCoverZ.x : uCoverZ.y) - 0.5 * earDither) discard; // inside a turban, cap or hair
   if ((uSide > 0.0 ? uHairOn.x : uHairOn.y) > 0.5 && vHead.z < uHairZ) {
     // Where this point of the temple was in the picture the hair mask came from: the mask follows the head between
@@ -615,11 +669,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       // a face seen straight on from below it pointed the temple straight down the cheek (owner's iPhone).
       const facing = new THREE.Vector3(side, 0, 0).applyMatrix3(toCamera).normalize().z; // sine of the turn towards the camera
       if (facing < 0.2) {
-        const e = ears[k];
-        e.y += (EAR_Y - e.y) * 0.5;
-        e.z += (EAR_Z - e.z) * 0.5;
-        aimTemple(t, e);
-        templeUniforms.uEarCut.value.setComponent(k, e.z - 0.3);
+        Object.assign(earGoal[k], { y: EAR_Y, z: EAR_Z });
         continue;
       }
       const root = new THREE.Vector3(side * (shellX(EAR_Y, EAR_Z) + 0.2), EAR_Y, EAR_Z);
@@ -646,25 +696,20 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       const onEar = Boolean(ear) || found === 'bare';
       // on the ear: the temple rests on it, then fades behind it; covered: it goes inside the covering
       const start = onEar ? -1 : coverStart(path.map((q) => at(q) ?? false));
-      if (ear) {
-        const e = ears[k], ease = source === still ? 1 : 0.6; // live: eased, no jumps; a photo: one look decides
-        e.y += (ear.y - e.y) * ease;
-        e.z += (ear.z - e.z) * ease;
-        aimTemple(t, e);
-        templeUniforms.uEarCut.value.setComponent(k, e.z - 0.3);
-      }
+      if (ear) Object.assign(earGoal[k], ear);
       coverVotes[k] = THREE.MathUtils.clamp(coverVotes[k] + (start >= 0 ? 1 : -1), -2, 2);
       earShown[k] = onEar;
       if (onEar) templeUniforms.uHairOn.value.setComponent(k, 0);
       const z = coverVotes[k] > 0 ? (start >= 0 ? (start < path.length ? path[start].z : EAR_Z) : templeUniforms.uCoverZ.value.getComponent(k)) : -100;
       templeUniforms.uCoverZ.value.setComponent(k, z);
       const mm = (v: number) => `${v >= 0 ? '+' : ''}${(v * 10).toFixed(0)}`;
-      info.push(`${side > 0 ? 'left' : 'right'} ${z > -50 ? `inside a covering from ${(hinge.z - z).toFixed(1)} cm` : `on the ear (${mm(ears[k].y - EAR_Y)} mm up, ${mm(EAR_Z - ears[k].z)} mm back)`}`);
+      info.push(`${side > 0 ? 'left' : 'right'} ${z > -50 ? `inside a covering from ${(hinge.z - z).toFixed(1)} cm` : `on the ear (${mm(earGoal[k].y - EAR_Y)} mm up, ${mm(EAR_Z - earGoal[k].z)} mm back)`}`);
     }
     if (info.length) coverInfo = info.join(', ');
     coverDots = dots;
   };
 
+  let renderedAt = 0;
   const render = (now = performance.now()) => {
     const [w, h] = sizeOf(source);
     if (!w || !h) return; // video between streams (quality change)
@@ -677,6 +722,16 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     }
     if (source !== still && !(source instanceof HTMLVideoElement)) (scene.background as THREE.Texture).needsUpdate = true; // live frame
     matchLight(now, source === still ? 1 : 0.3);
+    // temples glide to where the ear was last found (~0.3 s), a photo's at once
+    const glide = source === still ? 1 : 1 - Math.exp(-Math.min(0.2, (now - renderedAt) / 1000) / 0.3);
+    renderedAt = now;
+    if (head.visible) for (const t of glasses.children[0]?.children ?? []) {
+      if (!/^temple_[LR]$/.test(t.name)) continue;
+      const k = t.name.endsWith('_L') ? 0 : 1;
+      ears[k].y += (earGoal[k].y - ears[k].y) * glide;
+      ears[k].z += (earGoal[k].z - ears[k].z) * glide;
+      fitArm(t, ears[k]);
+    }
     templeUniforms.uHeadInv.value.copy(head.matrix).invert();
     grain.uSeed.value = Math.random() * 1000;
     if (rx && head.visible) aimLenses();
@@ -706,13 +761,25 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
         lens.add(glare, refract);
         lens.userData.refract = refract;
       }
+      frame.updateMatrixWorld(true);
       frame.traverse((o) => {
         o.castShadow = o instanceof THREE.Mesh && !o.userData.glass && !o.parent?.userData.glass;
         let t: THREE.Object3D | null = o;
         while (t && !/^temple_[LR]$/.test(t.name)) t = t.parent;
         if (!(o instanceof THREE.Mesh) || o.userData.glass || o.parent?.userData.glass || o.userData.patched) return;
         o.userData.patched = true; // frames stay cached: patch each part's material once
-        o.material = t ? templeMaterial(o.material, t.name.endsWith('_L') ? 1 : -1) : grainMaterial(o.material);
+        if (!t) return void (o.material = grainMaterial(o.material));
+        // Each vertex's distance along the temple (its own z, per the GLB contract: the arm runs back along −z from
+        // the hinge), for bending it to the ear in the shader.
+        const rel = t.matrixWorld.clone().invert().multiply(o.matrixWorld); // mesh → temple
+        const pos = o.geometry.getAttribute('position');
+        if (!o.geometry.getAttribute('armZ')) {
+          o.geometry.setAttribute('armZ', new THREE.BufferAttribute(Float32Array.from({ length: pos.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(rel).z), 1));
+        }
+        const ear = t.getObjectByName(t.name.replace('temple', 'ear'));
+        const earZ = ear?.parent === t && ear.position.z < 0 ? ear.position.z : -1e6; // none: never bent
+        const axis = new THREE.Vector3(0, 0, 1).applyMatrix3(new THREE.Matrix3().setFromMatrix4(rel.clone().invert()));
+        o.material = templeMaterial(o.material, t.name.endsWith('_L') ? 1 : -1, { axis, ear: earZ, mid: earZ * 0.45 });
       });
       glasses.clear();
       glasses.add(frame);
@@ -837,8 +904,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     forgetCoverings() {
       coverVotes.fill(0);
       earShown.fill(false);
-      for (const e of ears) Object.assign(e, { y: EAR_Y, z: EAR_Z });
-      templeUniforms.uEarCut.value.set(EAR_Z - 0.3, EAR_Z - 0.3);
+      for (const e of [...ears, ...earGoal]) Object.assign(e, { y: EAR_Y, z: EAR_Z });
       templeUniforms.uCoverZ.value.set(-100, -100);
       coverInfo = '';
     },

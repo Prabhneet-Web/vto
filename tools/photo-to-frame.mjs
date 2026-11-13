@@ -14,6 +14,7 @@ import { Document, NodeIO } from '@gltf-transform/core';
 import { KHRMaterialsClearcoat } from '@gltf-transform/extensions';
 import { chromium } from '@playwright/test';
 import * as THREE from 'three';
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { formK, formZ, wrap } from './face-form.mjs';
 import { png } from './png.mjs';
 
@@ -590,20 +591,31 @@ if (side) {
   const P = ([x, y]) => [(x - ax0) * m, (hy - y) * m];
   const outline = simplify([...run.map(([x, t]) => [x, t]), ...[...run].reverse().map(([x, , b]) => [x, b])], 0.6).map(P);
   const thick = metal ? 0.0018 : 0.0035; // across the arm, which a side photo can't show
-  const g = new THREE.ExtrudeGeometry(new THREE.Shape(outline.map(([a, b]) => new THREE.Vector2(a, b))), { depth: thick, bevelEnabled: true, bevelThickness: 0.0004, bevelSize: 0.0004, bevelOffset: -0.0004, bevelSegments: 2, curveSegments: 1 });
-  const uvs = g.attributes.uv;
+  // Rounded like a real temple, not a slab with square edges: its edges round off over most of its thickness (up to a
+  // third of its thinnest height), 4 steps shaded smoothly, so light rolls over them.
+  const minH = Math.min(...run.map(([, t, b]) => (b - t) * m));
+  const bev = Math.min(thick * 0.42, minH * 0.33);
+  const core = thick - 2 * bev; // the flat-sided middle of its thickness
+  let g = new THREE.ExtrudeGeometry(new THREE.Shape(outline.map(([a, b]) => new THREE.Vector2(a, b))), { depth: core, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelOffset: -bev, bevelSegments: 4, curveSegments: 1 });
+  g = g.index ? g.toNonIndexed() : g;
+  const [gp, uvs] = [g.attributes.position, g.attributes.uv];
   // (a few pixels inside the edge: the arm's top and bottom faces would otherwise stretch its highlight line along it)
   const edges = new Map(run.map(([x, t, b]) => [x, [t, b]]));
-  for (let i = 0; i < uvs.count; i++) {
-    const x = Math.min(ax1, Math.max(ax0, Math.round(ax0 + g.attributes.position.getX(i) / m)));
-    const [t, b] = edges.get(x) ?? [0, sh];
-    const inset = Math.min(4, (b - t) / 4);
-    // The arm's narrow top and bottom faces (vertices between the two flat sides) take its middle colour: the photo's
-    // edge pixel stretched along them showed as grey streaks from the front.
-    const z = g.attributes.position.getZ(i), side = z <= -0.0004 + 1e-6 || z >= thick + 0.0004 - 1e-6;
-    uvs.setXY(i, x / sw, (side ? Math.min(b - inset, Math.max(t + inset, hy - g.attributes.position.getY(i) / m)) : (t + b) / 2) / sh);
+  const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  for (let i = 0; i < uvs.count; i += 3) {
+    // The faces looking sideways (the flat sides and their rounded edges) show the photo; the narrow band along the
+    // top and bottom takes the arm's middle colour: the photo's edge pixel stretched along it showed as grey streaks.
+    a.fromBufferAttribute(gp, i), b.fromBufferAttribute(gp, i + 1), c.fromBufferAttribute(gp, i + 2);
+    const facing = Math.abs(b.clone().sub(a).cross(c.clone().sub(a)).normalize().z) > 0.25;
+    for (let j = i; j < i + 3; j++) {
+      const x = Math.min(ax1, Math.max(ax0, Math.round(ax0 + gp.getX(j) / m)));
+      const [t, bt] = edges.get(x) ?? [0, sh];
+      const inset = Math.min(4, (bt - t) / 4);
+      uvs.setXY(j, x / sw, (facing ? Math.min(bt - inset, Math.max(t + inset, hy - gp.getY(j) / m)) : (t + bt) / 2) / sh);
+    }
   }
-  arm = g.translate(0, 0, -thick / 2).rotateY(Math.PI / 2).translate(0, 0, -0.002); // along the photo → back along -Z
+  g = toCreasedNormals(g, THREE.MathUtils.degToRad(50));
+  arm = g.translate(0, 0, -core / 2).rotateY(Math.PI / 2).translate(0, 0, -0.002); // along the photo → back along -Z
   // the ear: where the arm starts to bend down (its top edge leaves the straight line of its first half by 2 mm)
   const half = run.filter(([x]) => x < ax0 + 0.5 * (ax1 - ax0));
   const slope = (half.at(-1)[1] - half[0][1]) / (half.at(-1)[0] - half[0][0] || 1);
