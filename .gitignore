@@ -14,3 +14,5 @@ tests/fixtures/below.mjpeg
 tests/fixtures/steep.mjpeg
 tests/fixtures/steep-eyes.json
 tests/fixtures/turn-eyes.json
+tests/fixtures/angles.json
+tests/fixtures/angle_*.jpg

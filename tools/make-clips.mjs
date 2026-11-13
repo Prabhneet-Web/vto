@@ -11,6 +11,8 @@
 //  - tests/fixtures/laptop.mjpeg: laptop webcam, 1280×720 with a 75° diagonal view, 55 cm, still (3 s).
 //  - tests/fixtures/below.mjpeg: phone held low, 720×960 (4:3 sensor), 37 cm, the face seen 25° from below (1 s):
 //    lenses then mirror the room in front of and above the face, where a studio light once showed as a white square.
+//  - tests/fixtures/angle_<yaw>_<pitch>_<roll>.jpg + angles.json: stills at the angles shoppers turn to (phone selfie,
+//    40 cm), with the eyes' true image positions: placement must hold at each.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
@@ -26,13 +28,16 @@ const clips = [
   { out: 'tests/fixtures/steep.mjpeg', w: 720, h: 1280, fov: 63, pos: [0, 3, -37], pitch: -35, truth: 'tests/fixtures/steep-eyes.json',
     yaws: Array.from({ length: FPS * 5 }, (_, i) => (i < FPS ? 0 : 40 * Math.sin((2 * Math.PI * (i - FPS)) / (FPS * 3)))) },
 ].filter((c) => !existsSync(c.out));
+// degrees: turned (+ = the face's left towards the camera), tilted (− = seen from below), leaning
+const ANGLES = [[0, 0, 0], [-30, 0, 0], [30, 0, 0], [45, 0, 0], [0, -20, 0], [-30, -20, 0], [0, 15, 0], [0, 0, 20]];
+const anglesDone = existsSync('tests/fixtures/angles.json');
 // Flat clips, per frame: [tilt (radians, clockwise), crop x, crop y] of a 460×818 crop of the 820×1024 portrait.
 const wave = (t, a, period) => (t < 3 ? 0 : a * Math.sin((2 * Math.PI * (t - 3)) / period));
 const flats = [
   { out: 'tests/fixtures/clip.mjpeg', noise: 0, moves: Array.from({ length: FPS * 9 }, (_, i) => i / FPS).map((t) => [wave(t, 0.12, 3), 170 + wave(t, 25, 2.5), 15 + wave(t, 15, 2)]) },
   { out: 'tests/fixtures/still.mjpeg', noise: 8, moves: Array(FPS * 3).fill([0, 170, 15]) },
 ].filter((c) => !existsSync(c.out));
-if (!clips.length && !flats.length) process.exit(0);
+if (!clips.length && !flats.length && anglesDone) process.exit(0);
 
 const OBJ = 'https://raw.githubusercontent.com/google-ai-edge/mediapipe/29d3038de5e0532868b2e982ce3d5b5c9757c8f7/mediapipe/modules/face_geometry/data/canonical_face_model.obj';
 const LANDMARKS = 'https://storage.googleapis.com/mediapipe-assets/portrait_expected_face_landmarks_with_attention.pbtxt';
@@ -132,5 +137,38 @@ for (const clip of clips) {
   if (clip.truth) writeFileSync(clip.truth, JSON.stringify(eyes));
   if (clip.yaws === turnYaws) writeFileSync('tests/fixtures/turn-yaw.json', JSON.stringify(turnYaws.map((y) => Math.round(y * 10) / 10)));
   console.log(`${clip.out}: ${frames.length} frames`);
+}
+if (!anglesDone) {
+  const shots = await page.evaluate(async ({ positions, index, uv, angles }) => {
+    const THREE = await import('http://clip.local/three.module.js');
+    const [w, h] = [720, 1280];
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(w, h);
+    document.body.append(renderer.domElement);
+    const map = await new THREE.TextureLoader().loadAsync('http://clip.local/portrait.jpg');
+    map.colorSpace = THREE.SRGBColorSpace;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(index);
+    const face = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide }));
+    face.position.set(0, 3, -40);
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x3a3633);
+    scene.add(face);
+    const camera = new THREE.PerspectiveCamera(63, w / h, 1, 1000);
+    const corner = (i) => new THREE.Vector3(positions[3 * i], positions[3 * i + 1], positions[3 * i + 2]);
+    const centres = [[33, 133], [263, 362]].map(([a, b]) => corner(a).add(corner(b)).multiplyScalar(0.5));
+    return angles.map(([yaw, pitch, roll]) => {
+      face.rotation.set(...[pitch, yaw, roll].map((d) => THREE.MathUtils.degToRad(d)), 'YXZ');
+      face.updateMatrixWorld(true);
+      renderer.render(scene, camera);
+      const eyes = centres.map((c) => { const p = c.clone().applyMatrix4(face.matrixWorld).project(camera); return [Math.round(((p.x + 1) / 2) * w * 10) / 10, Math.round(((1 - p.y) / 2) * h * 10) / 10]; });
+      return { yaw, pitch, roll, eyes, jpg: renderer.domElement.toDataURL('image/jpeg', 0.92).split(',')[1] };
+    });
+  }, { positions, index, uv, angles: ANGLES });
+  for (const s of shots) writeFileSync(`tests/fixtures/angle_${s.yaw}_${s.pitch}_${s.roll}.jpg`, Buffer.from(s.jpg, 'base64'));
+  writeFileSync('tests/fixtures/angles.json', JSON.stringify(shots.map(({ jpg, ...s }) => s)));
+  console.log(`tests/fixtures/angles.json: ${shots.length} stills`);
 }
 await browser.close();

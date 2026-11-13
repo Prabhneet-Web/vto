@@ -962,6 +962,17 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     get coverDots() {
       return coverDots;
     },
+    /** Where the glasses' eyes are drawn on the picture (0–1): the canonical eye centres (corners 33/133, 263/362)
+     * through the head matrix, for the angle checks. */
+    get eyesDrawn() {
+      if (!canonical || !head.visible) return null;
+      head.updateMatrixWorld(true);
+      return [[33, 133], [263, 362]].map(([a, b]) => {
+        const c = new THREE.Vector3().fromArray(canonical!, a * 3).add(new THREE.Vector3().fromArray(canonical!, b * 3)).multiplyScalar(0.5);
+        const p = c.applyMatrix4(head.matrixWorld).project(camera);
+        return [(p.x + 1) / 2, (1 - p.y) / 2];
+      });
+    },
     /** Each temple's resting point on the ear (head space, cm) and its hinge and bend on the picture (0–1), for ?stats
      * and the smoothness check. */
     get templeEnds() {
