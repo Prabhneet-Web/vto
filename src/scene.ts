@@ -191,6 +191,18 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   // sets the goal twice a second; every frame eases towards it, so the temple glides instead of stepping).
   const ears = [{ y: EAR_Y, z: EAR_Z }, { y: EAR_Y, z: EAR_Z }]; // wearer's left, right
   const earGoal = [{ y: EAR_Y, z: EAR_Z }, { y: EAR_Y, z: EAR_Z }];
+  // The last 5 ears found per side (2.5 s): the goal is their median, and moves only by more than 2 mm. Each look
+  // differs by up to ~7 mm (a strand of hair, a beard edge) with the odd 1–2 cm outlier, and a temple following every
+  // one travelled 21 cm up and down the head in 12 s on the owner's recording.
+  const earSeen: { y: number; z: number }[][] = [[], []];
+  const median = (a: number[]) => [...a].sort((p, q) => p - q)[a.length >> 1];
+  const seeEar = (k: number, ear: { y: number; z: number }) => {
+    const seen = earSeen[k];
+    seen.push(ear);
+    if (seen.length > 5) seen.shift();
+    const m = { y: median(seen.map((e) => e.y)), z: median(seen.map((e) => e.z)) };
+    if (Math.hypot(m.y - earGoal[k].y, m.z - earGoal[k].z) > 0.2 || source === still) Object.assign(earGoal[k], m);
+  };
   // Knob: a temple runs over the top of the ear and bends down this far behind where it rests (cm), into the groove
   // behind the ear. Each frame's own bend (its ear point, from the GLB: where its top edge starts to leave the straight
   // line) is moved there, as an optician bends a temple to fit: the middle of the arm shortens or lengthens, the hinge
@@ -664,14 +676,10 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       const side = hinge.x < 0 ? -1 : 1, k = side > 0 ? 0 : 1;
       // Only decided while this side of the head faces the camera (turned ≥ ~12° towards it): seen straight on, the
       // ear is a sliver at the head's edge and a centimetre either way lands on cheek, hair or background (7 real
-      // photos); then the temples barely show anyway. A covering decision holds while facing front again (a covering
-      // stays); where the ear was found doesn't: it makes up for the tracker's error at that angle, and carried over to
-      // a face seen straight on from below it pointed the temple straight down the cheek (owner's iPhone).
+      // photos); then the temples barely show anyway. Both decisions hold while facing front again: a covering stays,
+      // and so does the ear (resetting it on every turn slid the temple 2.5 cm up the head and back).
       const facing = new THREE.Vector3(side, 0, 0).applyMatrix3(toCamera).normalize().z; // sine of the turn towards the camera
-      if (facing < 0.2) {
-        Object.assign(earGoal[k], { y: EAR_Y, z: EAR_Z });
-        continue;
-      }
+      if (facing < 0.2) continue;
       const root = new THREE.Vector3(side * (shellX(EAR_Y, EAR_Z) + 0.2), EAR_Y, EAR_Z);
       const path = Array.from({ length: 12 }, (_, i) => hinge.clone().lerp(root, 0.15 + (0.85 * i) / 11));
       // The ear itself, found in the picture beside MediaPipe's face outline. Not where the head pose and an average
@@ -696,7 +704,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       const onEar = Boolean(ear) || found === 'bare';
       // on the ear: the temple rests on it, then fades behind it; covered: it goes inside the covering
       const start = onEar ? -1 : coverStart(path.map((q) => at(q) ?? false));
-      if (ear) Object.assign(earGoal[k], ear);
+      if (ear) seeEar(k, ear);
       coverVotes[k] = THREE.MathUtils.clamp(coverVotes[k] + (start >= 0 ? 1 : -1), -2, 2);
       earShown[k] = onEar;
       if (onEar) templeUniforms.uHairOn.value.setComponent(k, 0);
@@ -722,8 +730,8 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     }
     if (source !== still && !(source instanceof HTMLVideoElement)) (scene.background as THREE.Texture).needsUpdate = true; // live frame
     matchLight(now, source === still ? 1 : 0.3);
-    // temples glide to where the ear was last found (~0.3 s), a photo's at once
-    const glide = source === still ? 1 : 1 - Math.exp(-Math.min(0.2, (now - renderedAt) / 1000) / 0.3);
+    // temples glide to where the ear was last found (~0.5 s), a photo's at once
+    const glide = source === still ? 1 : 1 - Math.exp(-Math.min(0.2, (now - renderedAt) / 1000) / 0.5);
     renderedAt = now;
     if (head.visible) for (const t of glasses.children[0]?.children ?? []) {
       if (!/^temple_[LR]$/.test(t.name)) continue;
@@ -905,6 +913,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       coverVotes.fill(0);
       earShown.fill(false);
       for (const e of [...ears, ...earGoal]) Object.assign(e, { y: EAR_Y, z: EAR_Z });
+      for (const seen of earSeen) seen.length = 0;
       templeUniforms.uCoverZ.value.set(-100, -100);
       coverInfo = '';
     },
@@ -937,6 +946,15 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     },
     get coverDots() {
       return coverDots;
+    },
+    /** Each temple's resting point on the ear (head space, cm) and its hinge and bend on the picture (0–1), for ?stats
+     * and the smoothness check. */
+    get templeEnds() {
+      return (glasses.children[0]?.children ?? []).filter((t) => /^temple_[LR]$/.test(t.name)).map((t) => {
+        const k = t.name.endsWith('_L') ? 0 : 1, ear = t.getObjectByName(t.name.replace('temple', 'ear'));
+        const at = (v: THREE.Vector3) => { const c = v.project(camera); return [(c.x + 1) / 2, (1 - c.y) / 2]; };
+        return { k, ear: [ears[k].y, ears[k].z], hinge: at(t.getWorldPosition(new THREE.Vector3())), bend: ear ? at(t.localToWorld(ear.position.clone().add(new THREE.Vector3(0, 0, templeUniforms.uBend.value.getComponent(k))))) : null };
+      });
     },
 
     get lensGapMm() {
