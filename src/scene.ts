@@ -598,12 +598,17 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       const cy = Math.min(crop.height - 1, Math.max(0, Math.round(((y - y0) / (y1 - y0)) * (crop.height - 1))));
       return lumaOf(crop.data, (cy * crop.width + cx) * 4);
     };
-    // Judged only on a face within ~20° of facing the camera: the strips it reads are laid out for a frontal face, and on
-    // a turned head (a real iPhone, Nov 2026: no glasses, head turned ~30°) brows and nose shading passed for a frame.
-    const m = head.matrix.elements, frontal = m[10] / Math.hypot(m[8], m[9], m[10]) > 0.94;
-    const worn = frontal && glassesOnFace(lumaAt, e, w, h);
-    if (source === still) glassesSeen = worn ? 4 : 0; // a photo has no frame-to-frame noise: one look decides
-    else glassesSeen = worn ? Math.min(glassesSeen + 1, 4) : Math.max(glassesSeen - 1, 0);
+    // Judged only on a face turned less than ~20° left or right: the strips it reads are laid out for a frontal face, and
+    // on a turned head (a real iPhone, Nov 2026: no glasses, head turned ~30°) brows and nose shading passed for a frame.
+    // Tilted up or down it may be ~35° (a phone held low, as shoppers do: within 20° in all it never looked). Turned
+    // further, the last judgement holds: glasses don't come off by turning, and their temples fool the ear check.
+    const m = head.matrix.elements, mz = Math.hypot(m[8], m[9], m[10]);
+    const frontal = m[10] > 0 && Math.abs(m[8]) / mz < 0.34 && Math.abs(m[9]) / mz < 0.57;
+    if (frontal) {
+      const worn = glassesOnFace(lumaAt, e, w, h);
+      if (source === still) glassesSeen = worn ? 4 : 0; // a photo has no frame-to-frame noise: one look decides
+      else glassesSeen = worn ? Math.min(glassesSeen + 1, 4) : Math.max(glassesSeen - 1, 0);
+    } else if (source === still) glassesSeen = 0; // a photo turned too far to tell
     if (!skinNormals) {
       const geo = faceMesh.geometry;
       geo.computeVertexNormals();
@@ -649,6 +654,16 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   const coverTemples = (img: Uint8ClampedArray, pw: number, ph: number) => {
     const frame = glasses.children[0];
     if (!eyes || !frame) return;
+    // The shopper's own glasses on: their temples cross the face's edge at cheekbone height, a dark line above skin
+    // that the ear check took for the top of an ear ~2 cm below the usual place (owner's iPhone: our temples bent down
+    // to it while his own ran straight back). Not checked then; temples keep the usual line.
+    if (glassesSeen >= 3) {
+      for (const e of earGoal) Object.assign(e, { y: EAR_Y, z: EAR_Z });
+      for (const seen of earSeen) seen.length = 0;
+      coverInfo = 'not checked while your own glasses are on';
+      coverDots = [];
+      return;
+    }
     const pixel = (x: number, y: number) => {
       const i = (Math.round(y) * pw + Math.round(x)) * 4;
       return ycc(img[i], img[i + 1], img[i + 2]);
