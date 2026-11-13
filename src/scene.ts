@@ -183,12 +183,14 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   // (y 2.66). At z −3.4 (the old value, set from the face outline) temples ended ~1 cm short of the ear in mid-air,
   // and aimed 0.5 cm low they still looked high on the owner's phone only because they were cut before the ear. At
   // y 2.5 they crossed the ear ~1 cm under its top (a shopper's recording; the head scan, 1.1–1.7 cm under its helix):
-  // 3.2 is where the ear check found that shopper's ear.
+  // 3.45 is where temples rest on that shopper's ear found (below), so a side not found rests level with it.
   const EAR_Z = -4.5;
-  const EAR_Y = 3.2;
+  const EAR_Y = 3.45;
   // Knob: where a temple rests, in the crease behind the top of the ear, relative to where the picture shows the ear's
-  // top front beside the face outline (fit.ts earInPicture), cm down and back.
-  const CREASE = { down: 0, back: 0.6 };
+  // top front beside the face outline (fit.ts earInPicture), cm down and back. Up 4.5 mm: the ear is found where it's
+  // 3 samples (0.75 cm) wide, a few mm under its narrow top, and resting there the temple's middle crossed the ear
+  // 5–6 mm under its top in all 6 turns zoomed on that shopper's next recording.
+  const CREASE = { down: -0.45, back: 0.6 };
   // Where each temple rests on the ear (head space): the usual root until the ear is found in the picture (coverTemples
   // sets the goal twice a second; every frame eases towards it, so the temple glides instead of stepping).
   const ears = [{ y: EAR_Y, z: EAR_Z }, { y: EAR_Y, z: EAR_Z }]; // wearer's left, right
