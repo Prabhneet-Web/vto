@@ -631,17 +631,21 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       // canonical point beside the ear's top lands on the ear in the picture, however far off the pose is.
       const found = earInPicture(px, side, skinAt, quietSkin);
       if (found === undefined) continue; // the ear is off the picture: keep what was seen
+      // 'bare': skin all the way down beside the outline, so where the ear starts can't be told (a shaved head; a lit
+      // beard that reads as skin on the small picture checked, owner's iPhone near profile): on the ear, and the
+      // temple keeps aiming where the ear was last found (the usual place if never). Easing back to the usual place
+      // lifted it 1 cm onto a beanie's edge.
       let ear: { y: number; z: number } | undefined;
-      if (found === 'bare') ear = { y: EAR_Y, z: EAR_Z };
-      else if (found !== 'covered') {
+      if (found !== 'bare' && found !== 'covered') {
         const [a, b] = [found.seg, found.seg + 1].map((j) => new THREE.Vector3().fromArray(canonical!, EAR_OUTLINE[side][j] * 3));
         const q = a.lerp(b, found.t);
         // the ear starting further out than the outline (past a beard) is further back: seen at this turn, depth along
         // the side of the head shows foreshortened by its sine
         ear = { y: q.y - CREASE.down, z: q.z - CREASE.back - Math.min(3, found.out / Math.max(facing, 0.35)) };
       }
-      // ear found: the temple rests on it, then fades behind it; not found: the ear is covered, the temple goes inside
-      const start = ear ? -1 : coverStart(path.map((q) => at(q) ?? false));
+      const onEar = Boolean(ear) || found === 'bare';
+      // on the ear: the temple rests on it, then fades behind it; covered: it goes inside the covering
+      const start = onEar ? -1 : coverStart(path.map((q) => at(q) ?? false));
       if (ear) {
         const e = ears[k], ease = source === still ? 1 : 0.6; // live: eased, no jumps; a photo: one look decides
         e.y += (ear.y - e.y) * ease;
@@ -650,8 +654,8 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
         templeUniforms.uEarCut.value.setComponent(k, e.z - 0.3);
       }
       coverVotes[k] = THREE.MathUtils.clamp(coverVotes[k] + (start >= 0 ? 1 : -1), -2, 2);
-      earShown[k] = Boolean(ear);
-      if (ear) templeUniforms.uHairOn.value.setComponent(k, 0);
+      earShown[k] = onEar;
+      if (onEar) templeUniforms.uHairOn.value.setComponent(k, 0);
       const z = coverVotes[k] > 0 ? (start >= 0 ? (start < path.length ? path[start].z : EAR_Z) : templeUniforms.uCoverZ.value.getComponent(k)) : -100;
       templeUniforms.uCoverZ.value.setComponent(k, z);
       const mm = (v: number) => `${v >= 0 ? '+' : ''}${(v * 10).toFixed(0)}`;

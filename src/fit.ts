@@ -376,8 +376,8 @@ export function earInPicture(
   if (rows.filter((r) => r !== undefined).length * 2 < rows.length) return undefined;
   const first = (key: 'ear' | 'any') => rows.findIndex((r, i) => r?.[key] && rows.slice(i + 1, i + 4).filter((q) => q?.[key]).length >= 2);
   const last = lens.length - 1; // a top only from earlobe height down is a lobe (or neck) below a covering
-  const ear = first('ear');
-  if (ear >= 0 && tops[ear].seg < last) return { ...tops[ear], out: rows[ear]!.outEar };
+  const ear = first('ear'); // with something else above it: not a skin-coloured wall filling the far band
+  if (ear >= 0 && tops[ear].seg < last && rows.slice(0, ear).some((r) => r && !r.ear)) return { ...tops[ear], out: rows[ear]!.outEar };
   const top = first('any');
   if (top < 0 || tops[top].seg === last) return 'covered';
   return rows.slice(0, top).some((r) => r && !r.any) ? { ...tops[top], out: rows[top]!.outAny } : 'bare';
