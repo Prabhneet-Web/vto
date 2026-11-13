@@ -70,7 +70,10 @@ let lastContact: Contact | undefined;
 let tint: Tint = 'clear';
 
 const view = createScene(canvas, video);
-if (params.has('stats')) Object.assign(window, { vtoView: view }); // for checks on a device and in tests
+if (params.has('stats')) {
+  Object.assign(window, { vtoView: view }); // for checks on a device and in tests
+  Object.defineProperty(window, 'vtoFrame', { get: () => camFrame }); // the camera frame last tracked and drawn
+}
 let tune: { show(f: Frame | undefined, c: Contact | undefined): void } | undefined;
 if (params.has('tune')) {
   import('./tune').then((m) => {
@@ -149,23 +152,27 @@ const getTracker = () =>
       },
     ));
 
-// Hair over the temples (scene.ts setHair): MediaPipe's hair segmenter (781 KB), loaded during the consent screen
-// right after the face model (starting it mid-session stalled an iPhone for a second), run on every 12th frame at
-// ≤256 px at full quality only, and once on photos.
+// Hair over the temples (scene.ts setHair): MediaPipe's hair segmenter (781 KB), and who is the person and what is
+// background (scene.ts setPerson: selfie segmenter, 250 KB), loaded during the consent screen right after the face
+// model (starting it mid-session stalled an iPhone for a second), run on every 12th frame at ≤256 px at full quality
+// only, and once on photos.
 let hairPromise: Promise<ImageSegmenter> | undefined;
 let hair: ImageSegmenter | undefined;
+let person: ImageSegmenter | undefined;
 const getHair = () =>
   (hairPromise ??= FilesetResolver.forVisionTasks(MP)
     .then((files) =>
-      ImageSegmenter.createFromOptions(files, {
-        baseOptions: { modelAssetPath: `${MP}/hair_segmenter.tflite`, delegate },
-        runningMode: 'VIDEO',
-        outputConfidenceMasks: true,
-        outputCategoryMask: false,
-      }),
+      Promise.all(['hair_segmenter.tflite', 'selfie_segmenter.tflite'].map((model) =>
+        ImageSegmenter.createFromOptions(files, {
+          baseOptions: { modelAssetPath: `${MP}/${model}`, delegate },
+          runningMode: 'VIDEO',
+          outputConfidenceMasks: true,
+          outputCategoryMask: false,
+        }),
+      )),
     )
     .then(
-      (s) => (hair = s),
+      ([h, p]) => ((person = p), (hair = h)),
       (e) => {
         hairPromise = undefined;
         throw e;
@@ -178,6 +185,11 @@ function segmentHair(image: HTMLCanvasElement | ImageBitmap, w: number, h: numbe
   const [sw, sh] = [Math.round(w * k), Math.round(h * k)];
   if (hairIn.width !== sw || hairIn.height !== sh) [hairIn.width, hairIn.height] = [sw, sh];
   hairCtx.drawImage(image, 0, 0, sw, sh);
+  const seen = (r: ImageSegmenterResult) => {
+    const m = r.confidenceMasks?.at(-1); // the person; only valid inside this callback
+    if (m) view.setPerson(m.getAsFloat32Array(), m.width, m.height);
+  };
+  if (person) now === undefined ? person.segment(hairIn, seen) : person.segmentForVideo(hairIn, now, seen);
   const done = (r: ImageSegmenterResult) => {
     const m = r.confidenceMasks?.at(-1); // hair (after background); only valid inside this callback
     if (!m) return;
@@ -409,7 +421,7 @@ async function startLive() {
   try {
     await Promise.all([startCamera(), getTracker(), catalog]);
     await tracker.setOptions({ runningMode: 'VIDEO' });
-    await hair?.setOptions({ runningMode: 'VIDEO' }); // back from a photo
+    await Promise.all([hair, person].map((s) => s?.setOptions({ runningMode: 'VIDEO' }))); // back from a photo
   } catch (e) {
     const name = (e as Error).name;
     if (name === 'NotAllowedError') return fail('Camera access was blocked. Allow the camera in your browser settings, or use a photo instead.', true);
@@ -713,7 +725,7 @@ async function usePhoto(file: File) {
     view.setEyes(points);
     const seg = await getHair().catch(() => undefined);
     if (seg) {
-      await seg.setOptions({ runningMode: 'IMAGE' });
+      await Promise.all([seg, person].map((s) => s?.setOptions({ runningMode: 'IMAGE' })));
       segmentHair(image, image.width, image.height, points, m);
     }
     view.render();

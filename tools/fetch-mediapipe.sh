@@ -51,3 +51,12 @@ if [ ! -f "$D/hair_segmenter.tflite" ]; then
 fi
 echo "2628cf3ce5f695f604cbea2841e00befcaa3624bf80caf3664bef2656d59bf84  $D/hair_segmenter.tflite" | shasum -a 256 -c -s \
   || { rm -f "$D/hair_segmenter.tflite"; echo "hair_segmenter.tflite hash mismatch" >&2; exit 1; }
+
+# Selfie segmenter (person vs background, 250 KB): beside the face, a wall behind the head is neither skin nor a
+# covering, and the ear check must not take it for a turban.
+if [ ! -f "$D/selfie_segmenter.tflite" ]; then
+  curl -sfL -o "$D/selfie_segmenter.tflite" \
+    https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/1/selfie_segmenter.tflite
+fi
+echo "191ac9529ae506ee0beefa6b2c945a172dab9d07d1e802a290a4e4038226658b  $D/selfie_segmenter.tflite" | shasum -a 256 -c -s \
+  || { rm -f "$D/selfie_segmenter.tflite"; echo "selfie_segmenter.tflite hash mismatch" >&2; exit 1; }

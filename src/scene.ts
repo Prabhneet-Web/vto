@@ -660,6 +660,10 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   // An ear seen in the picture can't have hair over it: that temple isn't hidden by the hair mask either (it marks a
   // black patka as hair, and hid temples over the patka and sideburns on the way to a visible ear).
   const earShown = [false, false];
+  // Who is the person in the picture (setPerson): beside the face a wall behind the head is neither skin nor a
+  // covering. Counted as a covering, it cut a short-haired man's temple 4 cm behind the hinge (his ear wasn't in
+  // view at that angle). While masks come in, ears are checked only on a fresh one, which shows this same picture.
+  let personNow: { data: Float32Array; w: number; h: number; at: number } | undefined;
   let coverInfo = '';
   let coverDots: number[][] = []; // ?stats: where the check looked, normalised picture coordinates, and what it saw
   const coverTemples = (img: Uint8ClampedArray, pw: number, ph: number) => {
@@ -681,11 +685,15 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       return ycc(img[i], img[i + 1], img[i + 2]);
     };
     const isSkin = skinTest(COVER_SKIN.map((i) => pixel(eyes![i].x * (pw - 1), eyes![i].y * (ph - 1))));
+    const age = personNow ? performance.now() - personNow.at : Infinity;
+    const pm = personNow && (source === still || age < 150) ? personNow : undefined;
+    if (!pm && age < 1500) return; // masks are coming: wait for one that shows this picture
+    const isPerson = (x: number, y: number) => !pm || pm.data[Math.min(pm.h - 1, Math.round((y / (ph - 1)) * (pm.h - 1))) * pm.w + Math.min(pm.w - 1, Math.round((x / (pw - 1)) * (pm.w - 1)))] >= 0.5;
     head.updateMatrixWorld(true);
     const toHead = head.matrixWorld.clone().invert();
     const dots: number[][] = [];
-    const skinAt = (x: number, y: number, kind = 1) => { // picture px → is it skin there (undefined: off the picture)
-      if (x < 0 || y < 0 || x > pw - 1 || y > ph - 1) return undefined;
+    const skinAt = (x: number, y: number, kind = 1) => { // picture px → is it skin there (undefined: off the picture or the person)
+      if (x < 0 || y < 0 || x > pw - 1 || y > ph - 1 || !isPerson(x, y)) return undefined;
       const skin = isSkin(pixel(x, y));
       dots.push([x / (pw - 1), y / (ph - 1), kind, skin ? 1 : 0]);
       return skin;
@@ -730,7 +738,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       }
       const onEar = Boolean(ear) || found === 'bare';
       // on the ear: the temple rests on it, then fades behind it; covered: it goes inside the covering
-      const start = onEar ? -1 : coverStart(path.map((q) => at(q) ?? false));
+      const start = onEar ? -1 : coverStart(path.map((q) => at(q) ?? true));
       if (ear) seeEar(k, ear);
       coverVotes[k] = THREE.MathUtils.clamp(coverVotes[k] + (start >= 0 ? 1 : -1), -2, 2);
       earShown[k] = onEar;
@@ -854,6 +862,12 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     /** Hair over the temples: a hair-confidence mask (0–1, row-major over the camera image), per side whether hair
      * falls past the ear there (fit.ts hairDown), and the head matrix of the picture it came from. No mask: temples
      * are never hidden by hair. */
+    /** Who is the person in the picture just taken (MediaPipe's selfie segmenter: confidence 0–1, row-major). */
+    setPerson(mask: Float32Array, w: number, h: number) {
+      personNow = { data: Float32Array.from(mask), w, h, at: performance.now() };
+      lightCheckedAt = -Infinity; // check the ears on the next frame, while this mask still shows the picture
+    },
+
     setHair(mask?: Float32Array, w = 1, h = 1, [left, right] = [false, false], headMatrix: ArrayLike<number> = head.matrix.elements) {
       templeUniforms.uHairOn.value.set(mask && left && !earShown[0] ? 1 : 0, mask && right && !earShown[1] ? 1 : 0);
       if (!mask) return;
