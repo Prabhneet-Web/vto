@@ -181,9 +181,11 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   // its eye corners 63 mm apart). Depth: an adult's tragion is ~9.5 cm behind the brow ridge (glabella, here the
   // bridge point at z 5.24), the ear root a few mm behind that. Height: about level with the outer eye corners
   // (y 2.66). At z −3.4 (the old value, set from the face outline) temples ended ~1 cm short of the ear in mid-air,
-  // and aimed 0.5 cm low they still looked high on the owner's phone only because they were cut before the ear.
+  // and aimed 0.5 cm low they still looked high on the owner's phone only because they were cut before the ear. At
+  // y 2.5 they crossed the ear ~1 cm under its top (a shopper's recording; the head scan, 1.1–1.7 cm under its helix):
+  // 3.2 is where the ear check found that shopper's ear.
   const EAR_Z = -4.5;
-  const EAR_Y = 2.5;
+  const EAR_Y = 3.2;
   // Knob: where a temple rests, in the crease behind the top of the ear, relative to where the picture shows the ear's
   // top front beside the face outline (fit.ts earInPicture), cm down and back.
   const CREASE = { down: 0, back: 0.6 };
@@ -204,15 +206,16 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     const seen = earSeen[k], goal = earGoal[k];
     seen.push(ear);
     if (seen.length > 7) seen.shift();
-    if (source === still) return void Object.assign(goal, medianEar(seen));
-    if (!earLocked[k]) {
+    const recent = seen.slice(-4);
+    if (source === still) Object.assign(goal, medianEar(seen));
+    else if (!earLocked[k]) {
       const m = medianEar(seen);
       if (Math.hypot(m.y - goal.y, m.z - goal.z) > 0.2) Object.assign(goal, m);
       earLocked[k] = seen.length >= 5;
-      return;
-    }
-    const recent = seen.slice(-4);
-    if (recent.length === 4 && recent.every((e) => Math.hypot(e.y - goal.y, e.z - goal.z) > 0.8)) Object.assign(goal, medianEar(recent));
+    } else if (recent.length === 4 && recent.every((e) => Math.hypot(e.y - goal.y, e.z - goal.z) > 0.8)) Object.assign(goal, medianEar(recent));
+    // The other ear, not seen yet (turned away, or bare skin around it, so where it starts can't be told): level with
+    // this one, as ears are. The usual place was ~1 cm down the ear on a shopper's phone held low.
+    if (!earSeen[1 - k].length) Object.assign(earGoal[1 - k], goal);
   };
   // Knob: a temple runs over the top of the ear and bends down this far behind where it rests (cm), into the groove
   // behind the ear. Each frame's own bend (its ear point, from the GLB: where its top edge starts to leave the straight
@@ -665,7 +668,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   // view at that angle). While masks come in, ears are checked only on a fresh one, which shows this same picture.
   let personNow: { data: Float32Array; w: number; h: number; at: number } | undefined;
   let coverInfo = '';
-  let coverDots: number[][] = []; // ?stats: where the check looked, normalised picture coordinates, and what it saw
+  let coverDots: number[][] = []; // ?stats: where the check looked, normalised picture coordinates, and what it saw (kind 2: the ear found)
   const coverTemples = (img: Uint8ClampedArray, pw: number, ph: number) => {
     const frame = glasses.children[0];
     if (!eyes || !frame) return;
@@ -734,7 +737,14 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
         const q = a.lerp(b, found.t);
         // the ear starting further out than the outline (past a beard) is further back: seen at this turn, depth along
         // the side of the head shows foreshortened by its sine
-        ear = { y: q.y - CREASE.down, z: q.z - CREASE.back - Math.min(3, found.out / Math.max(facing, 0.35)) };
+        const z = q.z - CREASE.back - Math.min(3, found.out / Math.max(facing, 0.35));
+        // and at that depth, the height that shows on the ear's top row: seen from below (a phone held low, as most
+        // are) a point further back shows lower than the outline's at the same height, and temples aimed at the
+        // outline's height crossed the ear ~1 cm below its top (a shopper's recording)
+        dots.push([found.x / (pw - 1), found.y / (ph - 1), 2, 1]);
+        const row = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyMatrix4(head.matrixWorld).project(camera).y;
+        const dy = (row(q.x, q.y, q.z) - row(root.x, q.y, z)) / (row(root.x, q.y + 1, z) - row(root.x, q.y, z));
+        ear = { y: q.y + THREE.MathUtils.clamp(dy, -2, 2) - CREASE.down, z };
       }
       const onEar = Boolean(ear) || found === 'bare';
       // on the ear: the temple rests on it, then fades behind it; covered: it goes inside the covering
