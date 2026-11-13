@@ -184,9 +184,9 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   // and aimed 0.5 cm low they still looked high on the owner's phone only because they were cut before the ear.
   const EAR_Z = -4.5;
   const EAR_Y = 2.5;
-  // Knob: where a temple rests, in the crease behind the top of the ear, relative to the face outline at the height
-  // where the picture shows the ear starting beside it (fit.ts earInPicture), cm down and back.
-  const CREASE = { down: 0, back: 1 };
+  // Knob: where a temple rests, in the crease behind the top of the ear, relative to where the picture shows the ear's
+  // top front beside the face outline (fit.ts earInPicture), cm down and back.
+  const CREASE = { down: 0, back: 0.6 };
   // Where each temple rests on the ear (head space): the usual root until the ear is found in the picture (coverTemples).
   const ears = [{ y: EAR_Y, z: EAR_Z }, { y: EAR_Y, z: EAR_Z }]; // wearer's left, right
   /** Tip a temple about its hinge so its underside crosses depth z at height y (head space). */
@@ -597,6 +597,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       dots.push([x / (pw - 1), y / (ph - 1), kind, skin ? 1 : 0]);
       return skin;
     };
+    const quietSkin = (x: number, y: number) => x >= 0 && y >= 0 && x <= pw - 1 && y <= ph - 1 && isSkin(pixel(x, y)); // not drawn in ?stats
     const at = (p: THREE.Vector3) => { // head space → the same
       const c = p.clone().applyMatrix4(head.matrixWorld).project(camera);
       return skinAt(((c.x + 1) / 2) * (pw - 1), ((1 - c.y) / 2) * (ph - 1), 0);
@@ -609,8 +610,18 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       const side = hinge.x < 0 ? -1 : 1, k = side > 0 ? 0 : 1;
       // Only decided while this side of the head faces the camera (turned ≥ ~12° towards it): seen straight on, the
       // ear is a sliver at the head's edge and a centimetre either way lands on cheek, hair or background (7 real
-      // photos); then the temples barely show anyway. The decision holds while facing front again (a covering stays).
-      if (new THREE.Vector3(side, 0, 0).applyMatrix3(toCamera).normalize().z < 0.2) continue;
+      // photos); then the temples barely show anyway. A covering decision holds while facing front again (a covering
+      // stays); where the ear was found doesn't: it makes up for the tracker's error at that angle, and carried over to
+      // a face seen straight on from below it pointed the temple straight down the cheek (owner's iPhone).
+      const facing = new THREE.Vector3(side, 0, 0).applyMatrix3(toCamera).normalize().z; // sine of the turn towards the camera
+      if (facing < 0.2) {
+        const e = ears[k];
+        e.y += (EAR_Y - e.y) * 0.5;
+        e.z += (EAR_Z - e.z) * 0.5;
+        aimTemple(t, e);
+        templeUniforms.uEarCut.value.setComponent(k, e.z - 0.3);
+        continue;
+      }
       const root = new THREE.Vector3(side * (shellX(EAR_Y, EAR_Z) + 0.2), EAR_Y, EAR_Z);
       const path = Array.from({ length: 12 }, (_, i) => hinge.clone().lerp(root, 0.15 + (0.85 * i) / 11));
       // The ear itself, found in the picture beside MediaPipe's face outline. Not where the head pose and an average
@@ -618,14 +629,16 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       // aimed there ran into the patka. The outline's points have fixed places on the canonical face, and the pose
       // draws them where MediaPipe found them (within a few mm, owner's photos): a temple aimed at the outline's
       // canonical point beside the ear's top lands on the ear in the picture, however far off the pose is.
-      const found = earInPicture(px, side, skinAt);
+      const found = earInPicture(px, side, skinAt, quietSkin);
       if (found === undefined) continue; // the ear is off the picture: keep what was seen
       let ear: { y: number; z: number } | undefined;
       if (found === 'bare') ear = { y: EAR_Y, z: EAR_Z };
       else if (found !== 'covered') {
         const [a, b] = [found.seg, found.seg + 1].map((j) => new THREE.Vector3().fromArray(canonical!, EAR_OUTLINE[side][j] * 3));
         const q = a.lerp(b, found.t);
-        ear = { y: q.y - CREASE.down, z: q.z - CREASE.back };
+        // the ear starting further out than the outline (past a beard) is further back: seen at this turn, depth along
+        // the side of the head shows foreshortened by its sine
+        ear = { y: q.y - CREASE.down, z: q.z - CREASE.back - Math.min(3, found.out / Math.max(facing, 0.35)) };
       }
       // ear found: the temple rests on it, then fades behind it; not found: the ear is covered, the temple goes inside
       const start = ear ? -1 : coverStart(path.map((q) => at(q) ?? false));

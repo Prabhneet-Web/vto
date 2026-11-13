@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { anchorToEyes, cameraElevationDeg, eyeDistanceCm, faceShape, nearPdMm, glassesOnFace, hairDown, steadyHead, skinTest, coverStart, earInPicture, ycc, faceWidthMm, fitBand, fitScale, median, pdMm, project, tanHalfFov, type P } from './fit';
+import { anchorToEyes, cameraElevationDeg, eyeDistanceCm, faceShape, nearPdMm, glassesOnFace, hairDown, steadyHead, skinTest, coverStart, earInPicture, region, ycc, faceWidthMm, fitBand, fitScale, median, pdMm, project, tanHalfFov, type P } from './fit';
 
 const W = 1280, H = 720;
 const AHEAD_60CM = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -60, 1]; // head 60 cm in front, facing the camera
@@ -188,6 +188,12 @@ test('skinTest and coverStart: a temple goes into a turban or cap, lies on a vis
   expect(coverStart([F, F, F, F])).toBe(0);
 });
 
+test('region: grows through connected pixels only', () => {
+  const inside = (x: number, y: number) => (x < 5 || x > 7) && y >= 0 && y < 10; // two blocks, a gap at x 5–7
+  const r = region([{ x: 1, y: 1 }], inside, { x0: 0, y0: 0, x1: 12, y1: 9 });
+  expect([r(4, 9), r(0, 0), r(8, 3), r(6, 3)]).toEqual([true, true, false, false]);
+});
+
 test('earInPicture: the ear just outside the face outline, below a covering', () => {
   // outline straight down at x 100 from y 100, 20 px per cm; the face (nose bridge) to its right
   const p = Array.from({ length: 478 }, () => ({ x: 300, y: 200 }));
@@ -202,4 +208,12 @@ test('earInPicture: the ear just outside the face outline, below a covering', ()
   expect(earInPicture(p, -1, (x, y) => x >= 70 && x < 100 && y >= 215)).toBe('covered'); // only the lobe, below 93
   expect(earInPicture(p, -1, () => true)).toBe('bare'); // shaved head
   expect(earInPicture(p, -1, () => undefined)).toBeUndefined(); // off the picture
+  // under a beanie: bare temple skin joined to the cheek comes first; the ear, cut off by the beard, below it
+  for (const i of [50, 101, 116, 117, 118, 123, 205]) p[i] = { x: 130, y: 160 };
+  const face = (x: number, y: number) => x >= 100 && x <= 140 && y >= 100 && y <= 300; // inside the outline
+  const temple = (x: number, y: number) => x >= 80 && x < 100 && y >= 100 && y <= 150; // beside it, joined to the face
+  const lowEar = (x: number, y: number) => x >= 60 && x < 80 && y >= 190 && y <= 260; // beard (x 80–100) in front
+  const beanie = earInPicture(p, -1, (x, y) => face(x, y) || temple(x, y) || lowEar(x, y)) as { y: number; out: number };
+  expect(Math.abs(beanie.y - 190)).toBeLessThanOrEqual(5);
+  expect(beanie.out).toBeCloseTo(1.05); // the ear starts ~1 cm out, past the beard
 });

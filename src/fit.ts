@@ -301,37 +301,84 @@ const EAR_OUTLINE_CM = 7.4;
 // on a frontal one (the ear stands out from the head).
 const BESIDE_CM = Array.from({ length: 11 }, (_, i) => 0.3 + 0.25 * i);
 
+// Cheek points on each side: seeds for the face's own skin, which the ear is not part of.
+const CHEEK = { 1: [280, 330, 345, 346, 347, 352, 425], [-1]: [50, 101, 116, 117, 118, 123, 205] } as const;
+
+/** The pixels 4-connected to the seeds through `inside` pixels, within a box (px): a skin region grown from a few points. */
+export function region(seeds: readonly P[], inside: (x: number, y: number) => boolean | undefined, box: { x0: number; y0: number; x1: number; y1: number }) {
+  const [x0, y0] = [Math.floor(box.x0), Math.floor(box.y0)];
+  const [w, h] = [Math.ceil(box.x1) - x0 + 1, Math.ceil(box.y1) - y0 + 1];
+  const mark = new Uint8Array(w * h); // 1 in the region, 2 looked at and not
+  const stack: number[] = [];
+  const visit = (x: number, y: number) => {
+    if (x < x0 || y < y0 || x >= x0 + w || y >= y0 + h || mark[(y - y0) * w + x - x0]) return;
+    const yes = Boolean(inside(x, y));
+    mark[(y - y0) * w + x - x0] = yes ? 1 : 2;
+    if (yes) stack.push(x, y);
+  };
+  for (const q of seeds) visit(Math.round(q.x), Math.round(q.y));
+  while (stack.length) {
+    const y = stack.pop()!, x = stack.pop()!;
+    visit(x + 1, y), visit(x - 1, y), visit(x, y + 1), visit(x, y - 1);
+  }
+  return (x: number, y: number) => {
+    const [X, Y] = [Math.round(x) - x0, Math.round(y) - y0];
+    return X >= 0 && Y >= 0 && X < w && Y < h && mark[Y * w + X] === 1;
+  };
+}
+
 /**
  * The ear in the picture. On a turned head MediaPipe's outline runs down the front of the ear (owner's iPhone and 2
  * other real photos: points 93/132 on its front edge), so the ear is what lies just outside it, whether or not the
  * head pose (or this person's anatomy) puts it there. Walking down the outline 2.5 mm at a time from above the ear,
- * the ear starts where skin fills the band beside it (3 of 11 points out to 2.8 cm, and again in 2 of the next 3 steps; a thin
- * skin-coloured streak, like a tan strap or a lit fabric edge, does not) below hair, a
- * covering or the background. p: video pixels; skin(x, y): is the picture skin there (undefined: off the picture).
- * Returns the ear's top: px (5 mm outside the outline) and where along the outline (segment, 0–1); 'covered': no ear
- * skin beside the outline (turban, cap, long hair), or only from earlobe height down (93/323 onwards: a lobe under a
- * covering, a beard edge, the neck); 'bare': skin from the very top (a shaved or bald head: the ear's top can't be told from the scalp);
- * undefined: too little of it in the picture.
+ * the ear starts where skin fills the band beside it (3 of 11 points out to 2.8 cm, and again in 2 of the next 3
+ * steps; a thin skin-coloured streak, like a tan strap or a lit fabric edge, does not) below hair, a covering or the
+ * background. Skin joined to the face's own (grown from the cheeks) is the temple, not the ear: under a beanie pulled
+ * down to the ear the bare temple came first and the ear, cut off from the face by beard and sideburn, below it
+ * (owner's iPhone). Only where no separate ear shows (an ear joined to a clean-shaven cheek) does any skin count.
+ * p: video pixels; skin(x, y): is the picture skin there (undefined: off the picture); fill: the same, for growing the
+ * face's skin (default: skin).
+ * Returns the ear's top: px (5 mm outside the outline), where along the outline (segment, 0–1) and how far outside it
+ * the ear starts (cm); 'covered': no ear skin beside the outline (turban, cap, long hair), or only from earlobe height
+ * down (93/323 onwards: a lobe under a covering, a beard edge, the neck); 'bare': skin from the very top (a shaved or
+ * bald head: the ear's top can't be told from the scalp); undefined: too little of it in the picture.
  */
-export function earInPicture(p: readonly P[], side: 1 | -1, skin: (x: number, y: number) => boolean | undefined): (P & { seg: number; t: number }) | 'covered' | 'bare' | undefined {
+export function earInPicture(
+  p: readonly P[], side: 1 | -1, skin: (x: number, y: number) => boolean | undefined, fill = skin,
+): (P & { seg: number; t: number; out: number }) | 'covered' | 'bare' | undefined {
   const line = EAR_OUTLINE[side].map((i) => p[i]);
   const lens = line.slice(1).map((b, i) => dist(line[i], b));
   const pxPerCm = lens.reduce((a, b) => a + b, 0) / EAR_OUTLINE_CM;
   if (!(pxPerCm > 0)) return undefined;
-  const rows: (boolean | undefined)[] = [], tops: (P & { seg: number; t: number })[] = [];
+  const cheeks = CHEEK[side].map((i) => p[i]), all = [...line, ...cheeks], m = 3.5 * pxPerCm;
+  const face = region(cheeks, fill, {
+    x0: Math.min(...all.map((q) => q.x)) - m, y0: Math.min(...all.map((q) => q.y)) - m,
+    x1: Math.max(...all.map((q) => q.x)) + m, y1: Math.max(...all.map((q) => q.y)) + m,
+  });
+  type Row = { any: boolean; ear: boolean; outAny: number; outEar: number } | undefined;
+  const rows: Row[] = [], tops: (P & { seg: number; t: number })[] = [];
   lens.forEach((len, i) => {
     const [a, b] = [line[i], line[i + 1]];
     let [nx, ny] = [(a.y - b.y) / len, (b.x - a.x) / len]; // perpendicular, turned away from the nose bridge
     if (nx * (a.x - p[168].x) + ny * (a.y - p[168].y) < 0) [nx, ny] = [-nx, -ny];
     for (let t = 0; t < len; t += pxPerCm / 4) {
       const c = { x: a.x + ((b.x - a.x) * t) / len, y: a.y + ((b.y - a.y) * t) / len };
-      const seen = BESIDE_CM.map((d) => skin(c.x + nx * d * pxPerCm, c.y + ny * d * pxPerCm));
-      rows.push(seen.filter((v) => v === undefined).length > 5 ? undefined : seen.filter(Boolean).length >= 3);
+      const at = BESIDE_CM.map((d) => ({ x: c.x + nx * d * pxPerCm, y: c.y + ny * d * pxPerCm }));
+      const seen = at.map((q) => skin(q.x, q.y));
+      const ear = seen.map((v, j) => Boolean(v) && !face(at[j].x, at[j].y));
+      rows.push(seen.filter((v) => v === undefined).length > 5 ? undefined : {
+        any: seen.filter(Boolean).length >= 3, ear: ear.filter(Boolean).length >= 3,
+        outAny: BESIDE_CM[seen.indexOf(true)], outEar: BESIDE_CM[ear.indexOf(true)],
+      });
       tops.push({ x: c.x + nx * 0.5 * pxPerCm, y: c.y + ny * 0.5 * pxPerCm, seg: i, t: t / len });
     }
   });
   if (rows.filter((r) => r !== undefined).length * 2 < rows.length) return undefined;
-  const top = rows.findIndex((r, i) => r && rows.slice(i + 1, i + 4).filter(Boolean).length >= 2);
-  if (top < 0 || tops[top].seg === lens.length - 1) return 'covered'; // only an earlobe (or neck) below a covering
-  return rows.slice(0, top).includes(false) ? tops[top] : 'bare';
+  const first = (key: 'ear' | 'any') => rows.findIndex((r, i) => r?.[key] && rows.slice(i + 1, i + 4).filter((q) => q?.[key]).length >= 2);
+  const last = lens.length - 1; // a top only from earlobe height down is a lobe (or neck) below a covering
+  const ear = first('ear');
+  if (ear >= 0 && tops[ear].seg < last) return { ...tops[ear], out: rows[ear]!.outEar };
+  const top = first('any');
+  if (top < 0 || tops[top].seg === last) return 'covered';
+  return rows.slice(0, top).some((r) => r && !r.any) ? { ...tops[top], out: rows[top]!.outAny } : 'bare';
 }
