@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { anchorToEyes, cameraElevationDeg, eyeDistanceCm, faceShape, nearPdMm, glassesOnFace, hairDown, steadyHead, skinTest, coverStart, ycc, faceWidthMm, fitBand, fitScale, median, pdMm, project, tanHalfFov, type P } from './fit';
+import { anchorToEyes, cameraElevationDeg, eyeDistanceCm, faceShape, nearPdMm, glassesOnFace, hairDown, steadyHead, skinTest, coverStart, earInPicture, ycc, faceWidthMm, fitBand, fitScale, median, pdMm, project, tanHalfFov, type P } from './fit';
 
 const W = 1280, H = 720;
 const AHEAD_60CM = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -60, 1]; // head 60 cm in front, facing the camera
@@ -181,11 +181,25 @@ test('skinTest and coverStart: a temple goes into a turban or cap, lies on a vis
   expect(isSkin(ycc(60, 45, 35))).toBe(false); // dark hair: too dark for this skin
   // turban: skin at the temple, fabric from the 4th point back, ear covered → goes in at point 3
   const T = true, F = false;
-  expect(coverStart([T, T, T, F, F, F, F, F], [F, F, F, F])).toBe(3);
-  // bare head: ear visible → on top all the way
-  expect(coverStart([T, T, F, T, T, T, F, T], [T, T, F, T])).toBe(-1);
+  expect(coverStart([T, T, T, F, F, F, F, F])).toBe(3);
   // a highlight on the fabric doesn't pull the entry point back: covering is from the last skin point onwards
-  expect(coverStart([T, F, T, F, F, F], [F, F, F])).toBe(3);
+  expect(coverStart([T, F, T, F, F, F])).toBe(3);
   // covering right from the hinge (cap pulled low)
-  expect(coverStart([F, F, F, F], [F, F])).toBe(0);
+  expect(coverStart([F, F, F, F])).toBe(0);
+});
+
+test('earInPicture: the ear just outside the face outline, below a covering', () => {
+  // outline straight down at x 100 from y 100, 20 px per cm; the face (nose bridge) to its right
+  const p = Array.from({ length: 478 }, () => ({ x: 300, y: 200 }));
+  [162, 127, 234, 93, 132].forEach((i, k) => (p[i] = { x: 100, y: 100 + 37 * k }));
+  const ear = (x: number, y: number) => x >= 70 && x < 100 && y >= 180 && y <= 260; // patka above, background behind
+  const top = earInPicture(p, -1, ear) as { x: number; y: number; seg: number; t: number };
+  expect(Math.abs(top.y - 180)).toBeLessThanOrEqual(5);
+  expect(top.x).toBe(90); // 5 mm outside the outline
+  expect(top.seg + top.t).toBeCloseTo((top.y - 100) / 37); // where along the outline: 234→93 here
+  expect(earInPicture(p, -1, (x, y) => ear(x, y) || (x === 99 && y === 120))).toEqual(top); // a stray skin pixel isn't the ear
+  expect(earInPicture(p, -1, () => false)).toBe('covered'); // turban, cap or hair over the ear
+  expect(earInPicture(p, -1, (x, y) => x >= 70 && x < 100 && y >= 215)).toBe('covered'); // only the lobe, below 93
+  expect(earInPicture(p, -1, () => true)).toBe('bare'); // shaved head
+  expect(earInPicture(p, -1, () => undefined)).toBeUndefined(); // off the picture
 });

@@ -3,7 +3,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createContacts } from './contacts';
 import { fitLight, SKIN } from './light';
-import { coverStart, glassesOnFace, skinTest, tanHalfFov, ycc } from './fit';
+import { coverStart, EAR_OUTLINE, earInPicture, glassesOnFace, skinTest, tanHalfFov, ycc } from './fit';
 
 const OCCLUDER = '/models/face-occluder-v1.glb';
 
@@ -184,6 +184,25 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   // and aimed 0.5 cm low they still looked high on the owner's phone only because they were cut before the ear.
   const EAR_Z = -4.5;
   const EAR_Y = 2.5;
+  // Knob: where a temple rests, in the crease behind the top of the ear, relative to the face outline at the height
+  // where the picture shows the ear starting beside it (fit.ts earInPicture), cm down and back.
+  const CREASE = { down: 0, back: 1 };
+  // Where each temple rests on the ear (head space): the usual root until the ear is found in the picture (coverTemples).
+  const ears = [{ y: EAR_Y, z: EAR_Z }, { y: EAR_Y, z: EAR_Z }]; // wearer's left, right
+  /** Tip a temple about its hinge so its underside crosses depth z at height y (head space). */
+  const aimTemple = (t: THREE.Object3D, { y, z }: { y: number; z: number }) => {
+    const ear = t.getObjectByName(t.name.replace('temple', 'ear'));
+    if (!ear) return;
+    t.updateMatrixWorld(true);
+    const toHead = head.matrixWorld.clone().invert();
+    const hinge = t.getWorldPosition(new THREE.Vector3()).applyMatrix4(toHead);
+    const e = ear.getWorldPosition(new THREE.Vector3()).applyMatrix4(toHead);
+    const run = Math.hypot(e.x - hinge.x, e.z - hinge.z);
+    const toRoot = (run * (hinge.z - z)) / Math.max(0.5, hinge.z - e.z);
+    const tip = THREE.MathUtils.clamp(Math.atan2(y - hinge.y, toRoot) - Math.atan2(e.y - hinge.y, run), -0.3, 0.3);
+    t.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), tip)); // +angle lifts the back
+    t.updateMatrixWorld(true);
+  };
   const Y = new THREE.Vector3(0, 1, 0);
   const shellX = (y: number, z: number) => // the head ellipsoid's half-width at height y, depth z
     shell.scale.x * Math.sqrt(Math.max(0, 1 - ((y - shell.position.y) / shell.scale.y) ** 2 - ((z - shell.position.z) / shell.scale.z) ** 2));
@@ -235,15 +254,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       t.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(axis, -turn)); // +angle about +Y swings −z towards −x
       // …and tips up or down about the hinge until its ear point is at the ear root's height, as a real temple sits
       // on the ear. Rigid with the tilted front, temples pointed up past the ear into the hair (owner's screenshots).
-      if (ear) {
-        t.updateMatrixWorld(true);
-        const e = ear.getWorldPosition(new THREE.Vector3());
-        // the arm's underside (its ear point) should cross the ear root's depth at the ear root's height
-        const run = Math.hypot(e.x - hinge.x, e.z - hinge.z);
-        const toRoot = (run * (hinge.z - EAR_Z)) / Math.max(0.5, hinge.z - e.z);
-        const tip = THREE.MathUtils.clamp(Math.atan2(EAR_Y - hinge.y, toRoot) - Math.atan2(e.y - hinge.y, run), -0.3, 0.3);
-        t.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), tip)); // +angle lifts the back
-      }
+      aimTemple(t, ears[side > 0 ? 0 : 1]);
     }
   };
   // Temples get their own material copy that hides them:
@@ -253,7 +264,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   const hairTex = new THREE.DataTexture(new Uint8Array(1), 1, 1, THREE.RedFormat);
   const templeUniforms = {
     uHeadInv: { value: new THREE.Matrix4() },
-    uEarCut: { value: EAR_Z - 0.3 }, // behind the ear root the temple fades out over 1.2 cm, as it goes behind the ear
+    uEarCut: { value: new THREE.Vector2(EAR_Z - 0.3, EAR_Z - 0.3) }, // behind each ear root the temple fades out over 1.2 cm, as it goes behind the ear
     uHair: { value: hairTex },
     uHairOn: { value: new THREE.Vector2() }, // wearer's left, right
     uCoverZ: { value: new THREE.Vector2(-100, -100) }, // head-space depth where each temple goes into a turban, cap or hair
@@ -286,13 +297,13 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       sh.fragmentShader = sh.fragmentShader
         .replace(
           '#include <common>',
-          '#include <common>\nuniform float uEarCut, uHairZ, uSide;\nuniform sampler2D uHair;\nuniform vec2 uHairOn, uCoverZ;\nuniform mat4 uHairClip;\nvarying vec3 vHead;',
+          '#include <common>\nuniform float uHairZ, uSide;\nuniform sampler2D uHair;\nuniform vec2 uEarCut, uHairOn, uCoverZ;\nuniform mat4 uHairClip;\nvarying vec3 vHead;',
         )
         .replace(
           'void main() {',
           `void main() {
   float earDither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-  if (vHead.z < uEarCut - 1.2 * earDither) discard; // a dithered fade, not a cut end hanging in the air
+  if (vHead.z < (uSide > 0.0 ? uEarCut.x : uEarCut.y) - 1.2 * earDither) discard; // a dithered fade, not a cut end hanging in the air
   if (vHead.z < (uSide > 0.0 ? uCoverZ.x : uCoverZ.y) - 0.5 * earDither) discard; // inside a turban, cap or hair
   if ((uSide > 0.0 ? uHairOn.x : uHairOn.y) > 0.5 && vHead.z < uHairZ) {
     // Where this point of the temple was in the picture the hair mask came from: the mask follows the head between
@@ -558,11 +569,15 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   };
 
   // Head coverings. A turban, a cap or hair over the ear: the temple goes inside it. A visible ear (bare head, short
-  // hair): the temple lies on top all the way, then behind the ear. Told apart by the picture itself: this face's skin
-  // (cheeks and nose; not the forehead, which a covering may hide) against the upper ear and the temple's path back to
-  // it. Head space, so the entry point moves with the head between checks (twice a second).
+  // hair): the temple lies on top all the way, onto the ear's top, then behind the ear. Told apart by the picture
+  // itself: this face's skin (cheeks and nose; not the forehead, which a covering may hide) against what lies just
+  // outside the face outline at the ear, and along the temple's path back to it. Head space, so the entry point and the
+  // ear move with the head between checks (twice a second).
   const COVER_SKIN = [50, 280, 101, 330, 117, 346, 118, 347, 123, 352, 205, 425, 4, 5, 195, 197];
   const coverVotes = [0, 0]; // wearer's left, right: > 0 covered (a couple of checks agree before it changes)
+  // An ear seen in the picture can't have hair over it: that temple isn't hidden by the hair mask either (it marks a
+  // black patka as hair, and hid temples over the patka and sideburns on the way to a visible ear).
+  const earShown = [false, false];
   let coverInfo = '';
   let coverDots: number[][] = []; // ?stats: where the check looked, normalised picture coordinates, and what it saw
   const coverTemples = (img: Uint8ClampedArray, pw: number, ph: number) => {
@@ -576,35 +591,58 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     head.updateMatrixWorld(true);
     const toHead = head.matrixWorld.clone().invert();
     const dots: number[][] = [];
-    const at = (p: THREE.Vector3, kind = 0) => { // head space → is the picture skin there (undefined: outside the picture)
-      const c = p.clone().applyMatrix4(head.matrixWorld).project(camera);
-      const [x, y] = [((c.x + 1) / 2) * (pw - 1), ((1 - c.y) / 2) * (ph - 1)];
+    const skinAt = (x: number, y: number, kind = 1) => { // picture px → is it skin there (undefined: off the picture)
       if (x < 0 || y < 0 || x > pw - 1 || y > ph - 1) return undefined;
       const skin = isSkin(pixel(x, y));
       dots.push([x / (pw - 1), y / (ph - 1), kind, skin ? 1 : 0]);
       return skin;
     };
+    const at = (p: THREE.Vector3) => { // head space → the same
+      const c = p.clone().applyMatrix4(head.matrixWorld).project(camera);
+      return skinAt(((c.x + 1) / 2) * (pw - 1), ((1 - c.y) / 2) * (ph - 1), 0);
+    };
+    const px = eyes.map((q) => ({ x: q.x * (pw - 1), y: q.y * (ph - 1) }));
     const info: string[] = [];
     for (const t of frame.children) {
       if (!/^temple_[LR]$/.test(t.name)) continue;
       const hinge = t.getWorldPosition(new THREE.Vector3()).applyMatrix4(toHead);
-      const side = Math.sign(hinge.x) || 1, k = side > 0 ? 0 : 1;
+      const side = hinge.x < 0 ? -1 : 1, k = side > 0 ? 0 : 1;
       // Only decided while this side of the head faces the camera (turned ≥ ~12° towards it): seen straight on, the
       // ear is a sliver at the head's edge and a centimetre either way lands on cheek, hair or background (7 real
       // photos); then the temples barely show anyway. The decision holds while facing front again (a covering stays).
       if (new THREE.Vector3(side, 0, 0).applyMatrix3(toCamera).normalize().z < 0.2) continue;
       const root = new THREE.Vector3(side * (shellX(EAR_Y, EAR_Z) + 0.2), EAR_Y, EAR_Z);
       const path = Array.from({ length: 12 }, (_, i) => hinge.clone().lerp(root, 0.15 + (0.85 * i) / 11));
-      // the ear's middle, not its front edge: a pinna is ~6 cm tall, sticks out ~1–2 cm, and starts at the ear root
-      const ear = [0.8, 1.5, 2.2].flatMap((dz) => [0.8, 1.5, 2.2, 2.9].map((dy) => new THREE.Vector3(side * (shellX(EAR_Y - dy, EAR_Z - dz) + 1), EAR_Y - dy, EAR_Z - dz)));
-      const earSeen = ear.map((p) => at(p, 1)).filter((v): v is boolean => v !== undefined);
-      if (earSeen.length < 6) continue; // the ear is off the picture: keep what was last seen
-      const pathSeen = path.map(at);
-      const start = coverStart(pathSeen.map((v) => v ?? false), earSeen);
+      // The ear itself, found in the picture beside MediaPipe's face outline. Not where the head pose and an average
+      // head put it: on the owner's iPhone (patka, beard, phone held low) that was 2.5 cm above the ear, and temples
+      // aimed there ran into the patka. The outline's points have fixed places on the canonical face, and the pose
+      // draws them where MediaPipe found them (within a few mm, owner's photos): a temple aimed at the outline's
+      // canonical point beside the ear's top lands on the ear in the picture, however far off the pose is.
+      const found = earInPicture(px, side, skinAt);
+      if (found === undefined) continue; // the ear is off the picture: keep what was seen
+      let ear: { y: number; z: number } | undefined;
+      if (found === 'bare') ear = { y: EAR_Y, z: EAR_Z };
+      else if (found !== 'covered') {
+        const [a, b] = [found.seg, found.seg + 1].map((j) => new THREE.Vector3().fromArray(canonical!, EAR_OUTLINE[side][j] * 3));
+        const q = a.lerp(b, found.t);
+        ear = { y: q.y - CREASE.down, z: q.z - CREASE.back };
+      }
+      // ear found: the temple rests on it, then fades behind it; not found: the ear is covered, the temple goes inside
+      const start = ear ? -1 : coverStart(path.map((q) => at(q) ?? false));
+      if (ear) {
+        const e = ears[k], ease = source === still ? 1 : 0.6; // live: eased, no jumps; a photo: one look decides
+        e.y += (ear.y - e.y) * ease;
+        e.z += (ear.z - e.z) * ease;
+        aimTemple(t, e);
+        templeUniforms.uEarCut.value.setComponent(k, e.z - 0.3);
+      }
       coverVotes[k] = THREE.MathUtils.clamp(coverVotes[k] + (start >= 0 ? 1 : -1), -2, 2);
+      earShown[k] = Boolean(ear);
+      if (ear) templeUniforms.uHairOn.value.setComponent(k, 0);
       const z = coverVotes[k] > 0 ? (start >= 0 ? (start < path.length ? path[start].z : EAR_Z) : templeUniforms.uCoverZ.value.getComponent(k)) : -100;
       templeUniforms.uCoverZ.value.setComponent(k, z);
-      info.push(`${side > 0 ? 'left' : 'right'} ${z > -50 ? `inside a covering from ${(hinge.z - z).toFixed(1)} cm` : 'on the ear'}`);
+      const mm = (v: number) => `${v >= 0 ? '+' : ''}${(v * 10).toFixed(0)}`;
+      info.push(`${side > 0 ? 'left' : 'right'} ${z > -50 ? `inside a covering from ${(hinge.z - z).toFixed(1)} cm` : `on the ear (${mm(ears[k].y - EAR_Y)} mm up, ${mm(EAR_Z - ears[k].z)} mm back)`}`);
     }
     if (info.length) coverInfo = info.join(', ');
     coverDots = dots;
@@ -698,7 +736,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
      * falls past the ear there (fit.ts hairDown), and the head matrix of the picture it came from. No mask: temples
      * are never hidden by hair. */
     setHair(mask?: Float32Array, w = 1, h = 1, [left, right] = [false, false], headMatrix: ArrayLike<number> = head.matrix.elements) {
-      templeUniforms.uHairOn.value.set(mask && left ? 1 : 0, mask && right ? 1 : 0);
+      templeUniforms.uHairOn.value.set(mask && left && !earShown[0] ? 1 : 0, mask && right && !earShown[1] ? 1 : 0);
       if (!mask) return;
       // That picture's camera, as render() sets it up (a photo's hair comes before its first render).
       const shot = new THREE.PerspectiveCamera(THREE.MathUtils.radToDeg(2 * Math.atan(tanHalfFov(w, h))), w / h, camera.near, camera.far);
@@ -781,6 +819,9 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     /** A new person (a photo, the camera started again): their head covering is checked afresh. */
     forgetCoverings() {
       coverVotes.fill(0);
+      earShown.fill(false);
+      for (const e of ears) Object.assign(e, { y: EAR_Y, z: EAR_Z });
+      templeUniforms.uEarCut.value.set(EAR_Z - 0.3, EAR_Z - 0.3);
       templeUniforms.uCoverZ.value.set(-100, -100);
       coverInfo = '';
     },
