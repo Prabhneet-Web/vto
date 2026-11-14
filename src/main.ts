@@ -606,6 +606,7 @@ function report(now: number) {
         : 'measuring size: look straight at the camera',
       `jitter (hold still) glasses ${rms(win.bridge).toFixed(2)} px · their size and tilt ${rms(win.tips).toFixed(2)} px · eyes ${rms(win.iris).toFixed(2)} px · anchored ${anchorShift.toFixed(0)} px`,
       `temples: ${view.coverInfo || 'not checked yet'}`,
+      `own glasses: ${view.glassesWorn ? 'seen' : 'no'} (rims ${view.glassesScore.right.toFixed(2)} / ${view.glassesScore.left.toFixed(2)} · bridge ${view.glassesScore.bridge.toFixed(2)}; over 0.30 is a frame)`,
       `build ${document.querySelector<HTMLMetaElement>('meta[name="vto-version"]')?.content ?? 'dev'}`,
       `light ${view.light.right}° right · ${view.light.up}° up · hardness ${view.light.hardness.toFixed(2)}`,
     ].join('\n');

@@ -3,7 +3,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createContacts } from './contacts';
 import { fitLight, SKIN } from './light';
-import { coverStart, EAR_OUTLINE, earInPicture, glassesOnFace, skinTest, tanHalfFov, ycc } from './fit';
+import { coverStart, EAR_OUTLINE, earInPicture, glassesEdges, glassesOnFace, skinTest, tanHalfFov, ycc } from './fit';
 
 const OCCLUDER = '/models/face-occluder-v1.glb';
 
@@ -558,6 +558,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   const eyeProbe = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
   let skinNormals: THREE.Vector3[] | undefined; // face-mesh normals at the SKIN points, canonical space, outwards
   let glassesSeen = 0; // consecutive light checks (twice a second) that saw real glasses on the face
+  let glassesScore = { right: 0, left: 0, bridge: 0 }; // the last check's frame-edge contrasts (stats)
   const toCamera = new THREE.Matrix3();
   const matchLight = (now: number, ease: number) => {
     if (now - lightCheckedAt < 500) return;
@@ -605,11 +606,12 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     // Judged only on a face turned less than ~20° left or right: the strips it reads are laid out for a frontal face, and
     // on a turned head (a real iPhone, Nov 2026: no glasses, head turned ~30°) brows and nose shading passed for a frame.
     // Tilted up or down it may be ~35° (a phone held low, as shoppers do: within 20° in all it never looked). Turned
-    // further, the last judgement holds: glasses don't come off by turning, and their temples fool the ear check.
+    // further, the last judgement holds: glasses don't come off by turning.
     const m = head.matrix.elements, mz = Math.hypot(m[8], m[9], m[10]);
     const frontal = m[10] > 0 && Math.abs(m[8]) / mz < 0.34 && Math.abs(m[9]) / mz < 0.57;
     if (frontal) {
-      const worn = glassesOnFace(lumaAt, e, w, h);
+      glassesScore = glassesEdges(lumaAt, e, w, h);
+      const worn = glassesOnFace(glassesScore);
       if (source === still) glassesSeen = worn ? 4 : 0; // a photo has no frame-to-frame noise: one look decides
       else glassesSeen = worn ? Math.min(glassesSeen + 1, 4) : Math.max(glassesSeen - 1, 0);
     } else if (source === still) glassesSeen = 0; // a photo turned too far to tell
@@ -690,17 +692,6 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   const coverTemples = (img: Uint8ClampedArray, pw: number, ph: number) => {
     const frame = glasses.children[0];
     if (!eyes || !frame) return;
-    // The shopper's own glasses on: their temples cross the face's edge at cheekbone height, a dark line above skin
-    // that the ear check took for the top of an ear ~2 cm below the usual place (owner's iPhone: our temples bent down
-    // to it while his own ran straight back). Not checked then; temples keep the usual line.
-    if (glassesSeen >= 3) {
-      for (const e of earGoal) Object.assign(e, { y: EAR_Y, z: EAR_Z });
-      for (const seen of earSeen) seen.length = 0;
-      earLocked.fill(false);
-      coverInfo = 'not checked while your own glasses are on';
-      coverDots = [];
-      return;
-    }
     const pixel = (x: number, y: number) => {
       const i = (Math.round(y) * pw + Math.round(x)) * 4;
       return ycc(img[i], img[i + 1], img[i + 2]);
@@ -1039,6 +1030,9 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     /** The shopper is wearing their own glasses (seen on two light checks in a row). */
     get glassesWorn() {
       return glassesSeen >= 3; // three checks in a row (1.5 s) live
+    },
+    get glassesScore() {
+      return glassesScore;
     },
 
     /** Average brightness of the background, 0–1. */

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { anchorToEyes, cameraElevationDeg, eyeDistanceCm, faceShape, nearPdMm, glassesOnFace, hairDown, steadyHead, skinTest, coverStart, earInPicture, region, ycc, faceWidthMm, fitBand, fitScale, median, pdMm, project, tanHalfFov, type P } from './fit';
+import { anchorToEyes, cameraElevationDeg, eyeDistanceCm, faceShape, nearPdMm, glassesEdges, glassesOnFace, hairDown, steadyHead, skinTest, coverStart, earInPicture, region, ycc, faceWidthMm, fitBand, fitScale, median, pdMm, project, tanHalfFov, type P } from './fit';
 
 const W = 1280, H = 720;
 const AHEAD_60CM = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -60, 1]; // head 60 cm in front, facing the camera
@@ -130,7 +130,7 @@ test('glassesOnFace: frame edges under both eyes or across the nose; not brows, 
   set(9, 360, 420), set(168, 360, 495), set(197, 360, 600);
   const skin = (x: number, y: number) => 0.45 + (y * H - 500) * 0.0004 + (x * W - 360) * 0.0002; // shading
   const band = (y0: number, y1: number, v: number, base = skin) => (x: number, y: number) => (y * H > y0 && y * H < y1 ? v : base(x, y));
-  const run = (f: (x: number, y: number) => number) => glassesOnFace(f, p, W, H);
+  const run = (f: (x: number, y: number) => number) => glassesOnFace(glassesEdges(f, p, W, H));
   expect(run(skin)).toBe(false);
   expect(run(band(420, 470, 0.08))).toBe(false); // thick brows meeting between the eyes
   expect(run((x, y) => (y * H > 560 ? 0.1 : skin(x, y)))).toBe(false); // a beard's edge: one-sided
