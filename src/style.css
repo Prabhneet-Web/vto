@@ -575,7 +575,10 @@ body[data-mode='turn'] :is(#rail, #intensity, #dock > :not(#shutter-row), #photo
     box-sizing: border-box;
     width: 21rem;
     grid-template: 'rail' auto 'dock' auto / 1fr;
-    align-content: center;
+    /* Centred, unless taller than the screen (a small phone on its side): then from the top, so all of it scrolls into
+       view. Plain "center" pushed the compare and Rx buttons above the top edge and the shutter below the bottom. */
+    align-content: start;
+    align-content: safe center;
     overflow-y: auto;
     padding-right: env(safe-area-inset-right);
     background: rgb(12 12 14);

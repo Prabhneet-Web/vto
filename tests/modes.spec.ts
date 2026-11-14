@@ -66,6 +66,12 @@ test('photo mode: glasses on an uploaded photo, shown unmirrored', async ({ page
   await expect.poll(async () => Buffer.compare(before, await page.locator('#canvas').screenshot())).not.toBe(0);
   await page.getByRole('button', { name: 'Brown' }).click();
   await page.screenshot({ path: 'test-results/photo.png' });
+  // Back to the camera: the live picture fills the screen again, not the photo's zoomed box (an exploratory session
+  // found it 1086 px wide, 343 px off to the left, after a photo).
+  await page.getByRole('button', { name: 'Back to camera' }).click();
+  await expect(page.locator('#canvas')).toHaveClass(/mirror/);
+  await page.waitForTimeout(1500);
+  expect(await page.locator('#canvas').boundingBox()).toEqual({ x: 0, y: 0, ...page.viewportSize()! });
 });
 
 // A landscape head shot on a phone (a shopper's, Nov 2026): shown whole it was a strip across the screen's middle, the
@@ -127,6 +133,15 @@ test('on a photo: swipe to the next frame, hold to compare, lens intensity', asy
   await page.mouse.up();
   await expect(compare).toHaveAttribute('aria-pressed', 'false');
   await expect.poll(async () => changed(worn, await picture())).toBeLessThan(100); // and back on
+  // From the keyboard: Space holds it, and Tab moves on (found exploring: every key but Space/Enter was swallowed
+  // there, so keyboard users were stuck on this button).
+  await compare.focus();
+  await page.keyboard.down(' ');
+  await expect(compare).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.up(' ');
+  await expect(compare).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#rx')).toBeFocused();
 
   await page.getByRole('button', { name: 'Contacts' }).click();
   await expect(canvas).toHaveAttribute('aria-label', /wearing Hazel/);

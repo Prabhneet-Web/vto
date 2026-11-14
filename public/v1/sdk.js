@@ -6,6 +6,9 @@
 // Events on window: vto:addtocart {sku, lens} · vto:close · vto:state {state} · vto:ready
 // API: window.VTO.open(sku) · window.VTO.close() · window.VTO.setFrame(sku) · window.VTO.setRx(sph) · window.VTO.setPd(mm)
 (() => {
+  // Added twice (a theme and an app both include it): one tap opened two try-ons, two cameras and two downloads.
+  // Checks for this SDK's own API: a Flutter app's JavaScriptChannel is also called VTO (docs/integration.md).
+  if (/** @type {any} */ (window).VTO?.open) return;
   const script = /** @type {HTMLScriptElement} */ (document.currentScript);
   const base = new URL(script.src).origin;
   const page = `${base}/c/${script.dataset.client}/`;
@@ -25,13 +28,16 @@
     });
 
   fetch(`${page}catalog.json`)
-    .then((r) => r.json())
-    .then((/** @type {{frames: {sku: string}[], contacts?: {sku: string}[]}} */ c) => {
+    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`no client "${script.dataset.client}" at ${base} (${r.status})`))))
+    .then((/** @type {{origins: string[], frames: {sku: string}[], contacts?: {sku: string}[]}} */ c) => {
+      // A site the client hasn't listed can't show the try-on (its page refuses to be framed there): no buttons,
+      // rather than a blank overlay. Tells the developer why.
+      if (location.origin !== base && !c.origins.includes(location.origin)) throw new Error(`${location.origin} is not on this client's list of sites`);
       skus = new Set([...c.frames, ...(c.contacts ?? [])].map((p) => p.sku));
       update();
       new MutationObserver(update).observe(document.body, { childList: true, subtree: true }); // single-page shops
     })
-    .catch(() => {}); // try-on unavailable: buttons stay hidden
+    .catch((e) => console.warn(`Virtual try-on unavailable: ${e.message}. Try-on buttons stay hidden.`));
 
   document.addEventListener('click', (e) => {
     const el = e.target instanceof Element ? e.target.closest('[data-vto-sku]') : null;

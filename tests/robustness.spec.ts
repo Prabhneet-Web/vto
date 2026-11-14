@@ -87,6 +87,12 @@ test.describe('a phone on its side', () => {
     const [picture, controls] = [await page.locator('#canvas').boundingBox(), await page.locator('#controls').boundingBox()];
     expect(picture!.x + picture!.width).toBeLessThanOrEqual(controls!.x + 1);
     await page.screenshot({ path: 'test-results/landscape-phone.png' });
+    // A small phone (568×320): the column is taller than the screen. Every control must be reachable: centred, the
+    // compare and Rx buttons sat above the top edge, out of scroll's reach (found exploring, Nov 2026).
+    await page.setViewportSize({ width: 568, height: 320 });
+    await expect.poll(async () => (await page.locator('#compare').boundingBox())!.y).toBeGreaterThanOrEqual(0);
+    await page.locator('#save').scrollIntoViewIfNeeded();
+    expect((await page.locator('#save').boundingBox())!.y + 40).toBeLessThanOrEqual(320);
   });
 });
 

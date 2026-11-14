@@ -414,7 +414,7 @@ let asked = ''; // for ?stats: what the camera was asked for
 // sends landscape frames, a 3:4 box at the top instead (CSS .boxed). Larger screens: fill the screen when that crops
 // little of the camera's view, otherwise show the whole picture.
 function fitView() {
-  if (mode === 'photo') return framePhoto();
+  if (photoFace) return framePhoto(); // by what's shown, not the mode: back to the camera, it changes after this runs
   if (!video.videoWidth) return;
   const camera = video.videoWidth / video.videoHeight, screen = innerWidth / innerHeight;
   canvas.classList.toggle('boxed', screen < 1 && camera > 1);
@@ -451,7 +451,11 @@ async function startLive() {
   view.forgetCoverings();
   say('Starting the camera…');
   try {
-    await Promise.all([startCamera(), getTracker(), catalog]);
+    // On a slow connection the camera is on long before the tracker has downloaded (~35 s at 1.6 Mbit/s), and
+    // "Starting the camera…" read as stuck: say what it's waiting for.
+    let loaded = false;
+    const tracking = getTracker().then(() => (loaded = true));
+    await Promise.all([startCamera().then(() => loaded || say('Getting the try-on ready (first time only)…')), tracking, catalog]);
     await tracker.setOptions({ runningMode: 'VIDEO' });
     await Promise.all([hair, person].map((s) => s?.setOptions({ runningMode: 'VIDEO' }))); // back from a photo
   } catch (e) {
@@ -465,7 +469,8 @@ async function startLive() {
   view.setSource(camFrame);
   canvas.classList.add('mirror');
   canvas.classList.remove('whole');
-  canvas.removeAttribute('style'); // a photo's framing
+  photoFace = undefined; // a photo's framing (framePhoto) is off: kept, it showed the camera zoomed into the photo's box
+  canvas.removeAttribute('style');
   fitView();
   setMode('live');
   say();
@@ -847,7 +852,9 @@ compare.onpointerdown = (e) => {
   peek(true);
 };
 compare.onpointerup = compare.onpointercancel = () => peek(false);
-compare.onkeydown = (e) => (e.key === ' ' || e.key === 'Enter') && peek(true);
+compare.onkeydown = (e) => { // a block, not an expression: an on* handler returning false cancels the key (Tab was trapped here)
+  if (e.key === ' ' || e.key === 'Enter') peek(true);
+};
 compare.onkeyup = () => peek(false);
 compare.onblur = () => peek(false);
 compare.oncontextmenu = (e) => e.preventDefault(); // a long press on Android would open a menu
@@ -886,7 +893,7 @@ $('save').onclick = async () => {
 for (const id of ['start', 'photo-instead']) $<HTMLButtonElement>(id).disabled = false; // handlers are attached now
 const unsupported = !document.createElement('canvas').getContext('webgl2') || typeof WebAssembly !== 'object';
 if (unsupported) fail("This browser can't run the try-on. Please update it, or try another browser.");
-// Download and start MediaPipe (~7 MB) while the shopper reads the consent screen, not after they tap Start.
+// Download and start MediaPipe (~8 MB with the hair and person models) while the shopper reads the consent screen, not after they tap Start.
 // It only loads code and the model; the camera still waits for the tap.
 else getTracker().then(() => getHair()).catch(() => {}); // a failure here is retried, and reported, by Start
 addEventListener('keydown', (e) => e.key === 'Escape' && bridge?.hosted && $('close').click());

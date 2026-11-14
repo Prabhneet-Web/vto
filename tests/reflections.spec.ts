@@ -61,7 +61,9 @@ test('phone held low: dark lenses show no bright reflection patch', async ({ pag
     return out;
   }, shots);
   console.log(brighter);
-  for (const n of Object.values(brighter)) expect(n).toBe(0);
+  // Up to a few: the two screenshots are a frame or two apart, and a lens edge moving a pixel over the white wall
+  // counted 1–2 patches in 3 of 8 runs (Nov 2026). The studio-room squares this guards against scored 28–150.
+  for (const n of Object.values(brighter)) expect(n).toBeLessThan(5);
 });
 
 // …and still sized: tilting, unlike turning, doesn't change how wide the face looks (main.ts facingCamera). Straight on

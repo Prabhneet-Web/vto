@@ -50,3 +50,22 @@ test('a site that is not on the client allowlist cannot embed the try-on', async
   await page.goto('https://evil.example/');
   await expect.poll(() => refused.length).toBeGreaterThan(0);
 });
+
+// Found exploring (Nov 2026): the SDK added twice opened two try-ons on one tap; on a site the client hasn't listed the
+// button showed and opened a blank, refused overlay.
+test('the SDK added twice opens one try-on; a site not on the list shows no button and says why', async ({ page }) => {
+  const twice = shop.replace('document.head.append(s);', "document.head.append(s); const s2 = document.createElement('script'); s2.src = s.src; s2.dataset.client = 'demo'; document.head.append(s2);");
+  await page.route('https://shop.example/**', (route) => route.fulfill({ contentType: 'text/html', body: twice }));
+  await page.goto(`https://shop.example/client-site.html?vto=${VTO}`);
+  await page.locator('[data-vto-sku="DEMO-OVAL-52"]').click();
+  await expect(page.locator('iframe[title="Virtual try-on"]')).toHaveCount(1);
+  await page.waitForTimeout(1000);
+  await expect(page.locator('dialog')).toHaveCount(1);
+
+  const warnings: string[] = [];
+  page.on('console', (m) => m.type() === 'warning' && warnings.push(m.text()));
+  await page.route('https://other.example/**', (route) => route.fulfill({ contentType: 'text/html', body: shop }));
+  await page.goto(`https://other.example/client-site.html?vto=${VTO}`);
+  await expect.poll(() => warnings.join(' ')).toContain('https://other.example is not on this client');
+  await expect(page.locator('[data-vto-sku="DEMO-OVAL-52"]')).toBeHidden();
+});
