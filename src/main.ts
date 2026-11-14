@@ -64,6 +64,7 @@ let faceMm = 0;
 // The shopper's PD from their prescription (?pd=63, vto:setPd): an exact ruler where the iris is only an average.
 let givenPd = 0;
 let measured: { scale: number; pd: number; face: number; m: number[] } | undefined; // by the iris (fit.ts IRIS_MM)
+let photoFace: { x: number; y: number; span: number; w: number; h: number } | undefined; // photo px: between the outer eye corners
 let level = params.get('res') === '480' ? 1 : 0; // quality: 0 720p · 1 360p · 2 no hair mask · 3 suggest a photo
 const samples = { scale: [] as number[], pd: [] as number[], face: [] as number[] };
 let shapeSum: Float32Array | undefined; // this person's face (fit.ts faceShape), summed over the measuring frames
@@ -413,13 +414,32 @@ let asked = ''; // for ?stats: what the camera was asked for
 // sends landscape frames, a 3:4 box at the top instead (CSS .boxed). Larger screens: fill the screen when that crops
 // little of the camera's view, otherwise show the whole picture.
 function fitView() {
-  if (mode === 'photo' || !video.videoWidth) return; // photos are always shown whole
+  if (mode === 'photo') return framePhoto();
+  if (!video.videoWidth) return;
   const camera = video.videoWidth / video.videoHeight, screen = innerWidth / innerHeight;
   canvas.classList.toggle('boxed', screen < 1 && camera > 1);
   canvas.classList.toggle('whole', screen >= 1 && Math.min(camera / screen, screen / camera) < 0.8);
 }
 addEventListener('resize', fitView);
 video.addEventListener('resize', fitView); // the stream's size is known (or changed with the quality level)
+
+// A photo is shown around the face, about as big as a selfie shows it (outer eye corners 40% of a phone's width; a
+// fifth of a laptop's height), never smaller than the whole photo and never cut through the face. Shown whole, a
+// landscape portrait was a strip across a phone's middle, the face a third of its width, the glasses tiny (Nov 2026).
+function framePhoto() {
+  if (!photoFace) return;
+  const { x, y, span, w, h } = photoFace, [W, H] = [innerWidth, innerHeight];
+  const s = Math.max(Math.min(W / w, H / h), Math.min(0.4 * W, 0.2 * H) / span); // screen px per photo px
+  // Eyes at the middle across and 38% down (the controls cover the bottom third), the photo kept on screen.
+  const edge = (size: number, screen: number, want: number) => Math.min(Math.max(want, Math.min(0, screen - size)), Math.max(0, screen - size));
+  Object.assign(canvas.style, {
+    position: 'absolute',
+    width: `${w * s}px`,
+    height: `${h * s}px`,
+    left: `${edge(w * s, W, W / 2 - x * s)}px`,
+    top: `${edge(h * s, H, 0.38 * H - y * s)}px`,
+  });
+}
 
 function stopCamera() {
   (video.srcObject as MediaStream | null)?.getTracks().forEach((t) => t.stop());
@@ -445,6 +465,7 @@ async function startLive() {
   view.setSource(camFrame);
   canvas.classList.add('mirror');
   canvas.classList.remove('whole');
+  canvas.removeAttribute('style'); // a photo's framing
   fitView();
   setMode('live');
   say();
@@ -732,15 +753,18 @@ async function usePhoto(file: File) {
     const px = toPx(points, image.width, image.height);
     // Size comes from the iris: under ~40 px between the eyes' outer corners it is 5 px or less, and the same face
     // read as "narrow" at 60 px wide and "wide" at 800.
-    if (Math.hypot(px[33].x - px[263].x, px[33].y - px[263].y) < 40) return photoFailed('The face in that photo is too small. Try a closer or larger photo.');
+    const span = Math.hypot(px[33].x - px[263].x, px[33].y - px[263].y);
+    if (span < 40) return photoFailed('The face in that photo is too small. Try a closer or larger photo.');
     const s = fitScale(px, m, image.width, image.height);
     measured = { scale: s, pd: pdMm(px), face: faceWidthMm(px, m, image.width, image.height, s), m };
     applySize();
     const canon = view.canonicalFace();
     if (canon) view.setFaceShape(faceShape(points, m, image.width, image.height, canon));
     canvas.classList.remove('mirror'); // photos are shown as taken…
-    canvas.classList.add('whole'); // …and whole: any shape of photo, so never crop the face off
+    canvas.classList.add('whole'); // …in a box of the photo's own shape, around the face (framePhoto)
     canvas.classList.remove('boxed');
+    photoFace = { x: (px[33].x + px[263].x) / 2, y: (px[33].y + px[263].y) / 2, span, w: image.width, h: image.height };
+    framePhoto();
     view.setSource(image);
     view.setHead(m, scale);
     view.setEyes(points);

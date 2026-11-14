@@ -68,13 +68,28 @@ test('photo mode: glasses on an uploaded photo, shown unmirrored', async ({ page
   await page.screenshot({ path: 'test-results/photo.png' });
 });
 
+// A landscape head shot on a phone (a shopper's, Nov 2026): shown whole it was a strip across the screen's middle, the
+// eyes a tenth of its width apart. Now the face fills it as a selfie would (main.ts framePhoto).
+test('photo mode: a landscape photo is shown around the face, big', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?stats&delegate=CPU');
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/landscape.jpg');
+  await expect(page.locator('#prompt')).toBeHidden({ timeout: 30_000 });
+  const box = (await page.locator('#canvas').boundingBox())!;
+  const eyes = await page.evaluate(() => (window as unknown as { vtoView: { eyesDrawn: number[][] } }).vtoView.eyesDrawn);
+  const [l, r] = eyes.map(([x, y]) => [box.x + x * box.width, box.y + y * box.height]);
+  expect((r[0] - l[0]) / 390).toBeGreaterThan(0.25); // eye centres; ~0.1 shown whole
+  expect(Math.abs((l[0] + r[0]) / 2 - 195)).toBeLessThan(20); // across the middle
+  expect(Math.abs(l[1] / 844 - 0.38)).toBeLessThan(0.05); // 38% down, above the controls
+});
+
 test('on a photo: swipe to the next frame, hold to compare, lens intensity', async ({ page }) => {
   await page.goto('/?delegate=CPU');
   await page.locator('#photo-input').setInputFiles('tests/fixtures/portrait.jpg');
   await expect(page.locator('#prompt')).toBeHidden({ timeout: 30_000 });
   const canvas = page.locator('#canvas');
   await expect(canvas).toHaveAttribute('aria-label', /wearing Oval tortoise/);
-  const box = (await canvas.boundingBox())!;
+  const box = { x: 0, y: 0, ...page.viewportSize()! }; // the photo fills the screen around the face (main.ts framePhoto), its box past the edges
   const swipe = async (from: number, to: number) => {
     await page.mouse.move(box.x + box.width * from, box.y + box.height * 0.4);
     await page.mouse.down();
