@@ -379,13 +379,14 @@ async function startCamera() {
   // 16:9, their webcams' own shape. Asked in the screen's orientation (a landscape request on a portrait phone comes
   // back cropped). resizeMode 'none': a camera mode as it is, never cropped and scaled by the browser, which narrows
   // the view and breaks MediaPipe's camera assumption.
+  // Always 720p: slow phones get a half-size copy (loop), never a re-opened camera.
   const portrait = innerHeight > innerWidth;
-  const [long, short] = level >= 1 ? [640, portrait ? 480 : 360] : [1280, portrait ? 960 : 720];
+  const [long, short] = [1280, portrait ? 960 : 720];
   // iPhones may answer a portrait request with landscape frames (a short band across the screen): ask once more with
   // the sizes swapped and keep whichever matches the screen.
   const asks = portrait ? [[short, long], [long, short]] : [[long, short], [short, long]];
   for (const [width, height] of asks) {
-    stopCamera(); // a quality change re-opens the camera: release the old stream first, or it stays on
+    stopCamera(); // asking again (or back from a photo) re-opens the camera: release the old stream first, or it stays on
     video.srcObject = await navigator.mediaDevices.getUserMedia({
       audio: false,
       video: { facingMode: 'user', width: { ideal: width }, height: { ideal: height }, resizeMode: 'none' } as MediaTrackConstraints,
@@ -463,7 +464,10 @@ function loop(gen: number) {
   frameNo++;
   win.frames++;
 
-  const { videoWidth: w, videoHeight: h } = video;
+  // Slow phones (level ≥ 1) track and show a half-size copy of the same stream. Re-opening the camera at 640×480
+  // instead froze the picture for ~1 s on a shopper's iPhone, then showed it zoomed out without glasses for another.
+  const k = level >= 1 ? 0.5 : 1;
+  const [w, h] = [Math.round(video.videoWidth * k), Math.round(video.videoHeight * k)];
   if (camFrame.width !== w || camFrame.height !== h) [camFrame.width, camFrame.height] = [w, h];
   camCtx.drawImage(video, 0, 0, w, h);
   win.copyMs += performance.now() - now;
@@ -534,7 +538,7 @@ function measure(points: NormalizedLandmark[], m: number[]) {
   if (glassesWorn && !worn) [samples.scale, samples.pd, samples.face, shapeSum, shapeCount] = [[], [], [], undefined, 0];
   glassesWorn = worn;
   if (samples.scale.length >= MEASURE_FRAMES || !facingCamera(m)) return;
-  const { videoWidth: w, videoHeight: h } = video;
+  const { width: w, height: h } = camFrame; // the picture tracked
   const px = toPx(points, w, h);
   const s = fitScale(px, m, w, h);
   samples.scale.push(s);
@@ -582,13 +586,11 @@ function report(now: number) {
       drops[level] = (drops[level] ?? 0) + 1;
       level++;
       goodSince = 0;
-      if (level === 1) startCamera(); // 360p; the loop keeps running on the new stream
     } else if (level > 0 && workMs < 0.6 * BUDGET_MS && (drops[level - 1] ?? 0) < 2) {
       goodSince ||= now;
       if (now - goodSince > 10_000) {
         level--;
         goodSince = 0;
-        if (level === 0) startCamera(); // back to 720p
       }
     } else goodSince = 0;
   }
@@ -598,7 +600,7 @@ function report(now: number) {
     const per = (ms: number) => (ms / Math.max(win.frames, 1)).toFixed(1); // ms per frame
     $('stats').textContent = [
       `${fps.toFixed(1)} fps · min ${minFps === Infinity ? '–' : minFps.toFixed(1)} · tracking ${(win.trackMs / Math.max(win.tracked, 1)).toFixed(1)} ms · work ${workMs.toFixed(1)} ms (camera ${per(win.copyMs)} · draw ${per(win.renderMs)} · hair ${per(win.hairMs)})`,
-      `face ${Math.round((100 * win.found) / Math.max(win.tracked, 1))}% · ${video.videoWidth}×${video.videoHeight} (asked ${asked}) · ${delegate} · level ${level} · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`,
+      `face ${Math.round((100 * win.found) / Math.max(win.tracked, 1))}% · ${video.videoWidth}×${video.videoHeight}${camFrame.width !== video.videoWidth ? ` → ${camFrame.width}×${camFrame.height}` : ''} (asked ${asked}) · ${delegate} · level ${level} · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`,
       pd
         ? `PD ${pd.toFixed(1)} mm (near${givenPd ? `, from ${givenPd} given` : ''}) · face ${faceMm.toFixed(0)} mm · frame scale ${scale.toFixed(3)} · lenses ${view.lensGapMm.toFixed(0)} mm from the eyes · eyes ${lastM ? eyeDistanceCm(lastM, scale).toFixed(0) : '–'} cm away`
         : 'measuring size: look straight at the camera',
@@ -614,7 +616,7 @@ function report(now: number) {
 // ---------- 180° view: record a head turn, then swipe through it (all in memory, nothing uploaded) ----------
 
 function recordTurn(m: number[], points: Point[]) {
-  const { videoWidth: w, videoHeight: h } = video;
+  const { width: w, height: h } = camFrame;
   pendingTurn.push(
     createImageBitmap(camFrame, { resizeWidth: w >> 1, resizeHeight: h >> 1 }).then((image) =>
       turnFrames.push({ image, m, points, yaw: yawOf(m) }),

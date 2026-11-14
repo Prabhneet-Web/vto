@@ -28,8 +28,8 @@ test('loads only from our origin, uploads nothing, no CSP violations', async ({ 
   expect(outbound).toEqual([]);
 });
 
-// Every camera stream ever opened must be stopped when the shopper closes the try-on, including the
-// 720p stream replaced when a slow phone drops to 480p (found leaking on an Android emulator).
+// Every camera stream ever opened must be stopped when the shopper closes the try-on. A quality change opens none: a
+// slow phone tracks a half-size copy (re-opening the camera froze an iPhone's picture, then showed it without glasses).
 test('quality drops when slow and recovers; closing releases every camera stream', async ({ page, context }) => {
   test.setTimeout(120_000);
   await page.addInitScript(() => {
@@ -44,6 +44,7 @@ test('quality drops when slow and recovers; closing releases every camera stream
   await expect(page.locator('#stats')).toContainText('fps', { timeout: 60_000 });
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 20 }); // a very slow phone
   await expect(page.locator('#stats')).toContainText('level 1', { timeout: 60_000 });
+  await expect(page.locator('#stats')).toContainText(/\d+×\d+ → \d+×\d+/); // the same stream, tracked at half size
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   await expect(page.locator('#stats')).toContainText('level 0', { timeout: 60_000 }); // climbs back after 10 good s
   await page.getByRole('button', { name: 'Close the try-on' }).click();
@@ -51,8 +52,7 @@ test('quality drops when slow and recovers; closing releases every camera stream
   const states = await page.evaluate(() =>
     (window as unknown as { streams: MediaStream[] }).streams.flatMap((s) => s.getTracks().map((t) => t.readyState)),
   );
-  expect(states.length).toBeGreaterThanOrEqual(3); // 720p, its 480p replacement, then 720p again
-  expect(states).toEqual(states.map(() => 'ended'));
+  expect(states).toEqual(['ended']); // one stream for the whole session, stopped
 });
 
 // Hiding the page turns the camera off; showing it again must resume with exactly one frame loop.
