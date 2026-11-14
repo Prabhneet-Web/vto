@@ -20,6 +20,10 @@ const delegate = params.get('delegate') === 'CPU' ? 'CPU' : 'GPU';
 const MP = '/mediapipe/1.2.2';
 const MEASURE_FRAMES = 30; // ~1 s facing the camera, then the size is locked so expressions can't change it
 const LOST_MS = 300; // hide the glasses after this long without a face
+// No face for this long, and whoever comes back is fitted afresh: their size and ears are found again (the last size
+// stays until the new one is in). A phone handed round a shop kept the first shopper's ears: the next one's arms
+// crossed the middle of his ear, aimed where the first one's ear had been.
+const NEW_PERSON_MS = 2000;
 const BUDGET_MS = 1000 / 24; // per-frame work (tracking + drawing) that still sustains 24 fps
 const TURN_MS = 3500; // 180° view: recording length
 const MAX_PHOTO_PX = 1600;
@@ -478,6 +482,7 @@ function loop(gen: number) {
     win.trackMs += performance.now() - now;
     win.tracked++;
     if (points && m) {
+      if (mode === 'live' && now - lastSeen > NEW_PERSON_MS) (forgetSize(), view.forgetCoverings());
       // Steadied first, then pinned to this frame's eyes: the other way round, the steadying's lag pulled the glasses
       // off the eyes on a turning head (synthetic turn with known eyes: 4.7 px off on average, now 3.8; 3.6 unsteadied).
       lastM = params.has('raw') ? m : anchorToEyes(steady(raw!, now), toPx(points, w, h), w, h)[0];
@@ -531,11 +536,15 @@ function rms(points: P[]) {
   return Math.sqrt(points.reduce((a, p) => a + (p.x - mx) ** 2 + (p.y - my) ** 2, 0) / points.length);
 }
 
+function forgetSize() {
+  [samples.scale, samples.pd, samples.face, shapeSum, shapeCount] = [[], [], [], undefined, 0];
+}
+
 function measure(points: NormalizedLandmark[], m: number[]) {
   // The shopper's own glasses change how big the iris looks (the size ruler): when they come off, measure again.
   // Never waits on them: a missed or mistaken detection must not leave sizing stuck.
   const worn = view.glassesWorn;
-  if (glassesWorn && !worn) [samples.scale, samples.pd, samples.face, shapeSum, shapeCount] = [[], [], [], undefined, 0];
+  if (glassesWorn && !worn) forgetSize();
   glassesWorn = worn;
   if (samples.scale.length >= MEASURE_FRAMES || !facingCamera(m)) return;
   const { width: w, height: h } = camFrame; // the picture tracked

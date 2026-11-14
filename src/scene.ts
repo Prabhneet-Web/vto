@@ -956,9 +956,11 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       seatedFor = '';
     },
 
-    /** A new person (a photo, the camera started again): their head covering is checked afresh. */
+    /** A new person (a photo, the camera started again, a face back after a while): their head covering, ears and own
+     * glasses are checked afresh. */
     forgetCoverings() {
       coverVotes.fill(0);
+      glassesSeen = 0;
       earShown.fill(false);
       for (const e of [...ears, ...earGoal]) Object.assign(e, { y: EAR_Y, z: EAR_Z });
       for (const seen of earSeen) seen.length = 0;
