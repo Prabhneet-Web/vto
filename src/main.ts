@@ -14,11 +14,12 @@ window.fetch = (input, init) =>
     ? Promise.reject(new TypeError('usage statistics are not sent'))
     : pageFetch(input, init);
 
-// URL options: ?sku=… (first frame), ?stats (performance overlay), ?delegate=CPU (default GPU), ?res=480.
+// URL options: ?sku=… (first frame), ?stats (performance overlay), ?delegate=CPU (default GPU), ?res=480,
+// ?bare (nothing drawn on the face: a phone's screen recording of it is a clean clip to tune with on a computer).
 const params = new URLSearchParams(location.search);
 const delegate = params.get('delegate') === 'CPU' ? 'CPU' : 'GPU';
 const MP = '/mediapipe/1.2.2';
-const MEASURE_FRAMES = 30; // ~1 s facing the camera, then the size is locked so expressions can't change it
+const MEASURE_FRAMES = 30; // ~1 s facing the camera (in use from 10), then the size is locked so expressions can't change it
 const LOST_MS = 300; // hide the glasses after this long without a face
 // No face for this long, and whoever comes back is fitted afresh: their size and ears are found again (the last size
 // stays until the new one is in). A phone handed round a shop kept the first shopper's ears: the next one's arms
@@ -40,8 +41,14 @@ const video = $<HTMLVideoElement>('video');
 const canvas = $<HTMLCanvasElement>('canvas');
 const slider = $<HTMLInputElement>('turn-slider');
 
-// Facing within ~10° of the camera: the head's forward axis (3rd matrix column) is close to +Z.
-const facingCamera = (m: Matrix) => m[10] / Math.hypot(m[8], m[9], m[10]) > 0.985;
+// Straight on for sizing: turned under ~10° left or right, tilted up to ~25° (a phone held high or low, as shoppers do;
+// further, they're asked to hold it level) (the head's forward axis: 3rd matrix column). Turning narrows the face in
+// the picture, tilting doesn't: the synthetic head's size read 1–4% off at 9° turned, ≤1% seen 27° from below, ≤3%
+// from 21° above. Within 10° in all, a shopper holding the phone above eye level lost 13 of 32 straight-on frames.
+const facingCamera = (m: Matrix) => {
+  const c = Math.hypot(m[8], m[9], m[10]);
+  return m[10] > 0 && Math.abs(m[8]) / c < 0.17 && Math.abs(m[9]) / c < 0.42;
+};
 const yawOf = (m: Matrix) => Math.atan2(m[8], m[10]);
 const toPx = (pts: NormalizedLandmark[], w: number, h: number) => pts.map((p) => ({ x: p.x * w, y: p.y * h }));
 
@@ -514,7 +521,7 @@ function loop(gen: number) {
     }
     view.setEyes(points);
   }
-  if (lastM && now - lastSeen < LOST_MS) view.setHead(lastM, scale);
+  if (lastM && now - lastSeen < LOST_MS && !params.has('bare')) view.setHead(lastM, scale);
   else view.hideHead();
   const t = performance.now();
   view.render(now);
@@ -560,7 +567,9 @@ function measure(points: NormalizedLandmark[], m: number[]) {
     shape.forEach((v, i) => (shapeSum![i] += v));
     shapeCount++;
   }
-  if (samples.scale.length === MEASURE_FRAMES) {
+  // Used from the first 10 (~⅓ s), refined at 20 and 30: the owner looked straight for 0.7 s, then turned for 8 s,
+  // and was never sized (the frames drawn at an average head's size, no fit shown).
+  if (samples.scale.length % 10 === 0) {
     measured = { scale: median(samples.scale), pd: median(samples.pd), face: median(samples.face), m };
     applySize();
     if (shapeSum) view.setFaceShape(shapeSum.map((v) => v / shapeCount));

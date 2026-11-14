@@ -63,3 +63,15 @@ test('phone held low: dark lenses show no bright reflection patch', async ({ pag
   console.log(brighter);
   for (const n of Object.values(brighter)) expect(n).toBe(0);
 });
+
+// …and still sized: tilting, unlike turning, doesn't change how wide the face looks (main.ts facingCamera). Straight on
+// within 10° in all, a phone held this low was never sized. The synthetic head reads PD ~61.5 mm straight on.
+test('phone held low: the size is still measured', async ({ page }) => {
+  await page.goto('/?stats&delegate=CPU');
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  const stats = page.locator('#stats');
+  await expect(stats).toContainText('PD ', { timeout: 60_000 });
+  const pd = Number((await stats.textContent())?.match(/PD ([\d.]+) mm/)?.[1]);
+  expect(pd).toBeGreaterThan(58);
+  expect(pd).toBeLessThan(66);
+});
