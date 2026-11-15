@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { EYES, irisShape } from './contacts';
+import { EYES, irisShape, steadyIris } from './contacts';
 
 test('irisShape: an iris seen side-on is an ellipse along the ring; a closing eye reads as closing', () => {
   const p = Array.from({ length: 478 }, () => ({ x: 0, y: 0 }));
@@ -20,4 +20,15 @@ test('irisShape: an iris seen side-on is an ellipse along the ring; a closing ey
   const blink = irisShape(p, eye, 1000, 1000);
   expect(blink.radii).toEqual([8, 8]);
   expect(blink.open).toBeCloseTo(0.05, 5);
+});
+
+test('steadyIris: a still eye\'s wandering centre held to a fraction; a saccade followed within a frame', () => {
+  const steady = steadyIris();
+  const seen: number[] = [];
+  for (let i = 0; i < 90; i++) seen.push(steady([100 + (i % 2 ? 1.5 : -1.5), 50], 15, i * 33)[0]); // ±1.5 px, 30 fps
+  const swing = Math.max(...seen.slice(30)) - Math.min(...seen.slice(30));
+  expect(swing).toBeLessThan(3 * 0.4); // 3 px peak to peak, flipping every frame (the hardest noise), cut to under 40%
+  let p: number[] = [];
+  for (let i = 0; i < 3; i++) p = steady([108, 50], 15, (90 + i) * 33); // the eye jumps 8 px and stays
+  expect(Math.abs(p[0] - 108)).toBeLessThan(1);
 });

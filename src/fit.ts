@@ -219,7 +219,7 @@ const GLASSES_RIM = 0.3, GLASSES_BRIDGE = 0.3; // 0.25 let a thick-browed face t
 
 const [mA, mB, qB, dq, vB, spin, one] = [new Matrix4(), new Matrix4(), new Quaternion(), new Quaternion(), new Vector3(), new Vector3(), new Vector3(1, 1, 1)];
 /** Share of the way to follow a new value, for a low-pass filter at this cutoff (Hz) over a dt-second step. */
-const follow = (cutoffHz: number, dt: number) => 1 / (1 + 1 / (2 * Math.PI * cutoffHz * dt));
+export const follow = (cutoffHz: number, dt: number) => 1 / (1 + 1 / (2 * Math.PI * cutoffHz * dt));
 // Calibration knobs (cutoffs, Hz; their rise per unit of speed; speedHz: how fast the speed itself is taken up), tuned
 // on the owner's iPhone (Nov 2026: "the specs are shivering"). On one real picture shown again and again, MediaPipe's
 // points wander, as each frame's crop follows the last frame's points: 2 px a frame at the eyes and a 3° range of turn

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { follow } from './fit';
 
 // Coloured contact lenses, drawn straight onto the camera image (screen space, no 3D needed).
 // Each eye is a fan of triangles over its 16 eyelid-contour landmarks, so the lens can never cover the
@@ -29,6 +30,26 @@ export function irisShape(p: readonly { x: number; y: number }[], eye: (typeof E
   };
 }
 const LENS_OVER_IRIS = 1.04; // printed pattern spans slightly more than the visible iris (11.7 mm)
+
+// Calibration knobs: cutoff (Hz), its rise per iris radius a second of speed, and how fast that speed is taken up.
+// MediaPipe's iris centre wanders on a still eye on its own, apart from the eye corners (a dim room: 1.35 px a frame
+// at 720p, ~9% of the iris's radius), so the lens shimmered over the iris. Held steady: 0.56 px; an eye jumping 8 px
+// (a saccade, one frame at 30 fps) is 0.9 px off a frame later, as the raw iris already is from noise alone.
+export const IRIS_STEADY = { hz: 0.5, perRadius: 4, speedHz: 3 };
+/** The iris centre held steady: a One Euro low-pass whose speed (iris radii a second) is averaged as a direction, so
+ * noise cancels out and an eye's movement raises the cutoff at once. A gap over 300 ms starts afresh. */
+export function steadyIris(k = IRIS_STEADY) {
+  let last: { t: number; p: number[]; v: number[] } | undefined;
+  return (p: number[], radius: number, t: number) => {
+    if (!last || t - last.t > 300 || t <= last.t) return (last = { t, p: [...p], v: [0, 0] }).p.slice();
+    const dt = (t - last.t) / 1000, kv = follow(k.speedHz, dt), l = last;
+    l.v = l.v.map((v, i) => v + kv * ((p[i] - l.p[i]) / (radius || 1) / dt - v));
+    const kp = follow(k.hz + k.perRadius * Math.hypot(l.v[0], l.v[1]), dt);
+    l.p = l.p.map((q, i) => q + (p[i] - q) * kp);
+    l.t = t;
+    return l.p.slice();
+  };
+}
 
 const vertexShader = /* glsl */ `
   attribute vec2 videoUv; // MediaPipe normalised image coords (y down)
@@ -124,6 +145,7 @@ export function createContacts(scene: THREE.Scene) {
     return mesh;
   });
   const loader = new THREE.TextureLoader();
+  const centres = EYES.map(() => steadyIris());
   let active = false;
   let hasEyes = false; // eye positions known (live: every frame; photo / 180° view: once per picture)
 
@@ -168,7 +190,7 @@ export function createContacts(scene: THREE.Scene) {
         u.uVideo.value = video;
         u.uRaw.value = video instanceof THREE.VideoTexture;
         u.uVideoPx.value.set(w, h);
-        u.uCenterPx.value.fromArray(iris.center);
+        u.uCenterPx.value.fromArray(centres[k](iris.center, iris.radii[1], performance.now()));
         u.uAxis.value.fromArray(iris.axis);
         u.uRadii.value.fromArray(iris.radii).multiplyScalar(LENS_OVER_IRIS);
         u.uOpen.value = iris.open;
