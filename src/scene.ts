@@ -774,6 +774,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
           seeEar(k, levelWithOutline(px, side, ph));
           stubFrom[k] = hinge.z - STUB;
         }
+        if (source === still) info.push(`${side > 0 ? 'left' : 'right'} straight on (the hinge only)`);
         continue;
       }
       const root = new THREE.Vector3(side * (shellX(EAR_Y, EAR_Z) + 0.2), EAR_Y, EAR_Z);
@@ -893,6 +894,10 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       seatFit = fit.offsetCm;
       seatedFor = '';
       if (lastHead) this.setHead(...lastHead); // a photo sets the head once: seat the new frame now
+      // …and its ears and coverings are checked with a frame on, on the next render: a frame that arrived after the
+      // photo's first render was never checked (that render had no frame, and the check waits 500 ms), so its arms
+      // stood up beside the hinges of a stock head shot instead of stopping there.
+      if (source === still) lightCheckedAt = -Infinity;
       this.setTint(tint);
     },
 

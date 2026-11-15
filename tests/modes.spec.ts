@@ -89,6 +89,25 @@ test('photo mode: a landscape photo is shown around the face, big', async ({ pag
   expect(Math.abs(l[1] / 844 - 0.38)).toBeLessThan(0.05); // 38% down, above the controls
 });
 
+// A frame arriving just after a photo (within the half second the ear check waits) was never checked for the photo
+// being seen straight on, so its arms stood up beside the hinges as pale posts: the owner's stock head shot
+// (head-shot.jpg, Nov 2026; a stock photo: take it out before this repository is ever made public), three frames of seven.
+test('a photo seen straight on stops both arms at the hinge, also when the frame arrives just after the photo', async ({ page }) => {
+  let release!: () => void;
+  const held = new Promise<void>((done) => (release = done));
+  await page.route(/frames\/.*\.glb/, async (r) => {
+    await held;
+    await r.continue();
+  });
+  await page.goto('/?stats&delegate=CPU');
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
+  await expect(page.locator('#prompt')).toBeHidden({ timeout: 30_000 }); // the photo is in, still without a frame
+  release(); // and the frame comes straight after it
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { vtoView: { coverInfo: string } }).vtoView.coverInfo), { timeout: 15_000 })
+    .toBe('left straight on (the hinge only), right straight on (the hinge only)');
+});
+
 test('on a photo: swipe to the next frame, hold to compare, lens intensity', async ({ page }) => {
   await page.goto('/?delegate=CPU');
   await page.locator('#photo-input').setInputFiles('tests/fixtures/portrait.jpg');
