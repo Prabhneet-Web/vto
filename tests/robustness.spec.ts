@@ -34,14 +34,16 @@ test('a frame that fails to download says so, keeps saying so, and loads on the 
 test('the tracker failing to download offers "Try again", which works once the connection is back', async ({ page }) => {
   let offline = true;
   await page.route(/face_landmarker\.task/, (r) => (offline ? r.abort() : r.continue()));
-  await page.goto('/?delegate=CPU');
+  await page.goto('/?stats&delegate=CPU'); // stats: a failure shows how far it got
   await page.getByRole('button', { name: 'Start camera' }).click();
   const retry = page.getByRole('button', { name: 'Try again' });
   await expect(retry).toBeFocused({ timeout: 30_000 }); // keyboard users land on the way on
   await expect(page.getByRole('alert')).toContainText('Check your connection');
   offline = false;
   await retry.click();
-  await expect(page.locator('#fit')).toBeVisible({ timeout: 60_000 });
+  // 14 s at 2.5 fps on a laptop slowed 25×; GitHub's runner once took over 60 s (passed on its retry), as the other
+  // camera tests allow it: few frames, each half a second apart
+  await expect(page.locator('#fit')).toBeVisible({ timeout: process.env.CI ? 180_000 : 60_000 });
 });
 
 test('messages from a client app: unknown lens names and junk are ignored', async ({ page }) => {
