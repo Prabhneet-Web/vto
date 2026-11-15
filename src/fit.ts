@@ -14,63 +14,8 @@ const TAN_HALF_DIAG = Math.tan((75 / 2) * (Math.PI / 180));
  * MediaPipe's 63°; landscape and square ones (laptops, tablets) see clearly less vertically, so they get the 75° diagonal.
  */
 export function tanHalfFov(w: number, h: number) {
-  if (lens) return lens;
   const t = (TAN_HALF_DIAG * h) / Math.hypot(w, h);
   return t * 1.05 < TAN_HALF_FOV ? t : TAN_HALF_FOV;
-}
-let lens: number | undefined;
-/** A photo's own lens (photoLens), in place of the phone camera's, while that photo is shown; undefined: back to it. */
-export const setLens = (tanHalf?: number) => (lens = tanHalf);
-
-// The face's rigid inner points: nose, eye corners, inner brows, cheekbones, forehead, chin (no outline: it slides).
-const RIGID = [1, 4, 5, 6, 168, 197, 195, 2, 98, 327, 48, 278, 33, 133, 263, 362, 107, 336, 105, 334, 116, 345, 123, 352, 50, 280, 101, 330, 10, 151, 9, 108, 337, 152, 175, 199, 18, 200];
-/** The canonical face (canon: x, y, z per point, cm) fitted to the seen points through a lens of this tan(half
- * vertical field of view), starting from MediaPipe's head m: the head matrix, and how far off the points are (px rms).
- * Levenberg–Marquardt on the head's turn and position. */
-export function fitHead(p: P[], m: ArrayLike<number>, w: number, h: number, canon: ArrayLike<number>, tanHalf: number) {
-  const f = h / 2 / tanHalf;
-  const start = new Matrix4().fromArray(m);
-  start.elements[14] *= tanHalfFov(w, h) / tanHalf; // the face as big from that much farther
-  const pose = (x: number[]) => {
-    const r = new Vector3(x[0], x[1], x[2]), a = r.length();
-    const turn = a ? new Matrix4().makeRotationAxis(r.normalize(), a) : new Matrix4();
-    return new Matrix4().makeTranslation(x[3], x[4], x[5]).multiply(start).multiply(turn);
-  };
-  const off = (x: number[]) => {
-    const e = pose(x).elements;
-    return RIGID.flatMap((i) => {
-      const [a, b, c] = [canon[i * 3], canon[i * 3 + 1], canon[i * 3 + 2]], z = -(e[2] * a + e[6] * b + e[10] * c + e[14]);
-      return [w / 2 + (f * (e[0] * a + e[4] * b + e[8] * c + e[12])) / z - p[i].x, h / 2 - (f * (e[1] * a + e[5] * b + e[9] * c + e[13])) / z - p[i].y];
-    });
-  };
-  const sq = (r: number[]) => r.reduce((s, v) => s + v * v, 0);
-  let x = [0, 0, 0, 0, 0, 0], r = off(x), damp = 1e-3;
-  for (let it = 0; it < 50; it++) {
-    const J = x.map((_, j) => { const d = j < 3 ? 1e-4 : 1e-3, up = [...x], dn = [...x]; up[j] += d; dn[j] -= d; const [ru, rd] = [off(up), off(dn)]; return ru.map((v, n) => (v - rd[n]) / (2 * d)); });
-    // (JᵀJ + damping) step = −Jᵀr, by Gaussian elimination
-    const A = J.map((a, i) => [...J.map((b, j) => a.reduce((s, v, n) => s + v * b[n], 0) * (i === j ? 1 + damp : 1)), -a.reduce((s, v, n) => s + v * r[n], 0)]);
-    for (let c = 0; c < 6; c++) for (let i = 0; i < 6; i++) if (i !== c) { const q = A[i][c] / A[c][c]; for (let j = c; j < 7; j++) A[i][j] -= q * A[c][j]; }
-    const next = x.map((v, i) => v + A[i][6] / A[i][i]), rn = off(next);
-    if (sq(rn) < sq(r)) { const gain = sq(r) - sq(rn); [x, r, damp] = [next, rn, damp / 3]; if (gain < 1e-9 * sq(r)) break; }
-    else damp *= 5;
-  }
-  return { m: pose(x).toArray(), err: Math.sqrt(sq(r) / RIGID.length) };
-}
-
-/**
- * The lens a photo was taken with, from the face itself: a phone at arm's length (the camera's own field of view) or
- * a camera farther off (a portrait, a stock photo). Up close, the nose and the middle of the face look larger than its
- * sides; from afar, not. Fitted through each lens, the canonical face fits the one that took it best: on 7 frames
- * of the owner's iPhone selfies, the phone's own (through a far one the residual was 0.99–1.08×: kept); on 10 openly
- * licensed portraits and a stock head shot, a far one 10 times (0.65–0.95×; the 11th stays as before). Arms aimed
- * through the phone's lens on a far photo ran across the temples into the hair: their ends, 9 cm behind the hinges,
- * drawn 27% too near the middle. Returns the lens (tan half vertical FOV) and the head through it, or undefined: the
- * phone camera's lens.
- */
-export function photoLens(p: P[], m: ArrayLike<number>, w: number, h: number, canon: ArrayLike<number>) {
-  const fits = [1, 1.6, 2.6, 4.2].map((k) => ({ tanHalf: tanHalfFov(w, h) / k, ...fitHead(p, m, w, h, canon, tanHalfFov(w, h) / k) }));
-  const best = fits.reduce((a, b) => (b.err < a.err ? b : a));
-  return best.err < 0.95 * fits[0].err ? best : undefined; // calibration knob: clearly better, or stay as before
 }
 
 const CANON_EYES = [

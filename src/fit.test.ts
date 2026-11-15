@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { anchorToEyes, cameraElevationDeg, eyeDistanceCm, faceShape, nearPdMm, glassesEdges, glassesOnFace, hairDown, photoLens, steadyHead, skinTest, coverStart, earInPicture, region, ycc, faceWidthMm, fitBand, fitScale, median, pdMm, project, tanHalfFov, type P } from './fit';
+import { anchorToEyes, cameraElevationDeg, eyeDistanceCm, faceShape, nearPdMm, glassesEdges, glassesOnFace, hairDown, steadyHead, skinTest, coverStart, earInPicture, region, ycc, faceWidthMm, fitBand, fitScale, median, pdMm, project, tanHalfFov, type P } from './fit';
 
 const W = 1280, H = 720;
 const AHEAD_60CM = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -60, 1]; // head 60 cm in front, facing the camera
@@ -43,20 +43,6 @@ test('anchorToEyes: moves the head so the canonical eyes land on the seen eyes; 
   const now = project(moved, mid, W, H);
   expect(now.x).toBeCloseTo(fit.x + 30, 6);
   expect(now.y).toBeCloseTo(fit.y + 40, 6);
-});
-
-test('photoLens: a selfie keeps the phone camera\'s lens; the same face from 4× as far, through a 4× narrower lens, gets that lens', () => {
-  // a face of points 0–8 cm deep (the nose ahead of the cheeks), facing the camera
-  const canon = Array.from({ length: 468 * 3 }, (_, j) => [((j * 37) % 15) - 7, ((j * 53) % 13) - 6, ((j * 29) % 9) - 1][j % 3] * 0.6);
-  const seen = (tanHalf: number, z: number) => Array.from({ length: 468 }, (_, i) => {
-    const [x, y, d] = [canon[i * 3], canon[i * 3 + 1], canon[i * 3 + 2] + z], f = H / 2 / tanHalf;
-    return { x: W / 2 + (f * x) / -d, y: H / 2 - (f * y) / -d };
-  });
-  const t = tanHalfFov(W, H), selfie = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -40, 1];
-  expect(photoLens(seen(t, -40), selfie, W, H, canon)).toBeUndefined();
-  const far = photoLens(seen(t / 4.2, -168), selfie, W, H, canon);
-  expect(far?.tanHalf).toBeCloseTo(t / 4.2, 9);
-  expect(far?.m[14]).toBeCloseTo(-168, 1);
 });
 
 test('cameraElevationDeg: level with the eyes ≈ 0; a face turned 30° up (phone held low) has the camera 30° below', () => {

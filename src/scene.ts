@@ -202,6 +202,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   // lag on a shopper's. Only a lasting change (4 looks in a row over 8 mm away: a cap put on) moves a locked ear.
   const earSeen: { y: number; z: number }[][] = [[], []];
   const earLocked = [false, false];
+  const stubFrom = [-100, -100]; // a frontal photo's: head-space depth where each temple fades out early (levelWithOutline)
   const median = (a: number[]) => [...a].sort((p, q) => p - q)[a.length >> 1];
   const medianEar = (es: { y: number; z: number }[]) => ({ y: median(es.map((e) => e.y)), z: median(es.map((e) => e.z)) });
   const seeEar = (k: number, ear: { y: number; z: number }) => {
@@ -260,7 +261,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     }
     templeUniforms.uBend.value.setComponent(k, shift);
     aimTemple(t, e, shift);
-    templeUniforms.uEarCut.value.setComponent(k, e.z - BEND_BEHIND - TIP_KEPT);
+    templeUniforms.uEarCut.value.setComponent(k, Math.max(e.z - BEND_BEHIND - TIP_KEPT, stubFrom[k])); // a frontal photo's: stubFrom
   };
   const Y = new THREE.Vector3(0, 1, 0);
   const shellX = (y: number, z: number) => // the head ellipsoid's half-width at height y, depth z
@@ -701,14 +702,19 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     }
     return { y, z };
   };
-  /** A photo seen straight on, taken from afar (fit.ts photoLens): its temples show beside the face, and where they end
-   * is how its head's tilt draws the ear root, which MediaPipe reads ±10° off on a portrait (11–15° chin down on a
-   * level-headed one: the arms ended 2–3 cm above the ears, in the hair). So: where the picture's own face outline is
-   * at the ear root's height (between outline points 356 and 389, canonical y 2.36 and 4.11), at the usual depth. */
+  /** A photo seen straight on. Its ears are slivers, too thin to find (7 real photos), its lens is unknown, and MediaPipe
+   * reads its head's tilt ±10° off (11–15° chin down on a level-headed portrait), so where a temple ends can't be told:
+   * aimed by the tilt, arms ended 2–3 cm above the ears, in the hair; drawn as a phone selfie, a portrait taken from
+   * afar pulled their ends 27% towards the middle, across the temples (a shopper's stock head shot). A lens told from
+   * the face itself (fitting it through several) was wrong on 5–7 of 14 real selfies: faces differ as much as
+   * perspective does. So the temple points where the picture's own face outline is at the ear root's height (between
+   * outline points 356 and 389, canonical y 2.36 and 4.11), and only its first STUB cm show: past them a real temple
+   * goes behind the face's edge or into the hair whatever the lens, and that is how far it is drawn. */
+  const STUB = 2.5; // knob, cm behind the hinge
   const levelWithOutline = (px: readonly { x: number; y: number }[], side: 1 | -1, ph: number) => {
     const [lo, hi] = side > 0 ? [px[356], px[389]] : [px[127], px[162]];
     const goal = lo.y + (hi.y - lo.y) * ((EAR_Y - 2.36) / (4.11 - 2.36));
-    const drawnAt = (y: number) => (1 - new THREE.Vector3(side * (shellX(y, EAR_Z) + 0.2), y, EAR_Z).applyMatrix4(head.matrixWorld).project(camera).y) / 2 * (ph - 1);
+    const drawnAt = (y: number) => ((1 - new THREE.Vector3(side * (shellX(y, EAR_Z) + 0.2), y, EAR_Z).applyMatrix4(head.matrixWorld).project(camera).y) / 2) * (ph - 1);
     let y = EAR_Y;
     for (let i = 0; i < 4; i++) { // Newton's method, on the drawn height
       const slope = (drawnAt(y + 0.1) - drawnAt(y)) / 0.1;
@@ -755,7 +761,10 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       // and so does the ear (resetting it on every turn slid the temple 2.5 cm up the head and back).
       const facing = new THREE.Vector3(side, 0, 0).applyMatrix3(toCamera).normalize().z; // sine of the turn towards the camera
       if (facing < 0.2) {
-        if (source === still && !earSeen[k].length) seeEar(k, levelWithOutline(px, side, ph));
+        if (source === still && !earSeen[k].length) {
+          seeEar(k, levelWithOutline(px, side, ph));
+          stubFrom[k] = hinge.z - STUB;
+        }
         continue;
       }
       const root = new THREE.Vector3(side * (shellX(EAR_Y, EAR_Z) + 0.2), EAR_Y, EAR_Z);
@@ -797,10 +806,8 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     if (canvas.width !== w || canvas.height !== h) {
       if (!(source instanceof HTMLVideoElement)) setBackground(); // fixed-size texture storage
       renderer.setSize(w, h, false); // video size changes when the phone rotates
-    }
-    const fov = THREE.MathUtils.radToDeg(2 * Math.atan(tanHalfFov(w, h))); // and a photo may bring its own lens (fit.ts photoLens)
-    if (camera.fov !== fov || camera.aspect !== w / h) {
-      [camera.fov, camera.aspect] = [fov, w / h];
+      camera.aspect = w / h;
+      camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(tanHalfFov(w, h)));
       camera.updateProjectionMatrix();
     }
     if (source !== still && !(source instanceof HTMLVideoElement)) (scene.background as THREE.Texture).needsUpdate = true; // live frame
@@ -998,6 +1005,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       for (const e of [...ears, ...earGoal]) Object.assign(e, { y: EAR_Y, z: EAR_Z });
       for (const seen of earSeen) seen.length = 0;
       earLocked.fill(false);
+      stubFrom.fill(-100);
       templeUniforms.uCoverZ.value.set(-100, -100);
       coverInfo = '';
     },
