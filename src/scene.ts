@@ -715,8 +715,10 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
    * the face itself (fitting it through several) was wrong on 5–7 of 14 real selfies: faces differ as much as
    * perspective does. So the temple points where the picture's own face outline is at the ear root's height (between
    * outline points 356 and 389, canonical y 2.36 and 4.11), and only its first STUB cm show: past them a real temple
-   * goes behind the face's edge or into the hair whatever the lens, and that is how far it is drawn. */
+   * goes behind the face's edge or into the hair whatever the lens, and that is how far it is drawn. Turned, the same
+   * height checks an ear found in the picture (EAR_FROM_OUTLINE). */
   const STUB = 2.5; // knob, cm behind the hinge
+  const EAR_FROM_OUTLINE = 2; // knob, cm: how far an ear found may lie from the outline's ear height (coverTemples)
   const levelWithOutline = (px: readonly { x: number; y: number }[], side: 1 | -1, ph: number) => {
     const [lo, hi] = side > 0 ? [px[356], px[389]] : [px[127], px[162]];
     const goal = lo.y + (hi.y - lo.y) * ((EAR_Y - 2.36) / (4.11 - 2.36));
@@ -788,6 +790,11 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       if (found !== 'bare' && found !== 'covered') {
         dots.push([found.x / (pw - 1), found.y / (ph - 1), 2, 1]);
         ear = restOn(found, px, side, facing, pw, ph, dots);
+        // A hand at the ear or a lock of hair reads as an ear too: a find this far from where the picture's own face
+        // outline puts the ear root is skipped, as if not seen (the owner's clean recording, 38 looks: 30 within 1.8 cm
+        // of it; 8 at 2.2–3.6 cm, a hand pushing the hair back, a fast turn, loose hair, which sent an arm 4 cm down
+        // to the jaw on a photo, where one look decides).
+        if (Math.abs(ear.y - levelWithOutline(px, side, ph).y) > EAR_FROM_OUTLINE) continue;
       }
       const onEar = Boolean(ear) || found === 'bare';
       // on the ear: the temple rests on it, then fades behind it; covered: it goes inside the covering
