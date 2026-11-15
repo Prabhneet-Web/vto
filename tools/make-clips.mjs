@@ -3,6 +3,9 @@
 // 63° camera puts it ~40 cm away, as on a real phone):
 //  - tests/fixtures/clip.mjpeg: 3 s still, then 6 s of in-plane tilt and drift (the glasses must follow).
 //  - tests/fixtures/still.mjpeg: a still head with per-frame sensor noise (steadiness: the glasses must not jitter).
+//  - tests/fixtures/dim.mjpeg: the same, ~40 cm away in a dim room (a quarter of the light, heavy sensor noise, a
+//    lower JPEG quality): MediaPipe's points wander there as on a real phone (eye corners 0.7 px a frame, the turn
+//    over 1°; on still.mjpeg 0.2 px), which is what shook the glasses on the owner's iPhone.
 // Synthetic 3D-head clips. No freely licensed head-turn footage exists, so: MediaPipe's test portrait projected
 // onto its canonical face mesh (UVs from MediaPipe's own expected landmarks for that photo), rendered through a
 // known camera at a known distance:
@@ -31,11 +34,13 @@ const clips = [
 // degrees: turned (+ = the face's left towards the camera), tilted (− = seen from below), leaning
 const ANGLES = [[0, 0, 0], [-30, 0, 0], [30, 0, 0], [45, 0, 0], [0, -20, 0], [-30, -20, 0], [0, 15, 0], [0, 0, 20]];
 const anglesDone = existsSync('tests/fixtures/angles.json');
-// Flat clips, per frame: [tilt (radians, clockwise), crop x, crop y] of a 460×818 crop of the 820×1024 portrait.
+// Flat clips, per frame: [tilt (radians, clockwise), crop x, crop y] of a crop of the 820×1024 portrait (460×818 unless
+// given: crop is its width, 16:9 tall).
 const wave = (t, a, period) => (t < 3 ? 0 : a * Math.sin((2 * Math.PI * (t - 3)) / period));
 const flats = [
   { out: 'tests/fixtures/clip.mjpeg', noise: 0, moves: Array.from({ length: FPS * 9 }, (_, i) => i / FPS).map((t) => [wave(t, 0.12, 3), 170 + wave(t, 25, 2.5), 15 + wave(t, 15, 2)]) },
   { out: 'tests/fixtures/still.mjpeg', noise: 8, moves: Array(FPS * 3).fill([0, 170, 15]) },
+  { out: 'tests/fixtures/dim.mjpeg', noise: 17, dim: 0.25, crop: 340, quality: 0.7, moves: Array(FPS * 3).fill([0, 230, 60]) },
 ].filter((c) => !existsSync(c.out));
 if (!clips.length && !flats.length && anglesDone) process.exit(0);
 
@@ -73,7 +78,7 @@ await page.route('http://clip.local/**', (route) => {
 });
 await page.goto('http://clip.local/index.html');
 for (const clip of flats) {
-  const frames = await page.evaluate(async ({ noise, moves }) => {
+  const frames = await page.evaluate(async ({ noise, moves, dim = 1, crop = 460, quality = 0.9 }) => {
     const img = await createImageBitmap(await (await fetch('http://clip.local/portrait.jpg')).blob());
     const c = document.createElement('canvas');
     [c.width, c.height] = [720, 1280];
@@ -83,17 +88,18 @@ for (const clip of flats) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.fillStyle = '#000';
       ctx.fillRect(0, 0, 720, 1280);
-      ctx.setTransform(720 / 460, 0, 0, 1280 / 818, (-x * 720) / 460, (-y * 1280) / 818); // crop, scaled up
+      const [cw, ch] = [crop, (crop * 16) / 9];
+      ctx.setTransform(720 / cw, 0, 0, 1280 / ch, (-x * 720) / cw, (-y * 1280) / ch); // crop, scaled up
       ctx.translate(img.width / 2, img.height / 2); // tilted about the photo's centre
       ctx.rotate(tilt);
       ctx.translate(-img.width / 2, -img.height / 2);
       ctx.drawImage(img, 0, 0);
       if (noise) {
         const px = ctx.getImageData(0, 0, 720, 1280);
-        for (let i = 0; i < px.data.length; i++) if (i % 4 !== 3) px.data[i] += Math.round((Math.random() * 2 - 1) * noise);
+        for (let i = 0; i < px.data.length; i++) if (i % 4 !== 3) px.data[i] = px.data[i] * dim + Math.round((Math.random() * 2 - 1) * noise);
         ctx.putImageData(px, 0, 0);
       }
-      out.push(c.toDataURL('image/jpeg', 0.9).split(',')[1]);
+      out.push(c.toDataURL('image/jpeg', quality).split(',')[1]);
     }
     return out;
   }, clip);
