@@ -714,10 +714,11 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
    * afar pulled their ends 27% towards the middle, across the temples (a shopper's stock head shot). A lens told from
    * the face itself (fitting it through several) was wrong on 5–7 of 14 real selfies: faces differ as much as
    * perspective does. So the temple points where the picture's own face outline is at the ear root's height (between
-   * outline points 356 and 389, canonical y 2.36 and 4.11), and only its first STUB cm show: past them a real temple
-   * goes behind the face's edge or into the hair whatever the lens, and that is how far it is drawn. Turned, the same
-   * height checks an ear found in the picture (EAR_FROM_OUTLINE). */
-  const STUB = 2.5; // knob, cm behind the hinge
+   * outline points 356 and 389, canonical y 2.36 and 4.11), and only its hinge end shows (STUB), as on a real frame
+   * seen straight on. The first 2.5 cm stood up beside each hinge as a pale post on a stock head shot and on NASA
+   * portraits (the arm's hinge metal from the product photo, seen end on, pointing up to the ear's height). Turned, the
+   * same height checks an ear found in the picture (EAR_FROM_OUTLINE). */
+  const STUB = 0.4; // knob, cm behind the hinge that a frontal photo's temple shows (then it fades over TIP_FADE)
   const EAR_FROM_OUTLINE = 2; // knob, cm: how far an ear found may lie from the outline's ear height (coverTemples)
   const levelWithOutline = (px: readonly { x: number; y: number }[], side: 1 | -1, ph: number) => {
     const [lo, hi] = side > 0 ? [px[356], px[389]] : [px[127], px[162]];
