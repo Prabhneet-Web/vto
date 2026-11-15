@@ -14,8 +14,63 @@ const TAN_HALF_DIAG = Math.tan((75 / 2) * (Math.PI / 180));
  * MediaPipe's 63°; landscape and square ones (laptops, tablets) see clearly less vertically, so they get the 75° diagonal.
  */
 export function tanHalfFov(w: number, h: number) {
+  if (lens) return lens;
   const t = (TAN_HALF_DIAG * h) / Math.hypot(w, h);
   return t * 1.05 < TAN_HALF_FOV ? t : TAN_HALF_FOV;
+}
+let lens: number | undefined;
+/** A photo's own lens (photoLens), in place of the phone camera's, while that photo is shown; undefined: back to it. */
+export const setLens = (tanHalf?: number) => (lens = tanHalf);
+
+// The face's rigid inner points: nose, eye corners, inner brows, cheekbones, forehead, chin (no outline: it slides).
+const RIGID = [1, 4, 5, 6, 168, 197, 195, 2, 98, 327, 48, 278, 33, 133, 263, 362, 107, 336, 105, 334, 116, 345, 123, 352, 50, 280, 101, 330, 10, 151, 9, 108, 337, 152, 175, 199, 18, 200];
+/** The canonical face (canon: x, y, z per point, cm) fitted to the seen points through a lens of this tan(half
+ * vertical field of view), starting from MediaPipe's head m: the head matrix, and how far off the points are (px rms).
+ * Levenberg–Marquardt on the head's turn and position. */
+export function fitHead(p: P[], m: ArrayLike<number>, w: number, h: number, canon: ArrayLike<number>, tanHalf: number) {
+  const f = h / 2 / tanHalf;
+  const start = new Matrix4().fromArray(m);
+  start.elements[14] *= tanHalfFov(w, h) / tanHalf; // the face as big from that much farther
+  const pose = (x: number[]) => {
+    const r = new Vector3(x[0], x[1], x[2]), a = r.length();
+    const turn = a ? new Matrix4().makeRotationAxis(r.normalize(), a) : new Matrix4();
+    return new Matrix4().makeTranslation(x[3], x[4], x[5]).multiply(start).multiply(turn);
+  };
+  const off = (x: number[]) => {
+    const e = pose(x).elements;
+    return RIGID.flatMap((i) => {
+      const [a, b, c] = [canon[i * 3], canon[i * 3 + 1], canon[i * 3 + 2]], z = -(e[2] * a + e[6] * b + e[10] * c + e[14]);
+      return [w / 2 + (f * (e[0] * a + e[4] * b + e[8] * c + e[12])) / z - p[i].x, h / 2 - (f * (e[1] * a + e[5] * b + e[9] * c + e[13])) / z - p[i].y];
+    });
+  };
+  const sq = (r: number[]) => r.reduce((s, v) => s + v * v, 0);
+  let x = [0, 0, 0, 0, 0, 0], r = off(x), damp = 1e-3;
+  for (let it = 0; it < 50; it++) {
+    const J = x.map((_, j) => { const d = j < 3 ? 1e-4 : 1e-3, up = [...x], dn = [...x]; up[j] += d; dn[j] -= d; const [ru, rd] = [off(up), off(dn)]; return ru.map((v, n) => (v - rd[n]) / (2 * d)); });
+    // (JᵀJ + damping) step = −Jᵀr, by Gaussian elimination
+    const A = J.map((a, i) => [...J.map((b, j) => a.reduce((s, v, n) => s + v * b[n], 0) * (i === j ? 1 + damp : 1)), -a.reduce((s, v, n) => s + v * r[n], 0)]);
+    for (let c = 0; c < 6; c++) for (let i = 0; i < 6; i++) if (i !== c) { const q = A[i][c] / A[c][c]; for (let j = c; j < 7; j++) A[i][j] -= q * A[c][j]; }
+    const next = x.map((v, i) => v + A[i][6] / A[i][i]), rn = off(next);
+    if (sq(rn) < sq(r)) { const gain = sq(r) - sq(rn); [x, r, damp] = [next, rn, damp / 3]; if (gain < 1e-9 * sq(r)) break; }
+    else damp *= 5;
+  }
+  return { m: pose(x).toArray(), err: Math.sqrt(sq(r) / RIGID.length) };
+}
+
+/**
+ * The lens a photo was taken with, from the face itself: a phone at arm's length (the camera's own field of view) or
+ * a camera farther off (a portrait, a stock photo). Up close, the nose and the middle of the face look larger than its
+ * sides; from afar, not. Fitted through each lens, the canonical face fits the one that took it best: on 7 frames
+ * of the owner's iPhone selfies, the phone's own (through a far one the residual was 0.99–1.08×: kept); on 10 openly
+ * licensed portraits and a stock head shot, a far one 10 times (0.65–0.95×; the 11th stays as before). Arms aimed
+ * through the phone's lens on a far photo ran across the temples into the hair: their ends, 9 cm behind the hinges,
+ * drawn 27% too near the middle. Returns the lens (tan half vertical FOV) and the head through it, or undefined: the
+ * phone camera's lens.
+ */
+export function photoLens(p: P[], m: ArrayLike<number>, w: number, h: number, canon: ArrayLike<number>) {
+  const fits = [1, 1.6, 2.6, 4.2].map((k) => ({ tanHalf: tanHalfFov(w, h) / k, ...fitHead(p, m, w, h, canon, tanHalfFov(w, h) / k) }));
+  const best = fits.reduce((a, b) => (b.err < a.err ? b : a));
+  return best.err < 0.95 * fits[0].err ? best : undefined; // calibration knob: clearly better, or stay as before
 }
 
 const CANON_EYES = [
@@ -59,15 +114,19 @@ const CANON_EYE_MID = [0, 2.624618, 3.465663]; // between the eyes: the mean of 
  * floated above them (a real iPhone, Nov 2026). p: video pixels.
  */
 export function anchorToEyes(m: ArrayLike<number>, p: P[], w: number, h: number): [number[], number] {
-  const corners = [33, 133, 263, 362];
-  const seen = { x: corners.reduce((a, i) => a + p[i].x, 0) / 4, y: corners.reduce((a, i) => a + p[i].y, 0) / 4 };
+  const seen = eyeMid(p), fit = project(m, CANON_EYE_MID, w, h);
+  return [pinTo(m, seen, w, h), Math.hypot(seen.x - fit.x, seen.y - fit.y)];
+}
+const eyeMid = (p: P[]) => ({ x: (p[33].x + p[133].x + p[263].x + p[362].x) / 4, y: (p[33].y + p[133].y + p[263].y + p[362].y) / 4 });
+/** The head matrix moved across the view, at the eyes' depth, so the canonical eye midpoint lands on `seen` (px). */
+function pinTo(m: ArrayLike<number>, seen: P, w: number, h: number) {
   const fit = project(m, CANON_EYE_MID, w, h);
   const [x, y, z] = CANON_EYE_MID;
   const cmPerPx = -(m[2] * x + m[6] * y + m[10] * z + m[14]) / (h / 2 / tanHalfFov(w, h)); // depth / focal length
   const out = Array.from(m);
   out[12] += (seen.x - fit.x) * cmPerPx;
   out[13] -= (seen.y - fit.y) * cmPerPx;
-  return [out, Math.hypot(seen.x - fit.x, seen.y - fit.y)];
+  return out;
 }
 
 /**
@@ -213,51 +272,53 @@ export const glassesOnFace = (e: ReturnType<typeof glassesEdges>) => Math.max(e.
 // the strips. Live, two checks in a row must agree.
 const GLASSES_RIM = 0.3, GLASSES_BRIDGE = 0.3; // 0.25 let a thick-browed face through on an iPhone
 
-const [mA, mB, qA, qB, vA, vB, one] = [new Matrix4(), new Matrix4(), new Quaternion(), new Quaternion(), new Vector3(), new Vector3(), new Vector3(1, 1, 1)];
-const ease = (lo: number, hi: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - lo) / (hi - lo)));
-  return t * t * (3 - 2 * t);
-};
+const [mA, mB, qB, dq, vB, spin, one] = [new Matrix4(), new Matrix4(), new Quaternion(), new Quaternion(), new Vector3(), new Vector3(), new Vector3(1, 1, 1)];
 /** Share of the way to follow a new value, for a low-pass filter at this cutoff (Hz) over a dt-second step. */
 const follow = (cutoffHz: number, dt: number) => 1 / (1 + 1 / (2 * Math.PI * cutoffHz * dt));
-// Calibration knobs, tuned on the owner's iPhone recording (turn shake 2.25° → 0.83° frame to frame, depth 5.7 → 2.3 mm)
-// against the synthetic head turn. The turn then trailed by 1.3° on average at 88°/s, which a temple's far end, 10 cm
-// back, shows as ~2–5 mm behind a turning head (a shopper's recording: "the arms lag"): it now follows sooner as soon
-// as the head moves (simulated at that noise, 20–30 fps: shake 0.41 → 0.43°, lag 1.49 → 1.17°). Less lag costs shake
-// with any filter that can't see ahead; one predicting from the turn's speed cut more but overshot 2–3° at each stop.
-export const STEADY = { turnHz: 0.6, turnPerDeg: 0.08, depthHz: 0.7, depthPerCm: 0.3 };
+// Calibration knobs (cutoffs, Hz; their rise per unit of speed; speedHz: how fast the speed itself is taken up), tuned
+// on the owner's iPhone (Nov 2026: "the specs are shivering"). On one real picture shown again and again, MediaPipe's
+// points wander, as each frame's crop follows the last frame's points: 2 px a frame at the eyes and a 3° range of turn
+// (the test faces: 0.05–0.2 px), and the glasses pinned to those eyes shook with them. Now on three such stills, 28 fps,
+// the glasses move 0.39% of the eye span a frame (was 1.31%) and wander 1.5% (was 3.6%); on the synthetic 88°/s turn
+// the turn trails as before (0.83°, was 0.85°) and the eyes 0.25 px more (3.58 px at 720p), less with the iPhone's
+// noise added (4.02 px, was 4.05).
+export const STEADY = { pinHz: 0.3, pinPerSpan: 40, turnHz: 0.3, turnPerDeg: 0.15, depthHz: 0.3, depthPerCm: 0.3, speedHz: 0.5 };
 
 /**
- * The head, held steady: tracking noise is averaged out, real movement passes through. Across the picture the head
- * is pinned to the eye corners (fine, ~0.02 cm of noise) and only noise-sized steps are averaged. Its turn and its
- * distance come from the whole face's perspective and wobble far more: on the owner's iPhone, 1–2° and several mm
- * from one frame to the next, as big as real movement in a single frame. Those follow a speed-adaptive low-pass
- * ("One Euro" filter): the speed is itself smoothed, so one noisy jump can't pass for movement, while a real turn
- * raises the cutoff within a few frames. Returns a function of (head matrix, time in ms); a gap of more than
- * 300 ms (face lost) starts afresh.
+ * The head, held steady: tracking noise is averaged out, real movement passes through. Pinned across the picture to
+ * the eye corners' midpoint (anchorToEyes), with its turn and its distance; all three wobble on a phone. Each follows
+ * a speed-adaptive low-pass ("One Euro" filter) whose speed is averaged as a direction too (pixels across, the axis of
+ * turn, nearer or farther): noise points every way and cancels out, a real move adds up and raises the cutoff within a
+ * few frames. Taken as a size alone, noise read as movement (a still head "turned" at ~20°/s) and passed through.
+ * Returns a function of (head matrix, points px, picture size, time in ms); a gap over 300 ms (face lost) starts afresh.
  */
 export function steadyHead(k = STEADY) {
-  let last: { t: number; p: Vector3; q: Quaternion; turn: number; depth: number } | undefined;
-  return (next: ArrayLike<number>, t: number): number[] => {
+  let last: { t: number; q: Quaternion; z: number; eyes: P; turn: Vector3; depth: number; drift: P } | undefined;
+  return (next: ArrayLike<number>, p: P[], w: number, h: number, t: number): number[] => {
     mB.fromArray(next).decompose(vB, qB, one);
+    const seen = eyeMid(p);
     if (!last || t - last.t > 300 || t <= last.t) {
-      last = { t, p: vB.clone(), q: qB.clone(), turn: 0, depth: 0 };
-      return Array.from(next);
+      last = { t, q: qB.clone(), z: vB.z, eyes: seen, turn: new Vector3(), depth: 0, drift: { x: 0, y: 0 } };
+      return pinTo(next, seen, w, h);
     }
-    const dt = (t - last.t) / 1000;
-    const { p, q } = last;
-    // turn: smoothed speed (deg/s) sets the cutoff
-    last.turn += follow(1, dt) * ((q.angleTo(qB) * (180 / Math.PI)) / dt - last.turn);
-    q.slerp(qB, follow(k.turnHz + k.turnPerDeg * last.turn, dt));
-    // distance: likewise (cm/s); a head moving across the picture brings fresh depth too
-    const across = Math.hypot(vB.x - p.x, vB.y - p.y);
-    last.depth += follow(1, dt) * (Math.abs(vB.z - p.z) / dt - last.depth);
-    p.z += (vB.z - p.z) * follow(k.depthHz + k.depthPerCm * (last.depth + across / dt), dt);
-    const kXY = 0.25 + 0.75 * ease(0.04, 0.16, across);
-    p.x += (vB.x - p.x) * kXY;
-    p.y += (vB.y - p.y) * kXY;
+    const dt = (t - last.t) / 1000, ks = follow(k.speedHz, dt);
     last.t = t;
-    return mA.compose(p, q, one.set(1, 1, 1)).toArray();
+    // turn: the step from the steady pose as a rotation vector, °/s
+    dq.copy(last.q).invert().multiply(qB);
+    if (dq.w < 0) dq.set(-dq.x, -dq.y, -dq.z, -dq.w);
+    const s = Math.hypot(dq.x, dq.y, dq.z), deg = s ? (2 * Math.atan2(s, dq.w) * (180 / Math.PI)) / s / dt : 0;
+    last.turn.lerp(spin.set(dq.x * deg, dq.y * deg, dq.z * deg), ks);
+    last.q.slerp(qB, follow(k.turnHz + k.turnPerDeg * last.turn.length(), dt));
+    // distance, cm/s
+    last.depth += ks * ((vB.z - last.z) / dt - last.depth);
+    last.z += (vB.z - last.z) * follow(k.depthHz + k.depthPerCm * Math.abs(last.depth), dt);
+    // eyes, eye spans/s
+    const span = Math.hypot(p[33].x - p[263].x, p[33].y - p[263].y) || 1;
+    last.drift.x += ks * ((seen.x - last.eyes.x) / span / dt - last.drift.x);
+    last.drift.y += ks * ((seen.y - last.eyes.y) / span / dt - last.drift.y);
+    const kp = follow(k.pinHz + k.pinPerSpan * Math.hypot(last.drift.x, last.drift.y), dt);
+    last.eyes = { x: last.eyes.x + (seen.x - last.eyes.x) * kp, y: last.eyes.y + (seen.y - last.eyes.y) * kp };
+    return pinTo(mA.compose(vB.setZ(last.z), last.q, one.set(1, 1, 1)).toArray(), last.eyes, w, h);
   };
 }
 

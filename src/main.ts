@@ -1,7 +1,7 @@
 import { FaceLandmarker, FilesetResolver, ImageSegmenter, type ImageSegmenterResult, type NormalizedLandmark } from '@mediapipe/tasks-vision';
 import { createBridge, type Message } from './bridge';
 import { type Contact, type Frame, loadCatalog } from './catalog';
-import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceShape, nearPdMm, faceWidthMm, hairDown, steadyHead, type FitBand, fitBand, fitScale, median, type P, pdMm, project, TAN_HALF_FOV, tanHalfFov } from './fit';
+import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceShape, nearPdMm, faceWidthMm, hairDown, photoLens, setLens, steadyHead, type FitBand, fitBand, fitScale, median, type P, pdMm, project, TAN_HALF_FOV, tanHalfFov } from './fit';
 import { createScene, type Tint } from './scene';
 import './style.css';
 
@@ -23,7 +23,7 @@ const MEASURE_FRAMES = 30; // ~1 s facing the camera (in use from 10), then the 
 const LOST_MS = 300; // hide the glasses after this long without a face
 // No face for this long, and whoever comes back is fitted afresh: their size and ears are found again (the last size
 // stays until the new one is in). A phone handed round a shop kept the first shopper's ears: the next one's arms
-// crossed the middle of his ear, aimed where the first one's ear had been.
+// crossed the middle of the new shopper's ear, aimed where the first one's ear had been.
 const NEW_PERSON_MS = 2000;
 const BUDGET_MS = 1000 / 24; // per-frame work (tracking + drawing) that still sustains 24 fps
 const TURN_MS = 3500; // 180° view: recording length
@@ -470,6 +470,7 @@ async function startLive() {
   canvas.classList.add('mirror');
   canvas.classList.remove('whole');
   photoFace = undefined; // a photo's framing (framePhoto) is off: kept, it showed the camera zoomed into the photo's box
+  setLens(); // and its lens
   canvas.removeAttribute('style');
   fitView();
   setMode('live');
@@ -482,7 +483,7 @@ const next = (f: () => void) =>
 
 let lastSeen = -Infinity;
 let lastM: number[] | undefined;
-const steady = steadyHead(); // the head's turn and distance held steady (fit.ts); a lost face starts afresh
+const steady = steadyHead(); // the head held steady (fit.ts); a lost face starts afresh
 let frameNo = 0;
 let liveSince = 0;
 let minFps = Infinity;
@@ -516,9 +517,7 @@ function loop(gen: number) {
     win.tracked++;
     if (points && m) {
       if (mode === 'live' && now - lastSeen > NEW_PERSON_MS) (forgetSize(), view.forgetCoverings());
-      // Steadied first, then pinned to this frame's eyes: the other way round, the steadying's lag pulled the glasses
-      // off the eyes on a turning head (synthetic turn with known eyes: 4.7 px off on average, now 3.8; 3.6 unsteadied).
-      lastM = params.has('raw') ? m : anchorToEyes(steady(raw!, now), toPx(points, w, h), w, h)[0];
+      lastM = params.has('raw') ? m : steady(raw!, toPx(points, w, h), w, h, now); // turn, distance and eye pin steadied (fit.ts)
       lastSeen = now;
       win.found++;
       win.bridge.push(project(lastM, BRIDGE, w, h)); // steadiness of the glasses, in video pixels
@@ -753,17 +752,21 @@ async function usePhoto(file: File) {
       image.close();
       image = small;
     }
-    const { points, m } = track(image, image.width, image.height);
-    if (!points || !m) return photoFailed('No face found in that photo. Try a clear, front-facing one.');
+    setLens(); // MediaPipe sees it as through the phone camera's lens…
+    const { points, m: phoneM } = track(image, image.width, image.height);
+    if (!points || !phoneM) return photoFailed('No face found in that photo. Try a clear, front-facing one.');
     const px = toPx(points, image.width, image.height);
     // Size comes from the iris: under ~40 px between the eyes' outer corners it is 5 px or less, and the same face
     // read as "narrow" at 60 px wide and "wide" at 800.
     const span = Math.hypot(px[33].x - px[263].x, px[33].y - px[263].y);
     if (span < 40) return photoFailed('The face in that photo is too small. Try a closer or larger photo.');
+    const canon = view.canonicalFace();
+    const own = canon && photoLens(px, phoneM, image.width, image.height, canon); // …and it is drawn through its own (fit.ts)
+    setLens(own?.tanHalf);
+    const m = own ? anchorToEyes(own.m, px, image.width, image.height)[0] : phoneM;
     const s = fitScale(px, m, image.width, image.height);
     measured = { scale: s, pd: pdMm(px), face: faceWidthMm(px, m, image.width, image.height, s), m };
     applySize();
-    const canon = view.canonicalFace();
     if (canon) view.setFaceShape(faceShape(points, m, image.width, image.height, canon));
     canvas.classList.remove('mirror'); // photos are shown as taken…
     canvas.classList.add('whole'); // …in a box of the photo's own shape, around the face (framePhoto)

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { anchorToEyes, cameraElevationDeg, eyeDistanceCm, faceShape, nearPdMm, glassesEdges, glassesOnFace, hairDown, steadyHead, skinTest, coverStart, earInPicture, region, ycc, faceWidthMm, fitBand, fitScale, median, pdMm, project, tanHalfFov, type P } from './fit';
+import { anchorToEyes, cameraElevationDeg, eyeDistanceCm, faceShape, nearPdMm, glassesEdges, glassesOnFace, hairDown, photoLens, steadyHead, skinTest, coverStart, earInPicture, region, ycc, faceWidthMm, fitBand, fitScale, median, pdMm, project, tanHalfFov, type P } from './fit';
 
 const W = 1280, H = 720;
 const AHEAD_60CM = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -60, 1]; // head 60 cm in front, facing the camera
@@ -43,6 +43,20 @@ test('anchorToEyes: moves the head so the canonical eyes land on the seen eyes; 
   const now = project(moved, mid, W, H);
   expect(now.x).toBeCloseTo(fit.x + 30, 6);
   expect(now.y).toBeCloseTo(fit.y + 40, 6);
+});
+
+test('photoLens: a selfie keeps the phone camera\'s lens; the same face from 4× as far, through a 4× narrower lens, gets that lens', () => {
+  // a face of points 0–8 cm deep (the nose ahead of the cheeks), facing the camera
+  const canon = Array.from({ length: 468 * 3 }, (_, j) => [((j * 37) % 15) - 7, ((j * 53) % 13) - 6, ((j * 29) % 9) - 1][j % 3] * 0.6);
+  const seen = (tanHalf: number, z: number) => Array.from({ length: 468 }, (_, i) => {
+    const [x, y, d] = [canon[i * 3], canon[i * 3 + 1], canon[i * 3 + 2] + z], f = H / 2 / tanHalf;
+    return { x: W / 2 + (f * x) / -d, y: H / 2 - (f * y) / -d };
+  });
+  const t = tanHalfFov(W, H), selfie = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -40, 1];
+  expect(photoLens(seen(t, -40), selfie, W, H, canon)).toBeUndefined();
+  const far = photoLens(seen(t / 4.2, -168), selfie, W, H, canon);
+  expect(far?.tanHalf).toBeCloseTo(t / 4.2, 9);
+  expect(far?.m[14]).toBeCloseTo(-168, 1);
 });
 
 test('cameraElevationDeg: level with the eyes ≈ 0; a face turned 30° up (phone held low) has the camera 30° below', () => {
@@ -147,27 +161,38 @@ test('steadyHead: tracking noise is averaged, a real turn follows within a few f
     return [c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, x, 0, z, 1];
   };
   const yaw = (m: number[]) => (Math.atan2(m[8], m[10]) * 180) / Math.PI;
-  // a still head at 30 fps, wobbling by phone-sized noise: ±0.6° of turn, ±0.2 cm of depth, ±0.01 cm across
+  const MID = [0, 2.624618, 3.465663];
+  // the eye corners as MediaPipe gives them: around where this head shows the eyes, 100 px apart, (dx, dy) off
+  const eyes = (m: number[], dx = 0, dy = 0) => {
+    const c = project(m, MID, W, H), p = Array.from({ length: 468 }, () => ({ x: c.x + dx, y: c.y + dy }));
+    [[33, -50], [133, -15], [362, 15], [263, 50]].forEach(([i, x]) => (p[i] = { x: c.x + dx + x, y: c.y + dy }));
+    return p;
+  };
+  const at = (steady: ReturnType<typeof steadyHead>, m: number[], ms: number, dx = 0, dy = 0) => steady(m, eyes(m, dx, dy), W, H, ms);
+  // a still head at 30 fps, wobbling by phone-sized noise: ±0.6° of turn, ±0.2 cm of depth, eyes ±1 px more
   const steady = steadyHead();
   const seen: number[][] = [];
   for (let i = 0; i < 120; i++) {
     const k = i % 2 ? 1 : -1;
-    const m = steady(head(0.01 * k, -40 + 0.2 * k, 0.6 * k), i * 33);
-    seen.push([m[14], yaw(m)]);
+    const raw = head(0, -40 + 0.2 * k, 0.6 * k), m = at(steady, raw, i * 33, k, -k);
+    seen.push([m[14], yaw(m), project(m, MID, W, H).x, project(raw, MID, W, H).x + k]);
   }
   const swing = (j: number) => Math.max(...seen.slice(30).map((v) => v[j])) - Math.min(...seen.slice(30).map((v) => v[j]));
   expect(swing(1)).toBeLessThan(1.2 * 0.25); // turn wobble (1.2° peak to peak) cut to under a quarter
   expect(swing(0)).toBeLessThan(0.4 * 0.25); // and depth wobble
-  // a real turn at 90°/s: after a third of a second the glasses are within 3° of the head
-  const turning = steadyHead();
-  let m: number[] = [];
-  for (let i = 0; i <= 10; i++) m = turning(head(0, -40, 3 * i), i * 33);
+  expect(swing(2)).toBeLessThan(swing(3) * 0.25); // and the eyes' wobble (3 px)
+  // a real turn at 90°/s: after a third of a second the glasses are within 3° of the head; a slide across the picture
+  // at 3 eye spans a second, within 10 px of the eyes
+  const [turning, sliding] = [steadyHead(), steadyHead()];
+  let [m, n] = [[] as number[], [] as number[]];
+  for (let i = 0; i <= 10; i++) [m, n] = [at(turning, head(0, -40, 3 * i), i * 33), at(sliding, head(0, -40, 0), i * 33, 10 * i)];
   expect(Math.abs(yaw(m) - 30)).toBeLessThan(3);
-  expect(steadyHead()(head(3, -30, 5), 0)).toEqual(head(3, -30, 5)); // first sight of a face: as it is
+  expect(Math.abs(project(n, MID, W, H).x - project(head(0, -40, 0), MID, W, H).x - 100)).toBeLessThan(10);
+  expect(at(steadyHead(), head(3, -30, 5), 0)).toEqual(head(3, -30, 5)); // first sight of a face: as it is
   // a gap (face lost for over 300 ms) starts afresh: no gliding in from where the face was
   const gap = steadyHead();
-  gap(head(0, -40, 0), 0);
-  expect(yaw(gap(head(0, -40, 20), 500))).toBeCloseTo(20, 5);
+  at(gap, head(0, -40, 0), 0);
+  expect(yaw(at(gap, head(0, -40, 20), 500))).toBeCloseTo(20, 5);
 });
 
 test('skinTest and coverStart: a temple goes into a turban or cap, lies on a visible ear', () => {
