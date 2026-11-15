@@ -15,8 +15,10 @@ window.fetch = (input, init) =>
     : pageFetch(input, init);
 
 // URL options: ?sku=… (first frame), ?stats (performance overlay), ?delegate=CPU (default GPU), ?res=480,
-// ?bare (nothing drawn on the face: a phone's screen recording of it is a clean clip to tune with on a computer).
+// ?bare (nothing drawn on the face, and once the camera runs nothing over it either: a phone's screen recording of it
+// is a clean clip to tune with on a computer; with ?stats on, the panel lay over the owner's eyes).
 const params = new URLSearchParams(location.search);
+if (params.has('bare')) document.body.dataset.bare = '';
 const delegate = params.get('delegate') === 'CPU' ? 'CPU' : 'GPU';
 const MP = '/mediapipe/1.2.2';
 const MEASURE_FRAMES = 30; // ~1 s facing the camera (in use from 10), then the size is locked so expressions can't change it

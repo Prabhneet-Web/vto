@@ -351,8 +351,10 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
    * mesh's own vector for one unit of that z; geometry attribute armZ: each vertex's z along the temple. */
   const templeMaterial = (m: THREE.Material, side: number, arm: { axis: THREE.Vector3; ear: number; mid: number }) => {
     const c = m.clone();
+    c.alphaToCoverage = true; // the fade behind the ear (fragment shader: earFade)
     c.onBeforeCompile = (sh) => {
       addGrain(sh);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a *= earFade;');
       Object.assign(sh.uniforms, templeUniforms, { uSide: { value: side }, uArmAxis: { value: arm.axis }, uArmEarMid: { value: new THREE.Vector2(arm.ear, arm.mid) } });
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nuniform mat4 uHeadInv;\nuniform vec3 uArmAxis;\nuniform vec2 uArmEarMid, uBend;\nuniform float uSide;\nattribute float armZ;\nvarying vec3 vHead;')
@@ -386,7 +388,11 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
           'void main() {',
           `void main() {
   float earDither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-  if (vHead.z < (uSide > 0.0 ? uEarCut.x : uEarCut.y) - ${TIP_FADE.toFixed(2)} * earDither) discard; // a dithered fade, not a cut end
+  // Faded out behind the ear as coverage (alpha to coverage, over the antialiasing samples): dropped pixels at random
+  // left a torn end on a thick black arm (the owner's iPhone).
+  float earCut = uSide > 0.0 ? uEarCut.x : uEarCut.y;
+  float earFade = smoothstep(earCut - ${TIP_FADE.toFixed(2)}, earCut, vHead.z);
+  if (earFade <= 0.0) discard;
   if (vHead.z < (uSide > 0.0 ? uCoverZ.x : uCoverZ.y) - 0.5 * earDither) discard; // inside a turban, cap or hair
   if ((uSide > 0.0 ? uHairOn.x : uHairOn.y) > 0.5 && vHead.z < uHairZ) {
     // Where this point of the temple was in the picture the hair mask came from: the mask follows the head between

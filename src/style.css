@@ -546,6 +546,11 @@ select:focus-visible {
   mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 0);
 }
 /* Recording the head turn: only the progress ring; nothing to tap but the turn itself. */
+/* ?bare: the camera picture alone, to screen-record (main.ts) */
+body[data-bare][data-mode='live'] :is(#top, #prompt, #stats, #controls) {
+  display: none;
+}
+
 body[data-mode='turn'] #rec {
   display: block;
   animation: rec 3.5s linear forwards;
