@@ -1,0 +1,46 @@
+# A client's shop pressed Publish (PRIMZEE Admin → Try-on). The request carries the shop's lens list, so the shop needs
+# no public address. Rebuilds every client from main with that list, checks every lens, and deploys. Code changes
+# still deploy with `npm run deploy` (full tests). Any bad lens stops the build; the live try-on then stays as it was.
+# Secrets: CLOUDFLARE_API_TOKEN (Workers Scripts: Edit), CLOUDFLARE_ACCOUNT_ID.
+name: Publish catalogue
+run-name: Publish ${{ inputs.client }} catalogue v${{ inputs.version }}
+on:
+  workflow_dispatch:
+    inputs:
+      client:
+        description: Client id (data/clients/<id>.json)
+        required: true
+      version:
+        description: Catalogue version the shop published
+        required: true
+      contacts:
+        description: The lens list as JSON, [{sku, name, texture, opacity}]
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: deploy # one deploy at a time; a newer publish waits, then deploys the latest list
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VTO_DEPLOY: '1'
+      # Passed as data (never pasted into a shell command) and checked by tools/build-clients.mjs.
+      VTO_PUBLISH_CLIENT: ${{ inputs.client }}
+      VTO_PUBLISH_VERSION: ${{ inputs.version }}
+      VTO_PUBLISH_CONTACTS: ${{ inputs.contacts }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npx wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

@@ -26,6 +26,23 @@ Then fix forward on `main`. A rollback also restores that version's client catal
 
 Removing a client: delete the file and deploy. Their pages then answer "not set up" and the SDK hides their try-on buttons.
 
+### A shop that manages its own lenses (PRIMZEE)
+
+- **What we keep and what the shop keeps:** the client file keeps `origins`, `brandColor` and `frames`. Instead of `contacts` it has `contactsFrom` (who manages them).
+- **Who decides what's shown:** the shop's staff choose the texture, opacity and on/off for each shade in their admin. They pick from `/c/<id>/textures.json`.
+- **Publish:**
+  - Pressing Publish starts `.github/workflows/publish.yml`, using a GitHub token limited to this repository with Actions read and write.
+  - The request carries the list (`client`, `version`, `contacts`), so the shop needs no public address. A request is limited to about 65 KB, roughly 400 shades. Past that, the shop serves the list at `contactsUrl` instead.
+  - The build checks each lens like a hand-written one. A lens may only use the client's own textures, under `/contacts/<id>/`.
+  - The workflow then deploys, with the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+  - The shop's admin shows "Live" once `/c/<id>/catalog.json` has `contactsVersion` equal to what it published.
+- **Other deploys** (`npm run deploy`): they keep the lenses the live try-on serves now. CI and test builds leave them out and print a warning. A Publish run with an unusable list fails, and the live try-on stays as it was.
+- **New textures:** run `node tools/import-lenses.mjs <id> lenses.csv`, commit and deploy. The shop's admin then lists them.
+- **Testing against a shop on a laptop:**
+  - Create `data/clients/<id>.local.json` (git-ignored), for example `{"origins": ["http://localhost:3000"], "contactsUrl": "http://127.0.0.1:8000/api/v1/store/vto/catalog"}`.
+  - Then run `npm run build && npx wrangler dev` (Node 22 or newer).
+  - Deploys ignore this file.
+
 ## When something is wrong
 
 | Report | First check |

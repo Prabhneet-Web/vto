@@ -1,6 +1,14 @@
 // After `vite build`: one page, catalogue and embedding rule per client, from data/clients/<id>.json.
 //   dist/c/<id>/index.html     the try-on (same app; it reads the client id from the path)
 //   dist/c/<id>/catalog.json   public catalogue, fetched by the page and by sdk.js on the client's site
+//   dist/c/<id>/textures.json  the client's own lens textures (newest version of each), listed in their shop's admin
+// A shop that manages its own lenses ("contactsFrom" in its file, e.g. PRIMZEE Admin) sends {version, contacts}:
+//   - a Publish run (publish.yml) carries the list in its request (VTO_PUBLISH_CLIENT/_VERSION/_CONTACTS);
+//   - or the shop serves it at `contactsUrl`, read at every build (needs a public address);
+//   - otherwise a deploy (VTO_DEPLOY=1) keeps the lenses the live try-on serves now, and other builds (CI, tests)
+//     leave them out. A Publish run whose list is unusable fails, and the live try-on stays as it was.
+// data/clients/<id>.local.json (git-ignored) overrides fields for a shop on a laptop, e.g.
+// {"origins": ["http://localhost:3000"], "contactsUrl": "http://127.0.0.1:8000/…"}; deploys ignore it.
 //   dist/_headers              + `frame-ancestors <client origins>` for /c/<id>/*, so only their sites can embed it
 // ponytail: static _headers allow 100 rules (~95 clients); past that, a ~20-line Worker sets the header instead.
 import { execSync } from 'node:child_process';
@@ -27,11 +35,62 @@ try {
 } catch {} // no git (a tarball): 'dev'
 writeFileSync('dist/index.html', readFileSync('dist/index.html', 'utf8').replace('<meta charset="utf-8" />', `<meta charset="utf-8" />\n    <meta name="vto-version" content="${version}" />`));
 
+const deploying = Boolean(process.env.VTO_DEPLOY);
+const publishing = process.env.VTO_PUBLISH_CLIENT; // the client whose shop pressed Publish (publish.yml)
+const LIVE = process.env.VTO_LIVE_URL ?? 'https://vto.imailcode.workers.dev'; // the deployed try-on (as npm run smoke)
+const lensList = async (url) => {
+  const res = await fetch(url, { signal: AbortSignal.timeout(20_000), headers: { accept: 'application/json' } });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+};
+const shopUrl = (u) => { // https, or a shop on this machine
+  try {
+    const { protocol, hostname } = new URL(u);
+    return protocol === 'https:' || (protocol === 'http:' && ['localhost', '127.0.0.1'].includes(hostname));
+  } catch {
+    return false;
+  }
+};
+
 let rules = `\n/\n  Content-Security-Policy: ${CSP("'self'")}\n`;
-for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json'))) {
+for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json') && !f.endsWith('.local.json'))) {
   const id = file.slice(0, -5);
-  const c = JSON.parse(readFileSync(`data/clients/${file}`, 'utf8'));
   const at = `data/clients/${file}`;
+  const local = `data/clients/${id}.local.json`;
+  const { contactsUrl, contactsFrom, ...c } = {
+    ...JSON.parse(readFileSync(at, 'utf8')),
+    ...(!deploying && existsSync(local) ? JSON.parse(readFileSync(local, 'utf8')) : {}),
+  };
+  const fetched = Boolean(contactsFrom || contactsUrl); // the shop's lenses: another system's data
+  if (fetched) {
+    // Everything below is checked as strictly as a hand-written file, plus the shapes.
+    try {
+      let body;
+      if (publishing === id)
+        body = { version: Number(process.env.VTO_PUBLISH_VERSION), contacts: JSON.parse(process.env.VTO_PUBLISH_CONTACTS ?? 'null') };
+      else if (!contactsUrl) throw new Error('no list sent (a Publish run carries one)');
+      else if (!shopUrl(contactsUrl)) throw new Error(`contactsUrl ${contactsUrl} must be an https:// address`);
+      else body = await lensList(contactsUrl);
+      const shaped = Number.isInteger(body?.version) && Array.isArray(body.contacts) && body.contacts.every((l) => l && typeof l === 'object');
+      if (!shaped) throw new Error('expected {version, contacts: [{sku, name, texture, opacity}, …]}');
+      c.contacts = body.contacts;
+      c.contactsVersion = body.version; // the shop's admin compares it with what it published, to say "live"
+    } catch (e) {
+      const why = `${at}: lenses from ${contactsFrom ?? contactsUrl}: ${e.message}`;
+      if (publishing === id) problems.push(why);
+      else if (deploying) {
+        // A shop outage mustn't block a release, or empty its try-on: keep the lenses live now (checked below).
+        try {
+          const live = await lensList(`${LIVE}/c/${id}/catalog.json`);
+          c.contacts = Array.isArray(live.contacts) ? live.contacts : [];
+          if (Number.isInteger(live.contactsVersion)) c.contactsVersion = live.contactsVersion;
+          console.warn(`${why}. Keeping the ${c.contacts.length} lenses live at ${LIVE}.`);
+        } catch (e2) {
+          problems.push(`${why}; the live list at ${LIVE} couldn't be read either (${e2.message})`);
+        }
+      } else console.warn(`${why}. Building without its lenses.`);
+    }
+  }
   check(/^[a-z0-9-]+$/.test(id), `${at}: file name must be lowercase letters, digits and dashes`);
   check(typeof c.name === 'string' && c.name, `${at}: name is required`);
   check(Array.isArray(c.origins) && c.origins.length && c.origins.every((o) => origin.test(o)), `${at}: origins must be https:// origins without paths`);
@@ -56,12 +115,25 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
     skus.add(l.sku);
     check(existsSync(`dist${l.texture}`) && /\/v\d+\.(png|webp)$/.test(l.texture), `${where}: texture must exist and be versioned (…/v1.png)`);
     check(l.opacity > 0 && l.opacity <= 1, `${where}: opacity must be in (0, 1]`);
+    if (fetched) {
+      check(/^[A-Za-z0-9-]{1,64}$/.test(l.sku), `${where}: sku must be letters, digits and dashes`);
+      check(typeof l.name === 'string' && l.name.length <= 120, `${where}: name must be text, up to 120 characters`);
+      // Only this client's own textures: a shop can't show another client's lenses.
+      check(new RegExp(`^/contacts/${id}/[a-z0-9-]+/v\\d+\\.(png|webp)$`).test(l.texture), `${where}: texture must be one of /contacts/${id}/…`);
+    }
   }
-  check(skus.size, `${at}: at least one frame or contact lens`);
+  check(skus.size || (fetched && !deploying), `${at}: at least one frame or contact lens`);
 
   mkdirSync(`dist/c/${id}`, { recursive: true });
   copyFileSync('dist/index.html', `dist/c/${id}/index.html`);
   writeFileSync(`dist/c/${id}/catalog.json`, JSON.stringify({ id, ...c }));
+  const own = `dist/contacts/${id}`;
+  if (existsSync(own)) {
+    const newest = (lens) =>
+      readdirSync(`${own}/${lens}`).filter((f) => /^v\d+\.(png|webp)$/.test(f)).sort((a, b) => parseInt(b.slice(1)) - parseInt(a.slice(1)))[0];
+    const lenses = readdirSync(own, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
+    writeFileSync(`dist/c/${id}/textures.json`, JSON.stringify(lenses.flatMap((l) => (newest(l) ? [`/contacts/${id}/${l}/${newest(l)}`] : []))));
+  }
   rules += `\n/c/${id}/*\n  Content-Security-Policy: ${CSP(["'self'", ...c.origins].join(' '))}\n  Access-Control-Allow-Origin: *\n`;
 }
 if (problems.length) {
