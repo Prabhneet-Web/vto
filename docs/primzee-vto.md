@@ -79,7 +79,7 @@ Result | Picture on screen · compare · save and share · "Add to cart" sent to
 
 - **Built from product photos:** a front photo and a side photo of each frame become a 3D model (GLB) at its printed size, with named parts: front, lenses, arms, hinges, and nose and ear points.
 - **Checked automatically:** every model must have all its named parts and the right size, and is compressed to 500 KB or less.
-- **Tuned without code:** each frame's seating on the face can be adjusted in the catalogue, which today lists 7 frames and 31 contact lenses.
+- **Tuned without code:** each frame's seating on the face can be adjusted in the catalogue, which for PRIMZEE lists only the coloured lenses its staff publish from PRIMZEE Admin (PRIMZEE sells no glasses).
 
 ## 7. Client integration
 

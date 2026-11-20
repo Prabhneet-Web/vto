@@ -98,6 +98,8 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
   // It fills "Add to cart" behind white text: WCAG AA needs 4.5:1. For a light brand colour, use a darker shade.
   const contrast = 1.05 / (luminance(c.brandColor ?? '#ffffff') + 0.05);
   check(contrast >= 4.5, `${at}: brandColor ${c.brandColor} is too light for white text (${contrast.toFixed(2)}:1, needs 4.5:1)`);
+  // The page and sdk.js read it as a list: a missing one stops the try-on starting (a lenses-only client has []).
+  check(Array.isArray(c.frames), `${at}: frames is required ([] for a client with lenses only)`);
   const skus = new Set();
   for (const f of c.frames ?? []) {
     const where = `${at} frame ${f.sku}`;
