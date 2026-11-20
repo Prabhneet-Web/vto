@@ -17,3 +17,4 @@ tests/fixtures/steep-eyes.json
 tests/fixtures/turn-eyes.json
 tests/fixtures/angles.json
 tests/fixtures/angle_*.jpg
+data/clients/*.local.json
