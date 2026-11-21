@@ -1,0 +1,64 @@
+{
+  "name": "NSS Global",
+  "origins": [
+    "https://vto.imailcode.workers.dev"
+  ],
+  "brandColor": "#1f3a5f",
+  "frames": [],
+  "contacts": [
+    {
+      "sku": "NSS-CL-01",
+      "name": "Violet",
+      "texture": "/contacts/nssglobal/nss-cl-01/v1.webp",
+      "opacity": 0.9
+    },
+    {
+      "sku": "NSS-CL-02",
+      "name": "Sapphire Blue",
+      "texture": "/contacts/nssglobal/nss-cl-02/v1.webp",
+      "opacity": 0.9
+    },
+    {
+      "sku": "NSS-CL-03",
+      "name": "Sky Blue",
+      "texture": "/contacts/nssglobal/nss-cl-03/v1.webp",
+      "opacity": 0.9
+    },
+    {
+      "sku": "NSS-CL-04",
+      "name": "Turquoise",
+      "texture": "/contacts/nssglobal/nss-cl-04/v1.webp",
+      "opacity": 0.9
+    },
+    {
+      "sku": "NSS-CL-05",
+      "name": "Chestnut Brown",
+      "texture": "/contacts/nssglobal/nss-cl-05/v1.webp",
+      "opacity": 0.9
+    },
+    {
+      "sku": "NSS-CL-06",
+      "name": "Honey Brown",
+      "texture": "/contacts/nssglobal/nss-cl-06/v1.webp",
+      "opacity": 0.9
+    },
+    {
+      "sku": "NSS-CL-07",
+      "name": "Aqua Teal",
+      "texture": "/contacts/nssglobal/nss-cl-07/v1.webp",
+      "opacity": 0.9
+    },
+    {
+      "sku": "NSS-CL-08",
+      "name": "Lavender",
+      "texture": "/contacts/nssglobal/nss-cl-08/v1.webp",
+      "opacity": 0.9
+    },
+    {
+      "sku": "NSS-CL-09",
+      "name": "Rose",
+      "texture": "/contacts/nssglobal/nss-cl-09/v1.webp",
+      "opacity": 0.9
+    }
+  ]
+}
