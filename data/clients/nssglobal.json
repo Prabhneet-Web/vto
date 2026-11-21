@@ -4,7 +4,185 @@
     "https://vto.imailcode.workers.dev"
   ],
   "brandColor": "#1f3a5f",
-  "frames": [],
+  "frames": [
+    {
+      "sku": "NSS-FR-01",
+      "name": "Square Noir",
+      "glb": "/frames/prz-fr-05/v6.glb",
+      "poster": "/frames/prz-fr-05/v6.png",
+      "size": {
+        "lens": 52,
+        "bridge": 20,
+        "temple": 145,
+        "total": 145,
+        "assumed": true
+      },
+      "lenses": [
+        "grey"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "NSS-FR-02",
+      "name": "Oval Tortoise",
+      "glb": "/frames/prz-fr-06/v6.glb",
+      "poster": "/frames/prz-fr-06/v6.png",
+      "size": {
+        "lens": 52,
+        "bridge": 20,
+        "temple": 145,
+        "total": 149,
+        "assumed": true
+      },
+      "lenses": [
+        "brown"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "NSS-FR-03",
+      "name": "Round Gold",
+      "glb": "/frames/prz-fr-07/v6.glb",
+      "poster": "/frames/prz-fr-07/v6.png",
+      "size": {
+        "lens": 48,
+        "bridge": 21,
+        "temple": 145,
+        "total": 136,
+        "assumed": true
+      },
+      "lenses": [
+        "green"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "NSS-FR-04",
+      "name": "Aviator Gold",
+      "glb": "/frames/prz-fr-08/v6.glb",
+      "poster": "/frames/prz-fr-08/v6.png",
+      "size": {
+        "lens": 57,
+        "bridge": 15,
+        "temple": 140,
+        "total": 142,
+        "assumed": true
+      },
+      "lenses": [
+        "green"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "NSS-FR-05",
+      "name": "Rectangle Black",
+      "glb": "/frames/prz-fr-09/v6.glb",
+      "poster": "/frames/prz-fr-09/v6.png",
+      "size": {
+        "lens": 54,
+        "bridge": 17,
+        "temple": 140,
+        "total": 145,
+        "assumed": true
+      },
+      "lenses": [
+        "clear",
+        "grey",
+        "brown",
+        "mirror"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "NSS-FR-06",
+      "name": "Cat-Eye Black",
+      "glb": "/frames/prz-fr-10/v6.glb",
+      "poster": "/frames/prz-fr-10/v6.png",
+      "size": {
+        "lens": 53,
+        "bridge": 18,
+        "temple": 140,
+        "total": 143,
+        "assumed": true
+      },
+      "lenses": [
+        "clear",
+        "grey",
+        "brown",
+        "mirror"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "NSS-FR-07",
+      "name": "Panto Tortoise",
+      "glb": "/frames/prz-fr-11/v6.glb",
+      "poster": "/frames/prz-fr-11/v6.png",
+      "size": {
+        "lens": 49,
+        "bridge": 21,
+        "temple": 145,
+        "total": 133,
+        "assumed": true
+      },
+      "lenses": [
+        "clear",
+        "grey",
+        "brown",
+        "mirror"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    }
+  ],
   "contacts": [
     {
       "sku": "NSS-CL-01",
