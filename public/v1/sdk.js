@@ -5,6 +5,8 @@
 // has a 3D model, and opens the try-on full-screen when it's tapped.
 // Events on window: vto:addtocart {sku, lens} · vto:close · vto:state {state} · vto:ready
 // API: window.VTO.open(sku) · window.VTO.close() · window.VTO.setFrame(sku) · window.VTO.setRx(sph) · window.VTO.setPd(mm)
+// Back (the browser's, a phone's button or gesture) closes the try-on. VTO.close() returns a promise: a shop that
+// navigates right after closing (add to cart → product page) awaits it, so that Back can't undo the navigation.
 (() => {
   // Added twice (a theme and an app both include it): one tap opened two try-ons, two cameras and two downloads.
   // Checks for this SDK's own API: a Flutter app's JavaScriptChannel is also called VTO (docs/integration.md).
@@ -78,10 +80,15 @@
     }
     overflow = document.documentElement.style.overflow;
     document.documentElement.style.overflow = 'hidden';
+    // One history entry for the try-on (same address, the page's own state kept for its router): Back pops it and
+    // closes the try-on, instead of leaving the page, or changing the page under a try-on that stays open.
+    history.pushState({ ...history.state, vto: true }, '');
     frame.focus();
   }
 
+  /** @returns {Promise<void>} once the try-on's history entry is gone */
   function close() {
+    const wasOpen = !!overlay;
     overlay?.close?.();
     overlay?.remove();
     overlay = frame = undefined;
@@ -89,7 +96,18 @@
     queue = [];
     document.documentElement.style.overflow = overflow;
     if (opener instanceof HTMLElement) opener.focus(); // back to the "Try on" button
+    if (!wasOpen || !history.state?.vto) return Promise.resolve(); // closed by Back: its entry is already gone
+    return new Promise((resolve) => {
+      addEventListener('popstate', () => resolve(), { once: true });
+      history.back(); // closed any other way: drop its entry, so the next Back leaves the page as expected
+    });
   }
+
+  addEventListener('popstate', () => {
+    if (!overlay || history.state?.vto) return;
+    close();
+    dispatchEvent(new CustomEvent('vto:close', { detail: {} }));
+  });
 
   // Messages sent before the try-on has loaded (VTO.open(sku); VTO.setRx(-2.5) in one go) wait for its 'vto:ready':
   // they used to be dropped.

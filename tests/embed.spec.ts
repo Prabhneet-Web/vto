@@ -41,6 +41,30 @@ test('client shop: button appears, try-on opens, add to cart reaches the shop, c
   await expect(tryOn).toBeFocused(); // keyboard users land back where they were
 });
 
+// Found by a client (Nov 2026): Back left the shop page, or (in a single-page shop) changed the page under a try-on
+// that stayed open with the camera on. Back now closes the try-on; closing it with X leaves no extra step behind.
+test('Back closes the try-on and stays on the page; after X, Back leaves the page as usual', async ({ page }) => {
+  await page.route('https://shop.example/**', (route) =>
+    route.fulfill({ contentType: 'text/html', body: route.request().url().includes('client-site') ? shop : '<p>home</p>' }),
+  );
+  await page.goto('https://shop.example/');
+  await page.goto(`https://shop.example/client-site.html?vto=${VTO}`);
+  const tryOn = page.locator('[data-vto-sku="DEMO-OVAL-52"]');
+  const dialog = page.getByRole('dialog', { name: 'Virtual try-on' });
+
+  await tryOn.click();
+  await expect(dialog).toHaveCount(1);
+  await page.goBack();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(/client-site\.html/);
+
+  await tryOn.click();
+  await page.frameLocator('iframe[title="Virtual try-on"]').getByRole('button', { name: 'Close the try-on' }).click({ timeout: 60_000 });
+  await expect(dialog).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL('https://shop.example/');
+});
+
 test('a site that is not on the client allowlist cannot embed the try-on', async ({ page }) => {
   const refused: string[] = [];
   page.on('console', (m) => m.text().includes('frame-ancestors') && refused.push(m.text()));
