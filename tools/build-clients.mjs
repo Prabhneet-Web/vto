@@ -35,6 +35,16 @@ try {
 } catch {} // no git (a tarball): 'dev'
 writeFileSync('dist/index.html', readFileSync('dist/index.html', 'utf8').replace('<meta charset="utf-8" />', `<meta charset="utf-8" />\n    <meta name="vto-version" content="${version}" />`));
 
+// catalog.json `warm`: what the try-on needs first, for sdk.js to fetch ahead on the shop's page (public/v1/sdk.js):
+// the app script and stylesheet and the MediaPipe files index.html preloads, MediaPipe's loader, and for clients with
+// glasses the hair and person models (main.ts loads them only then).
+const preloaded = [...readFileSync('dist/index.html', 'utf8').matchAll(/(?:src|href)="(\/(?:assets|mediapipe)\/[^"]+)"/g)].map((m) => m[1]);
+const mp = preloaded.find((f) => f.endsWith('.wasm'))?.replace(/[^/]+$/, '');
+const warm = [...preloaded, `${mp}vision_wasm_internal.js`];
+const warmGlasses = [...warm, `${mp}hair_segmenter.tflite`, `${mp}selfie_segmenter.tflite`];
+// A wrong address would put a 404 in shoppers' caches for a year (/assets/* and /mediapipe/* are immutable).
+for (const f of warmGlasses) check(mp && existsSync(`dist${f}`), `warm: ${f} is not in dist`);
+
 const deploying = Boolean(process.env.VTO_DEPLOY);
 const publishing = process.env.VTO_PUBLISH_CLIENT; // the client whose shop pressed Publish (publish.yml)
 const LIVE = process.env.VTO_LIVE_URL ?? 'https://vto.imailcode.workers.dev'; // the deployed try-on (as npm run smoke)
@@ -128,7 +138,7 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
 
   mkdirSync(`dist/c/${id}`, { recursive: true });
   copyFileSync('dist/index.html', `dist/c/${id}/index.html`);
-  writeFileSync(`dist/c/${id}/catalog.json`, JSON.stringify({ id, ...c }));
+  writeFileSync(`dist/c/${id}/catalog.json`, JSON.stringify({ id, ...c, warm: c.frames?.length ? warmGlasses : warm }));
   const own = `dist/contacts/${id}`;
   if (existsSync(own)) {
     const newest = (lens) =>

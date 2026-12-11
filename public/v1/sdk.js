@@ -24,18 +24,42 @@
   let frame;
   let overflow = '';
 
-  const update = () =>
+  /** @type {string[]} */
+  let warm = [];
+  const update = () => {
     document.querySelectorAll('[data-vto-sku]').forEach((el) => {
       if (el instanceof HTMLElement) el.hidden = !skus.has(el.dataset.vtoSku ?? '');
     });
+    headStart();
+  };
+
+  // A head start: once a Try on button is on screen and the page has had 3 s to itself, fetch the try-on's big files
+  // (~7 MB, catalog.json `warm`; kept a year, so once per device), and tapping Try on doesn't wait for them. Only
+  // where the browser shares one cache with the try-on: the same site (shop.com and tryon.shop.com); another site's
+  // copy is never used. Never when the phone is saving data or on a slow connection.
+  // ponytail: "same site" by host name: a shop on a subdomain other than www gets no head start.
+  let started = false;
+  function headStart() {
+    if (started || !warm.length) return;
+    const at = location.hostname.replace(/^www\./, ''), host = new URL(base).hostname;
+    const net = /** @type {any} */ (navigator).connection;
+    if ((host !== at && !host.endsWith(`.${at}`)) || net?.saveData || /2g|3g/.test(net?.effectiveType ?? '')) return;
+    const shown = [...document.querySelectorAll('[data-vto-sku]')].some((el) => el instanceof HTMLElement && !el.hidden && el.offsetParent);
+    if (!shown) return;
+    started = true;
+    // Read to the end (CORS: _headers): an unread body can stop part-way and leave half a file in the cache.
+    const get = (/** @type {string} */ f) => fetch(base + f, /** @type {RequestInit} */ ({ priority: 'low' })).then((r) => r.arrayBuffer());
+    setTimeout(() => warm.forEach((f) => get(f).catch(() => {})), 3000);
+  }
 
   fetch(`${page}catalog.json`)
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`no client "${script.dataset.client}" at ${base} (${r.status})`))))
-    .then((/** @type {{origins: string[], frames: {sku: string}[], contacts?: {sku: string}[]}} */ c) => {
+    .then((/** @type {{origins: string[], frames: {sku: string}[], contacts?: {sku: string}[], warm?: string[]}} */ c) => {
       // A site the client hasn't listed can't show the try-on (its page refuses to be framed there): no buttons,
       // rather than a blank overlay. Tells the developer why.
       if (location.origin !== base && !c.origins.includes(location.origin)) throw new Error(`${location.origin} is not on this client's list of sites`);
       skus = new Set([...c.frames, ...(c.contacts ?? [])].map((p) => p.sku));
+      warm = c.warm ?? [];
       update();
       new MutationObserver(update).observe(document.body, { childList: true, subtree: true }); // single-page shops
     })
