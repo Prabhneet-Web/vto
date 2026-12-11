@@ -104,11 +104,13 @@ for (const row of rows) {
   }
 }
 await browser.close();
-// A shop that serves its own lens list (contactsUrl) only needs the textures; its list replaces these at build.
-if (!config.contactsUrl) writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
+// A shop with its own lens list (contactsUrl, or sent by its Publish: contactsFrom) only needs the textures; its list
+// replaces these at build.
+const shopList = config.contactsUrl || config.contactsFrom;
+if (!shopList) writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
 if (failed.length) console.log(`\n${failed.length} not imported:\n  ${failed.join('\n  ')}`);
 console.log(
-  config.contactsUrl
-    ? `\n${rows.length - failed.length} texture(s) ready. This client's shop picks them for its shades (contactsUrl): commit, deploy, then publish from the shop.`
+  shopList
+    ? `\n${rows.length - failed.length} texture(s) ready. This client's shop picks them for its shades: commit, deploy, then publish from the shop.`
     : `\n${rows.length - failed.length} lens(es) in ${configFile}. Next: npm run deploy.`,
 );
