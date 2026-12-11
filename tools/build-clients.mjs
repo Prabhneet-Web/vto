@@ -1,5 +1,6 @@
 // After `vite build`: one page, catalogue and embedding rule per client, from data/clients/<id>.json.
-//   dist/c/<id>/index.html     the try-on (same app; it reads the client id from the path)
+//   dist/c/<id>/index.html     the try-on (same app; it reads the client id from the path), its consent screen this client's
+//   dist/c/<id>/brand.css      the client's colour, there from the first paint
 //   dist/c/<id>/catalog.json   public catalogue, fetched by the page and by sdk.js on the client's site
 //   dist/c/<id>/textures.json  the client's own lens textures (newest version of each), listed in their shop's admin
 // A shop that manages its own lenses ("contactsFrom" in its file, e.g. PRIMZEE Admin) sends {version, contacts}:
@@ -12,7 +13,7 @@
 //   dist/_headers              + `frame-ancestors <client origins>` for /c/<id>/*, so only their sites can embed it
 // ponytail: static _headers allow 100 rules (~95 clients); past that, a ~20-line Worker sets the header instead.
 import { execSync } from 'node:child_process';
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const TINTS = ['clear', 'grey', 'brown', 'green', 'mirror'];
 const CSP = (ancestors) =>
@@ -61,6 +62,11 @@ const shopUrl = (u) => { // https, or a shop on this machine
     return false;
   }
 };
+
+// Each client's page shows its consent screen right as its shoppers first see it, before catalog.json arrives (main.ts
+// then sets the same): its colour, and for lenses only the 7 MB note and no glasses tip.
+const app = readFileSync('dist/index.html', 'utf8');
+for (const s of ['</head>', 'about 9 MB', '<li id="tip-glasses">']) check(app.includes(s), `dist/index.html: "${s}" not found (each client's page)`);
 
 let rules = `\n/\n  Content-Security-Policy: ${CSP("'self'")}\n`;
 for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json') && !f.endsWith('.local.json'))) {
@@ -137,7 +143,10 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
   check(skus.size || (fetched && !deploying), `${at}: at least one frame or contact lens`);
 
   mkdirSync(`dist/c/${id}`, { recursive: true });
-  copyFileSync('dist/index.html', `dist/c/${id}/index.html`);
+  let html = app.replace('</head>', `  <link rel="stylesheet" href="/c/${id}/brand.css" />\n  </head>`);
+  if (!c.frames?.length) html = html.replace('about 9 MB', 'about 7 MB').replace('<li id="tip-glasses">', '<li id="tip-glasses" hidden>');
+  writeFileSync(`dist/c/${id}/index.html`, html);
+  writeFileSync(`dist/c/${id}/brand.css`, `:root { --brand: ${c.brandColor}; }\n`);
   writeFileSync(`dist/c/${id}/catalog.json`, JSON.stringify({ id, ...c, warm: c.frames?.length ? warmGlasses : warm }));
   const own = `dist/contacts/${id}`;
   if (existsSync(own)) {

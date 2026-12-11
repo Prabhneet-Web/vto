@@ -471,6 +471,9 @@ async function startLive() {
     // Usually the 6 MB tracker download failing on a weak connection: getTracker() starts over on the next try.
     return fail("The try-on couldn't start. Check your connection and try again.", false, ['Try again', () => startLive()]);
   }
+  // Glasses' hair and person models load during the consent screen; if that failed (no connection then), now. A load
+  // mid-session can stall an iPhone for a second, but only on this recovery path: otherwise it's the load already made.
+  sellsGlasses().then((yes) => (yes ? getHair() : undefined)).catch(() => {});
   view.setSource(camFrame);
   canvas.classList.add('mirror');
   canvas.classList.remove('whole');

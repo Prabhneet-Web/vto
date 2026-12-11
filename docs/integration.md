@@ -42,7 +42,7 @@ script-src https://vto.example.com; frame-src https://vto.example.com; connect-s
 ```
 Your page must not block the camera for frames. If you send a `Permissions-Policy` header, it must allow `camera=(self "https://vto.example.com")`. If the camera is blocked, the try-on offers a photo upload and "Open in a new tab".
 
-**Head start on your own domain.** When the try-on runs on your domain (for example `tryon.yourshop.com` for `yourshop.com`), the script downloads its files a few seconds after a Try on button appears on screen: about 7 MB, or 8 MB for shops with glasses, once per device. Tapping Try on then doesn't wait for them. Phones saving data or on a 2G/3G connection are skipped. On another domain, browsers keep a separate copy per site, so the script doesn't do this.
+**Head start on your own domain.** When the try-on runs on your domain (for example `tryon.yourshop.com` for `yourshop.com`), the script downloads its files a few seconds after a Try on button appears on screen: about 7 MB, or 8 MB for shops with glasses, once per device. Tapping Try on then doesn't wait for them. Phones saving data or on a 2G/3G connection are skipped, and so are Safari and Firefox, which don't report their connection (Safari also doesn't keep files this big). On another domain, browsers keep a separate copy per site, so the script doesn't do this.
 
 ## Apps
 

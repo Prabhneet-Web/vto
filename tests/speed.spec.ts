@@ -98,3 +98,14 @@ test('no head start when the phone is saving data', async ({ page }) => {
   await page.waitForTimeout(4500);
   expect(done).toEqual([]);
 });
+
+// Safari has no navigator.connection, and its cache never kept the 14.6 MB runtime: each page fetched it again (QA,
+// 11 Dec 2026). Chrome without it stands in for Safari here.
+test('no head start where the browser does not report its connection', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'connection', { value: undefined }));
+  const done: string[] = [];
+  ahead(page, done);
+  await shopPage(page);
+  await page.waitForTimeout(4500);
+  expect(done).toEqual([]);
+});

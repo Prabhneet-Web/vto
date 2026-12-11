@@ -36,20 +36,31 @@
   // A head start: once a Try on button is on screen and the page has had 3 s to itself, fetch the try-on's big files
   // (~7 MB, catalog.json `warm`; kept a year, so once per device), and tapping Try on doesn't wait for them. Only
   // where the browser shares one cache with the try-on: the same site (shop.com and tryon.shop.com); another site's
-  // copy is never used. Never when the phone is saving data or on a slow connection.
+  // copy is never used. Never when the phone is saving data or on a slow connection, nor where the browser doesn't say
+  // (Safari, Firefox): Safari's cache never kept the 14.6 MB runtime, so iPhones fetched it again on every page (QA,
+  // 11 Dec 2026).
   // ponytail: "same site" by host name: a shop on a subdomain other than www gets no head start.
   let started = false;
+  let looking = 0;
   function headStart() {
-    if (started || !warm.length) return;
+    if (started || looking || !warm.length) return;
     const at = location.hostname.replace(/^www\./, ''), host = new URL(base).hostname;
     const net = /** @type {any} */ (navigator).connection;
-    if ((host !== at && !host.endsWith(`.${at}`)) || net?.saveData || /2g|3g/.test(net?.effectiveType ?? '')) return;
-    const shown = [...document.querySelectorAll('[data-vto-sku]')].some((el) => el instanceof HTMLElement && !el.hidden && el.offsetParent);
-    if (!shown) return;
-    started = true;
-    // Read to the end (CORS: _headers): an unread body can stop part-way and leave half a file in the cache.
-    const get = (/** @type {string} */ f) => fetch(base + f, /** @type {RequestInit} */ ({ priority: 'low' })).then((r) => r.arrayBuffer());
-    setTimeout(() => warm.forEach((f) => get(f).catch(() => {})), 3000);
+    if (!net || net.saveData || /2g|3g/.test(net.effectiveType ?? '') || (host !== at && !host.endsWith(`.${at}`))) {
+      started = true; // not on this page: stop looking (each look costs the page a layout)
+      return;
+    }
+    // At most one look every half second, however often a single-page shop changes the page.
+    looking = window.setTimeout(() => {
+      looking = 0;
+      // On screen: getClientRects covers position:fixed buttons (offsetParent is null for those), not display:none.
+      const shown = [...document.querySelectorAll('[data-vto-sku]')].some((el) => el instanceof HTMLElement && !el.hidden && el.getClientRects().length);
+      if (!shown) return;
+      started = true;
+      // Read to the end (CORS: _headers): an unread body can stop part-way and leave half a file in the cache.
+      const get = (/** @type {string} */ f) => fetch(base + f, /** @type {RequestInit} */ ({ priority: 'low' })).then((r) => r.arrayBuffer());
+      setTimeout(() => warm.forEach((f) => get(f).catch(() => {})), 3000);
+    }, 500);
   }
 
   fetch(`${page}catalog.json`)
