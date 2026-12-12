@@ -8,7 +8,7 @@
 | Ways to try | Live camera · a photo · a recorded 180° view of the head |
 | Works on | Any modern phone or laptop browser, and inside client apps |
 | Privacy | All processing on the device; nothing is uploaded or stored |
-| First visit | About 9 MB of models, cached for later visits |
+| First visit | About 7 MB for lenses (9 MB with glasses), cached for later visits and fetched ahead on the shop's pages |
 
 ---
 

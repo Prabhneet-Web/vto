@@ -169,7 +169,9 @@ const getTracker = () =>
 // Hair over the temples (scene.ts setHair): MediaPipe's hair segmenter (781 KB), and who is the person and what is
 // background (scene.ts setPerson: selfie segmenter, 250 KB), loaded during the consent screen right after the face
 // model (starting it mid-session stalled an iPhone for a second), run on every 12th frame at ≤256 px at full quality
-// only, and once on photos.
+// only, and once on photos. Only glasses use them: a client without frames never loads them, and they run only while
+// a frame is worn (they ran for lenses too: ~20 ms every 12th frame on an iPhone, Dec 2026).
+const sellsGlasses = () => catalog.then((c) => c.frames.length > 0);
 let hairPromise: Promise<ImageSegmenter> | undefined;
 let hair: ImageSegmenter | undefined;
 let person: ImageSegmenter | undefined;
@@ -263,6 +265,7 @@ catalog.then(
     $('kinds').hidden = !(c.frames.length && contacts.length);
     $('brand').textContent = c.name;
     $('tip-glasses').hidden = !c.frames.length;
+    if (!c.frames.length) $('size').textContent = 'The first try-on downloads about 7 MB.'; // no hair, person or frame models
     $('kinds').onclick = (e) => {
       const kind = (e.target as HTMLElement).closest('button')?.dataset.kind;
       if (kind === 'frame' && !frame) selectProduct((lastFrame ?? c.frames[0]).sku);
@@ -468,6 +471,9 @@ async function startLive() {
     // Usually the 6 MB tracker download failing on a weak connection: getTracker() starts over on the next try.
     return fail("The try-on couldn't start. Check your connection and try again.", false, ['Try again', () => startLive()]);
   }
+  // Glasses' hair and person models load during the consent screen; if that failed (no connection then), now. A load
+  // mid-session can stall an iPhone for a second, but only on this recovery path: otherwise it's the load already made.
+  sellsGlasses().then((yes) => (yes ? getHair() : undefined)).catch(() => {});
   view.setSource(camFrame);
   canvas.classList.add('mirror');
   canvas.classList.remove('whole');
@@ -533,7 +539,7 @@ function loop(gen: number) {
         recordTurn(lastM, points);
       }
       // Every 12th frame: one run costs about a frame (~30 ms), and the mask follows the head in between (scene.ts).
-      if (hair && level < 2 && frameNo % 12 === 0) {
+      if (hair && frame && level < 2 && frameNo % 12 === 0) {
         const t = performance.now();
         segmentHair(camFrame, w, h, points, lastM, now);
         win.hairMs += performance.now() - t;
@@ -773,7 +779,7 @@ async function usePhoto(file: File) {
     view.setSource(image);
     view.setHead(m, scale);
     view.setEyes(points);
-    const seg = await getHair().catch(() => undefined);
+    const seg = (await sellsGlasses()) ? await getHair().catch(() => undefined) : undefined;
     if (seg) {
       await Promise.all([seg, person].map((s) => s?.setOptions({ runningMode: 'IMAGE' })));
       segmentHair(image, image.width, image.height, points, m);
@@ -893,9 +899,9 @@ $('save').onclick = async () => {
 for (const id of ['start', 'photo-instead']) $<HTMLButtonElement>(id).disabled = false; // handlers are attached now
 const unsupported = !document.createElement('canvas').getContext('webgl2') || typeof WebAssembly !== 'object';
 if (unsupported) fail("This browser can't run the try-on. Please update it, or try another browser.");
-// Download and start MediaPipe (~8 MB with the hair and person models) while the shopper reads the consent screen, not after they tap Start.
+// Download and start MediaPipe (~6.5 MB, +1 MB of hair and person models for glasses) while the shopper reads the consent screen, not after they tap Start.
 // It only loads code and the model; the camera still waits for the tap.
-else getTracker().then(() => getHair()).catch(() => {}); // a failure here is retried, and reported, by Start
+else getTracker().then(sellsGlasses).then((yes) => (yes ? getHair() : undefined)).catch(() => {}); // a failure here is retried, and reported, by Start
 addEventListener('keydown', (e) => e.key === 'Escape' && bridge?.hosted && $('close').click());
 canvas.addEventListener('webglcontextlost', (e) => {
   e.preventDefault();
