@@ -1,6 +1,7 @@
 // After `vite build`: one page, catalogue and embedding rule per client, from data/clients/<id>.json.
 //   dist/c/<id>/index.html     the try-on (same app; it reads the client id from the path), its consent screen this client's
 //   dist/c/<id>/brand.css      the client's colour, there from the first paint
+//   dist/c/<id>/<lang>/        the same page with the client's start screen in another language ("consent")
 //   dist/c/<id>/catalog.json   public catalogue, fetched by the page and by sdk.js on the client's site
 //   dist/c/<id>/textures.json  the client's own lens textures (newest version of each), listed in their shop's admin
 // A shop that manages its own lenses ("contactsFrom" in its file, e.g. PRIMZEE Admin) sends {version, contacts}:
@@ -28,6 +29,33 @@ const luminance = (hex) => // WCAG relative luminance of #rrggbb
     .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
     .reduce((l, c, k) => l + [0.2126, 0.7152, 0.0722][k] * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4), 0);
 const origin = /^(https:\/\/[a-z0-9.-]+(:\d+)?|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/; // https only (localhost for dev)
+const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};`);
+const RTL = ['ar', 'fa', 'he', 'ur'];
+
+// A client's own start screen in one language (its file's "consent"): title, lead, terms with a link to its privacy
+// policy, and Agree / Maybe Later (closes the try-on), in place of the camera tips, "Use a photo instead" and the
+// download size. Written into the page, so it is there from the first paint.
+function startScreen(html, lang, t, where) {
+  check(/^[a-z]{2}$/.test(lang), `${where}: languages are two-letter codes (en, ar)`);
+  for (const k of ['title', 'lead', 'agree', 'later']) check(typeof t?.[k] === 'string' && t[k], `${where}: ${k} is required`);
+  check(/^[^{}]*\{[^{}]+\}[^{}]*$/.test(t?.terms ?? ''), `${where}: terms must mark the privacy link once, as {Privacy Policy}`);
+  check(/^https:\/\/\S+$/.test(t?.privacy ?? ''), `${where}: privacy must be an https:// address`);
+  if (problems.length) return html;
+  const terms = esc(t.terms).replace(/\{(.+)\}/, `<a href="${esc(t.privacy)}" target="_blank" rel="noopener">$1</a>`);
+  return [
+    ['<section id="consent" class="screen">', `<section id="consent" class="screen" lang="${lang}" dir="${RTL.includes(lang) ? 'rtl' : 'ltr'}">`],
+    ['<h2>See it on you</h2>', `<h2>${esc(t.title)}</h2>\n        <p class="lead">${esc(t.lead)}</p>`],
+    ['<ul class="points">', '<ul class="points" hidden>'],
+    ['</ul>', `</ul>\n        <p class="terms small">${terms}</p>`],
+    ['>Start camera</button>', `>${esc(t.agree)}</button>`],
+    ['<button id="photo-instead" class="ghost" disabled>', '<button id="photo-instead" class="ghost" disabled hidden>'],
+    ['<button id="later" class="ghost" disabled hidden>Maybe Later</button>', `<button id="later" class="ghost" disabled>${esc(t.later)}</button>`],
+    ['<p id="size" class="small">', '<p id="size" class="small" hidden>'],
+  ].reduce((page, [from, to]) => {
+    check(page.split(from).length === 2, `dist/index.html: "${from}" not found once (${where})`);
+    return page.replace(from, to);
+  }, html);
+}
 
 // Which build a shopper or client is on (shown in ?stats, asked for in support): commit and build date.
 let version = 'dev';
@@ -73,7 +101,7 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
   const id = file.slice(0, -5);
   const at = `data/clients/${file}`;
   const local = `data/clients/${id}.local.json`;
-  const { contactsUrl, contactsFrom, ...c } = {
+  const { contactsUrl, contactsFrom, consent, ...c } = {
     ...JSON.parse(readFileSync(at, 'utf8')),
     ...(!deploying && existsSync(local) ? JSON.parse(readFileSync(local, 'utf8')) : {}),
   };
@@ -88,7 +116,7 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
       else if (!shopUrl(contactsUrl)) throw new Error(`contactsUrl ${contactsUrl} must be an https:// address`);
       else body = await lensList(contactsUrl);
       const shaped = Number.isInteger(body?.version) && Array.isArray(body.contacts) && body.contacts.every((l) => l && typeof l === 'object');
-      if (!shaped) throw new Error('expected {version, contacts: [{sku, name, texture, opacity}, …]}');
+      if (!shaped) throw new Error('expected {version, contacts: [{sku, name, texture, opacity, group?}, …]}');
       c.contacts = body.contacts;
       c.contactsVersion = body.version; // the shop's admin compares it with what it published, to say "live"
     } catch (e) {
@@ -133,6 +161,7 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
     skus.add(l.sku);
     check(existsSync(`dist${l.texture}`) && /\/v\d+\.(png|webp)$/.test(l.texture), `${where}: texture must exist and be versioned (…/v1.png)`);
     check(l.opacity > 0 && l.opacity <= 1, `${where}: opacity must be in (0, 1]`);
+    check(l.group === undefined || (typeof l.group === 'string' && l.group && l.group.length <= 120), `${where}: group must be text, up to 120 characters`);
     if (fetched) {
       check(/^[A-Za-z0-9-]{1,64}$/.test(l.sku), `${where}: sku must be letters, digits and dashes`);
       check(typeof l.name === 'string' && l.name.length <= 120, `${where}: name must be text, up to 120 characters`);
@@ -145,7 +174,15 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
   mkdirSync(`dist/c/${id}`, { recursive: true });
   let html = app.replace('</head>', `  <link rel="stylesheet" href="/c/${id}/brand.css" />\n  </head>`);
   if (!c.frames?.length) html = html.replace('about 9 MB', 'about 7 MB').replace('<li id="tip-glasses">', '<li id="tip-glasses" hidden>');
-  writeFileSync(`dist/c/${id}/index.html`, html);
+  // The first language is the client's address; each other one is /c/<id>/<lang>/ (sdk.js and apps pick it).
+  const languages = Object.keys(consent ?? {});
+  if (!languages.length) writeFileSync(`dist/c/${id}/index.html`, html);
+  languages.forEach((lang, i) => {
+    const dir = `dist/c/${id}${i ? `/${lang}` : ''}`;
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(`${dir}/index.html`, startScreen(html, lang, consent[lang], `${at} consent.${lang}`));
+  });
+  if (languages.length) c.languages = languages;
   writeFileSync(`dist/c/${id}/brand.css`, `:root { --brand: ${c.brandColor}; }\n`);
   writeFileSync(`dist/c/${id}/catalog.json`, JSON.stringify({ id, ...c, warm: c.frames?.length ? warmGlasses : warm }));
   const own = `dist/contacts/${id}`;

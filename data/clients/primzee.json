@@ -6,5 +6,23 @@
   ],
   "brandColor": "#5A2D4E",
   "contactsFrom": "PRIMZEE Admin (Try-on → Publish)",
-  "frames": []
+  "frames": [],
+  "consent": {
+    "en": {
+      "title": "Discover Your Perfect Look",
+      "lead": "Try products virtually with Primzee’s AI-powered Virtual Try-On.",
+      "terms": "By continuing, you allow us to use your camera or photo for Virtual Try-On in accordance with our {Privacy Policy}. You can opt out at any time.",
+      "privacy": "https://primzee.com/en/privacy",
+      "agree": "Agree & Try On",
+      "later": "Maybe Later"
+    },
+    "ar": {
+      "title": "اكتشف إطلالتك المثالية",
+      "lead": "جرّب المنتجات افتراضياً مع تقنية Primzee المدعومة بالذكاء الاصطناعي.",
+      "terms": "بالمتابعة، فإنك توافق على استخدام الكاميرا أو صورتك لأغراض التجربة الافتراضية وفقاً ل{سياسة الخصوصية}. يمكنك إيقاف التجربة في أي وقت.",
+      "privacy": "https://primzee.com/ar/privacy",
+      "agree": "أوافق وأبدأ التجربة",
+      "later": "ربما لاحقاً"
+    }
+  }
 }

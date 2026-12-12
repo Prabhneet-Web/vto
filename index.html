@@ -30,6 +30,8 @@
         <!-- Enabled by the app once it's ready, so an early tap is never lost. -->
         <button id="start" class="primary" disabled>Start camera</button>
         <button id="photo-instead" class="ghost" disabled>Use a photo instead</button>
+        <!-- A client's own start screen only (tools/build-clients.mjs): closes the try-on. -->
+        <button id="later" class="ghost" disabled hidden>Maybe Later</button>
         <p id="size" class="small">The first try-on downloads about 9 MB.</p>
       </section>
       <section id="message" class="screen" role="alert" hidden></section>
@@ -73,6 +75,7 @@
             <button data-kind="contact" aria-pressed="false">Contacts</button>
           </div>
           <div id="frames" class="carousel" role="group" aria-label="Frames"></div>
+          <div id="groups" class="chips" role="group" aria-label="Collection" hidden></div>
           <div id="contacts" class="carousel" role="group" aria-label="Coloured lenses" hidden></div>
           <div id="turn" hidden>
             <input id="turn-slider" type="range" min="0" value="0" aria-label="Turn the view" />

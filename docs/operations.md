@@ -28,7 +28,7 @@ Removing a client: delete the file and deploy. Their pages then answer "not set 
 
 ### A shop that manages its own lenses (PRIMZEE)
 
-- **What we keep and what the shop keeps:** the client file keeps `origins`, `brandColor` and `frames`. Instead of `contacts` it has `contactsFrom` (who manages them).
+- **What we keep and what the shop keeps:** the client file keeps `origins`, `brandColor`, `frames` and the start screen's words (`consent`, English and Arabic). Instead of `contacts` it has `contactsFrom` (who manages them). The shop sends each lens's collection (`group`).
 - **Who decides what's shown:** the shop's staff choose the texture, opacity and on/off for each shade in their admin. They pick from `/c/<id>/textures.json`.
 - **Publish:**
   - Pressing Publish starts `.github/workflows/publish.yml`, using a GitHub token limited to this repository with Actions read and write.
