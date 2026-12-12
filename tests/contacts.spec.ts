@@ -67,12 +67,31 @@ test('lenses without collections: one row, as before', async ({ page }) => {
   await expect(page.getByRole('group', { name: 'Collection' })).toBeHidden();
 });
 
+// More lenses than fit (a phone): opened on one further along, it is in the middle once the camera starts.
 test('opened on a shade further along: it is in the middle of the strip once the camera starts', async ({ page }) => {
-  await page.goto('/?delegate=CPU&sku=DEMO-CL-GREY'); // the fourth of five
+  await page.route('**/catalog.json', async (r) => {
+    const c = await (await r.fetch()).json();
+    const more = [1, 2, 3, 4, 5, 6, 7].map((n) => ({ ...c.contacts[n % 5], sku: `MORE-${n}`, name: `More ${n}` }));
+    await r.fulfill({ json: { ...c, contacts: [...c.contacts, ...more] } }); // 12 lenses
+  });
+  await page.goto('/?delegate=CPU&sku=MORE-3'); // the eighth of twelve
   await page.getByRole('button', { name: 'Start camera' }).click();
   const strip = page.getByRole('group', { name: 'Coloured lenses' });
-  const grey = page.getByRole('button', { name: 'Grey' });
-  await expect(grey).toHaveAttribute('aria-pressed', 'true');
-  const [s, h] = [await strip.boundingBox(), await grey.boundingBox()];
+  const chosen = page.getByRole('button', { name: 'More 3' });
+  await expect(chosen).toHaveAttribute('aria-pressed', 'true');
+  const [s, h] = [await strip.boundingBox(), await chosen.boundingBox()];
   expect(Math.abs(h!.x + h!.width / 2 - (s!.x + s!.width / 2))).toBeLessThan(8); // was at the strip's start: off to the right
+});
+
+// Owner, 12 Dec 2026: a few lenses on a computer sat right of the middle (the chosen first one in the middle, the rest
+// after it). When they all fit, the row is centred as a group.
+test('lenses that all fit: the row is centred as a group', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/?delegate=CPU&sku=DEMO-CL-HAZEL'); // the first of five
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  const strip = page.getByRole('group', { name: 'Coloured lenses' });
+  const lenses = strip.getByRole('button');
+  await expect(page.getByRole('button', { name: 'Hazel' })).toHaveAttribute('aria-pressed', 'true');
+  const [s, first, last] = [await strip.boundingBox(), await lenses.first().boundingBox(), await lenses.last().boundingBox()];
+  expect(Math.abs((first!.x + last!.x + last!.width) / 2 - (s!.x + s!.width / 2))).toBeLessThan(8);
 });

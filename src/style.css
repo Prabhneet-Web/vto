@@ -482,8 +482,12 @@ select:focus-visible {
 }
 #dock > .carousel {
   width: 100%;
-  max-width: 40rem;
+  max-width: 60rem; /* a collection of 12 lenses fits on a computer */
   padding-inline: calc(50% - 40px); /* the first and last can reach the middle */
+}
+#dock > .carousel.fits {
+  justify-content: center; /* all fit: centred as a group (main.ts centreChosen) */
+  padding-inline: 8px; /* room for the chosen one's ring */
 }
 .card,
 .swatch {

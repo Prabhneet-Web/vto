@@ -304,9 +304,14 @@ function onHostMessage(m: Message) {
   if (m.type === 'vto:close') stopCamera();
 }
 
-/** Keeps the chosen product, and its collection, in the middle of its strip. */
+/** Keeps the chosen product, and its collection, in the middle of its strip. A strip whose items all fit is centred
+ *  as a group instead: with room at both ends for the chosen one, a few lenses sat right of the middle (owner, Dec 2026). */
 function centreChosen(behavior: ScrollBehavior) {
   for (const strip of frame ? [$('frames')] : [$('groups'), $('contacts')]) {
+    if (strip.classList.contains('carousel')) {
+      strip.classList.add('fits');
+      strip.classList.toggle('fits', strip.scrollWidth <= strip.clientWidth);
+    }
     const chosen = strip.querySelector<HTMLElement>('[aria-pressed="true"]');
     if (chosen) strip.scrollTo({ left: chosen.offsetLeft - (strip.clientWidth - chosen.offsetWidth) / 2, behavior });
   }
@@ -448,6 +453,7 @@ function fitView() {
   canvas.classList.toggle('whole', screen >= 1 && Math.min(camera / screen, screen / camera) < 0.8);
 }
 addEventListener('resize', fitView);
+addEventListener('resize', () => centreChosen('instant')); // a turned phone: the strip may fit now, or no longer
 video.addEventListener('resize', fitView); // the stream's size is known (or changed with the quality level)
 
 // A photo is shown around the face, about as big as a selfie shows it (outer eye corners 40% of a phone's width; a
