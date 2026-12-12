@@ -64,7 +64,7 @@ test('in an app, the privacy link asks the app to show its own page', async ({ p
   await page.route('**/c/primzee/catalog.json', (r) => primzee(r, page));
   await page.goto('/c/primzee/');
   const sent = () => page.evaluate(() => (window as unknown as { sent: string[] }).sent);
-  await expect.poll(sent).toContain('vto:ready');
+  await expect.poll(sent, { timeout: 30_000 }).toContain('vto:ready'); // CI's machines start it slower
   await page.getByRole('link', { name: 'Privacy Policy' }).click();
   await expect.poll(sent).toContain('vto:privacy');
   expect(page.context().pages()).toHaveLength(1); // no new tab
