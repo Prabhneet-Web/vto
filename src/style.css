@@ -190,6 +190,22 @@ select:focus-visible {
   font-size: 13px;
   opacity: 0.6;
 }
+/* A client's own start screen (build-clients.mjs) */
+#consent .lead {
+  margin: 0 0 8px;
+  font-size: 16px;
+  opacity: 0.85;
+}
+#consent .terms {
+  margin: 0 0 12px;
+  line-height: 1.5;
+  opacity: 0.75;
+}
+#consent .terms a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 #message {
   font-size: 17px;
 }
@@ -418,6 +434,15 @@ select:focus-visible {
   background: linear-gradient(135deg, #e8f1ff, #7f9bd1 50%, #dfe8f7);
 }
 
+/* Lens collections: the same chips, text only; the chosen one is kept in view (main.ts). */
+#groups {
+  position: relative; /* offsetLeft of the chips */
+  width: 100%;
+}
+#groups button {
+  padding: 0 14px;
+}
+
 /* Glasses / Contacts: camera-style mode tabs. */
 #kinds {
   display: flex;
@@ -457,8 +482,12 @@ select:focus-visible {
 }
 #dock > .carousel {
   width: 100%;
-  max-width: 40rem;
+  max-width: 60rem; /* a collection of 12 lenses fits on a computer */
   padding-inline: calc(50% - 40px); /* the first and last can reach the middle */
+}
+#dock > .carousel.fits {
+  justify-content: center; /* all fit: centred as a group (main.ts centreChosen) */
+  padding-inline: 8px; /* room for the chosen one's ring */
 }
 .card,
 .swatch {

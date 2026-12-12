@@ -23,6 +23,12 @@ You will need:
    addEventListener('vto:addtocart', (e) => myCart.add(e.detail.sku, { lens: e.detail.lens }));
    ```
 
+**Your own start screen, in your languages.** Your client file can carry your start screen's words per language
+(`consent`: title, lead, terms with the privacy link marked `{like this}`, the privacy page's address, and the
+Agree / Maybe Later buttons). The first language is at your try-on address; each other one at `/c/your-id/<lang>/`
+(`ar` is right to left). The script opens the one matching your page's `<html lang>`; apps add `<lang>/` themselves.
+"Maybe Later" closes the try-on. Without `consent` you get the standard screen.
+
 Other events on `window`:
 - `vto:ready`: the try-on loaded.
 - `vto:state`: `detail.state` is `live`, `photo`, `review` or `off`.
@@ -50,7 +56,7 @@ Your app opens one URL in a WebView: `https://vto.example.com/c/your-id/?sku=SKU
 1. allows inline camera video;
 2. grants the camera only to the try-on;
 3. keeps the WebView on our address;
-4. receives messages as JSON `{ v: 1, type, ... }`, with the same types as the website events (`vto:addToCart`, `vto:close`, `vto:state`, `vto:ready`, `vto:unsupported`).
+4. receives messages as JSON `{ v: 1, type, ... }`, with the same types as the website events (`vto:addToCart`, `vto:close`, `vto:state`, `vto:ready`, `vto:unsupported`), plus `vto:privacy` when your start screen has a privacy link (below): show your own privacy page.
 
 To switch frames from the app, run this JavaScript in the WebView:
 ```js

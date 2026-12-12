@@ -259,9 +259,19 @@ catalog.then(
     document.documentElement.style.setProperty('--brand', c.brandColor);
     bridge = createBridge(c.origins, onHostMessage);
     $('close').hidden = $('cart').hidden = !bridge.hosted;
+    if (!bridge.hosted) $('later').hidden = true; // "Maybe Later" closes the try-on: nothing to close to
     const contacts = c.contacts ?? [];
     $('frames').replaceChildren(...c.frames.map((f) => card(f.name, f.poster, 'card', () => selectProduct(f.sku))));
     $('contacts').replaceChildren(...contacts.map((l) => card(l.name, l.texture, 'swatch', () => selectProduct(l.sku))));
+    // Lenses in collections (PRIMZEE: Blue & Aqua, …): pick a collection, then one of its shades. Its first shade goes on.
+    const groups = contacts.every((l) => l.group) ? [...new Set(contacts.map((l) => l.group!))] : [];
+    $('groups').replaceChildren(
+      ...(groups.length > 1 ? groups : []).map((g) => {
+        const b = button(g, () => contact?.group !== g && selectProduct(contacts.find((l) => l.group === g)!.sku));
+        b.dataset.group = g;
+        return b;
+      }),
+    );
     $('kinds').hidden = !(c.frames.length && contacts.length);
     $('brand').textContent = c.name;
     $('tip-glasses').hidden = !c.frames.length;
@@ -294,6 +304,19 @@ function onHostMessage(m: Message) {
   if (m.type === 'vto:close') stopCamera();
 }
 
+/** Keeps the chosen product, and its collection, in the middle of its strip. A strip whose items all fit is centred
+ *  as a group instead: with room at both ends for the chosen one, a few lenses sat right of the middle (owner, Dec 2026). */
+function centreChosen(behavior: ScrollBehavior) {
+  for (const strip of frame ? [$('frames')] : [$('groups'), $('contacts')]) {
+    if (strip.classList.contains('carousel')) {
+      strip.classList.add('fits');
+      strip.classList.toggle('fits', strip.scrollWidth <= strip.clientWidth);
+    }
+    const chosen = strip.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (chosen) strip.scrollTo({ left: chosen.offsetLeft - (strip.clientWidth - chosen.offsetWidth) / 2, behavior });
+  }
+}
+
 /** Try on a product: a frame (glasses) or a coloured contact lens. Unknown SKUs fall back to the first product. */
 async function selectProduct(sku: string) {
   const c = await catalog;
@@ -303,18 +326,22 @@ async function selectProduct(sku: string) {
   frame = c.frames[i];
   if (!frame && !contact) contact = contacts[0];
   $('frames').querySelectorAll('button').forEach((b, j) => b.setAttribute('aria-pressed', String(j === i)));
-  $('contacts').querySelectorAll('button').forEach((b, j) => b.setAttribute('aria-pressed', String(contacts[j] === contact)));
+  const grouped = $('groups').childElementCount > 0;
+  $('groups').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.group === contact?.group)));
+  $('contacts').querySelectorAll('button').forEach((b, j) => {
+    b.setAttribute('aria-pressed', String(contacts[j] === contact));
+    b.hidden = grouped && contacts[j].group !== contact?.group; // only the chosen collection's shades
+  });
   [lastFrame, lastContact] = [frame ?? lastFrame, contact ?? lastContact];
   $('tints').hidden = !frame;
   $('frames').hidden = !frame || c.frames.length < 2;
   $('contacts').hidden = !contact || contacts.length < 2;
+  $('groups').hidden = !contact || !grouped;
   $('kinds').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.kind === 'contact') === Boolean(contact))));
   $('name').textContent = (frame ?? contact)?.name ?? '';
   $('intensity').hidden = !contact;
   $('rx').hidden = !frame;
-  const strip = $(frame ? 'frames' : 'contacts');
-  const chosen = strip.querySelector<HTMLElement>('[aria-pressed="true"]');
-  if (chosen) strip.scrollTo({ left: chosen.offsetLeft - (strip.clientWidth - chosen.offsetWidth) / 2, behavior: mode === 'off' ? 'instant' : 'smooth' });
+  centreChosen(mode === 'off' ? 'instant' : 'smooth');
   view.showGlasses(Boolean(frame));
   canvas.setAttribute('aria-label', `Camera view, wearing ${(frame ?? contact)?.name ?? 'nothing'}`);
   tune?.show(frame, contact);
@@ -426,6 +453,7 @@ function fitView() {
   canvas.classList.toggle('whole', screen >= 1 && Math.min(camera / screen, screen / camera) < 0.8);
 }
 addEventListener('resize', fitView);
+addEventListener('resize', () => centreChosen('instant')); // a turned phone: the strip may fit now, or no longer
 video.addEventListener('resize', fitView); // the stream's size is known (or changed with the quality level)
 
 // A photo is shown around the face, about as big as a selfie shows it (outer eye corners 40% of a phone's width; a
@@ -798,10 +826,13 @@ const photoFailed = (text: string) => fail(text, true, ['Use the camera', () => 
 // ---------- controls ----------
 
 function setMode(next: Mode) {
+  const appearing = mode === 'off' && next !== 'off';
   mode = next;
   document.body.dataset.mode = next;
   const focused = document.activeElement;
   $('controls').hidden = next === 'off';
+  // Centred while hidden (opened on a shade further along), a strip had no width and stayed at its start.
+  if (appearing) centreChosen('instant');
   $('turn').hidden = next !== 'review';
   $('turn-start').hidden = next !== 'live';
   $('live').hidden = next !== 'photo';
@@ -875,6 +906,13 @@ intensity.oninput = () => {
 };
 
 $('cart').onclick = () => bridge?.send('vto:addToCart', frame ? { sku: frame.sku, lens: tint } : { sku: contact?.sku });
+$('later').onclick = () => $('close').click();
+// A client's start screen links its privacy policy: a new tab on a website; an app shows its own page.
+document.querySelector<HTMLAnchorElement>('#consent a')?.addEventListener('click', (e) => {
+  if (!bridge?.native) return;
+  e.preventDefault();
+  bridge.send('vto:privacy');
+});
 $('close').onclick = () => {
   stopCamera();
   closeTurn();
@@ -896,7 +934,7 @@ $('save').onclick = async () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 
-for (const id of ['start', 'photo-instead']) $<HTMLButtonElement>(id).disabled = false; // handlers are attached now
+for (const id of ['start', 'photo-instead', 'later']) $<HTMLButtonElement>(id).disabled = false; // handlers are attached now
 const unsupported = !document.createElement('canvas').getContext('webgl2') || typeof WebAssembly !== 'object';
 if (unsupported) fail("This browser can't run the try-on. Please update it, or try another browser.");
 // Download and start MediaPipe (~6.5 MB, +1 MB of hair and person models for glasses) while the shopper reads the consent screen, not after they tap Start.

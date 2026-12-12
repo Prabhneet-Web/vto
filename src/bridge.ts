@@ -30,6 +30,8 @@ export function createBridge(allowedOrigins: string[], onMessage: (m: Message) =
   return {
     /** Inside a client's site or app (so "Add to cart" and "Close" mean something). */
     hosted: Boolean(parentOrigin || native),
+    /** Inside an app's WebView: a link can't open a new tab there. */
+    native: Boolean(native),
     embedded,
     send(type: string, data: Record<string, unknown> = {}) {
       const message = { v: 1, type, ...data };

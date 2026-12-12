@@ -26,6 +26,8 @@
 
   /** @type {string[]} */
   let warm = [];
+  /** @type {string[]} */
+  let languages = []; // the client's start screen's languages; the first is its address, the others /c/<id>/<lang>/
   const update = () => {
     document.querySelectorAll('[data-vto-sku]').forEach((el) => {
       if (el instanceof HTMLElement) el.hidden = !skus.has(el.dataset.vtoSku ?? '');
@@ -65,12 +67,13 @@
 
   fetch(`${page}catalog.json`)
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`no client "${script.dataset.client}" at ${base} (${r.status})`))))
-    .then((/** @type {{origins: string[], frames: {sku: string}[], contacts?: {sku: string}[], warm?: string[]}} */ c) => {
+    .then((/** @type {{origins: string[], frames: {sku: string}[], contacts?: {sku: string}[], warm?: string[], languages?: string[]}} */ c) => {
       // A site the client hasn't listed can't show the try-on (its page refuses to be framed there): no buttons,
       // rather than a blank overlay. Tells the developer why.
       if (location.origin !== base && !c.origins.includes(location.origin)) throw new Error(`${location.origin} is not on this client's list of sites`);
       skus = new Set([...c.frames, ...(c.contacts ?? [])].map((p) => p.sku));
       warm = c.warm ?? [];
+      languages = c.languages ?? [];
       update();
       new MutationObserver(update).observe(document.body, { childList: true, subtree: true }); // single-page shops
     })
@@ -100,7 +103,8 @@
       dispatchEvent(new CustomEvent('vto:close', { detail: {} }));
     });
     frame = document.createElement('iframe');
-    frame.src = `${page}?sku=${encodeURIComponent(sku)}`;
+    const lang = document.documentElement.lang.slice(0, 2).toLowerCase(); // the shop page's language
+    frame.src = `${page}${languages.indexOf(lang) > 0 ? `${lang}/` : ''}?sku=${encodeURIComponent(sku)}`;
     frame.allow = 'camera; fullscreen; web-share';
     frame.title = 'Virtual try-on';
     frame.style.cssText = 'display:block;width:100%;height:100%;border:0';

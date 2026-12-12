@@ -9,7 +9,9 @@ export type Frame = {
   lenses: Tint[];
   fit: { offsetCm: [number, number, number]; tiltDeg: number }; // per-frame seating, tuned without code
 };
-export type Contact = { sku: string; name: string; texture: string; opacity: number }; // coloured contact lens
+// A coloured contact lens. group: its collection (PRIMZEE's products); when every lens has one, the shopper picks a
+// collection first, then its shades.
+export type Contact = { sku: string; name: string; texture: string; opacity: number; group?: string };
 export type Catalog = { id: string; name: string; origins: string[]; brandColor: string; frames: Frame[]; contacts?: Contact[] };
 
 /** The client comes from the path (/c/<id>/); the bare root is the demo client. */
