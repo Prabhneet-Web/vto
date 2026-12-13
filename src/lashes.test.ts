@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { STRIP, hairPath, hairPx, halfPlane, lashLine, strandsFrom } from './lashes';
+import { STRIP, hairPath, hairPx, halfPlane, lashLine } from './lashes';
+import { strandsFrom } from './strands';
 
 const FRONT = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -50, 1]; // a head facing the camera (column-major)
 const lid = (z = 0) => Array.from({ length: 9 }, (_, i) => [100 + i * 10, 200 - 10 * Math.sin((i / 8) * Math.PI), z * i]); // inner → outer
@@ -56,8 +57,9 @@ test('hairPx: in proportion to the band, or the product\'s own length by the iri
 });
 
 /** A strip photo (1024 × 256, band at the bottom): hairs 3 px thick every `gap` px, of heights between 60 and 250 px,
- * `alpha` opaque (the band: fully). */
-const strip = (gap: number, alpha = 255) => {
+ * `alpha` opaque (the band: fully); and whatever `more` draws. */
+type Ink = (x: number, y: number, a: number) => void;
+const strip = (gap: number, alpha = 255, more?: (ink: Ink) => void) => {
   const [w, h] = [1024, 256], px = new Uint8ClampedArray(w * h * 4), tops: number[] = [];
   const ink = (x: number, y: number, a: number) => px.set([20, 10, 5, a], (y * w + x) * 4);
   for (let x0 = 100; x0 < 900; x0 += gap) {
@@ -66,6 +68,7 @@ const strip = (gap: number, alpha = 255) => {
     for (let y = top; y < 250; y++) for (let x = x0; x < x0 + 3; x++) ink(x, y, alpha);
   }
   for (let y = 244; y < 252; y++) for (let x = 100; x < 903; x++) ink(x, y, 255);
+  more?.(ink);
   return { s: strandsFrom(px, w, h), tops };
 };
 /** Hairs whose tips stray more than 3% of the strip sideways from their roots. */
@@ -93,6 +96,25 @@ test('strandsFrom: as many hairs as the photo has, standing up from its band, as
   // followed it sideways).
   const dense = strip(3, 200).s;
   expect(leaning(dense)).toBeLessThan(dense.count * 0.1);
+});
+
+// Review, Dec 2026: the Cat Eye's wing (hairs lying almost flat off the band's end) and the clumps were missing: what
+// the traced hairs miss is drawn from the photo, under them.
+test('strandsFrom: what its hairs miss of the photo is kept (a fan lying flat), little of what they draw', () => {
+  const fan: number[][] = [];
+  const { s } = strip(12, 255, (ink) => {
+    for (let k = 0; k < 6; k++) for (let x = 905; x < 1020; x++) for (let d = 0; d < 3; d++) {
+      const y = Math.round(240 - 12 * k - 0.3 * (x - 905)) + d;
+      ink(x, y, 255);
+      fan.push([x, y]);
+    }
+  });
+  const [W, H] = s.size, missed = ([x, y]: number[]) => s.missed[4 * ((H - 1 - (y >> 1)) * W + (x >> 1)) + 3] / 255; // y down
+  const hairs: number[][] = [];
+  for (let x = 100; x < 900; x += 12) for (let y = 120; y < 230; y += 2) hairs.push([x + 1, y]);
+  const mean = (p: number[][]) => p.reduce((t, q) => t + missed(q), 0) / p.length;
+  expect(mean(fan)).toBeGreaterThan(0.4);
+  expect(mean(hairs)).toBeLessThan(0.2);
 });
 
 test('halfPlane: positive on the side kept, by its distance in px', () => {

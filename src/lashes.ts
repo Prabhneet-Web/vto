@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { EYES, irisShape } from './contacts';
 import { IRIS_MM } from './fit';
+import { K, TAPER, random, smooth, strandsFrom, type Strands } from './strands';
 
 // Strip lashes, drawn straight onto the camera image like the coloured lenses (src/contacts.ts), from nothing but the
 // product photo (as tools/import-lashes.mjs straightened it: x inner end → outer end, y band → hair tips):
@@ -8,8 +9,8 @@ import { IRIS_MM } from './fit';
 //   drawn as a hair of its own in 3D (the strand shader): rooted along the upper lid's lash line, leaving it up and
 //   forward as the eyeball faces there, curling up by the style's curl, turned with the head, tipped down as the lid
 //   closes; as sharp and as grainy as the camera's picture, not the studio photo's;
-// - under them, along the lash line (the ribbon): the photo's own band, a faint shadow on the eye, and the wearer's own
-//   lashes taken out where the strip goes.
+// - under them, along the lash line (the ribbon): what they miss of the photo (its band, a fan lying flat, clumps), a
+//   faint shadow on the eye, and the wearer's own lashes taken out where the strip goes.
 // The far eye of a turned head goes behind the nose. After the lenses and the Rx view through the glasses, before the
 // frame: glasses sit in front of lashes.
 
@@ -56,19 +57,6 @@ const SNAP = 5;
 // lengths in proportion to the band are this much longer. By eye, against the styles' close-ups.
 const CURLED = 1.3;
 const SEGMENTS = 32;
-// Hairs traced in the photo (strandsFrom): each as K points; roots just above the band (share of the hair length).
-const K = 8;
-const ROOT_V = 0.06;
-// Photo hairs overlap: where the photo is c covered, −ln(1 − c) layers of hair (each hiding what's behind it), at
-// most as many as MAX_COVER makes (a volume strip's solid base could hide any number); times OVERLAP, by eye.
-const OVERLAP = 1.2;
-const MAX_COVER = 0.95;
-const LEAN_JITTER = 0.07; // radians a hair may lean off the photo's flow: neighbours cross, as real ones do
-// How far a traced hair turns to the photo's flow each step (where the flow is sure): low, or hairs gather into the
-// photo's clumps. It's followed from FLOW_FROM of the height up, and only within FLOW_UP (cos) of straight up.
-const FLOW = 0.15;
-const FLOW_FROM = 0.15;
-const FLOW_UP = 0.34;
 // Each hair's own curl and turn (± radians): neighbours part on a turned head, as real ones do.
 const CURL_JITTER = 0.12;
 const WRAP_JITTER = 0.08;
@@ -85,11 +73,6 @@ const ROWS = [-1, 0, 0.25, 0.5, 0.75, 1]; // the shadow's edge, the lash line, a
 type P = { x: number; y: number; z?: number };
 export type Curl = keyof typeof CURL_DEG;
 export type LashLook = { texture: string; ratio: number; lengthMm?: number; curl?: Curl };
-
-const smooth = (a: number, b: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
 
 /** A point held still within `dead` px of where it was drawn: a move inside that is tracking noise and ignored, a
  * larger one is followed at once, staying `dead` behind at most, and a real move (a blink: over `snap` × dead in a
@@ -189,143 +172,9 @@ export function hairPath(m: ArrayLike<number>, side: number, b: number, open: nu
 export const hairPx = (look: Pick<LashLook, 'ratio' | 'lengthMm'>, band: number, irisRadius: number) =>
   look.lengthMm ? (look.lengthMm * 2 * irisRadius) / IRIS_MM : look.ratio * CURLED * band;
 
-/** Repeatable random numbers in [0, 1): a style's hairs come out the same every time. */
-function random(seed: number) {
-  return () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-/**
- * The hairs of a straightened strip photo (RGBA, w × h; x inner end → outer end, y top: hair tips, bottom: the band),
- * traced: each starts just above the band and follows the photo's flow of hair (the structure tensor's way across its
- * edges) until fewer hairs go on than its own share (the photo's ink there against at its root): so as many reach each
- * height as in the photo. As many hairs, of the photo's thickness, as lay its ink (layers, ×OVERLAP). Each: K points
- * (u: 0–1 along the strip, v: 0–1 up from the band), its width (u) and colour (the photo's, sRGB 0–1).
- */
-export function strandsFrom(rgba: ArrayLike<number>, w: number, h: number, seed = 1) {
-  const [W, H] = [w >> 1, h >> 1]; // half size: plenty for the flow, 4× less work
-  const A = new Float32Array(W * H); // hair cover, 0–1
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const i = (2 * y * w + 2 * x) * 4 + 3;
-    A[y * W + x] = (rgba[i] + rgba[i + 4] + rgba[i + 4 * w] + rgba[i + 4 * w + 4]) / 1020;
-  }
-  const blur = (src: Float32Array, rx: number, ry: number) => { // box blur, x then y
-    const a = new Float32Array(W * H), b = new Float32Array(W * H);
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      let t = 0;
-      for (let d = -rx; d <= rx; d++) t += src[y * W + Math.min(W - 1, Math.max(0, x + d))];
-      a[y * W + x] = t / (2 * rx + 1);
-    }
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      let t = 0;
-      for (let d = -ry; d <= ry; d++) t += a[Math.min(H - 1, Math.max(0, y + d)) * W + x];
-      b[y * W + x] = t / (2 * ry + 1);
-    }
-    return b;
-  };
-  // The flow: hairs run across the way cover changes most (structure tensor), sure where one way dominates.
-  const [xx, xy, yy] = [new Float32Array(W * H), new Float32Array(W * H), new Float32Array(W * H)];
-  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
-    const i = y * W + x, gx = (A[i + 1] - A[i - 1]) / 2, gy = (A[i + W] - A[i - W]) / 2;
-    [xx[i], xy[i], yy[i]] = [gx * gx, gx * gy, gy * gy];
-  }
-  const [Jxx, Jxy, Jyy] = [xx, xy, yy].map((g) => blur(blur(g, 2, 2), 2, 2));
-  const fx = new Float32Array(W * H), fy = new Float32Array(W * H), sure = new Float32Array(W * H);
-  for (let i = 0; i < W * H; i++) {
-    const t = 0.5 * Math.atan2(2 * Jxy[i], Jxx[i] - Jyy[i]), sum = Jxx[i] + Jyy[i];
-    [fx[i], fy[i]] = [-Math.sin(t), Math.cos(t)];
-    sure[i] = sum > 1e-6 ? Math.hypot(Jxx[i] - Jyy[i], 2 * Jxy[i]) / sum : 0;
-  }
-  const C = blur(A, 8, 1); // the share of the strip covered by hair around a point: how many hairs pass there
-  const yOf = (v: number) => (1 - v) * (H - 1);
-  const yb = Math.round(yOf(ROOT_V)), yFlow = yOf(FLOW_FROM);
-  // Thickness: runs of hair across the strip where hairs stand apart (half way up and above), the thinner ones: a
-  // volume fan's hairs merge into one wide run.
-  const runs: number[] = [];
-  for (const v of [0.5, 0.65]) {
-    const y = Math.round(yOf(v));
-    for (let x = 0, n = 0; x <= W; x++) {
-      if (x < W && A[y * W + x] > 0.4) n++;
-      else if (n) (runs.push(n), (n = 0));
-    }
-  }
-  const thick = Math.min(1.5, Math.max(0.8, runs.sort((a, b) => a - b)[runs.length >> 2] ?? 1.5));
-  // Roots by the cover just above the band; each column's hairs reach on average `reach` px.
-  const root = Array.from({ length: W }, (_, x) => Math.max(0, C[yb * W + x] - 0.03));
-  let [ink, weight, reach] = [0, 0, 0];
-  for (let i = 0; i <= yb * W + W - 1; i++) ink -= C[i] && (A[i] / C[i]) * Math.log(1 - Math.min(MAX_COVER, C[i]));
-  for (let x = 0; x < W; x++) {
-    if (!root[x]) continue;
-    let e = 0;
-    for (let y = 0; y <= yb; y++) e += Math.min(1, C[y * W + x] / C[yb * W + x]);
-    [weight, reach] = [weight + root[x], reach + root[x] * e];
-  }
-  if (!weight) return { count: 0, pts: new Float32Array(0), width: new Float32Array(0), rgb: new Float32Array(0) };
-  // Colour: where a hair is solid in the photo (its see-through edges' colours are the cut-out's guess), the whole
-  // strip's for a hair that never is.
-  const colour = (cells: number[][]) => {
-    const t = [0, 0, 0, 0];
-    for (const [x, y] of cells) {
-      const i = (2 * Math.round(y) * w + 2 * Math.round(x)) * 4;
-      if (rgba[i + 3] > 128) for (let c = 0; c < 4; c++) t[c] += c < 3 ? rgba[i + c] / 255 : 1;
-    }
-    return t[3] ? t.slice(0, 3).map((v) => v / t[3]) : undefined;
-  };
-  const all: number[][] = [];
-  for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) all.push([x, y]);
-  const strip = colour(all) ?? [0, 0, 0];
-  const N = Math.round(Math.min(2000, Math.max(20, (OVERLAP * ink) / (thick * (reach / weight)))));
-  const rand = random(seed);
-  const pts: number[] = [], width: number[] = [], rgb: number[] = [];
-  for (let n = 0; n < N; n++) {
-    let x = 0;
-    for (let t = ((n + rand()) / N) * weight; x < W - 1 && t > root[x]; x++) t -= root[x];
-    x += rand() - 0.5;
-    let y = yb;
-    const at = (x: number, y: number) => Math.min(H - 1, Math.max(0, Math.round(y))) * W + Math.min(W - 1, Math.max(0, Math.round(x)));
-    const c0 = Math.max(0.05, C[at(x, y)]);
-    const stop = 0.02 + 0.98 * rand(); // this hair ends where fewer than this share of its root's hairs go on
-    const lean = (rand() - 0.5) * 2 * LEAN_JITTER, [cl, sl] = [Math.cos(lean), Math.sin(lean)];
-    // Up from the band, then along the photo's flow above it: by the band the flow runs along the band's edge.
-    let [dx, dy] = [sl, -cl];
-    const path = [[x, yOf(0.02)], [x, y]];
-    for (let step = 0; step < 3 * H; step++) {
-      const i = at(x, y);
-      let [gx, gy] = [fx[i] * cl - fy[i] * sl, fx[i] * sl + fy[i] * cl];
-      if (gx * dx + gy * dy < 0) [gx, gy] = [-gx, -gy];
-      const k = y < yFlow && gy < -FLOW_UP ? FLOW * sure[i] : 0; // hairs go up: flow lying flatter is crossing hairs'
-      [dx, dy] = [dx * (1 - k) + gx * k, dy * (1 - k) + gy * k];
-      const l = Math.hypot(dx, dy) || 1;
-      [dx, dy] = [dx / l, dy / l];
-      if (dy > 0.3) break; // turning back down: not a hair any more
-      [x, y] = [x + dx, y + dy];
-      if (x < 0 || x > W - 1 || y < 0 || C[at(x, y)] / c0 < stop) break;
-      path.push([x, y]);
-    }
-    if (path.length < 5) continue;
-    // K points evenly along it
-    const s = [0];
-    for (let i = 1; i < path.length; i++) s.push(s[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]));
-    for (let k = 0, i = 1; k < K; k++) {
-      const d = (s[s.length - 1] * k) / (K - 1);
-      while (i < s.length - 1 && s[i] < d) i++;
-      const f = Math.min(1, Math.max(0, (d - s[i - 1]) / (s[i] - s[i - 1] || 1)));
-      const [px, py] = [path[i - 1][0] + (path[i][0] - path[i - 1][0]) * f, path[i - 1][1] + (path[i][1] - path[i - 1][1]) * f];
-      pts.push(px / (W - 1), 1 - py / (H - 1));
-    }
-    width.push((thick / (W - 1)) * (0.8 + 0.4 * rand()));
-    rgb.push(...(colour(path) ?? strip));
-  }
-  return { count: width.length, pts: Float32Array.from(pts), width: Float32Array.from(width), rgb: Float32Array.from(rgb) };
-}
-
 /** A style's hairs (strandsFrom) as a mesh: each a ribbon of K pairs of points, one either side of the hair, which the
  * strand shader places on the face. Each hair its own curl and turn, a little off its neighbours'. */
-function strandGeometry(s: ReturnType<typeof strandsFrom>) {
+function strandGeometry(s: Strands) {
   const sizes = { aPt: 2, aNb: 2, aSide: 2, aHair: 3, aRgb: 3, aW: 1 };
   const n = s.count * K * 2, rand = random(7), index: number[] = [];
   const data = Object.fromEntries(Object.entries(sizes).map(([k, d]) => [k, new Float32Array(n * d)])) as Record<keyof typeof sizes, Float32Array>;
@@ -333,7 +182,7 @@ function strandGeometry(s: ReturnType<typeof strandsFrom>) {
     const own = [s.pts[h * K * 2], (rand() - 0.5) * 2 * CURL_JITTER, (rand() - 0.5) * 2 * WRAP_JITTER];
     for (let k = 0; k < K; k++) {
       const p = h * K + k, q = k < K - 1 ? p + 1 : p - 1; // its neighbour along the hair, for its way on screen
-      const taper = 1 - 0.8 * smooth(0.6, 1, k / (K - 1)); // tips taper to a point
+      const taper = 1 - TAPER[1] * smooth(TAPER[0], 1, k / (K - 1)); // tips taper to a point
       for (const e of [0, 1]) {
         const v = 2 * p + e;
         data.aPt.set(s.pts.subarray(2 * p, 2 * p + 2), 2 * v);
@@ -401,8 +250,8 @@ const picture = /* glsl */ `
   }`;
 
 // Under the hairs, along the lash line: the lashes' shadow on the eye below it (strip.y < 0: −1 at its edge); above
-// it, the strip's band as photographed, over the lid with the wearer's own lashes taken out (strip.y: 0 at the lash
-// line, 1 at the hair tips; strip.x along the strip).
+// it, what the traced hairs miss of the strip's photo (its band, a fan lying flat, clumps' tips), over the lid with the
+// wearer's own lashes taken out (strip.y: 0 at the lash line, 1 at the hair tips; strip.x along the strip).
 const ribbonVertex = /* glsl */ `
   ${placed}
   attribute vec2 px, strip;
@@ -415,7 +264,7 @@ const ribbonVertex = /* glsl */ `
 
 const ribbonFragment = /* glsl */ `
   ${picture}
-  uniform sampler2D uLash;
+  uniform sampler2D uMissed; // what the traced hairs miss (strandsFrom): its colour and cover
   uniform vec2 uBand, uAlong; // the band's ends along the strip; the eye's axis, inner → outer corner (unit, px)
   uniform float uShadow, uOwnR, uOwnV;
   varying vec2 vStrip, vPx;
@@ -426,8 +275,12 @@ const ribbonFragment = /* glsl */ `
       gl_FragColor = vec4(0.0, 0.0, 0.0, uShadow * (1.0 - t) * (1.0 - t) * along * seen(vPx));
       return;
     }
-    vec4 lash = texture2D(uLash, vStrip);
-    float band = lash.a * (1.0 - smoothstep(0.03, 0.07, vStrip.y)) * (1.0 - smoothstep(uBand.y, uBand.y + 0.03, vStrip.x));
+    // Sampled over at most 8 of its texels: past the outer corner the hairs fan out along the strip, the ribbon there
+    // is a sliver, and its mipmaps' whole-photo average drew a dotted line along it.
+    vec2 size = vec2(textureSize(uMissed, 0)), dx = dFdx(vStrip), dy = dFdy(vStrip);
+    dx *= min(1.0, 8.0 / max(length(dx * size), 1e-6));
+    dy *= min(1.0, 8.0 / max(length(dy * size), 1e-6));
+    vec4 missed = textureGrad(uMissed, vStrip, dx, dy);
     // The wearer's own lashes: thin dark lines across the eye's axis, filled from either side (the darker side's
     // brightest pixel within uOwnR px: what's left is skin); along the band, up to uOwnV.
     vec3 c = picture(vPx), l = c, r = c;
@@ -439,8 +292,8 @@ const ribbonFragment = /* glsl */ `
     vec3 fill = luma(l) < luma(r) ? l : r;
     float along = smoothstep(uBand.x, uBand.x + 0.04, vStrip.x) * (1.0 - smoothstep(uBand.y - 0.04, uBand.y, vStrip.x));
     float own = smoothstep(0.02, 0.08, luma(fill) - luma(c)) * along * (1.0 - smoothstep(0.7 * uOwnV, uOwnV, vStrip.y));
-    float a = 1.0 - (1.0 - own) * (1.0 - band);
-    gl_FragColor = vec4((lash.rgb * lit() * band + fill * own * (1.0 - band)) / max(a, 1e-4), a * seen(vPx));
+    float a = 1.0 - (1.0 - own) * (1.0 - missed.a);
+    gl_FragColor = vec4((missed.rgb * lit() * missed.a + fill * own * (1.0 - missed.a)) / max(a, 1e-4), a * seen(vPx));
   }`;
 
 // A hair from the photo (strandsFrom) on the face: its point (u, v) is the lash line's point u, plus v of the hair's
@@ -498,6 +351,21 @@ const strandFragment = /* glsl */ `
     gl_FragColor = vec4(vRgb * lit() + 2.0 * min(0.06, uGrain * d / 6.0) * noise, cover * seen(vPx));
   }`;
 
+/** A strip photo's hairs (strandsFrom), traced by a worker (trace.worker.ts): the live picture goes on meanwhile. Here
+ * if workers fail. */
+const trace = (img: ImageData) =>
+  new Promise<Strands>((done) => {
+    const here = () => done(strandsFrom(img.data, img.width, img.height));
+    try {
+      const worker = new Worker(new URL('./trace.worker.ts', import.meta.url), { type: 'module' });
+      worker.onmessage = (e: MessageEvent<Strands>) => (worker.terminate(), done(e.data));
+      worker.onerror = () => (worker.terminate(), here());
+      worker.postMessage(img); // a copy: still ours if it fails
+    } catch {
+      here();
+    }
+  });
+
 export function createLashes(scene: THREE.Scene, anisotropy = 1) {
   const cols = SEGMENTS + 1, R = ROWS.length;
   const band = new THREE.Vector2(STRIP.inner / TOTAL, (1 + STRIP.inner) / TOTAL);
@@ -551,7 +419,7 @@ export function createLashes(scene: THREE.Scene, anisotropy = 1) {
     geo.setIndex(index);
     const ribbon = add(new THREE.Mesh(geo, material(ribbonVertex, ribbonFragment, {
       ...shared,
-      uLash: { value: new THREE.Texture() },
+      uMissed: { value: new THREE.Texture() },
       uBand: { value: band },
       uAlong: { value: new THREE.Vector2() },
       uShadow: { value: SHADOW },
@@ -576,14 +444,14 @@ export function createLashes(scene: THREE.Scene, anisotropy = 1) {
     })), -0.4);
     return { ribbon, hairs, shared, ru: (ribbon.material as THREE.ShaderMaterial).uniforms, su: (hairs.material as THREE.ShaderMaterial).uniforms };
   });
-  const loader = new THREE.TextureLoader();
+  const loader = new THREE.ImageLoader();
   // Held still (holdStill) when live: the lash line point by point (its lid points, then the points drawn: held
   // once, the outer end still shook 0.35–0.47 px a frame in a dim room), and what sets the hairs' way (their tips
   // magnify its noise: 0.8 px unheld), within the same few px at the tips.
   const steady = LIDS.map((lid) => lid.map(() => holdStill()));
   const steadyLine = EYES.map(() => Array.from({ length: cols }, () => holdStill(Infinity))); // and again as drawn
   const steadyHair = EYES.map(() => holdStill());
-  const traced = new Map<string, ReturnType<typeof strandsFrom>>(); // each style's hairs, traced once (~50 ms)
+  const traced = new Map<string, Promise<Strands>>(); // each style's hairs, traced once
   let look: LashLook | undefined;
   let shown = true;
   let loading = 0;
@@ -677,23 +545,30 @@ export function createLashes(scene: THREE.Scene, anisotropy = 1) {
       const ticket = ++loading;
       if (!next) look = undefined;
       else { // the style worn now stays on until the next one has loaded: no gap without lashes on the live picture
-        const tex = await loader.loadAsync(next.texture);
-        if (ticket !== loading) return void tex.dispose(); // a later choice won the race
-        tex.colorSpace = THREE.NoColorSpace; // blended as sRGB values in the shader
-        tex.anisotropy = anisotropy; // the strip is seen squashed: its band stays sharp along it
-        let hairs = traced.get(next.texture);
-        if (!hairs) {
-          const img = tex.image as HTMLImageElement, c = document.createElement('canvas');
-          [c.width, c.height] = [img.width, img.height];
-          const g = c.getContext('2d', { willReadFrequently: true })!;
-          g.drawImage(img, 0, 0);
-          traced.set(next.texture, (hairs = strandsFrom(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height)));
+        let tracing = traced.get(next.texture);
+        if (!tracing) {
+          const url = next.texture;
+          tracing = loader.loadAsync(url).then((img) => {
+            const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height });
+            const g = c.getContext('2d', { willReadFrequently: true })!;
+            g.drawImage(img, 0, 0);
+            return trace(g.getImageData(0, 0, c.width, c.height));
+          });
+          tracing.catch(() => traced.delete(url)); // failed to download: tried again when chosen again
+          traced.set(url, tracing);
         }
+        const hairs = await tracing;
+        if (ticket !== loading) return; // a later choice won the race
+        // Blended as sRGB values in the shader; seen squashed, its band stays sharp along it.
+        const missed = new THREE.DataTexture(hairs.missed, hairs.size[0], hairs.size[1]);
+        [missed.magFilter, missed.minFilter, missed.generateMipmaps] = [THREE.LinearFilter, THREE.LinearMipmapLinearFilter, true];
+        missed.anisotropy = anisotropy;
+        missed.needsUpdate = true;
         const old = strands;
         strands = strandGeometry(hairs);
         for (const { hairs, ru } of eyes) {
-          (ru.uLash.value as THREE.Texture).dispose();
-          ru.uLash.value = tex;
+          (ru.uMissed.value as THREE.Texture).dispose();
+          ru.uMissed.value = missed;
           hairs.geometry = strands;
         }
         old.dispose();
