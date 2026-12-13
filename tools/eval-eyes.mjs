@@ -4,7 +4,8 @@
 // src/main.ts track), in MediaPipe's plain video mode (its own smoothing), and alone (image mode, the reference: it
 // hugs the lids in every frame). Prints how far each upper lid is from the reference while the lid moves, at 720×1280.
 // Fails if the app's way is more than 3 px off on average (plain video mode: ~7 px, 15 px at worst: a frame behind).
-// Lashes: the lash line as src/lashes.ts holds it still (holdStill), against the same reference: fails if it is more
+// Lashes: the lash line as src/lashes.ts holds it still (holdStill: its lid points, then again as drawn; here the
+// lid's centre, which the line runs through), against the same reference: fails if it is more
 // than 1 px further off than the app's own lid points (it would trail the blink).
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -40,7 +41,7 @@ const result = await page.evaluate(async () => {
   const { holdStill, irisShape, EYES, LIDS, LID_STEADY } = await import('http://eyes.local/app.mjs');
   const trackers = { app: await make('VIDEO'), 'plain video mode': await make('VIDEO'), reference: await make('IMAGE') };
   const lids = { app: [], 'plain video mode': [], reference: [], lashes: [] }; // upper lid centre (landmark 159), y in px
-  const steady = LIDS[0].map(() => holdStill());
+  const steady = LIDS[0].map(() => holdStill()), drawn = holdStill(Infinity);
   const middle = LIDS[0].indexOf(159);
   const c = document.createElement('canvas');
   [c.width, c.height] = [720, 1280];
@@ -57,7 +58,7 @@ const result = await page.evaluate(async () => {
       const p = trackers.app.detectForVideo(c, n * 1e6).faceLandmarks[0];
       lids.app.push(p?.[159].y * 1280);
       const r = p && irisShape(p, EYES[0], 720, 1280).radii[1] * LID_STEADY;
-      lids.lashes.push(p && steady[middle]([p[159].x * 720, p[159].y * 1280], r)[1]);
+      lids.lashes.push(p && drawn(steady[middle]([p[159].x * 720, p[159].y * 1280], r), r)[1]);
       lids['plain video mode'].push(trackers['plain video mode'].detectForVideo(c, n * 33.3).faceLandmarks[0]?.[159].y * 1280);
       lids.reference.push(trackers.reference.detect(c).faceLandmarks[0]?.[159].y * 1280);
       v.requestVideoFrameCallback(frame);

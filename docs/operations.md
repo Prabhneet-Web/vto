@@ -23,7 +23,7 @@ Then fix forward on `main`. A rollback also restores that version's client catal
 2. Frames from a spreadsheet: `node tools/import-catalog.mjs <id> frames.csv` (docs/frame-models.md).
    Coloured lenses from a spreadsheet: `node tools/import-lenses.mjs <id> lenses.csv`, columns `sku,name,image,opacity` (image: the printed pattern straight on, on a plain light background; a file or a link). A client may have only lenses, only frames, or both: the try-on shows only what they have.
    Strip lashes from a spreadsheet: `node tools/import-lashes.mjs <id> lashes.csv --sheet check.png`, columns `sku,name,image,thumb,lengthMm,curl`.
-   - `image`: one strip on its own, photographed flat, either way up, on a transparent or plain light background (a file or a link). `thumb` (optional): a close-up of an eye wearing it, for its button.
+   - `image`: one strip on its own, photographed flat, either way up, on a transparent or plain light background (a file or a link). That photo is all it takes: the try-on traces its hairs and draws each one in 3D on the face. The sharper the photo, the truer the hairs. `thumb` (optional): a close-up of an eye wearing it, for its button.
    - `lengthMm` (optional): the longest hair, from the box; without it hairs are drawn in proportion to the band. `curl`: J, C or D (default C).
    - Open `check.png` before deploying: each photo with its band marked in red (ends in blue), and the straightened strip. A band that stops short of the strip's end means a hair-covered end was missed: re-shoot that photo or accept a shorter band.
    - Lashes are worn alone or with a lens or glasses; the Lashes tab appears only for a client that has them.
