@@ -64,10 +64,12 @@ const WRAP_JITTER = 0.08;
 const MIN_W = 1;
 const AA = 1.1;
 const GRAIN = 1.5; // the camera's noise (from the lid's skin) added to the hairs, times this
+const GLARE_BLACK = 0.12; // a pupil brighter than this (its darkest pixel) is behind glare, which lifts the hairs as much
 // The wearer's own lashes are taken out up to this share of the eye's width above the lash line (theirs are 8–12 mm,
 // an eye ~30 mm): no higher, or the brows would go too.
 const OWN = 0.3;
 const OUTER_COL = Math.round((SEGMENTS * (1 + STRIP.inner)) / (1 + STRIP.inner + STRIP.outer)); // the band's outer end
+const INNER_COL = Math.round((SEGMENTS * STRIP.inner) / (1 + STRIP.inner + STRIP.outer)); // and its inner end
 const ROWS = [-1, 0, 0.25, 0.5, 0.75, 1]; // the shadow's edge, the lash line, along the hairs to their tips
 
 type P = { x: number; y: number; z?: number };
@@ -152,12 +154,33 @@ const liftOf = (open: number, curl: Curl = 'C') => {
  * a + b radians above straight ahead along it, turned out by wrap, in head space (axes X, Y, Z); side +1 when the outer
  * corner lies along the head's +x, else −1. The curl integrated exactly. The strand shader's hairAt is the same sum.
  */
-export function curlOffset([X, Y, Z]: number[][], side: number, wrap: number, a: number, b: number, v: number) {
+export function curlOffset([X, Y, Z]: number[][], side: number, wrap: number, a: number, b: number, v: number, tilt = 0) {
   const l = a + b * v;
   const ic = Math.abs(b) < 1e-4 ? v * Math.cos(a) : (Math.sin(l) - Math.sin(a)) / b;
   const is = Math.abs(b) < 1e-4 ? v * Math.sin(a) : (Math.cos(a) - Math.cos(l)) / b;
-  const h = [side * Math.sin(wrap) * ic, is, Math.cos(wrap) * ic];
+  // Leaned along the lid (tilts), then turned round the eyeball (wrap): turned first, a hair leaving it forwards and out
+  // at the outer corner was leaned down with the lid there, and Cat Eye's wing drooped.
+  const [s, cw, sw] = [Math.sin(tilt), Math.cos(wrap), Math.sin(wrap)];
+  const h = [side * (is * s * cw + ic * sw), is * Math.cos(tilt), ic * cw - is * s * sw];
   return [X[0] * h[0] + Y[0] * h[1] + Z[0] * h[2], -(X[1] * h[0] + Y[1] * h[1] + Z[1] * h[2])];
+}
+
+/**
+ * Hairs leave the lid square to it: where the lash line dives into a corner, their way up leans out with it, as a real
+ * lid's do (the fan of the styles' close-ups; straight up, a strip's ends stood square). Per lash line point: the
+ * line's slope (radians, + where it falls outwards) in the head's x–y plane (axes X, Y; side as curlOffset's), over
+ * ±2 points. band: the band's slope, held at its ends past them (the hairs: the flare turns up out of the corner, and
+ * leaned with it, those rooted there crossed the rest); else the whole line's (the ribbon: square to it, or its flat
+ * wing of hair past the corner, laid along the flare, folded into a sliver).
+ */
+export function tilts(line: number[][], [X, Y]: number[][], side: number, band = true) {
+  const det = Y[0] * X[1] - X[0] * Y[1] || 1, [lo, hi] = band ? [INNER_COL, OUTER_COL] : [0, line.length - 1];
+  return line.map((_, i) => {
+    const j = Math.min(hi, Math.max(lo, i));
+    const [p, q] = [line[Math.max(lo, j - 2)], line[Math.min(hi, j + 2)]], [tx, ty] = [q[0] - p[0], q[1] - p[1]];
+    const hx = (-Y[1] * tx - Y[0] * ty) / det, hy = (X[1] * tx + X[0] * ty) / det; // on screen y is down: −y
+    return Math.atan2(-hy, side * hx);
+  });
 }
 
 /** Where a hair at place b along the band goes on screen: offsets (px per px of hair, y down) from its root to each of
@@ -247,6 +270,23 @@ const picture = /* glsl */ `
     float skin = 0.0;
     for (int i = 0; i < 3; i++) skin = max(skin, luma(picture(uSkin[i])));
     return clamp(skin / 0.7, 0.2, 1.0);
+  }
+  // Glare on glasses: it lies over all behind them, lifting the darkest things there: the pupil (under ${GLARE_BLACK} on
+  // every test face without it) and the lid's edge along the lash line. Hairs behind it get as much, read at their
+  // root: drawn black over it, they sat on the glasses like a sticker; read at the pupil alone, a window's reflection
+  // over the eye but not the lid turned them white.
+  uniform vec3 uPupil; // the iris's centre (px) and how far round it to look; z 0: the eye too shut to see it
+  uniform vec3 uUp; // up on screen (unit) and a step across the lash line (px)
+  vec3 behind(vec3 c, vec2 root) {
+    if (uPupil.z <= 0.0) return c;
+    float m = luma(picture(uPupil.xy)), l = 1.0; // the darkest of five: not a catchlight
+    for (int i = 0; i < 4; i++) m = min(m, luma(picture(uPupil.xy + uPupil.z * vec2(i < 2 ? 2 * i - 1 : 0, i < 2 ? 0 : 2 * i - 5))));
+    vec3 g = vec3(1.0); // the glare's colour: a window's sky is blue (lifted grey, hairs under it showed white)
+    for (int i = -1; i <= 2; i++) {
+      vec3 p = picture(root + uUp.xy * uUp.z * float(i));
+      if (luma(p) < l) (l = luma(p), g = p);
+    }
+    return c + g * (max(0.0, min(m, l) - ${f(GLARE_BLACK)}) / max(l, 1e-4)) * (1.0 - c);
   }`;
 
 // Under the hairs, along the lash line: the lashes' shadow on the eye below it (strip.y < 0: −1 at its edge); above
@@ -254,11 +294,12 @@ const picture = /* glsl */ `
 // wearer's own lashes taken out (strip.y: 0 at the lash line, 1 at the hair tips; strip.x along the strip).
 const ribbonVertex = /* glsl */ `
   ${placed}
-  attribute vec2 px, strip;
-  varying vec2 vStrip, vPx;
+  attribute vec2 px, strip, root;
+  varying vec2 vStrip, vPx, vRoot;
   void main() {
     vStrip = strip;
     vPx = px;
+    vRoot = root;
     gl_Position = placed(px);
   }`;
 
@@ -267,7 +308,7 @@ const ribbonFragment = /* glsl */ `
   uniform sampler2D uMissed; // what the traced hairs miss (strandsFrom): its colour and cover
   uniform vec2 uBand, uAlong; // the band's ends along the strip; the eye's axis, inner → outer corner (unit, px)
   uniform float uShadow, uOwnR, uOwnV;
-  varying vec2 vStrip, vPx;
+  varying vec2 vStrip, vPx, vRoot;
   void main() {
     if (vStrip.y < 0.0) { // darkest at the lash line, gone at its edge; only under the band
       float t = -vStrip.y;
@@ -290,10 +331,15 @@ const ribbonFragment = /* glsl */ `
       if (luma(b) > luma(r)) r = b;
     }
     vec3 fill = luma(l) < luma(r) ? l : r;
+    // No brighter than the lid's skin, and from just above the lash line (the band covers their roots): there the
+    // brightest beside can be the lid's wet edge or the eye's white, and between the hairs' roots it showed as pale dots.
+    float skin = (luma(picture(uSkin[0])) + luma(picture(uSkin[1])) + luma(picture(uSkin[2]))) / 3.0;
+    fill *= min(1.0, skin / max(luma(fill), 1e-4));
     float along = smoothstep(uBand.x, uBand.x + 0.04, vStrip.x) * (1.0 - smoothstep(uBand.y - 0.04, uBand.y, vStrip.x));
-    float own = smoothstep(0.02, 0.08, luma(fill) - luma(c)) * along * (1.0 - smoothstep(0.7 * uOwnV, uOwnV, vStrip.y));
+    float own = smoothstep(0.02, 0.08, luma(fill) - luma(c)) * along * smoothstep(0.0, 0.06, vStrip.y) *
+      (1.0 - smoothstep(0.7 * uOwnV, uOwnV, vStrip.y));
     float a = 1.0 - (1.0 - own) * (1.0 - missed.a);
-    gl_FragColor = vec4((missed.rgb * lit() * missed.a + fill * own * (1.0 - missed.a)) / max(a, 1e-4), a * seen(vPx));
+    gl_FragColor = vec4((behind(missed.rgb * lit(), vRoot) * missed.a + fill * own * (1.0 - missed.a)) / max(a, 1e-4), a * seen(vPx));
   }`;
 
 // A hair from the photo (strandsFrom) on the face: its point (u, v) is the lash line's point u, plus v of the hair's
@@ -305,9 +351,11 @@ const strandVertex = /* glsl */ `
   attribute vec3 aHair, aRgb; // its root's u, its own curl and turn (radians); its colour
   attribute float aW; // its width here, a share of the strip
   uniform vec2 uLine[${SEGMENTS + 1}]; // the lash line, video px, along the strip
+  uniform float uTilt[${SEGMENTS + 1}]; // and its slope there (tilts)
   uniform vec3 uX, uY, uZ; // the head's axes
   uniform float uSide, uA, uBend, uHair, uStripLen, uMinW, uAA;
   varying vec2 vPx;
+  varying vec2 vRoot; // its root on the lash line
   varying vec3 vRgb;
   varying float vAcross, vW;
   vec2 hairAt(vec2 p) {
@@ -318,7 +366,10 @@ const strandVertex = /* glsl */ `
     float a = uA, b = uBend + aHair.y, v = p.y, l = a + b * v;
     float ic = abs(b) < 1e-4 ? v * cos(a) : (sin(l) - sin(a)) / b;
     float is = abs(b) < 1e-4 ? v * sin(a) : (cos(a) - cos(l)) / b;
-    vec3 s = uX * (uSide * sin(w) * ic) + uY * is + uZ * (cos(w) * ic);
+    float r = clamp(aHair.x, 0.0, 1.0) * ${SEGMENTS}.0; // the slope at its root
+    int j = int(min(floor(r), ${SEGMENTS - 1}.0));
+    float tilt = mix(uTilt[j], uTilt[j + 1], r - float(j)), sn = sin(tilt); // as curlOffset: leaned, then turned
+    vec3 s = uX * (uSide * (is * sn * cos(w) + ic * sin(w))) + uY * (is * cos(tilt)) + uZ * (ic * cos(w) - is * sn * sin(w));
     return mix(uLine[i], uLine[i + 1], f - float(i)) + vec2(s.x, -s.y) * uHair;
   }
   void main() {
@@ -328,6 +379,7 @@ const strandVertex = /* glsl */ `
     vAcross = aSide.x * (max(vW, uMinW) + uAA) * 0.5;
     vPx = p + n * vAcross;
     vRgb = aRgb;
+    vRoot = hairAt(vec2(aHair.x, 0.0));
     gl_Position = placed(vPx);
   }`;
 
@@ -335,6 +387,7 @@ const strandFragment = /* glsl */ `
   ${picture}
   uniform float uMinW, uAA, uGrain, uSeed;
   varying vec2 vPx;
+  varying vec2 vRoot;
   varying vec3 vRgb;
   varying float vAcross, vW;
   void main() {
@@ -348,7 +401,7 @@ const strandFragment = /* glsl */ `
       d += abs(luma(picture(s + vec2(1.0, 0.0))) - c) + abs(luma(picture(s + vec2(0.0, 1.0))) - c);
     }
     float noise = fract(sin(dot(floor(vPx) + uSeed, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-    gl_FragColor = vec4(vRgb * lit() + 2.0 * min(0.06, uGrain * d / 6.0) * noise, cover * seen(vPx));
+    gl_FragColor = vec4(behind(vRgb * lit(), vRoot) + 2.0 * min(0.06, uGrain * d / 6.0) * noise, cover * seen(vPx));
   }`;
 
 /** A strip photo's hairs (strandsFrom), traced by a worker (trace.worker.ts): the live picture goes on meanwhile. Here
@@ -406,9 +459,12 @@ export function createLashes(scene: THREE.Scene, anisotropy = 1) {
       uOpacity: { value: 1 },
       uLens: { value: Array.from({ length: 4 }, () => new THREE.Vector2(-9, -9)) },
       uLensScale: { value: 1 },
+      uPupil: { value: new THREE.Vector3() },
+      uUp: { value: new THREE.Vector3() },
     };
     const geo = new THREE.BufferGeometry(); // column by column, each from the shadow's edge to the tips
     geo.setAttribute('px', new THREE.BufferAttribute(new Float32Array(cols * R * 2), 2));
+    geo.setAttribute('root', new THREE.BufferAttribute(new Float32Array(cols * R * 2), 2)); // its column's lash line point
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(cols * R * 3), 3)); // unused, required by three
     geo.setAttribute('strip', new THREE.BufferAttribute(Float32Array.from({ length: cols * R * 2 }, (_, k) => (k % 2 ? ROWS[(k >> 1) % R] : Math.floor((k >> 1) / R) / SEGMENTS)), 2));
     const index: number[] = [];
@@ -429,6 +485,7 @@ export function createLashes(scene: THREE.Scene, anisotropy = 1) {
     const hairs = add(new THREE.Mesh(strands, material(strandVertex, strandFragment, {
       ...shared,
       uLine: { value: Array.from({ length: cols }, () => new THREE.Vector2()) },
+      uTilt: { value: new Array<number>(cols).fill(0) },
       uX: { value: new THREE.Vector3() },
       uY: { value: new THREE.Vector3() },
       uZ: { value: new THREE.Vector3() },
@@ -488,23 +545,28 @@ export function createLashes(scene: THREE.Scene, anisotropy = 1) {
       const [hair, ...rest] = live ? steadyHair[k](held, dead) : held;
       const B = rest.map((v) => v / hair), basis = [B.slice(0, 3), B.slice(3, 6), B.slice(6, 9)], [a, bend] = B.slice(9);
       const up = [basis[1][0], -basis[1][1]], upLen = Math.hypot(...up) || 1, shade = SHADOW_EYE * line.width;
-      const px = ribbon.geometry.getAttribute('px') as THREE.BufferAttribute;
+      const [px, root] = (['px', 'root'] as const).map((k) => ribbon.geometry.getAttribute(k) as THREE.BufferAttribute);
+      const tilt = tilts(line.points, basis, side, false);
+      su.uTilt.value = tilts(line.points, basis, side);
       line.points.forEach(([x, y], i) => {
         const wrap = wrapAt((i / SEGMENTS) * TOTAL - STRIP.inner);
         px.setXY(i * R, x - (up[0] / upLen) * shade, y - (up[1] / upLen) * shade);
         px.setXY(i * R + 1, x, y);
+        for (let r = 0; r < R; r++) root.setXY(i * R + r, x, y);
         ROWS.slice(2).forEach((r, j) => {
-          const [dx, dy] = curlOffset(basis, side, wrap, a, bend, r);
+          const [dx, dy] = curlOffset(basis, side, wrap, a, bend, r, tilt[i]);
           px.setXY(i * R + 2 + j, x + dx * hair, y + dy * hair);
         });
         su.uLine.value[i].set(x, y);
       });
-      px.needsUpdate = true;
+      px.needsUpdate = root.needsUpdate = true;
       tip[k] = [px.getX(OUTER_COL * R + R - 1), px.getY(OUTER_COL * R + R - 1)];
       shared.uVideo.value = video;
       shared.uRaw.value = video instanceof THREE.VideoTexture;
       shared.uVideoPx.value.set(w, h);
       shared.uOpacity.value = facing;
+      shared.uPupil.value.set(...(iris.center as [number, number]), iris.open > 0.1 ? 0.25 * iris.radii[0] : 0);
+      shared.uUp.value.set(up[0] / upLen, up[1] / upLen, Math.max(1, 0.02 * line.width));
       // The lid's skin, above the lash line: inner, middle and outer.
       [0.25, 0.5, 0.75].forEach((f, j) => {
         const [x, y] = line.points[Math.round(f * SEGMENTS)];
