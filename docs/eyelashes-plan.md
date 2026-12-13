@@ -53,6 +53,7 @@ Same free stack: no new libraries or servers.
 | Look (`Portrait/`, head shot, a dim video frame) | Like the `Eyes + Lashes/` close-ups | Single hairs crossing; volume styles dense; Cat Eye's wing sweeps out; the wearer's own lashes gone under the strip |
 | Speed (`?stats`) | Under 1 ms extra a frame | Draw 0.9 ms with Mega Volume (software drawing, under the full suite); tracing a style 30–190 ms once, when chosen, in a worker |
 | Placement (`tests/lashes.spec.ts`) | Along both upper lids, nowhere else | Passes; also a lens with lashes, "No lashes", Hold to compare, Add to cart, a style that fails to download, an unknown code |
+| Real faces (Dec 2026: openly licensed interview footage played into the live app as its camera, on the Mac's GPU at ~30 fps: Voice of America, public domain; Wikimedia NYC oral history 2016, CC BY-SA 4.0) | On the lid, through talking, laughing, blinks, a turned head, glasses | Monolid and hooded eyes (a Burmese woman, an older man), glasses at a three-quarter turn, dark skin: lashes stay on the lash line and fold flat along a closing lid; the far eye's wing stops at the face's outline. Eyes under ~50 px wide (a poor webcam, far away): lashes barely show, as real ones; Russian Volume merges into a solid arc |
 | Maths (`src/lashes.test.ts`) | Lash line, curl, blink tilt, mirrored eyes, length | Passes |
 
 ## The sample assets (`~/Downloads/drive-download-20261212T203833Z-1-001`)
@@ -63,11 +64,12 @@ Same free stack: no new libraries or servers.
 
 ## Next
 1. **Production test:** `/c/lashes/` on an iPhone and an Android phone: live camera, photo, a lens with lashes, blinks, a turned head.
-2. **Real faces:** `?bare` recordings from a few people (hooded eyes, monolids, glasses), to tune the knobs above.
+2. **Real faces:** done on interview footage (see Checks), but its eyes are 25–60 px wide. `?bare` recordings from phones (eyes 80–150 px) would still judge fine detail.
 3. **When a client asks:** import their photos, add `lashes` to their file, deploy.
 4. **Known limits:**
    - **Hooded eyes:** the tracker finds the lash line, not the fold of skin above it, so a hooded lid doesn't cover the strip's band as it does in life. Needs real recordings to judge.
    - The wearer's own lashes still show past the strip's ends and above 30% of the eye's width (long natural lashes under a short style).
    - Clumps and the Cat Eye's low fan come from the flat photo (under the traced hairs), so they turn with the lash line, but not hair by hair.
+   - Small eyes (under ~50 px wide): Russian Volume is a solid arc; the brand's close-up shrunk as far keeps a lighter, spiky top. Its hairs fan apart in 3D and overlap less than in the flat photo, so hairs plus what they miss come out denser than the photo. At phone distances (eyes ~90 px) it keeps its texture.
    - The far eye at 45° and more: the tracker's lid there is a guess; its lashes can sit above the eye (head turned and tipped down).
 5. **Later:** lower lashes and lash colours (the same engine, plus the lower lid); styles built from numbers for salons; PRIMZEE Admin managing lashes as it does lenses.
