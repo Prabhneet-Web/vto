@@ -49,14 +49,6 @@
       "curl": "C"
     },
     {
-      "sku": "LASH-03",
-      "name": "Wispy",
-      "texture": "/lashes/lashes/lash-03/v1.webp",
-      "ratio": 0.292,
-      "thumb": "/lashes/lashes/lash-03/thumb-v1.webp",
-      "curl": "C"
-    },
-    {
       "sku": "LASH-04",
       "name": "Wet Look",
       "texture": "/lashes/lashes/lash-04/v1.webp",
@@ -107,9 +99,9 @@
     {
       "sku": "LASH-10",
       "name": "Russian Volume",
-      "texture": "/lashes/lashes/lash-10/v1.webp",
+      "texture": "/lashes/lashes/lash-10/v2.webp",
       "ratio": 0.257,
-      "thumb": "/lashes/lashes/lash-10/thumb-v1.webp",
+      "thumb": "/lashes/lashes/lash-10/thumb-v2.webp",
       "curl": "D"
     },
     {

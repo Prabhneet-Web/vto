@@ -500,6 +500,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     return new THREE.Vector2((p.x + 1) / 2, (p.y + 1) / 2);
   };
   const aimLenses = () => {
+    const lenses: THREE.Vector2[] = []; // each lens's centre and half size on screen (canvas uv)
     head.updateMatrixWorld(true);
     glasses.traverse((o) => {
       const r = o.userData.refract as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | undefined;
@@ -517,7 +518,9 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       u.uRes.value.set(canvas.width, canvas.height);
       u.uScale.value = 1 - 0.015 * rx; // 1/M
       u.uRing.value = Math.max(0, -rx) / 8 * 0.12;
+      if (glasses.visible) lenses.push(u.uCenter.value, u.uHalf.value);
     });
+    lashes.seenThrough(lenses.length ? 1 - 0.015 * rx : 1, lenses); // lashes behind the lens are scaled as the eye is
   };
   // Parsed frames stay cached, so swiping back is instant and neighbours can be preloaded.
   const frames = new Map<string, Promise<THREE.Group>>();
@@ -842,6 +845,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     templeUniforms.uHeadInv.value.copy(head.matrix).invert();
     grain.uSeed.value = Math.random() * 1000;
     if (rx && head.visible) aimLenses();
+    else lashes.seenThrough(1, []);
     if (head.visible) {
       glasses.getWorldPosition(key.target.position); // the light (and its shadow camera) follows the head
       key.position.copy(key.target.position).addScaledVector(keyDir.clone().normalize(), 40);
@@ -1051,9 +1055,9 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     get lashesDrawn() {
       return [...lashes.drawn];
     },
-    /** The middle of the first eye's lash line as last drawn, px (undefined when not drawn): its steadiness, ?stats. */
-    get lashLineAt() {
-      return lashes.drawn[0] ? { x: lashes.middle[0][0], y: lashes.middle[0][1] } : undefined;
+    /** The first eye's outer hair tip as last drawn, px (undefined when not drawn): its steadiness, ?stats. */
+    get lashTipAt() {
+      return lashes.drawn[0] ? { x: lashes.tip[0][0], y: lashes.tip[0][1] } : undefined;
     },
 
     /** Eye landmarks for the contacts and lashes (normalised; undefined when no face). The lashes take the head's turn
