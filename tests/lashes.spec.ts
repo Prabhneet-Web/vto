@@ -19,14 +19,15 @@ const snap = (page: Page, name: string) =>
     (w.snaps ??= {})[name] = ctx.getImageData(0, 0, c.width, c.height);
   }, name);
 
-/** Where two pictures differ, around each eye (in eye spans from the eye's centre, y down) and anywhere else. */
+/** Where two pictures differ, around each eye (in eye spans from the eye's centre, y down) and anywhere else; and how
+ * dark the first is there (its darkest tenth's luma, 0–1). */
 const changed = (page: Page, a: string, b: string) =>
   page.evaluate(([a, b]) => {
     const w = window as unknown as { vtoView: View; snaps: Record<string, ImageData> };
     const [p, q] = [w.snaps[a], w.snaps[b]];
     const eyes = w.vtoView.eyesDrawn!.map(([x, y]) => [x * p.width, y * p.height]);
     const span = Math.hypot(eyes[1][0] - eyes[0][0], eyes[1][1] - eyes[0][1]);
-    const near = [0, 0], above = [0, 0];
+    const near = [0, 0], above = [0, 0], lumas: number[] = [];
     let elsewhere = 0;
     for (let y = 0; y < p.height; y++)
       for (let x = 0; x < p.width; x++) {
@@ -34,9 +35,9 @@ const changed = (page: Page, a: string, b: string) =>
         if (Math.abs(p.data[i] - q.data[i]) + Math.abs(p.data[i + 1] - q.data[i + 1]) + Math.abs(p.data[i + 2] - q.data[i + 2]) < 24) continue;
         const k = eyes.findIndex(([ex, ey]) => Math.abs(x - ex) < 0.6 * span && y - ey > -0.5 * span && y - ey < 0.2 * span);
         if (k < 0) elsewhere++;
-        else (near[k]++, (above[k] += Number(y < eyes[k][1])));
+        else (near[k]++, (above[k] += Number(y < eyes[k][1])), lumas.push((0.299 * p.data[i] + 0.587 * p.data[i + 1] + 0.114 * p.data[i + 2]) / 255));
       }
-    return { near, above, elsewhere };
+    return { near, above, elsewhere, dark: lumas.sort((a, b) => a - b)[Math.floor(lumas.length / 10)] };
   }, [a, b]);
 
 async function openPhoto(page: Page, sku: string) {
@@ -66,6 +67,7 @@ test('a lash SKU: lashes along both upper lids, nowhere else; "No lashes" takes 
     expect(d.above[k] / d.near[k]).toBeGreaterThan(0.8); // …above it: along the upper lid
   }
   expect(d.elsewhere).toBe(0);
+  expect(d.dark).toBeLessThan(0.15); // black: no glasses, no glare to lift them (src/lashes.ts behind)
   expect(errors).toEqual([]);
 });
 

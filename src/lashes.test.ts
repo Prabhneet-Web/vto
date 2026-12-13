@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { STRIP, hairPath, hairPx, halfPlane, lashLine } from './lashes';
+import { STRIP, curlOffset, hairPath, hairPx, halfPlane, lashLine, tilts } from './lashes';
 import { strandsFrom } from './strands';
 
 const FRONT = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -50, 1]; // a head facing the camera (column-major)
@@ -49,6 +49,26 @@ test('hairPath: the eyes mirror each other, and hairs fan out from the middle of
   expect(right[right.length - 1][0]).toBeGreaterThan(0.2); // outer end: leaning outwards
   expect(hairPath(FRONT, 1, 0.05, 0.3).at(-1)![0]).toBeLessThan(0); // inner end: inwards
   expect(Math.abs(hairPath(FRONT, 1, 0.3, 0.3).at(-1)![0])).toBeLessThan(0.05); // facing the camera between
+});
+
+// Real faces, Dec 2026: every hair rose straight up the head, and a full strip's ends stood square, a block of hair.
+test('tilts: hairs leave the lid square to it, leaning out where it dives into the corners, the eyes mirrored', () => {
+  const XYZ = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], total = 1 + STRIP.inner + STRIP.outer;
+  const [inner, outer] = [Math.round((32 * STRIP.inner) / total), Math.round((32 * (1 + STRIP.inner)) / total)];
+  for (const side of [1, -1]) {
+    const { points } = lashLine(lid().map(([x, y, z]) => [side > 0 ? x : 400 - x, y, z]), 32);
+    const t = tilts(points, XYZ, side);
+    expect(t[outer]).toBeGreaterThan(0.25); // falls outwards: leans out (radians)
+    expect(t[inner]).toBeLessThan(-0.25); // rises from the inner corner: leans in
+    expect(Math.abs(t[Math.round((inner + outer) / 2)])).toBeLessThan(0.05); // level on top: straight up
+    expect(t[32]).toBe(t[outer]); // the flare past the corner turns up: its hairs keep the corner's lean
+    const up = curlOffset(XYZ, side, 0, Math.PI / 2, 0, 1, t[outer]), [p, q] = [points[outer - 1], points[outer]];
+    expect(Math.abs(up[0] * (q[0] - p[0]) + up[1] * (q[1] - p[1])) / Math.hypot(q[0] - p[0], q[1] - p[1])).toBeLessThan(0.1); // square to it
+    // Leaned along the lid, then turned out round the eye: the other way, a hair leaving the outer corner forwards and out
+    // (C curl, open eye) was leaned down with the lid there, and Cat Eye's wing drooped.
+    const deg = Math.PI / 180;
+    expect(curlOffset(XYZ, side, 45 * deg, 25 * deg, 45 * deg, 0.25, 0.8)[1]).toBeLessThan(0); // up (y down)
+  }
 });
 
 test('hairPx: in proportion to the band, or the product\'s own length by the iris ruler', () => {
