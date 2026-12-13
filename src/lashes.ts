@@ -34,8 +34,15 @@ const TRIM = 0.06; // the strip starts this share of the lid from the inner corn
 export const CURL_DEG = { J: [20, 55], C: [25, 70], D: [30, 85] };
 const CLOSED_DEG = 75; // how far they tip down with the lid, eye shut
 // The eye's openness (lid gap / eye width) where hairs start tipping down, and where they're fully down. Open eyes read
-// 0.2–0.3, narrow or relaxed ones down to ~0.17: those keep their lashes up, and openness noise moves nothing there.
+// 0.35–0.45 in selfies, narrow or relaxed ones down to ~0.17: those keep their lashes up, and openness noise moves
+// nothing there.
 const CLOSING = [0.04, 0.17];
+// Those are for an eye that opens at least OPEN_EYE wide. A narrower one, hooded or drooping (a hooded eye read 0.15
+// most of the time, its lashes 5–40° down), is read against its own open: its widest lately (live; the picture alone
+// in a photo), credited with at least NARROW_OPEN, so a shut eye still reads shut.
+const OPEN_EYE = 0.3, NARROW_OPEN = 0.18;
+/** An eye's openness as an eye that opens OPEN_EYE wide would read it (wide: its own open; wider eyes unchanged). */
+export const ownOpen = (open: number, wide: number) => open * Math.max(1, OPEN_EYE / Math.max(NARROW_OPEN, wide));
 const OUTER_UP_DEG = 12; // the flare past the outer corner: up from the eye's corner-to-corner line
 // The lid wraps round the eyeball: hairs leave it facing inwards at the inner corner and outwards at the outer one
 // (degrees from straight ahead, at the band's ends), so from the front they fan out like real lashes.
@@ -514,6 +521,7 @@ export function createLashes(scene: THREE.Scene, anisotropy = 1) {
   let loading = 0;
   let frame = 0;
   let last: Parameters<typeof update> | undefined;
+  const wide = [0, 0]; // each eye's widest open lately (ownOpen), fading ~3% a second at 30 fps
   const drawn = [0, 0]; // each eye's lashes as last drawn: their opacity (0: not drawn), for ?stats and tests
   const tip = [[0, 0], [0, 0]]; // and the tip of each strip's hair at its band's outer end, px (steadiness, ?stats)
 
@@ -523,6 +531,7 @@ export function createLashes(scene: THREE.Scene, anisotropy = 1) {
     eyes.forEach(({ ribbon, hairs, shared, ru, su }, k) => {
       ribbon.visible = hairs.visible = false;
       drawn[k] = 0;
+      if (!points) wide[k] = 0; // the next face learns its own
       if (!points || !look || !shown) return;
       const iris = irisShape(points, EYES[k], w, h), dead = iris.radii[1] * LID_STEADY;
       const lid = LIDS[k].map((i, j) => {
@@ -539,9 +548,11 @@ export function createLashes(scene: THREE.Scene, anisotropy = 1) {
       const away = (-side * X[2]) / lx; // sine of the turn away
       const facing = 1 - smooth(Math.sin(FADE_DEG[0] * rad), Math.sin(FADE_DEG[1] * rad), away);
       if (facing <= 0) return;
+      wide[k] = live ? Math.max(iris.open, wide[k] * 0.999) : iris.open;
+      const open = ownOpen(iris.open, wide[k]);
       // A hair's length, the head's axes, its lift and curl, held together, each as far as it moves the tips (px).
       const raw = hairPx(look, line.band, iris.radii[1]);
-      const held = [raw, ...axes(head).flat(), ...liftOf(iris.open, look.curl)].map((v, i) => (i ? v * raw : v));
+      const held = [raw, ...axes(head).flat(), ...liftOf(open, look.curl)].map((v, i) => (i ? v * raw : v));
       const [hair, ...rest] = live ? steadyHair[k](held, dead) : held;
       const B = rest.map((v) => v / hair), basis = [B.slice(0, 3), B.slice(3, 6), B.slice(6, 9)], [a, bend] = B.slice(9);
       const up = [basis[1][0], -basis[1][1]], upLen = Math.hypot(...up) || 1, shade = SHADOW_EYE * line.width;
@@ -583,7 +594,7 @@ export function createLashes(scene: THREE.Scene, anisotropy = 1) {
         shared.uNose.value.fromArray(halfPlane(nose, at(6), outer));
         shared.uEdge.value.fromArray(halfPlane(edge[j - 1], edge[j], nose));
       } else [shared.uNose.value, shared.uEdge.value].forEach((v) => v.set(0, 0, 1));
-      ru.uShadow.value = SHADOW * smooth(0.06, 0.16, iris.open); // a shut eye has no eye to shade
+      ru.uShadow.value = SHADOW * smooth(0.06, 0.16, open); // a shut eye has no eye to shade
       ru.uAlong.value.set(outer[0] - inner[0], outer[1] - inner[1]).normalize();
       ru.uOwnR.value = Math.max(2, 0.04 * line.width);
       ru.uOwnV.value = Math.min(1, (OWN * line.width) / hair);

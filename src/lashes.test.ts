@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { STRIP, curlOffset, hairPath, hairPx, halfPlane, lashLine, tilts } from './lashes';
+import { STRIP, curlOffset, hairPath, hairPx, halfPlane, lashLine, ownOpen, tilts } from './lashes';
 import { strandsFrom } from './strands';
 
 const FRONT = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -50, 1]; // a head facing the camera (column-major)
@@ -41,6 +41,11 @@ test('hairPath: hairs rise from an open eye, hang from a shut one, and curl upwa
   const shut = hairPath(FRONT, 1, 0.5, 0.02);
   expect(shut[shut.length - 1][1]).toBeGreaterThan(0.2); // down
   expect(hairPath(FRONT, 1, 0.5, 0.18)).toEqual(open); // a narrow open eye keeps its lashes up
+  // A hooded eye (real footage: 0.15 most of the time, 0.2 at its widest) wears them as an open eye does; shut, in a
+  // photo (no widest but its own), they still hang; an eye that opens wider reads as it is.
+  expect(hairPath(FRONT, 1, 0.5, ownOpen(0.15, 0.2))).toEqual(open);
+  expect(hairPath(FRONT, 1, 0.5, ownOpen(0.04, 0.04)).at(-1)![1]).toBeGreaterThan(0.2);
+  expect(ownOpen(0.1, 0.4)).toBe(0.1);
 });
 
 test('hairPath: the eyes mirror each other, and hairs fan out from the middle of the lid', () => {
