@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createContacts } from './contacts';
+import { createLashes } from './lashes';
 import { fitLight, SKIN } from './light';
 import { coverStart, EAR_OUTLINE, earInPicture, glassesEdges, glassesOnFace, skinTest, tanHalfFov, ycc } from './fit';
 
@@ -131,6 +132,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   glasses.position.copy(SEAT);
   head.add(glasses);
   const contacts = createContacts(scene);
+  const lashes = createLashes(scene, renderer.capabilities.getMaxAnisotropy());
 
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   let faceMesh: THREE.Mesh | undefined;
@@ -1041,11 +1043,26 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     /** Coloured contacts to wear (or none). */
     setContacts: contacts.set,
 
-    /** Eye landmarks for the contacts (normalised; undefined when no face). */
-    setEyes(points: { x: number; y: number }[] | undefined) {
+    /** Strip lashes to wear (or none), beside a lens or glasses. */
+    setLashes: lashes.set,
+    /** Lashes off while holding to compare. */
+    showLashes: lashes.show,
+    /** Each eye's lashes as last drawn: opacity, 0 when not drawn (for ?stats and tests). */
+    get lashesDrawn() {
+      return [...lashes.drawn];
+    },
+    /** The middle of the first eye's lash line as last drawn, px (undefined when not drawn): its steadiness, ?stats. */
+    get lashLineAt() {
+      return lashes.drawn[0] ? { x: lashes.middle[0][0], y: lashes.middle[0][1] } : undefined;
+    },
+
+    /** Eye landmarks for the contacts and lashes (normalised; undefined when no face). The lashes take the head's turn
+     * as last set (live: the frame before; a hair's direction barely moves in a frame). */
+    setEyes(points: { x: number; y: number; z?: number }[] | undefined) {
       eyes = points ?? eyes;
       const [w, h] = sizeOf(source);
       contacts.update(points, scene.background as THREE.Texture, w, h);
+      lashes.update(points, head.matrix.elements, scene.background as THREE.Texture, w, h, source !== still);
     },
 
     render,

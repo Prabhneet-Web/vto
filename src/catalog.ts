@@ -12,7 +12,10 @@ export type Frame = {
 // A coloured contact lens. group: its collection (PRIMZEE's products); when every lens has one, the shopper picks a
 // collection first, then its shades.
 export type Contact = { sku: string; name: string; texture: string; opacity: number; group?: string };
-export type Catalog = { id: string; name: string; origins: string[]; brandColor: string; frames: Frame[]; contacts?: Contact[] };
+// A strip lash (tools/import-lashes.mjs): its straightened texture, the eye close-up for its button, its longest hair
+// as a share of its band (or in mm, when known) and its curl. Worn on its own or with a lens or glasses.
+export type Lash = { sku: string; name: string; texture: string; thumb?: string; ratio: number; lengthMm?: number; curl?: 'J' | 'C' | 'D' };
+export type Catalog = { id: string; name: string; origins: string[]; brandColor: string; frames: Frame[]; contacts?: Contact[]; lashes?: Lash[] };
 
 /** The client comes from the path (/c/<id>/); the bare root is the demo client. */
 export const clientId = location.pathname.match(/^\/c\/([a-z0-9-]+)\//)?.[1] ?? 'demo';

@@ -22,7 +22,14 @@ Then fix forward on `main`. A rollback also restores that version's client catal
 1. `data/clients/<id>.json`: name, brand colour, the client's `https://` origins, frames and lenses. The build checks every field.
 2. Frames from a spreadsheet: `node tools/import-catalog.mjs <id> frames.csv` (docs/frame-models.md).
    Coloured lenses from a spreadsheet: `node tools/import-lenses.mjs <id> lenses.csv`, columns `sku,name,image,opacity` (image: the printed pattern straight on, on a plain light background; a file or a link). A client may have only lenses, only frames, or both: the try-on shows only what they have.
+   Strip lashes from a spreadsheet: `node tools/import-lashes.mjs <id> lashes.csv --sheet check.png`, columns `sku,name,image,thumb,lengthMm,curl`.
+   - `image`: one strip on its own, photographed flat, either way up, on a transparent or plain light background (a file or a link). `thumb` (optional): a close-up of an eye wearing it, for its button.
+   - `lengthMm` (optional): the longest hair, from the box; without it hairs are drawn in proportion to the band. `curl`: J, C or D (default C).
+   - Open `check.png` before deploying: each photo with its band marked in red (ends in blue), and the straightened strip. A band that stops short of the strip's end means a hair-covered end was missed: re-shoot that photo or accept a shorter band.
+   - Lashes are worn alone or with a lens or glasses; the Lashes tab appears only for a client that has them.
 3. `npm run deploy`. Send the client docs/integration.md with their id.
+
+The test customer `lashes` ("Lash Studio (test)", `/c/lashes/`) shows the 12 sample lash styles with 4 lenses, for testing lashes on real phones. Remove it with its file (and `public/lashes/lashes/`) once a real client has lashes.
 
 Removing a client: delete the file and deploy. Their pages then answer "not set up" and the SDK hides their try-on buttons.
 

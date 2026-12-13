@@ -67,11 +67,11 @@
 
   fetch(`${page}catalog.json`)
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`no client "${script.dataset.client}" at ${base} (${r.status})`))))
-    .then((/** @type {{origins: string[], frames: {sku: string}[], contacts?: {sku: string}[], warm?: string[], languages?: string[]}} */ c) => {
+    .then((/** @type {{origins: string[], frames: {sku: string}[], contacts?: {sku: string}[], lashes?: {sku: string}[], warm?: string[], languages?: string[]}} */ c) => {
       // A site the client hasn't listed can't show the try-on (its page refuses to be framed there): no buttons,
       // rather than a blank overlay. Tells the developer why.
       if (location.origin !== base && !c.origins.includes(location.origin)) throw new Error(`${location.origin} is not on this client's list of sites`);
-      skus = new Set([...c.frames, ...(c.contacts ?? [])].map((p) => p.sku));
+      skus = new Set([...c.frames, ...(c.contacts ?? []), ...(c.lashes ?? [])].map((p) => p.sku));
       warm = c.warm ?? [];
       languages = c.languages ?? [];
       update();

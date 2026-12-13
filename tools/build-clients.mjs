@@ -169,7 +169,18 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
       check(new RegExp(`^/contacts/${id}/[a-z0-9-]+/v\\d+\\.(png|webp)$`).test(l.texture), `${where}: texture must be one of /contacts/${id}/…`);
     }
   }
-  check(skus.size || (fetched && !deploying), `${at}: at least one frame or contact lens`);
+  for (const l of c.lashes ?? []) {
+    const where = `${at} lash ${l.sku}`;
+    check(l.sku && !skus.has(l.sku), `${where}: sku missing or duplicated`);
+    skus.add(l.sku);
+    check(typeof l.name === 'string' && l.name, `${where}: name is required`);
+    check(existsSync(`dist${l.texture}`) && /^\/lashes\/.+\/v\d+\.(png|webp)$/.test(l.texture), `${where}: texture must exist under /lashes/ and be versioned (…/v1.webp)`);
+    check(!l.thumb || existsSync(`dist${l.thumb}`), `${where}: thumb file not found`);
+    check(l.ratio >= 0.1 && l.ratio <= 1.5, `${where}: ratio (longest hair ÷ band, tools/import-lashes.mjs) must be 0.1 to 1.5`);
+    check(l.lengthMm === undefined || (l.lengthMm >= 6 && l.lengthMm <= 20), `${where}: lengthMm must be 6 to 20`);
+    check(l.curl === undefined || ['J', 'C', 'D'].includes(l.curl), `${where}: curl must be J, C or D`);
+  }
+  check(skus.size || (fetched && !deploying), `${at}: at least one frame, contact lens or lash`);
 
   mkdirSync(`dist/c/${id}`, { recursive: true });
   let html = app.replace('</head>', `  <link rel="stylesheet" href="/c/${id}/brand.css" />\n  </head>`);
