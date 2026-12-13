@@ -1,9 +1,11 @@
 import { FaceLandmarker, FilesetResolver, ImageSegmenter, type ImageSegmenterResult, type NormalizedLandmark } from '@mediapipe/tasks-vision';
 import { createBridge, type Message } from './bridge';
-import { type Contact, type Frame, loadCatalog } from './catalog';
+import { type Contact, type Frame, type Lash, loadCatalog } from './catalog';
 import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceShape, nearPdMm, faceWidthMm, hairDown, steadyHead, type FitBand, fitBand, fitScale, median, type P, pdMm, project, TAN_HALF_FOV, tanHalfFov } from './fit';
 import { createScene, type Tint } from './scene';
 import './style.css';
+
+type Kind = 'frame' | 'contact' | 'lash'; // the product rows: Glasses, Contacts, Lashes
 
 // MediaPipe 1.2.2 posts usage statistics (task type, timings; no images) to Google every minute, with no option to
 // turn it off. The page's CSP already blocks it; refusing it here means nothing is even attempted, so "nothing leaves
@@ -79,8 +81,11 @@ let turnFrames: TurnFrame[] = [];
 let pendingTurn: Promise<unknown>[] = [];
 let frame: Frame | undefined; // the glasses being tried on
 let contact: Contact | undefined; // or the coloured contacts
+let lash: Lash | undefined; // strip lashes: worn with either, or alone
+let tab: Kind = 'frame'; // the kind of product whose row is in view
 let lastFrame: Frame | undefined;
 let lastContact: Contact | undefined;
+let lastLash: Lash | undefined;
 let tint: Tint = 'clear';
 
 const view = createScene(canvas, video);
@@ -261,6 +266,11 @@ catalog.then(
     $('close').hidden = $('cart').hidden = !bridge.hosted;
     if (!bridge.hosted) $('later').hidden = true; // "Maybe Later" closes the try-on: nothing to close to
     const contacts = c.contacts ?? [];
+    const lashes = c.lashes ?? [];
+    $('lashes').replaceChildren(
+      card('No lashes', undefined, 'swatch', () => wearLash(undefined)),
+      ...lashes.map((l) => card(l.name, l.thumb, 'swatch', () => selectProduct(l.sku))),
+    );
     $('frames').replaceChildren(...c.frames.map((f) => card(f.name, f.poster, 'card', () => selectProduct(f.sku))));
     $('contacts').replaceChildren(...contacts.map((l) => card(l.name, l.texture, 'swatch', () => selectProduct(l.sku))));
     // Lenses in collections (PRIMZEE: Blue & Aqua, …): pick a collection, then one of its shades. Its first shade goes on.
@@ -272,22 +282,25 @@ catalog.then(
         return b;
       }),
     );
-    $('kinds').hidden = !(c.frames.length && contacts.length);
+    const kinds = { frame: c.frames.length, contact: contacts.length, lash: lashes.length };
+    $('kinds').querySelectorAll('button').forEach((b) => (b.hidden = !kinds[b.dataset.kind as Kind]));
+    $('kinds').hidden = Object.values(kinds).filter(Boolean).length < 2;
     $('brand').textContent = c.name;
     $('tip-glasses').hidden = !c.frames.length;
     if (!c.frames.length) $('size').textContent = 'The first try-on downloads about 7 MB.'; // no hair, person or frame models
     $('kinds').onclick = (e) => {
       const kind = (e.target as HTMLElement).closest('button')?.dataset.kind;
-      if (kind === 'frame' && !frame) selectProduct((lastFrame ?? c.frames[0]).sku);
-      if (kind === 'contact' && !contact) selectProduct((lastContact ?? contacts[0]).sku);
+      if (kind === 'frame') frame ? showTab('frame') : selectProduct((lastFrame ?? c.frames[0]).sku);
+      if (kind === 'contact') contact ? showTab('contact') : selectProduct((lastContact ?? contacts[0]).sku);
+      if (kind === 'lash') lash ? showTab('lash') : selectProduct((lastLash ?? lashes[0]).sku);
     };
-    selectProduct(params.get('sku') ?? (c.frames[0] ?? contacts[0]).sku).then(() => {
-      const image = frame?.poster ?? contact?.texture;
+    selectProduct(params.get('sku') ?? (c.frames[0] ?? lashes[0] ?? contacts[0]).sku).then(() => {
+      const image = tab === 'lash' ? lash?.thumb : frame?.poster ?? contact?.texture;
       if (!image) return;
       const img = new Image();
       img.src = image;
       img.alt = '';
-      $('hero').classList.toggle('lens', !frame);
+      $('hero').classList.toggle('lens', tab === 'contact');
       $('hero').replaceChildren(img);
     });
     bridge.send(unsupported ? 'vto:unsupported' : 'vto:ready'); // unsupported: the client shows its product photos
@@ -307,7 +320,7 @@ function onHostMessage(m: Message) {
 /** Keeps the chosen product, and its collection, in the middle of its strip. A strip whose items all fit is centred
  *  as a group instead: with room at both ends for the chosen one, a few lenses sat right of the middle (owner, Dec 2026). */
 function centreChosen(behavior: ScrollBehavior) {
-  for (const strip of frame ? [$('frames')] : [$('groups'), $('contacts')]) {
+  for (const strip of tab === 'frame' ? [$('frames')] : tab === 'lash' ? [$('lashes')] : [$('groups'), $('contacts')]) {
     if (strip.classList.contains('carousel')) {
       strip.classList.add('fits');
       strip.classList.toggle('fits', strip.scrollWidth <= strip.clientWidth);
@@ -317,39 +330,30 @@ function centreChosen(behavior: ScrollBehavior) {
   }
 }
 
-/** Try on a product: a frame (glasses) or a coloured contact lens. Unknown SKUs fall back to the first product. */
+/** Try on a product: a frame (glasses), a coloured contact lens or a strip lash. A frame and a lens take each other's
+ * place; lashes stay on with either. Unknown SKUs fall back to the first product. */
 async function selectProduct(sku: string) {
   const c = await catalog;
   const contacts = c.contacts ?? [];
+  const lashes = c.lashes ?? [];
+  const asLash = lashes.find((l) => l.sku === sku);
+  if (asLash) return wearLash(asLash);
   contact = contacts.find((l) => l.sku === sku);
-  const i = contact ? -1 : Math.max(0, c.frames.findIndex((f) => f.sku === sku));
-  frame = c.frames[i];
-  if (!frame && !contact) contact = contacts[0];
-  $('frames').querySelectorAll('button').forEach((b, j) => b.setAttribute('aria-pressed', String(j === i)));
-  const grouped = $('groups').childElementCount > 0;
-  $('groups').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.group === contact?.group)));
-  $('contacts').querySelectorAll('button').forEach((b, j) => {
-    b.setAttribute('aria-pressed', String(contacts[j] === contact));
-    b.hidden = grouped && contacts[j].group !== contact?.group; // only the chosen collection's shades
-  });
+  frame = contact ? undefined : c.frames.find((f) => f.sku === sku);
+  if (!frame && !contact) {
+    if (!c.frames.length && !contacts.length) return wearLash(lashes[0]);
+    [frame, contact] = [c.frames[0], c.frames[0] ? undefined : contacts[0]];
+  }
   [lastFrame, lastContact] = [frame ?? lastFrame, contact ?? lastContact];
-  $('tints').hidden = !frame;
-  $('frames').hidden = !frame || c.frames.length < 2;
-  $('contacts').hidden = !contact || contacts.length < 2;
-  $('groups').hidden = !contact || !grouped;
-  $('kinds').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.kind === 'contact') === Boolean(contact))));
-  $('name').textContent = (frame ?? contact)?.name ?? '';
-  $('intensity').hidden = !contact;
-  $('rx').hidden = !frame;
-  centreChosen(mode === 'off' ? 'instant' : 'smooth');
+  showTab(frame ? 'frame' : 'contact');
   view.showGlasses(Boolean(frame));
-  canvas.setAttribute('aria-label', `Camera view, wearing ${(frame ?? contact)?.name ?? 'nothing'}`);
   tune?.show(frame, contact);
   showFit();
   try {
     await view.setContacts(contact);
     view.setContactOpacity(lensOpacity());
     if (frame) {
+      const i = c.frames.indexOf(frame);
       for (const b of $('tints').querySelectorAll('button')) b.hidden = !frame.lenses.includes(b.dataset.tint as Tint);
       if (!frame.lenses.includes(tint)) setTint(frame.lenses[0]);
       await view.loadFrame(frame.glb, frame.fit);
@@ -364,6 +368,50 @@ async function selectProduct(sku: string) {
   }
 }
 let loadError = '';
+
+/** Strip lashes on (or off: "No lashes"), keeping the glasses or lens. */
+async function wearLash(l: Lash | undefined) {
+  lash = l;
+  lastLash = l ?? lastLash;
+  showTab('lash');
+  try {
+    await view.setLashes(l);
+    refresh();
+    loadError = '';
+  } catch {
+    say((loadError = "This product couldn't be loaded. Check your connection, then tap it again."));
+  }
+}
+
+/** The rows, name and buttons for one kind of product (Glasses, Contacts, Lashes), and what is worn now. */
+function showTab(kind: Kind) {
+  tab = kind;
+  catalog.then((c) => {
+    const contacts = c.contacts ?? [];
+    const lashes = c.lashes ?? [];
+    $('frames').querySelectorAll('button').forEach((b, j) => b.setAttribute('aria-pressed', String(c.frames[j] === frame)));
+    const grouped = $('groups').childElementCount > 0;
+    $('groups').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.group === contact?.group)));
+    $('contacts').querySelectorAll('button').forEach((b, j) => {
+      b.setAttribute('aria-pressed', String(contacts[j] === contact));
+      b.hidden = grouped && contacts[j].group !== contact?.group; // only the chosen collection's shades
+    });
+    $('lashes').querySelectorAll('button').forEach((b, j) => b.setAttribute('aria-pressed', String((j ? lashes[j - 1] : undefined) === lash)));
+    $('tints').hidden = !frame || kind !== 'frame';
+    $('frames').hidden = kind !== 'frame' || c.frames.length < 2;
+    $('contacts').hidden = kind !== 'contact' || contacts.length < 2;
+    $('groups').hidden = kind !== 'contact' || !grouped;
+    $('lashes').hidden = kind !== 'lash';
+    $('kinds').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === kind)));
+    $('name').textContent = (kind === 'lash' ? (lash?.name ?? 'No lashes') : (frame ?? contact)?.name) ?? '';
+    $('intensity').hidden = !contact || kind !== 'contact';
+    $('rx').hidden = !frame || kind !== 'frame';
+    $<HTMLButtonElement>('cart').disabled = kind === 'lash' && !lash;
+    const worn = [(frame ?? contact)?.name, lash && `${lash.name} lashes`].filter(Boolean).join(' and ');
+    canvas.setAttribute('aria-label', `Camera view, wearing ${worn || 'nothing'}`);
+    centreChosen(mode === 'off' ? 'instant' : 'smooth');
+  });
+}
 
 // Prescription preview: how strong lenses change the look of the eyes (scene.ts setRx). Dioptres, SPH.
 const rxSelect = $<HTMLSelectElement>('rx');
@@ -522,7 +570,7 @@ const steady = steadyHead(); // the head held steady (fit.ts); a lost face start
 let frameNo = 0;
 let liveSince = 0;
 let minFps = Infinity;
-const newWindow = (t: number) => ({ t, frames: 0, tracked: 0, found: 0, trackMs: 0, workMs: 0, copyMs: 0, hairMs: 0, renderMs: 0, bridge: [] as P[], iris: [] as P[], tips: [] as P[] });
+const newWindow = (t: number) => ({ t, frames: 0, tracked: 0, found: 0, trackMs: 0, workMs: 0, copyMs: 0, hairMs: 0, renderMs: 0, bridge: [] as P[], iris: [] as P[], tips: [] as P[], lash: [] as P[], lid: [] as P[] });
 let win = newWindow(0);
 let turnUntil = 0;
 let turnShot = 0; // when the last 180° frame was kept
@@ -580,6 +628,8 @@ function loop(gen: number) {
       }
     }
     view.setEyes(points);
+    const lash = view.lashLineAt; // the lash line, steadied, against the eyelid as tracked
+    if (points && lash) (win.lash.push(lash), win.lid.push({ x: points[159].x * w, y: points[159].y * h }));
   }
   if (lastM && now - lastSeen < LOST_MS && !params.has('bare')) view.setHead(lastM, scale);
   else view.hideHead();
@@ -682,7 +732,7 @@ function report(now: number) {
       pd
         ? `PD ${pd.toFixed(1)} mm (near${givenPd ? `, from ${givenPd} given` : ''}) · face ${faceMm.toFixed(0)} mm · frame scale ${scale.toFixed(3)} · lenses ${view.lensGapMm.toFixed(0)} mm from the eyes · eyes ${lastM ? eyeDistanceCm(lastM, scale).toFixed(0) : '–'} cm away`
         : 'measuring size: look straight at the camera',
-      `jitter (hold still) glasses ${rms(win.bridge).toFixed(2)} px · their size and tilt ${rms(win.tips).toFixed(2)} px · eyes ${rms(win.iris).toFixed(2)} px · anchored ${anchorShift.toFixed(0)} px`,
+      `jitter (hold still) glasses ${rms(win.bridge).toFixed(2)} px · their size and tilt ${rms(win.tips).toFixed(2)} px · eyes ${rms(win.iris).toFixed(2)} px · anchored ${anchorShift.toFixed(0)} px${win.lash.length ? ` · lashes ${rms(win.lash).toFixed(2)} px (lid ${rms(win.lid).toFixed(2)} px)` : ''}`,
       `temples: ${view.coverInfo || 'not checked yet'}`,
       `own glasses: ${view.glassesWorn ? 'seen' : 'no'} (rims ${view.glassesScore.right.toFixed(2)} / ${view.glassesScore.left.toFixed(2)} · bridge ${view.glassesScore.bridge.toFixed(2)}; over 0.30 is a frame)`,
       `build ${document.querySelector<HTMLMetaElement>('meta[name="vto-version"]')?.content ?? 'dev'}`,
@@ -759,7 +809,7 @@ canvas.onpointerup = (e) => {
   const [dx, dy] = swipe ? [e.clientX - swipe.x, e.clientY - swipe.y] : [0, 0];
   drag = swipe = undefined;
   if (Math.abs(dx) < 50 || Math.abs(dx) < 2 * Math.abs(dy)) return;
-  const items = [...$(frame ? 'frames' : 'contacts').querySelectorAll('button')];
+  const items = [...$(tab === 'frame' ? 'frames' : tab === 'lash' ? 'lashes' : 'contacts').querySelectorAll('button')].filter((b) => !b.hidden);
   const i = items.findIndex((b) => b.getAttribute('aria-pressed') === 'true');
   const to = items[i + (dx < 0 ? 1 : -1)]; // swipe left: the next one, as the strip below moves
   if (!to) return;
@@ -882,6 +932,7 @@ const peek = (on: boolean) => {
   compare.setAttribute('aria-pressed', String(on));
   view.showGlasses(!on && Boolean(frame));
   view.setContactOpacity(on ? 0 : lensOpacity());
+  view.showLashes(!on);
   refresh();
 };
 compare.onpointerdown = (e) => {
@@ -905,7 +956,11 @@ intensity.oninput = () => {
   refresh();
 };
 
-$('cart').onclick = () => bridge?.send('vto:addToCart', frame ? { sku: frame.sku, lens: tint } : { sku: contact?.sku });
+// The product in view: glasses (with their lens), a lens, or the lashes.
+$('cart').onclick = () => {
+  if (tab === 'lash') return lash && bridge?.send('vto:addToCart', { sku: lash.sku });
+  bridge?.send('vto:addToCart', frame ? { sku: frame.sku, lens: tint } : { sku: contact?.sku });
+};
 $('later').onclick = () => $('close').click();
 // A client's start screen links its privacy policy: a new tab on a website; an app shows its own page.
 document.querySelector<HTMLAnchorElement>('#consent a')?.addEventListener('click', (e) => {
