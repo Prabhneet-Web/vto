@@ -300,7 +300,7 @@ catalog.then(
       const img = new Image();
       img.src = image;
       img.alt = '';
-      $('hero').classList.toggle('lens', tab === 'contact');
+      $('hero').className = tab; // frame, contact or lash: style.css #hero
       $('hero').replaceChildren(img);
     });
     bridge.send(unsupported ? 'vto:unsupported' : 'vto:ready'); // unsupported: the client shows its product photos
@@ -341,7 +341,7 @@ async function selectProduct(sku: string) {
   contact = contacts.find((l) => l.sku === sku);
   frame = contact ? undefined : c.frames.find((f) => f.sku === sku);
   if (!frame && !contact) {
-    if (!c.frames.length && !contacts.length) return wearLash(lashes[0]);
+    if (!c.frames.length && lashes.length) return wearLash(lashes[0]); // as on opening: frames, else lashes, else lenses
     [frame, contact] = [c.frames[0], c.frames[0] ? undefined : contacts[0]];
   }
   [lastFrame, lastContact] = [frame ?? lastFrame, contact ?? lastContact];
@@ -371,6 +371,7 @@ let loadError = '';
 
 /** Strip lashes on (or off: "No lashes"), keeping the glasses or lens. */
 async function wearLash(l: Lash | undefined) {
+  const was = lash;
   lash = l;
   lastLash = l ?? lastLash;
   showTab('lash');
@@ -379,6 +380,8 @@ async function wearLash(l: Lash | undefined) {
     refresh();
     loadError = '';
   } catch {
+    // The style worn stays on (lashes.ts set): so do its name, button and cart, if nothing newer was chosen meanwhile.
+    if (lash === l) (lash = was), showTab(tab);
     say((loadError = "This product couldn't be loaded. Check your connection, then tap it again."));
   }
 }
@@ -628,7 +631,7 @@ function loop(gen: number) {
       }
     }
     view.setEyes(points);
-    const lash = view.lashLineAt; // the lash line, steadied, against the eyelid as tracked
+    const lash = view.lashTipAt; // the lashes' outer hair tip, steadied, against the eyelid as tracked
     if (points && lash) (win.lash.push(lash), win.lid.push({ x: points[159].x * w, y: points[159].y * h }));
   }
   if (lastM && now - lastSeen < LOST_MS && !params.has('bare')) view.setHead(lastM, scale);
@@ -927,9 +930,12 @@ $('tints').onclick = (e) => {
 };
 // Hold to compare: yourself without the product, back on release.
 const compare = $('compare');
+let wornLabel = ''; // the picture's description, kept while holding
 const peek = (on: boolean) => {
   if (compare.getAttribute('aria-pressed') === String(on)) return;
   compare.setAttribute('aria-pressed', String(on));
+  if (on) (wornLabel = canvas.getAttribute('aria-label') ?? ''), canvas.setAttribute('aria-label', 'Camera view, wearing nothing');
+  else canvas.setAttribute('aria-label', wornLabel);
   view.showGlasses(!on && Boolean(frame));
   view.setContactOpacity(on ? 0 : lensOpacity());
   view.showLashes(!on);

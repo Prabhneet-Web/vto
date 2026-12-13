@@ -16,6 +16,16 @@ test('lashLine: the band runs from just past the inner corner to the outer corne
   expect(band).toBeCloseTo(width * 0.94, 5); // trimmed 6%; flat: as long as on screen
 });
 
+// Review, Dec 2026: the flare went on down the lid's last slope (38–51° into the corner) and hung like a feather.
+test('lashLine: past the outer corner the flare rises, whichever way the eye faces on screen', () => {
+  for (const flip of [1, -1]) {
+    const eye = lid().map(([x, y]) => [flip > 0 ? x : 400 - x, y]);
+    const { points } = lashLine(eye, 32);
+    expect(points[32][1]).toBeLessThan(200 - 3); // above the outer corner (y down)
+    expect(flip * (points[32][0] - eye[8][0])).toBeGreaterThan(10); // and outwards
+  }
+});
+
 test('lashLine: a lid seen at an angle is as long as it really is (its depth counts)', () => {
   expect(lashLine(lid(4)).band).toBeGreaterThan(lashLine(lid()).band * 1.05); // 4 px deeper per 10 px across: ~7.7% longer
 });
@@ -29,6 +39,7 @@ test('hairPath: hairs rise from an open eye, hang from a shut one, and curl upwa
   expect(steps[steps.length - 1]).toBeLessThan(steps[0]); // each step rises more than the last: the curl
   const shut = hairPath(FRONT, 1, 0.5, 0.02);
   expect(shut[shut.length - 1][1]).toBeGreaterThan(0.2); // down
+  expect(hairPath(FRONT, 1, 0.5, 0.18)).toEqual(open); // a narrow open eye keeps its lashes up
 });
 
 test('hairPath: the eyes mirror each other, and hairs fan out from the middle of the lid', () => {

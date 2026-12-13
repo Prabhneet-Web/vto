@@ -90,7 +90,7 @@ if (sheet && made.length) {
 await browser.close();
 writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
 if (failed.length) console.log(`\n${failed.length} not imported:\n  ${failed.join('\n  ')}`);
-console.log(`\n${rows.length - failed.length} lash style(s) in ${configFile}. Next: npm run deploy.`);
+console.log(`\n${rows.length - failed.length} imported; ${config.lashes.length} lash style(s) in ${configFile}. Next: npm run deploy.`);
 
 // ---------- in the browser ----------
 
@@ -156,6 +156,15 @@ async function straighten({ b64, strip }) {
   const solid = [[], [], []];
   for (let i = 0; i < d.length; i += 4 * 7) if (d[i + 3] > 250) for (let k = 0; k < 3; k++) solid[k].push(d[i + k]);
   const hair = solid.map((v) => v.sort((a, b) => a - b)[v.length >> 1] ?? 20);
+  // A lash photographed grey (Russian Volume: its hairs' median 102 of 765, the others 19–45) is darkened to the
+  // others' black, shine and all, or it is drawn grey on every face.
+  // ponytail: lashes are black; a brand's brown lashes need a colour column in the CSV to skip this.
+  const dim = Math.min(1, 45 / (hair[0] + hair[1] + hair[2] || 1));
+  if (dim < 1) {
+    for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) d[i + k] *= dim;
+    for (let k = 0; k < 3; k++) hair[k] *= dim;
+    notes.push(`darkened to ${Math.round(dim * 100)}% (a grey photo)`);
+  }
   for (let i = 0; i < d.length; i += 4) if (d[i + 3] < 245) for (let k = 0; k < 3; k++) d[i + k] = hair[k];
 
   // The lash's outline per column: its top and bottom edges.

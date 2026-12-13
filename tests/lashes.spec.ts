@@ -81,15 +81,34 @@ test('lashes and a lens together: choosing one keeps the other', async ({ page }
   await page.getByRole('button', { name: 'Lashes', exact: true }).click(); // back to the styles: both still on
   await expect(page.getByRole('button', { name: 'Cat Eye' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('slider', { name: 'Lens intensity' })).toBeHidden();
-  await page.getByRole('button', { name: 'Wispy' }).click();
-  await expect(page.locator('canvas')).toHaveAttribute('aria-label', 'Camera view, wearing Sky Blue and Wispy lashes');
+  await page.getByRole('button', { name: 'Mega Volume' }).click();
+  await expect(page.locator('canvas')).toHaveAttribute('aria-label', 'Camera view, wearing Sky Blue and Mega Volume lashes');
 
-  // Hold to compare: yourself without either.
+  // Hold to compare: yourself without either, and the picture described so.
   await page.getByRole('button', { name: 'Hold to compare' }).focus();
   await page.keyboard.down(' ');
   expect(await view(page)).toEqual([0, 0]);
+  await expect(page.locator('canvas')).toHaveAttribute('aria-label', 'Camera view, wearing nothing');
   await page.keyboard.up(' ');
   expect(await view(page)).toEqual([1, 1]);
+  await expect(page.locator('canvas')).toHaveAttribute('aria-label', 'Camera view, wearing Sky Blue and Mega Volume lashes');
+});
+
+// Review, Dec 2026: a style whose picture didn't download left the old lashes drawn while its name, button and cart
+// said the new one; and an unknown code on a lash shop opened a lens.
+test('a style that fails to download: the one worn stays, named, pressed and in the cart; unknown codes open the first lash', async ({ page }) => {
+  await page.route('**/lashes/lashes/lash-06/**', (r) => r.abort());
+  await openPhoto(page, 'LASH-11');
+  await page.getByRole('button', { name: 'Cat Eye' }).click();
+  await expect(page.locator('#prompt')).toContainText("couldn't be loaded");
+  await expect(page.getByRole('button', { name: 'Mega Volume' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Cat Eye' })).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#name')).toHaveText('Mega Volume');
+  await expect(page.locator('canvas')).toHaveAttribute('aria-label', 'Camera view, wearing Mega Volume lashes');
+
+  await openPhoto(page, 'LASH-99');
+  await expect(page.getByRole('button', { name: 'Natural' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('canvas')).toHaveAttribute('aria-label', 'Camera view, wearing Natural lashes');
 });
 
 test('in a shop\'s app, Add to cart sends the product in view: the lashes, or the lens', async ({ page }) => {

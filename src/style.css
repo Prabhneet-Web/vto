@@ -159,10 +159,16 @@ select:focus-visible {
 #hero img {
   width: 140px;
 }
-#hero.lens img {
+#hero.contact img {
   width: 128px;
   border-radius: 50%;
   background: #6b4a3a; /* a brown eye under the lens pattern */
+}
+#hero.lash img {
+  width: 100%; /* a square eye photo: fills the circle, cropped round */
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
 }
 #consent h2 {
   margin: 0;

@@ -34,9 +34,10 @@ test('in a dim room the glasses shake less than half as much as the tracked eyes
   expect(Number(glasses)).toBeLessThan(Number(eyes) / 2);
 });
 
-// Strip lashes (the test customer): their lash line, held still, against the upper lid as tracked. The median of three
-// 2 s windows: one window under the full suite's load once read 0.50 px (0.24–0.36 px otherwise).
-test('in a dim room the lashes shake less than half as much as the tracked eyelid', async ({ page }) => {
+// Strip lashes (the test customer): the tip of their long outer hair, held still, against the upper lid as tracked.
+// Tips once shook as much as the lid (0.8 px a frame): a hair's way and length follow the head's noisy turn and depth.
+// The median of three 2 s windows: one window under the full suite's load once read 0.50 px (0.24–0.36 px otherwise).
+test('in a dim room the lash tips shake less than half as much as the tracked eyelid', async ({ page }) => {
   await page.goto('/c/lashes/?stats&delegate=CPU&sku=LASH-11');
   await page.getByRole('button', { name: 'Start camera' }).click();
   const stats = page.locator('#stats');
@@ -53,5 +54,5 @@ test('in a dim room the lashes shake less than half as much as the tracked eyeli
   const median = (re: RegExp) => windows.map((t) => Number(t.match(re)?.[1])).sort((a, b) => a - b)[1];
   const [lashes, lid] = [median(/lashes ([\d.]+) px/), median(/\(lid ([\d.]+) px\)/)];
   expect(lid).toBeGreaterThan(0.3); // the clip still makes the tracking wander
-  expect(lashes).toBeLessThan(Math.max(0.5, lid / 2));
+  expect(lashes).toBeLessThan(lid / 2);
 });

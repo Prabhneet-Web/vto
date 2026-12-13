@@ -29,7 +29,7 @@ Then fix forward on `main`. A rollback also restores that version's client catal
    - Lashes are worn alone or with a lens or glasses; the Lashes tab appears only for a client that has them.
 3. `npm run deploy`. Send the client docs/integration.md with their id.
 
-The test customer `lashes` ("Lash Studio (test)", `/c/lashes/`) shows the 12 sample lash styles with 4 lenses, for testing lashes on real phones. Remove it with its file (and `public/lashes/lashes/`) once a real client has lashes.
+The test customer `lashes` ("Lash Studio (test)", `/c/lashes/`) shows 11 sample lash styles with 4 lenses, for testing lashes on real phones. Remove it with its file (and `public/lashes/lashes/`) once a real client has lashes.
 
 Removing a client: delete the file and deploy. Their pages then answer "not set up" and the SDK hides their try-on buttons.
 
