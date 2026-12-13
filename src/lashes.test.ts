@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { STRIP, hairPath, hairPx, lashLine } from './lashes';
+import { STRIP, hairPath, hairPx, halfPlane, lashLine, strandsFrom } from './lashes';
 
 const FRONT = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -50, 1]; // a head facing the camera (column-major)
 const lid = (z = 0) => Array.from({ length: 9 }, (_, i) => [100 + i * 10, 200 - 10 * Math.sin((i / 8) * Math.PI), z * i]); // inner → outer
@@ -53,4 +53,50 @@ test('hairPath: the eyes mirror each other, and hairs fan out from the middle of
 test('hairPx: in proportion to the band, or the product\'s own length by the iris ruler', () => {
   expect(hairPx({ ratio: 0.3 }, 100, 20)).toBeCloseTo(39, 9); // 30, and its curl seen flat in the photo (×1.3)
   expect(hairPx({ ratio: 0.3, lengthMm: 11.7 }, 100, 20)).toBeCloseTo(40, 9); // an iris (11.7 mm) is 40 px across
+});
+
+/** A strip photo (1024 × 256, band at the bottom): hairs 3 px thick every `gap` px, of heights between 60 and 250 px,
+ * `alpha` opaque (the band: fully). */
+const strip = (gap: number, alpha = 255) => {
+  const [w, h] = [1024, 256], px = new Uint8ClampedArray(w * h * 4), tops: number[] = [];
+  const ink = (x: number, y: number, a: number) => px.set([20, 10, 5, a], (y * w + x) * 4);
+  for (let x0 = 100; x0 < 900; x0 += gap) {
+    const top = 196 - ((x0 * 37) % 190);
+    tops.push((250 - top) / 250);
+    for (let y = top; y < 250; y++) for (let x = x0; x < x0 + 3; x++) ink(x, y, alpha);
+  }
+  for (let y = 244; y < 252; y++) for (let x = 100; x < 903; x++) ink(x, y, 255);
+  return { s: strandsFrom(px, w, h), tops };
+};
+/** Hairs whose tips stray more than 3% of the strip sideways from their roots. */
+const leaning = (s: ReturnType<typeof strandsFrom>) =>
+  Array.from({ length: s.count }, (_, n) => Math.abs(s.pts[(n * 8 + 7) * 2] - s.pts[n * 8 * 2])).filter((d) => d > 0.03).length;
+const median = (a: number[]) => [...a].sort((x, y) => x - y)[a.length >> 1];
+
+// The hairs drawn on a face are traced in the brand's photo: no 3D model needed.
+test('strandsFrom: as many hairs as the photo has, standing up from its band, as long and of its colour', () => {
+  const { s, tops } = strip(12);
+  expect(s.count).toBeGreaterThan(tops.length * 0.8);
+  expect(s.count).toBeLessThan(tops.length * 1.6);
+  const hair = (n: number, k: number) => [s.pts[(n * 8 + k) * 2], s.pts[(n * 8 + k) * 2 + 1]];
+  const all = Array.from({ length: s.count }, (_, n) => n);
+  expect(all.every((n) => Math.abs(hair(n, 0)[1] - 0.02) < 1e-6)).toBe(true); // rooted on the band
+  expect(Math.abs(median(all.map((n) => hair(n, 7)[1])) - median(tops))).toBeLessThan(0.08); // as many reach as high
+  expect(leaning(s)).toBeLessThan(s.count * 0.1); // upright, as the photo's
+  expect(Array.from(s.rgb.slice(0, 3))).toEqual([20 / 255, 10 / 255, 5 / 255].map((v) => expect.closeTo(v, 3)));
+  expect(s.width[0] * 1024).toBeGreaterThan(2); // ~3 px thick
+  expect(s.width[0] * 1024).toBeLessThan(5);
+  // A solid strip (a volume style's base) hides hairs behind hairs: more of them than side by side would make.
+  const solid = strip(3).s;
+  expect(solid.count).toBeGreaterThan((800 / 3) * 1.5);
+  // Upright there too: by the band its edge is all the photo shows of the flow, along the band (Mega Volume's hairs
+  // followed it sideways).
+  const dense = strip(3, 200).s;
+  expect(leaning(dense)).toBeLessThan(dense.count * 0.1);
+});
+
+test('halfPlane: positive on the side kept, by its distance in px', () => {
+  const [n0, n1, n2] = halfPlane([10, 0], [10, 50], [0, 20]); // a vertical line at x = 10, kept to its left
+  expect(n0 * 4 + n1 * 30 + n2).toBeCloseTo(6, 9);
+  expect(n0 * 13 + n1 * 30 + n2).toBeCloseTo(-3, 9);
 });

@@ -1,6 +1,6 @@
 # Eyelash try-on
 
-**Status: strip lashes are live, switched off for every client:** a client gets a Lashes tab only when lashes are added to their file. The test customer (`/c/lashes/`, 11 sample styles and 4 lenses) is for testing on real phones. An independent review (Dec 2026) found the flared styles drooping, the light ones too short to see, Russian Volume grey and the hair tips shaking; all four are fixed (see Checks).
+**Status: strip lashes are live, switched off for every client:** a client gets a Lashes tab only when lashes are added to their file. The test customer (`/c/lashes/`, 11 sample styles and 4 lenses) is for testing on real phones. An independent review (Dec 2026) found the flared styles drooping, the light ones too short to see, Russian Volume grey and the hair tips shaking; all four are fixed (see Checks). Since then each style's hairs are traced in its photo and drawn one by one in 3D: a brand sends the same flat photo as before, never a 3D model.
 
 Same free stack: no new libraries or servers.
 
@@ -13,15 +13,22 @@ Same free stack: no new libraries or servers.
 ## How it works
 - **Lash line:** each frame's own upper-lid points (right eye 133 → 33, left 362 → 263), as a smooth curve. The strip starts 6% of the lid in from the inner corner, trimmed as a lash artist does, and its band ends at the outer corner.
 - **Flare past the outer corner** (Classic, Cat Eye): it goes on outwards along the eye's corner-to-corner line, turned up 12°. The lid itself dives 38–51° down into the corner, and flares drawn along it hung down like a feather.
-- **Steady, without trailing blinks:** each lid point, and each point along the hairs, is held still within 5% of the iris's radius. Smaller moves are tracking noise and are ignored; larger ones are followed at once. A low-pass filter, as used for the lenses, trailed blinks. Hair tips held only through their roots shook as much as the lid (a hair's way and length follow the head's noisy turn and depth).
+- **Hairs from the photo:** when a style is chosen, its straightened photo is traced in the browser (`strandsFrom`, ~50 ms):
+  - each hair starts just above the band, goes up, then follows the photo's flow of hair (which way its edges run) above 15% of the height, and ends where the photo has fewer hairs going on than at its root, so as many reach each height as in the photo;
+  - as many hairs as lay the photo's ink at its hair thickness, counting the layers a dense base hides (coverage c is −ln(1 − c) layers): 600–1,050 per style;
+  - each its own colour from the photo, a slightly different curl and turn from its neighbours', and a tapered tip.
+  - Followed from the band itself, the flow ran along the band's edge and Mega Volume's hairs swirled sideways into clumps.
+- **Steady, without trailing blinks:** the lid points, and the lash line again as drawn, are held still within 5% of the iris's radius; so are the hair's length, the head's turn and the hair's lift, together, as far as they move the tips. Smaller moves are tracking noise and are ignored; larger ones are followed at once, and a blink (over 5× that in a frame) all the way. A low-pass filter, as used for the lenses, trailed blinks. Hair tips held only through their roots shook as much as the lid (a hair's way and length follow the head's noisy turn and depth).
 - **Hairs in 3D:** each hair leaves the lid facing the way the eyeball does at that point: up and forward (20–30°), inwards at the inner corner, outwards at the outer one. It then curls up by its curl (J, C or D). Roots pointing straight ahead (0–10°) showed hairs at a third of their height from the front: Natural was nearly invisible.
   - Turned with the head's pose, so lashes foreshorten on a turned or tilted head.
   - Tipped down as the lid closes, from an openness of 0.17 (lid gap / eye width; open eyes read 0.2–0.3): a shut eye's lashes hang down, a narrow open one's stay up.
 - **Size:** hairs keep the proportion to the band they have in the product photo, ×1.3, because curled hairs photographed flat look shorter than they are. With `lengthMm` given, they use the iris ruler (11.7 mm) instead.
-- **Light and shadow:** the hair colour is scaled by the light on the eyelid. A faint shadow under the lash line shades the top of the eye; it fades as the eye shuts.
-- **Turned away:** the far eye's lashes fade out when it turns more than about 30–45° away. Past that, the eye itself is behind the nose.
+- **Like the camera's picture:** hairs no thinner than 1 camera pixel (a thinner one is drawn fainter), with edges as soft as the camera's, and the camera's grain (measured on the eyelid's skin) added. Lit by the light on the eyelid.
+- **The wearer's own lashes** are taken out along the band, up to 30% of the eye's width above the lash line: thin dark lines across the lid are filled from the skin beside them. Brows, creases and eyeliner run along the lid and stay.
+- **Under the hairs:** the photo's band along the lash line, and a faint shadow under it on the top of the eye; it fades as the eye shuts.
+- **Turned away:** turned more than 8°, the far eye's lashes go behind the nose (the line of its ridge, landmarks 168 and 6) and the face's far edge (the face outline beside the eye: at 30–45° the tracker puts the eye's outer corner on it or past it, and the flare stood out on the background). They fade out from 38° to 46° as the head's pose reads it (~50–60° in fact).
 - **Drawing order:** after the lens and the prescription view through the glasses, before the frame: glasses sit in front of lashes. Behind a prescription lens the lashes are scaled with the eye (−8 D: they had floated above it).
-- Code: `src/lashes.ts`. Knobs, each tuned by eye or by measurement and documented there: `CURL_DEG`, `WRAP_DEG`, `CLOSED_DEG`, `CLOSING`, `OUTER_UP_DEG`, `FADE_DEG`, `LID_STEADY`, `CURLED`, `SHADOW`.
+- Code: `src/lashes.ts`. Knobs, each tuned by eye or by measurement and documented there: `CURL_DEG`, `WRAP_DEG`, `CLOSED_DEG`, `CLOSING`, `OUTER_UP_DEG`, `FADE_DEG`, `HIDING_DEG`, `LID_STEADY`, `SNAP`, `CURLED`, `SHADOW`, `OVERLAP`, `FLOW`, `LEAN_JITTER`, `CURL_JITTER`, `WRAP_JITTER`, `MIN_W`, `AA`, `GRAIN`, `OWN`.
 
 ## Product data
 - **Per style:** `sku`, `name`, `texture` (from the importer), `ratio` (from the importer), and optionally `thumb`, `lengthMm` (6–20) and `curl` (J, C or D). The build checks each one.
@@ -37,11 +44,12 @@ Same free stack: no new libraries or servers.
 
 | Check | Target | Result |
 |---|---|---|
-| Blinks (`tools/eval-eyes.mjs`, openly licensed blink footage) | At most 1 px further from the lid than its tracked points | 0.6 px (2.2 px against the tracked points' 1.6) |
-| Still face, dim room (`tests/dim.spec.ts`) | The outer hair's tip: under half the lid's wobble | 0.13–0.32 px (the lid itself: 0.66–0.77 px; tips not held still: ~0.5) |
-| Turned heads (`tests/fixtures/angle_*.jpg`) | Nothing beside the head up to 45° | At 30°, both eyes (the far one 96%); at 45°, the far eye's lashes gone |
-| Look (`Portrait/`, head shot) | Like the `Eyes + Lashes/` close-ups | Flares rise from the outer corner; Natural visible; all styles black |
-| Speed (`?stats`) | Under 1 ms extra a frame | No measurable difference (draw 0.6–0.8 ms either way) |
+| Blinks (`tools/eval-eyes.mjs`, openly licensed blink footage) | At most 1 px further from the lid than its tracked points | 0.8 px (2.4 px against the tracked points' 1.6; held twice without letting go on a blink: 3.2) |
+| Still face, dim room (`tests/dim.spec.ts`) | The outer hair's tip: under half the lid's wobble | 0.14–0.35 px (the lid itself: 0.70–0.80 px; the lash line held once: 0.35–0.47) |
+| Hair tracing (`src/lashes.test.ts`) | As many hairs, as high and upright as a photo's | Synthetic strips: counts, heights (median within 0.08), colour, thickness; a dense strip stays upright (575 of ~600 hairs went sideways before) |
+| Turned heads (`tests/fixtures/angle_*.jpg`) | Nothing beside the head up to 45° | At 30°, both eyes, the far one cut at the nose and the face's edge; at 45°, the far eye's lashes a wisp beside the nose, as in profile |
+| Look (`Portrait/`, head shot, a dim video frame) | Like the `Eyes + Lashes/` close-ups | Single hairs crossing; volume styles dense; Cat Eye's wing sweeps out; the wearer's own lashes gone under the strip |
+| Speed (`?stats`) | Under 1 ms extra a frame | Draw 0.9 ms with Mega Volume (software drawing, under the full suite); tracing a style ~30–70 ms once, when chosen |
 | Placement (`tests/lashes.spec.ts`) | Along both upper lids, nowhere else | Passes; also a lens with lashes, "No lashes", Hold to compare, Add to cart, a style that fails to download, an unknown code |
 | Maths (`src/lashes.test.ts`) | Lash line, curl, blink tilt, mirrored eyes, length | Passes |
 
@@ -55,5 +63,9 @@ Same free stack: no new libraries or servers.
 1. **Production test:** `/c/lashes/` on an iPhone and an Android phone: live camera, photo, a lens with lashes, blinks, a turned head.
 2. **Real faces:** `?bare` recordings from a few people (hooded eyes, monolids, glasses), to tune the knobs above.
 3. **When a client asks:** import their photos, add `lashes` to their file, deploy.
-4. **Known limits:** lashes are a picture of the strip, not single hairs; the wearer's own lashes still show past short styles; the nose doesn't hide the far eye's lashes; the strip's sharpness doesn't match a soft camera picture.
+4. **Known limits:**
+   - **Hooded eyes:** the tracker finds the lash line, not the fold of skin above it, so a hooded lid doesn't cover the strip's band as it does in life. Needs real recordings to judge.
+   - The wearer's own lashes still show past the strip's ends and above 30% of the eye's width (long natural lashes under a short style).
+   - A volume style's spiky clumps come out as even hairs: the tracing finds each hair's way, not which ones are glued together.
+   - The far eye at 45° and more: the tracker's lid there is a guess; its lashes can sit above the eye (head turned and tipped down).
 5. **Later:** lower lashes and lash colours (the same engine, plus the lower lid); styles built from numbers for salons; PRIMZEE Admin managing lashes as it does lenses.
