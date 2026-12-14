@@ -148,13 +148,15 @@ export function createContacts(scene: THREE.Scene) {
   const centres = EYES.map(() => steadyIris());
   let active = false;
   let hasEyes = false; // eye positions known (live: every frame; photo / 180° view: once per picture)
+  let chosen: unknown; // the lens last asked for
 
   return {
     /** Wear a lens (texture url + opacity) or none. */
     async set(product: { texture: string; opacity: number } | undefined) {
-      active = Boolean(product);
+      [active, chosen] = [Boolean(product), product];
       if (!product) return meshes.forEach((m) => (m.visible = false));
       const tex = await loader.loadAsync(product.texture);
+      if (chosen !== product) return tex.dispose(); // another lens, or none, chosen while this one downloaded
       tex.colorSpace = THREE.NoColorSpace; // blended as sRGB values in the shader
       for (const m of meshes) {
         const u = (m.material as THREE.ShaderMaterial).uniforms;
