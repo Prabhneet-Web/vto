@@ -37,7 +37,7 @@
       "name": "Natural",
       "texture": "/lashes/lashes/lash-01/v1.webp",
       "ratio": 0.274,
-      "thumb": "/lashes/lashes/lash-01/thumb-v4.webp",
+      "thumb": "/lashes/lashes/lash-01/thumb-v5.webp",
       "curl": "J"
     },
     {
@@ -45,7 +45,7 @@
       "name": "Classic",
       "texture": "/lashes/lashes/lash-02/v1.webp",
       "ratio": 0.292,
-      "thumb": "/lashes/lashes/lash-02/thumb-v4.webp",
+      "thumb": "/lashes/lashes/lash-02/thumb-v5.webp",
       "curl": "C"
     },
     {
@@ -53,7 +53,7 @@
       "name": "Wet Look",
       "texture": "/lashes/lashes/lash-04/v1.webp",
       "ratio": 0.496,
-      "thumb": "/lashes/lashes/lash-04/thumb-v4.webp",
+      "thumb": "/lashes/lashes/lash-04/thumb-v5.webp",
       "curl": "C"
     },
     {
@@ -61,7 +61,7 @@
       "name": "Doll Eye",
       "texture": "/lashes/lashes/lash-05/v1.webp",
       "ratio": 0.402,
-      "thumb": "/lashes/lashes/lash-05/thumb-v4.webp",
+      "thumb": "/lashes/lashes/lash-05/thumb-v5.webp",
       "curl": "D"
     },
     {
@@ -69,7 +69,7 @@
       "name": "Cat Eye",
       "texture": "/lashes/lashes/lash-06/v1.webp",
       "ratio": 0.315,
-      "thumb": "/lashes/lashes/lash-06/thumb-v4.webp",
+      "thumb": "/lashes/lashes/lash-06/thumb-v5.webp",
       "curl": "C"
     },
     {
@@ -77,7 +77,7 @@
       "name": "Fox Eye",
       "texture": "/lashes/lashes/lash-07/v1.webp",
       "ratio": 0.263,
-      "thumb": "/lashes/lashes/lash-07/thumb-v4.webp",
+      "thumb": "/lashes/lashes/lash-07/thumb-v5.webp",
       "curl": "C"
     },
     {
@@ -85,7 +85,7 @@
       "name": "Hybrid",
       "texture": "/lashes/lashes/lash-08/v1.webp",
       "ratio": 0.257,
-      "thumb": "/lashes/lashes/lash-08/thumb-v4.webp",
+      "thumb": "/lashes/lashes/lash-08/thumb-v5.webp",
       "curl": "C"
     },
     {
@@ -93,7 +93,7 @@
       "name": "Volume",
       "texture": "/lashes/lashes/lash-09/v1.webp",
       "ratio": 0.251,
-      "thumb": "/lashes/lashes/lash-09/thumb-v4.webp",
+      "thumb": "/lashes/lashes/lash-09/thumb-v5.webp",
       "curl": "C"
     },
     {
@@ -101,7 +101,7 @@
       "name": "Russian Volume",
       "texture": "/lashes/lashes/lash-10/v2.webp",
       "ratio": 0.257,
-      "thumb": "/lashes/lashes/lash-10/thumb-v5.webp",
+      "thumb": "/lashes/lashes/lash-10/thumb-v6.webp",
       "curl": "D"
     },
     {
@@ -109,7 +109,7 @@
       "name": "Mega Volume",
       "texture": "/lashes/lashes/lash-11/v1.webp",
       "ratio": 0.379,
-      "thumb": "/lashes/lashes/lash-11/thumb-v4.webp",
+      "thumb": "/lashes/lashes/lash-11/thumb-v5.webp",
       "curl": "D"
     },
     {
@@ -117,7 +117,7 @@
       "name": "Dramatic",
       "texture": "/lashes/lashes/lash-12/v1.webp",
       "ratio": 0.263,
-      "thumb": "/lashes/lashes/lash-12/thumb-v4.webp",
+      "thumb": "/lashes/lashes/lash-12/thumb-v5.webp",
       "curl": "D"
     }
   ]
