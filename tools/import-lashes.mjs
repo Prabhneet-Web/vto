@@ -330,19 +330,20 @@ async function straighten({ b64, strip }) {
   return { webp: [...webp], found: [...found], ratio: Math.round((H / S) * 1000) / 1000, notes: notes.length ? notes : ['upright'] };
 }
 
-/** The style's button: a 256 px square of an eye close-up, the lashes big and the brow left out. Its top is in the
- * bare lid between the brow and the lash tips, its middle a little below the lash line. Runs in the page. */
+/** The style's button: a 256 px square of an eye close-up, the whole eye with its lashes across the middle. The brow is
+ * left out: above the bare lid between it and the lash tips, the picture becomes the lid's own skin tone, smooth.
+ * Runs in the page. */
 async function thumbnail(b64) {
   const bmp = await createImageBitmap(await (await fetch(`data:image/*;base64,${b64}`)).blob());
   const [W, H] = [bmp.width, bmp.height];
   const ctx = new OffscreenCanvas(W, H).getContext('2d', { willReadFrequently: true });
   ctx.drawImage(bmp, 0, 0);
-  const d = ctx.getImageData(0, 0, W, H).data;
+  const img = ctx.getImageData(0, 0, W, H), d = img.data;
   const lum = (x, y) => 0.299 * d[(y * W + x) * 4] + 0.587 * d[(y * W + x) * 4 + 1] + 0.114 * d[(y * W + x) * 4 + 2];
-  // Dark pixels per hundredth of the height, across the eye's middle: the brow, the bare lid, the lashes down to the
-  // lash line (the darkest band).
+  // Dark pixels per hundredth of the height, across the eye: the brow, the bare lid, the lashes down to the lash line
+  // (the darkest band).
   const B = 100, rows = new Array(B).fill(0);
-  for (let y = 0; y < H; y++) for (let x = Math.floor(W * 0.25); x < W * 0.85; x++) if (lum(x, y) < 70) rows[Math.floor((y / H) * B)]++;
+  for (let y = 0; y < H; y++) for (let x = Math.floor(W * 0.15); x < W * 0.95; x++) if (lum(x, y) < 70) rows[Math.floor((y / H) * B)]++;
   const lid = rows.indexOf(Math.max(...rows.slice(30, 80)));
   let gap = lid; // up from the lash line: the emptiest rows before the brow
   for (let b = lid; b > 5; b--) {
@@ -352,17 +353,42 @@ async function thumbnail(b64) {
   let tips = gap;
   while (tips < lid && rows[tips + 1] <= rows[gap] + 0.01 * W) tips++;
   const [y0, y1] = [Math.round((tips / B) * H), Math.round((lid / B) * H)];
-  const top = Math.max(Math.round((gap / B) * H), y0 - Math.round(0.03 * H));
-  const cols = new Array(W).fill(0); // the lashes' extent across, between their tips and the lash line
-  for (let y = y0; y < y1; y++) for (let x = 0; x < W; x++) if (lum(x, y) < 45) cols[x]++;
+  const cols = new Array(W).fill(0); // the lashes' extent across, from their tips to just under the lash line
+  for (let y = y0; y < Math.min(H, y1 + 0.04 * H); y++) for (let x = 0; x < W; x++) if (lum(x, y) < 70) cols[x]++;
   const total = cols.reduce((a, b) => a + b, 0);
   const at = (p) => { for (let x = 0, n = 0; x < W; x++) if ((n += cols[x]) >= p * total) return x; return W; };
-  let side = Math.min(W, H - top, Math.round(2.5 * (y1 - top))); // the lash line a quarter of the way below the middle
-  let [left, y] = [Math.round((at(0.02) + at(0.98)) / 2 - side / 2), top];
-  if (!(side >= 0.3 * Math.min(W, H))) [side, left, y] = [Math.min(W, H), (W - Math.min(W, H)) / 2, (H - Math.min(W, H)) / 2]; // not an eye close-up as expected: its middle
-  left = Math.max(0, Math.min(W - side, left));
+  const [xa, xb] = [at(0.02), at(0.98)];
+
+  // The brow out: the lid's skin (the median of its light pixels just under the brow, in 8 bins across, blended
+  // between them) above the bare lid, fading into the picture down to the lash tips.
+  const cut = Math.round(((gap + 1) / B) * H), fade = Math.max(2, y0 - cut), N = 8;
+  const tone = Array.from({ length: N }, (_, k) => {
+    const v = [[], [], []];
+    for (let y = cut; y < cut + Math.max(fade, Math.round(0.02 * H)); y++)
+      for (let x = Math.floor((k * W) / N); x < ((k + 1) * W) / N; x++) if (lum(x, y) > 110) for (let c = 0; c < 3; c++) v[c].push(d[(y * W + x) * 4 + c]);
+    return v[0].length ? v.map((a) => a.sort((p, q) => p - q)[a.length >> 1]) : undefined;
+  });
+  const some = tone.find(Boolean) ?? [200, 160, 140];
+  for (let k = 0; k < N; k++) tone[k] ??= some;
+  for (let x = 0; x < W; x++) {
+    const u = Math.min(N - 1, Math.max(0, x / (W / N) - 0.5)), k = Math.floor(u), t = u - k;
+    const skin = [0, 1, 2].map((c) => tone[k][c] * (1 - t) + tone[Math.min(N - 1, k + 1)][c] * t);
+    for (let y = 0; y < Math.min(H, cut + fade); y++) {
+      const w = y < cut ? 1 : 1 - (y - cut) / fade, i = (y * W + x) * 4;
+      for (let c = 0; c < 3; c++) d[i + c] = Math.round(w * skin[c] + (1 - w) * d[i + c]);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  // Zoomed out to the whole eye: 1.3 × the lashes' width, centred on them.
+  const cy = (y0 + y1) / 2;
+  let side = Math.min(W, H, Math.round(1.3 * (xb - xa)), Math.round(2 * (H - cy)));
+  let [left, top] = [Math.round((xa + xb) / 2 - side / 2), Math.round(cy - side / 2)];
+  let src = ctx.canvas;
+  if (!(side >= 0.3 * Math.min(W, H))) [src, side, left, top] = [bmp, Math.min(W, H), (W - Math.min(W, H)) / 2, (H - Math.min(W, H)) / 2]; // not an eye close-up as expected: its middle
+  [left, top] = [Math.max(0, Math.min(W - side, left)), Math.max(0, Math.min(H - side, top))];
   const c = new OffscreenCanvas(256, 256);
-  c.getContext('2d').drawImage(bmp, left, y, side, side, 0, 0, 256, 256);
+  c.getContext('2d').drawImage(src, left, top, side, side, 0, 0, 256, 256);
   return [...new Uint8Array(await (await c.convertToBlob({ type: 'image/webp', quality: 0.85 })).arrayBuffer())];
 }
 
