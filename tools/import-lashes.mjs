@@ -9,7 +9,8 @@
 // outer end on the right, and straightened along its band into the layout src/lashes.ts draws: x from the inner end
 // to the outer end, y from the band up to the longest hair's tip. Output: public/lashes/<client>/<sku>/vN.webp
 // (1024×256) and thumb-vN.webp (256 px), merged into data/clients/<client-id>.json by sku.
-// --sheet: a contact sheet of the results, to check by eye.
+// --sheet: a contact sheet of the results, to check by eye. --thumbs: only the buttons' pictures, of styles already
+// imported (a new close-up, or a better crop); their strips stay as they are.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
@@ -30,10 +31,12 @@ const pastVersions = (dir) => {
 const args = process.argv.slice(2);
 const sheetAt = args.indexOf('--sheet');
 const sheet = sheetAt >= 0 ? args.splice(sheetAt, 2)[1] : undefined;
+const thumbsOnly = args.includes('--thumbs');
+if (thumbsOnly) args.splice(args.indexOf('--thumbs'), 1);
 const [client, csvFile] = args;
 const configFile = `data/clients/${client}.json`;
 if (!client || !csvFile || !existsSync(configFile)) {
-  console.error('usage: node tools/import-lashes.mjs <client-id> <lashes.csv> [--sheet out.png]   (data/clients/<client-id>.json must exist)');
+  console.error('usage: node tools/import-lashes.mjs <client-id> <lashes.csv> [--sheet out.png] [--thumbs]   (data/clients/<client-id>.json must exist)');
   process.exit(1);
 }
 // File names may carry spaces (" Fox .png"): cells are taken as written, only the line ending trimmed.
@@ -56,20 +59,26 @@ for (const row of rows) {
     if (!/^[A-Za-z0-9-]+$/.test(sku)) throw new Error(`sku "${sku}": letters, digits and dashes only`);
     if (curl && !['J', 'C', 'D'].includes(curl)) throw new Error(`curl "${curl}": J, C or D`);
     if (lengthMm !== undefined && !(lengthMm >= 6 && lengthMm <= 20)) throw new Error(`lengthMm ${lengthMm}: 6 to 20`);
-    const out = await page.evaluate(straighten, { b64: (await read(image)).toString('base64'), strip: STRIP });
-    if (out.error) throw new Error(out.error);
+    const old = config.lashes.find((l) => l.sku === sku);
+    if (thumbsOnly && !(old && thumb)) throw new Error(old ? 'no thumb in its row' : 'not imported yet: import it without --thumbs first');
+    const out = thumbsOnly ? undefined : await page.evaluate(straighten, { b64: (await read(image)).toString('base64'), strip: STRIP });
+    if (out?.error) throw new Error(out.error);
     const slug = sku.toLowerCase();
     const dir = `public/lashes/${client}/${slug}`;
     // past any version this lash ever had (published files are cached for a year; git remembers deleted ones)
     let v = Math.max(0, ...pastVersions(dir)) + 1;
     while (existsSync(`${dir}/v${v}.webp`) || existsSync(`${dir}/thumb-v${v}.webp`)) v++;
     mkdirSync(dir, { recursive: true });
-    writeFileSync(`${dir}/v${v}.webp`, Buffer.from(out.webp));
-    const entry = { sku, name: name || sku, texture: `${dir}/v${v}.webp`.slice('public'.length), ratio: out.ratio };
+    if (out) writeFileSync(`${dir}/v${v}.webp`, Buffer.from(out.webp));
+    const entry = out ? { sku, name: name || sku, texture: `${dir}/v${v}.webp`.slice('public'.length), ratio: out.ratio } : old;
     if (thumb) {
       const t = await page.evaluate(thumbnail, (await read(thumb)).toString('base64'));
       writeFileSync(`${dir}/thumb-v${v}.webp`, Buffer.from(t));
       entry.thumb = `${dir}/thumb-v${v}.webp`.slice('public'.length);
+    }
+    if (!out) {
+      console.log(`✓ ${sku} ${name}: ${dir}/thumb-v${v}.webp`);
+      continue;
     }
     if (lengthMm) entry.lengthMm = lengthMm;
     if (curl) entry.curl = curl;
@@ -321,12 +330,39 @@ async function straighten({ b64, strip }) {
   return { webp: [...webp], found: [...found], ratio: Math.round((H / S) * 1000) / 1000, notes: notes.length ? notes : ['upright'] };
 }
 
-/** The middle of an eye close-up, 256 px square. Runs in the page. */
+/** The style's button: a 256 px square of an eye close-up, the lashes big and the brow left out. Its top is in the
+ * bare lid between the brow and the lash tips, its middle a little below the lash line. Runs in the page. */
 async function thumbnail(b64) {
   const bmp = await createImageBitmap(await (await fetch(`data:image/*;base64,${b64}`)).blob());
-  const side = Math.min(bmp.width, bmp.height);
+  const [W, H] = [bmp.width, bmp.height];
+  const ctx = new OffscreenCanvas(W, H).getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(bmp, 0, 0);
+  const d = ctx.getImageData(0, 0, W, H).data;
+  const lum = (x, y) => 0.299 * d[(y * W + x) * 4] + 0.587 * d[(y * W + x) * 4 + 1] + 0.114 * d[(y * W + x) * 4 + 2];
+  // Dark pixels per hundredth of the height, across the eye's middle: the brow, the bare lid, the lashes down to the
+  // lash line (the darkest band).
+  const B = 100, rows = new Array(B).fill(0);
+  for (let y = 0; y < H; y++) for (let x = Math.floor(W * 0.25); x < W * 0.85; x++) if (lum(x, y) < 70) rows[Math.floor((y / H) * B)]++;
+  const lid = rows.indexOf(Math.max(...rows.slice(30, 80)));
+  let gap = lid; // up from the lash line: the emptiest rows before the brow
+  for (let b = lid; b > 5; b--) {
+    if (rows[b] <= rows[gap]) gap = b;
+    else if (rows[b] > 4 * rows[gap] + 0.02 * W && b < gap - 2) break;
+  }
+  let tips = gap;
+  while (tips < lid && rows[tips + 1] <= rows[gap] + 0.01 * W) tips++;
+  const [y0, y1] = [Math.round((tips / B) * H), Math.round((lid / B) * H)];
+  const top = Math.max(Math.round((gap / B) * H), y0 - Math.round(0.03 * H));
+  const cols = new Array(W).fill(0); // the lashes' extent across, between their tips and the lash line
+  for (let y = y0; y < y1; y++) for (let x = 0; x < W; x++) if (lum(x, y) < 45) cols[x]++;
+  const total = cols.reduce((a, b) => a + b, 0);
+  const at = (p) => { for (let x = 0, n = 0; x < W; x++) if ((n += cols[x]) >= p * total) return x; return W; };
+  let side = Math.min(W, H - top, Math.round(2.5 * (y1 - top))); // the lash line a quarter of the way below the middle
+  let [left, y] = [Math.round((at(0.02) + at(0.98)) / 2 - side / 2), top];
+  if (!(side >= 0.3 * Math.min(W, H))) [side, left, y] = [Math.min(W, H), (W - Math.min(W, H)) / 2, (H - Math.min(W, H)) / 2]; // not an eye close-up as expected: its middle
+  left = Math.max(0, Math.min(W - side, left));
   const c = new OffscreenCanvas(256, 256);
-  c.getContext('2d').drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 256, 256);
+  c.getContext('2d').drawImage(bmp, left, y, side, side, 0, 0, 256, 256);
   return [...new Uint8Array(await (await c.convertToBlob({ type: 'image/webp', quality: 0.85 })).arrayBuffer())];
 }
 
