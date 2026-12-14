@@ -80,6 +80,16 @@ test('lashes and a lens together: choosing one keeps the other', async ({ page }
   expect(await view(page)).toEqual([1, 1]);
   await expect(page.getByRole('slider', { name: 'Lens intensity' })).toBeVisible(); // the lens's own control
 
+  // "No lenses": the lens off, the lashes kept; nothing of this kind to add to the cart.
+  await page.getByRole('button', { name: 'No lenses' }).click();
+  await expect(page.locator('canvas')).toHaveAttribute('aria-label', 'Camera view, wearing Cat Eye lashes');
+  await expect(page.locator('#name')).toHaveText('No lenses');
+  expect(await view(page)).toEqual([1, 1]);
+  await expect(page.getByRole('slider', { name: 'Lens intensity' })).toBeHidden();
+  await expect(page.locator('#cart')).toBeDisabled(); // (shown inside a shop's page)
+  await page.getByRole('button', { name: 'Sky Blue' }).click();
+  await expect(page.locator('canvas')).toHaveAttribute('aria-label', 'Camera view, wearing Sky Blue and Cat Eye lashes');
+
   await page.getByRole('button', { name: 'Lashes', exact: true }).click(); // back to the styles: both still on
   await expect(page.getByRole('button', { name: 'Cat Eye' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('slider', { name: 'Lens intensity' })).toBeHidden();

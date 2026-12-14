@@ -272,7 +272,12 @@ catalog.then(
       ...lashes.map((l) => card(l.name, l.thumb, 'swatch', () => selectProduct(l.sku))),
     );
     $('frames').replaceChildren(...c.frames.map((f) => card(f.name, f.poster, 'card', () => selectProduct(f.sku))));
-    $('contacts').replaceChildren(...contacts.map((l) => card(l.name, l.texture, 'swatch', () => selectProduct(l.sku))));
+    $('contacts').replaceChildren(
+      // With lashes, a lens is one layer of a look: "No lenses" takes it off and keeps the lashes. Elsewhere "Hold to
+      // compare" shows the bare eyes.
+      ...(lashes.length ? [card('No lenses', undefined, 'swatch', () => noLenses())] : []),
+      ...contacts.map((l) => card(l.name, l.texture, 'swatch', () => selectProduct(l.sku))),
+    );
     // Lenses in collections (PRIMZEE: Blue & Aqua, …): pick a collection, then one of its shades. Its first shade goes on.
     const groups = contacts.every((l) => l.group) ? [...new Set(contacts.map((l) => l.group!))] : [];
     $('groups').replaceChildren(
@@ -369,6 +374,14 @@ async function selectProduct(sku: string) {
 }
 let loadError = '';
 
+/** "No lenses": the lens off, the lashes kept. */
+async function noLenses() {
+  contact = undefined;
+  showTab('contact');
+  await view.setContacts(undefined);
+  refresh();
+}
+
 /** Strip lashes on (or off: "No lashes"), keeping the glasses or lens. */
 async function wearLash(l: Lash | undefined) {
   const was = lash;
@@ -395,21 +408,23 @@ function showTab(kind: Kind) {
     $('frames').querySelectorAll('button').forEach((b, j) => b.setAttribute('aria-pressed', String(c.frames[j] === frame)));
     const grouped = $('groups').childElementCount > 0;
     $('groups').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.group === contact?.group)));
+    const none = $('contacts').childElementCount > contacts.length; // "No lenses" first
     $('contacts').querySelectorAll('button').forEach((b, j) => {
-      b.setAttribute('aria-pressed', String(contacts[j] === contact));
-      b.hidden = grouped && contacts[j].group !== contact?.group; // only the chosen collection's shades
+      const l = none ? (j ? contacts[j - 1] : undefined) : contacts[j];
+      b.setAttribute('aria-pressed', String(l === contact));
+      b.hidden = grouped && !!l && l.group !== contact?.group; // only the chosen collection's shades
     });
     $('lashes').querySelectorAll('button').forEach((b, j) => b.setAttribute('aria-pressed', String((j ? lashes[j - 1] : undefined) === lash)));
     $('tints').hidden = !frame || kind !== 'frame';
     $('frames').hidden = kind !== 'frame' || c.frames.length < 2;
-    $('contacts').hidden = kind !== 'contact' || contacts.length < 2;
+    $('contacts').hidden = kind !== 'contact' || $('contacts').childElementCount < 2;
     $('groups').hidden = kind !== 'contact' || !grouped;
     $('lashes').hidden = kind !== 'lash';
     $('kinds').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === kind)));
-    $('name').textContent = (kind === 'lash' ? (lash?.name ?? 'No lashes') : (frame ?? contact)?.name) ?? '';
+    $('name').textContent = { lash: lash?.name ?? 'No lashes', contact: contact?.name ?? 'No lenses', frame: frame?.name ?? '' }[kind];
     $('intensity').hidden = !contact || kind !== 'contact';
     $('rx').hidden = !frame || kind !== 'frame';
-    $<HTMLButtonElement>('cart').disabled = kind === 'lash' && !lash;
+    $<HTMLButtonElement>('cart').disabled = (kind === 'lash' && !lash) || (kind === 'contact' && !contact);
     const worn = [(frame ?? contact)?.name, lash && `${lash.name} lashes`].filter(Boolean).join(' and ');
     canvas.setAttribute('aria-label', `Camera view, wearing ${worn || 'nothing'}`);
     centreChosen(mode === 'off' ? 'instant' : 'smooth');

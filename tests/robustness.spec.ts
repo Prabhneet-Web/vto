@@ -110,6 +110,7 @@ test('a client with coloured lenses and no frames: lenses only, no glasses contr
   await expect(page.locator('#contacts button').first()).toHaveAttribute('aria-pressed', 'true', { timeout: 60_000 });
   await expect(page.locator('#canvas')).toHaveAttribute('aria-label', /wearing Hazel/);
   for (const id of ['#kinds', '#frames', '#tints', '#fit']) await expect(page.locator(id)).toBeHidden();
+  await expect(page.getByRole('button', { name: 'No lenses' })).toHaveCount(0); // only beside lashes (main.ts)
   await page.getByRole('button', { name: 'Blue' }).click();
   await expect(page.locator('#canvas')).toHaveAttribute('aria-label', /wearing Blue/);
   expect(errors).toEqual([]);
