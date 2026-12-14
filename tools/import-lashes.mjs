@@ -330,8 +330,8 @@ async function straighten({ b64, strip }) {
   return { webp: [...webp], found: [...found], ratio: Math.round((H / S) * 1000) / 1000, notes: notes.length ? notes : ['upright'] };
 }
 
-/** The style's button: a 256 px square of an eye close-up, the lashes big and the brow left out. Its top is in the
- * bare lid between the brow and the lash tips, its middle a little below the lash line. Runs in the page. */
+/** The style's button: a 256 px square of an eye close-up, the lashes big and in the middle, the brow left out. Its
+ * top is in the bare lid between the brow and the lash tips, the lash line just below its middle. Runs in the page. */
 async function thumbnail(b64) {
   const bmp = await createImageBitmap(await (await fetch(`data:image/*;base64,${b64}`)).blob());
   const [W, H] = [bmp.width, bmp.height];
@@ -357,7 +357,7 @@ async function thumbnail(b64) {
   for (let y = y0; y < y1; y++) for (let x = 0; x < W; x++) if (lum(x, y) < 45) cols[x]++;
   const total = cols.reduce((a, b) => a + b, 0);
   const at = (p) => { for (let x = 0, n = 0; x < W; x++) if ((n += cols[x]) >= p * total) return x; return W; };
-  let side = Math.min(W, H - top, Math.round(2.5 * (y1 - top))); // the lash line a quarter of the way below the middle
+  let side = Math.min(W, H - top, Math.round(1.7 * (y1 - top))); // the lashes across the middle, the pupil under them
   let [left, y] = [Math.round((at(0.02) + at(0.98)) / 2 - side / 2), top];
   if (!(side >= 0.3 * Math.min(W, H))) [side, left, y] = [Math.min(W, H), (W - Math.min(W, H)) / 2, (H - Math.min(W, H)) / 2]; // not an eye close-up as expected: its middle
   left = Math.max(0, Math.min(W - side, left));
