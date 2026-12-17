@@ -197,7 +197,9 @@ let lensRGB; // sunglasses: the lens's typical colour
     }
     const tone = [0, 1, 2].map((k) => { const v = []; for (let i = 0; i < w * h; i += 5) if (label[i] === ids[0]) v.push(rgba[i * 4 + k]); return median(v); });
     lensRGB = tone;
-    lensTint = tone[0] > 1.1 * tone[1] && tone[0] > 1.3 * tone[2] ? 'brown' : tone[1] >= tone[0] && tone[1] > tone[2] ? 'green' : 'grey';
+    // Coloured only with some colour in it: a grey lens's (74,77,76) read as green (G17, Dec 2026).
+    const tinted = Math.max(...tone) - Math.min(...tone) > 8;
+    lensTint = !tinted ? 'grey' : tone[0] > 1.1 * tone[1] && tone[0] > 1.3 * tone[2] ? 'brown' : tone[1] >= tone[0] && tone[1] > tone[2] ? 'green' : 'grey';
     ids.forEach((id, k) => {
       for (let i = 0; i < w * h; i++) if (label[i] === id) [fg[i], bgLabel[i]] = [0, bgSizes.length + k];
     });
@@ -433,6 +435,10 @@ let cy = (holes[0].cy + holes[1].cy) / 2;
     while (y < h && fg[y * w + col]) y++;
     if (y < h) cy = y;
   }
+  // Metal frames rest on pads, not their bridge: an aviator's or a high bridge's underside sat the lenses ~10 mm low
+  // (G05's lens top 3 mm above the nose, G10's 8). Pads sit at least 30% down the lenses.
+  const lensTop = Math.min(holes[0].minY, holes[1].minY), lensH = Math.max(...holes.map((o) => o.maxY - o.minY + 1));
+  if (metal) cy = Math.max(cy, lensTop + 0.3 * lensH);
 }
 let [minX, maxX, minY, maxY] = [w, 0, h, 0];
 for (let i = 0; i < w * h; i++) if (fg[i]) [minX, maxX, minY, maxY] = [Math.min(minX, i % w), Math.max(maxX, i % w), Math.min(minY, (i / w) | 0), Math.max(maxY, (i / w) | 0)];
@@ -446,6 +452,13 @@ console.log(`read: openings ${mm(holes[0].maxX - holes[0].minX + 1)} / ${mm(hole
   const [wa, wb] = holes.map((o) => (o.maxX - o.minX + 1) * s * 1000);
   const [ha, hb] = holes.map((o) => (o.maxY - o.minY + 1) * s * 1000);
   const gap = (holes[1].minX - holes[0].maxX - 1) * s * 1000, front = (maxX - minX + 1) * s * 1000;
+  // The model's own shape (Dec 2026: G39's rim was lost, 127 mm of a 143 mm front; G42's and G40's arms stood up
+  // above the front as horns; G05 rested on its lens tops).
+  const xs = outer.map((p) => p[0]), traced = (Math.max(...xs) - Math.min(...xs) + 1) * s * 1000;
+  const lensTop = Math.min(holes[0].minY, holes[1].minY);
+  const horn = gaps.some((g) => g.every((p) => p[1] < lensTop && Math.abs(p[0] - cx) * s * 1000 > bridgeMm / 2));
+  const above = (lensTop - minY) * s * 1000;
+  if (above > 6.5) console.log(`check: the front stands ${above.toFixed(1)} mm above the lenses (a cat-eye? Mark it "tall": true; arms showing above it? Hide them in the photo)`);
   const problems = [
     Math.abs(wa - wb) > 0.08 * lensMm && 'the two lens openings differ in size',
     Math.abs(ha - hb) > 0.08 * Math.max(ha, hb) && 'the two lens openings differ in height',
@@ -453,6 +466,11 @@ console.log(`read: openings ${mm(holes[0].maxX - holes[0].minX + 1)} / ${mm(hole
     (wa < lensMm - 5 || wa > lensMm + 1) && `the openings (${wa.toFixed(1)} mm) don't match a ${lensMm} mm lens`,
     (gap < bridgeMm - 2 || gap > bridgeMm + 6) && `the gap between the lenses (${gap.toFixed(1)} mm) doesn't match a ${bridgeMm} mm bridge`,
     (front < 100 || front > 175) && `a ${front.toFixed(0)} mm wide front is not a pair of glasses`,
+    traced < front - 3 && `the rim was lost: the traced front is ${traced.toFixed(0)} of ${front.toFixed(0)} mm (rimless or too faint: needs a 3D model)`,
+    horn && 'the arms show above the front (fold them away, or hide them in the photo)',
+    // (6 mm, as build-clients.mjs checks every model: a quarter of the lens height also refused G01's and G18's
+    // high bridges, which sit right.)
+    (cy - lensTop) * s * 1000 < 6 && `the frame would rest on its lens tops (${((cy - lensTop) * s * 1000).toFixed(1)} mm above the nose)`,
   ].filter(Boolean);
   if (problems.length) {
     console.error(`Not a usable straight-on frame photo: ${problems.join('; ')}.`);
@@ -488,7 +506,11 @@ for (let i = 0; i < w * h; i += 7) if (solid[i]) frameLuma.push(0.2126 * lin(rgb
 // (Twice the typical brightness, or the 95th percentile if that's higher: tortoiseshell's amber is pattern, not shine.)
 const sortedLuma = [...frameLuma].sort((a, b) => a - b);
 const ceiling = Math.max(2 * median(frameLuma), sortedLuma[Math.floor(frameLuma.length * 0.95)]);
-const sheen = 0.8 * sortedLuma[Math.floor(frameLuma.length * 0.05)];
+// The sheen is white, so it is at most a pixel's weakest channel: a bright frame's darkest pixels are still its colour
+// (neon lime's (186,211,13) came out a dull green (84,134,21) with the luma; black reads the same either way).
+const weakest = [];
+for (let i = 0; i < w * h; i += 7) if (solid[i]) weakest.push(Math.min(lin(rgba[i * 4]), lin(rgba[i * 4 + 1]), lin(rgba[i * 4 + 2])));
+const sheen = 0.8 * weakest.sort((a, b) => a - b)[Math.floor(weakest.length * 0.05)];
 for (let i = 0; i < w * h; i++) {
   if (!solid[i]) continue;
   const c = [0, 1, 2].map((k) => lin(rgba[i * 4 + k]));
