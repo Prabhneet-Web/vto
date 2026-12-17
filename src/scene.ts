@@ -389,7 +389,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
    * keeping dark texels kept the photo's shadows as speckles. Two-tone metal fronts want a maker GLB. */
   const flatMetal = (o: THREE.Mesh, named?: [number, number, number]) => {
     const m = o.material as THREE.MeshStandardMaterial;
-    if (m.metalness < 0.9 || m.name === 'steel') return;
+    if (m.metalness < 0.9 || m.name === 'steel' || m.metalnessMap) return; // a browline says per texel what is metal
     const lin = (v: number) => (v / 255) ** 2.2, luma = (p: number[]) => 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2];
     const img = m.map?.image as (ImageBitmap | HTMLImageElement | undefined);
     let metal = named;

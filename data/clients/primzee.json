@@ -127,8 +127,8 @@
     {
       "sku": "PRZ-G01-BLACK-SILVER",
       "name": "Black & Silver Browline",
-      "glb": "/frames/primzee/prz-g01-black-silver/v1.glb",
-      "poster": "/frames/primzee/prz-g01-black-silver/v1.png",
+      "glb": "/frames/primzee/prz-g01-black-silver/v2.glb",
+      "poster": "/frames/primzee/prz-g01-black-silver/v2.png",
       "size": {
         "lens": 52,
         "bridge": 20,

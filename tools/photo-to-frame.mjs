@@ -20,11 +20,12 @@ import { png } from './png.mjs';
 
 const [photo, size, material = 'acetate', out, sidePhoto] = process.argv.slice(2);
 const [lensMm, bridgeMm, templeMm] = (size ?? '').split('-').map(Number);
-if (!photo || !out || !(lensMm > 0 && bridgeMm > 0 && templeMm > 0) || !['acetate', 'metal'].includes(material)) {
-  console.error('usage: node tools/photo-to-frame.mjs <front-photo> <52-18-140> <acetate|metal> <out.glb> [side-photo]');
+if (!photo || !out || !(lensMm > 0 && bridgeMm > 0 && templeMm > 0) || !['acetate', 'metal', 'browline'].includes(material)) {
+  console.error('usage: node tools/photo-to-frame.mjs <front-photo> <52-18-140> <acetate|metal|browline> <out.glb> [side-photo]');
   process.exit(1);
 }
 const metal = material === 'metal';
+const browline = material === 'browline'; // an acetate brow over a metal wire rim: the bright texels are the metal
 const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
 
 // 1. Pixels: the browser decodes any image format.
@@ -37,25 +38,36 @@ const decode = (file) => page.evaluate(async (src) => {
   const k = Math.min(2.5, 1600 / img.naturalWidth); // small web images are enlarged (smoothly): outlines are traced per pixel
   const c = Object.assign(document.createElement('canvas'), { width: Math.round(img.naturalWidth * k), height: Math.round(img.naturalHeight * k) });
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#fff'; // transparent cut-outs become white background
-  ctx.fillRect(0, 0, c.width, c.height);
   ctx.drawImage(img, 0, 0, c.width, c.height);
   const d = ctx.getImageData(0, 0, c.width, c.height).data;
-  let s = '';
+  // A cut-out's transparency is kept apart: its colours are shown on white (what a shop page shows).
+  const a = new Uint8Array(d.length / 4);
+  for (let i = 0, j = 0; i < d.length; i += 4, j++) {
+    const t = d[i + 3] / 255;
+    a[j] = d[i + 3];
+    for (let k = 0; k < 3; k++) d[i + k] = d[i + k] * t + 255 * (1 - t);
+    d[i + 3] = 255;
+  }
+  let s = '', sa = '';
   for (let i = 0; i < d.length; i += 0x8000) s += String.fromCharCode(...d.subarray(i, i + 0x8000));
-  return { w: c.width, h: c.height, b64: btoa(s) };
+  for (let i = 0; i < a.length; i += 0x8000) sa += String.fromCharCode(...a.subarray(i, i + 0x8000));
+  return { w: c.width, h: c.height, b64: btoa(s), alpha: btoa(sa) };
 }, `data:image/${file.toLowerCase().endsWith('.png') ? 'png' : 'jpeg'};base64,${readFileSync(file).toString('base64')}`);
-const { w, h, b64 } = await decode(photo);
+const { w, h, b64, alpha } = await decode(photo);
 const side = sidePhoto && (await decode(sidePhoto)); // one arm seen from the outside, hinge on the left
 await browser.close();
 const rgba = Buffer.from(b64, 'base64');
+// A cut-out (a PNG with transparency) says itself what is frame: its clear lenses come part-transparent, and shown on
+// white they were pale grey, which read as frame (a browline's thin wire rim became a thick white band).
+const opaque = (alphaB64) => { const a = Buffer.from(alphaB64, 'base64'); return a.some((v) => v < 128) ? (i) => a[i] >= 200 : () => true; };
+const solidPx = opaque(alpha);
 
 // 2. Frame mask: pixels clearly unlike the background (the median of the photo's border), largest connected piece.
 const border = [];
 for (let x = 0; x < w; x++) border.push(x, (h - 1) * w + x);
 for (let y = 0; y < h; y++) border.push(y * w, y * w + w - 1);
 const bg = [0, 1, 2].map((k) => median(border.map((i) => rgba[i * 4 + k])));
-let fg = Uint8Array.from({ length: w * h }, (_, i) => (Math.hypot(rgba[i * 4] - bg[0], rgba[i * 4 + 1] - bg[1], rgba[i * 4 + 2] - bg[2]) > 40 ? 1 : 0));
+let fg = Uint8Array.from({ length: w * h }, (_, i) => (solidPx(i) && Math.hypot(rgba[i * 4] - bg[0], rgba[i * 4 + 1] - bg[1], rgba[i * 4 + 2] - bg[2]) > 40 ? 1 : 0));
 const components = (want, mask = fg) => {
   const label = new Int32Array(w * h).fill(-1), sizes = [];
   for (let s = 0; s < w * h; s++) {
@@ -511,11 +523,22 @@ const ceiling = Math.max(2 * median(frameLuma), sortedLuma[Math.floor(frameLuma.
 const weakest = [];
 for (let i = 0; i < w * h; i += 7) if (solid[i]) weakest.push(Math.min(lin(rgba[i * 4]), lin(rgba[i * 4 + 1]), lin(rgba[i * 4 + 2])));
 const sheen = 0.8 * weakest.sort((a, b) => a - b)[Math.floor(weakest.length * 0.05)];
+// A browline's metal: its bright texels (the black brow is under 0.05, lit metal 0.15 and up; ponytail: one
+// threshold, a pale brow would read as metal), drawn in the metal named by the model's folder (prz-g01-black-silver),
+// else the photo's own colour.
+const METALS = { gold: [1, 0.773, 0.307], 'rose-gold': [0.94, 0.62, 0.48], silver: [0.45, 0.45, 0.47], gunmetal: [0.3, 0.3, 0.32] };
+const named = METALS[Object.keys(METALS).sort((a, b) => b.length - a.length).find((k) => out.includes(`-${k}/`))];
+const metalness = new Uint8Array(w * h); // per texel, for a browline
 for (let i = 0; i < w * h; i++) {
   if (!solid[i]) continue;
   const c = [0, 1, 2].map((k) => lin(rgba[i * 4 + k]));
   const l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
   const k = l > ceiling ? ceiling / l : 1;
+  if (browline && l > 0.12) {
+    metalness[i] = 255;
+    for (let j = 0; j < 3; j++) tex[i * 4 + j] = srgb(named ? named[j] : c[j] * k * 0.9);
+    continue;
+  }
   for (let j = 0; j < 3; j++) tex[i * 4 + j] = srgb(metal ? c[j] * k * 0.9 : Math.max(0.004, c[j] * k - sheen));
 }
 // …and the frame's colours spread into the background along its edge (no white fringe).
@@ -529,6 +552,7 @@ for (let pass = 0; pass < Math.ceil(round / s) + 8; pass++) { // as far as the r
       const ns = [i - 1, i + 1, i - w, i + w].filter((j) => edge[j]);
       if (!ns.length) continue;
       for (let k = 0; k < 3; k++) tex[i * 4 + k] = ns.reduce((a, j) => a + tex[j * 4 + k], 0) / ns.length;
+      metalness[i] = Math.round(ns.reduce((a, j) => a + metalness[j], 0) / ns.length);
       next[i] = 1;
     }
   edge = next;
@@ -559,6 +583,13 @@ const node = (name, t, m) => (m ? doc.createNode(name).setTranslation(t).setMesh
 const clearcoat = doc.createExtension(KHRMaterialsClearcoat).createClearcoat().setClearcoatFactor(1).setClearcoatRoughnessFactor(0.06);
 const frameMat = doc.createMaterial('frame').setBaseColorTexture(doc.createTexture('photo').setImage(texture).setMimeType('image/png'))
   .setMetallicFactor(metal ? 1 : 0).setRoughnessFactor(metal ? 0.25 : 0.32);
+if (browline) { // metal where the texels are: glTF's metallic-roughness texture (B metal, G roughness: polished 0.2, acetate 0.32)
+  const metalRough = png(tw, th, 3, (u, v) => {
+    const i = Math.min(h - 1, Math.round(v * (h - 1))) * w + Math.min(w - 1, Math.round(u * (w - 1)));
+    return [0, Math.round(82 - 31 * (metalness[i] / 255)), metalness[i]];
+  });
+  frameMat.setMetallicFactor(1).setRoughnessFactor(1).setMetallicRoughnessTexture(doc.createTexture('metal').setImage(metalRough).setMimeType('image/png'));
+}
 const armMat = doc.createMaterial('arm').setBaseColorFactor([...armColor, 1]).setMetallicFactor(metal ? 1 : 0).setRoughnessFactor(metal ? 0.25 : 0.32);
 if (!metal) [frameMat, armMat].forEach((m) => m.setExtension('KHR_materials_clearcoat', clearcoat));
 const steel = doc.createMaterial('steel').setBaseColorFactor([0.8, 0.8, 0.82, 1]).setMetallicFactor(1).setRoughnessFactor(0.3);
@@ -596,7 +627,8 @@ if (side) {
   for (let x = 0; x < sw; x++) ring.push(x, (sh - 1) * sw + x);
   for (let y = 0; y < sh; y++) ring.push(y * sw, y * sw + sw - 1);
   const sbg = [0, 1, 2].map((k) => median(ring.map((i) => px[i * 4 + k])));
-  const on = (x, y) => Math.hypot(px[(y * sw + x) * 4] - sbg[0], px[(y * sw + x) * 4 + 1] - sbg[1], px[(y * sw + x) * 4 + 2] - sbg[2]) > 40;
+  const sideSolid = opaque(side.alpha);
+  const on = (x, y) => sideSolid(y * sw + x) && Math.hypot(px[(y * sw + x) * 4] - sbg[0], px[(y * sw + x) * 4 + 1] - sbg[1], px[(y * sw + x) * 4 + 2] - sbg[2]) > 40;
   const cols = [];
   for (let x = 0; x < sw; x++) {
     let [t, b] = [-1, -1];
