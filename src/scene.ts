@@ -63,10 +63,6 @@ float contactShadow() {
 // +Z faces the face, as the camera does.
 // ponytail: one generic room; the light estimated from the face (light.ts) could steer these if it looks off.
 const WINDOW = { ceiling: 15, side: 1.5 };
-// Metal shows the room it mirrors, and the walls (0.45 × the room's level, ≤0.75) left gold olive, rose gold grey and
-// silver near black next to their product photos. Metals see the room this much brighter (2 = three times); acetate and
-// lenses are unchanged. (three.js overwrites a material's envMapIntensity with the scene's, hence in the shader.)
-const METAL_LIFT = 2;
 function softRoom() {
   const geo = new THREE.SphereGeometry(10, 96, 48);
   const pos = geo.getAttribute('position');
@@ -81,6 +77,32 @@ function softRoom() {
     d.fromBufferAttribute(pos, i).normalize();
     let l = 0.45 + 0.25 * d.y; // floor 0.2, walls 0.45, ceiling 0.7
     for (const { dir, power, edge } of lights) l += power * THREE.MathUtils.smoothstep(d.dot(dir), edge[0], edge[1]);
+    colors.push(l, l, l);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  const room = new THREE.Scene();
+  room.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+  return room;
+}
+
+// The frames' room: a product photographer's studio. One big white cyclorama behind the camera (what a flat front
+// mirrors) and a dark room everywhere else, 20:1. The contrast is what makes metal read as metal and glossy black as
+// glossy: a rim's rounded edges mirror the dark ceiling and far wall as dark lines beside the bright front. Levels
+// read off Poly Haven's studio_small_09 (CC0) turned to put its cyc behind the camera; built here, nothing to download.
+// (An even room lit everything alike: gold read as yellow paint, glossy black as matte: owner's iPhone, Dec 2026.)
+// Lenses keep the soft room: a wall mirrored across a whole lens is a white square.
+const STUDIO = { cyc: 1.25, room: 0.05, floor: 0.3, side: 0.3 }; // calibration knobs
+function studio() {
+  const geo = new THREE.SphereGeometry(10, 128, 64);
+  const pos = geo.getAttribute('position');
+  const soft = (x: number, edge: number, w: number) => 1 - THREE.MathUtils.smoothstep(x, edge - w, edge + w);
+  const d = new THREE.Vector3(), colors: number[] = [];
+  for (let i = 0; i < pos.count; i++) {
+    d.fromBufferAttribute(pos, i).normalize();
+    const el = Math.asin(d.y), az = Math.atan2(d.x, d.z); // az 0: +Z, behind the camera
+    let l = STUDIO.room + (STUDIO.floor - STUDIO.room) * soft(el, -0.6, 0.2); // the floor
+    l += STUDIO.side * soft(Math.abs(Math.abs(az) - Math.PI / 2), 0.6, 0.25) * soft(Math.abs(el), 0.5, 0.2); // ±X: a little
+    l += STUDIO.cyc * soft(Math.abs(az), 1.35, 0.3) * soft(el, 0.55, 0.2) * soft(-el, 0.8, 0.2); // the cyc: az ±77°, el −46°…+32° (a turned head's front still mirrors it)
     colors.push(l, l, l);
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
@@ -105,7 +127,8 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   // black acetate silver. three.js's studio room (RoomEnvironment) was used next: its small panels, 40–100× brighter
   // than its walls, showed in every lens as white squares on a real iPhone held low.
   const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(softRoom(), 0.04).texture;
+  const softRoomMap = pmrem.fromScene(softRoom(), 0.04).texture; // the lenses' (lensGlare)
+  scene.environment = pmrem.fromScene(studio(), 0.04).texture; // the frames'
   pmrem.dispose();
 
   // MediaPipe's own virtual camera (face_geometry_from_landmarks_graph.cc): 63° vertical, 1 to 10,000 cm.
@@ -351,11 +374,47 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     Object.assign(sh.uniforms, grain);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uGrain, uSeed;')
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n  reflectedLight.indirectSpecular *= 1.0 + ${METAL_LIFT.toFixed(2)} * metalnessFactor;`)
       .replace(
         '#include <dithering_fragment>',
         'gl_FragColor.rgb += uGrain * 3.46 * (fract(sin(dot(gl_FragCoord.xy + uSeed, vec2(12.9898, 78.233))) * 43758.5453) - 0.5);\n#include <dithering_fragment>',
       );
+  };
+  /** Measured metal colours (physicallybased.info, CC0). A frame sold as "silver" is plated steel, not sterling: the
+   * shop's silver photos read mid-grey with white edges. Rose gold: between gold and copper. */
+  const METALS: Record<string, [number, number, number]> = { gold: [1, 0.773, 0.307], 'rose-gold': [0.94, 0.62, 0.48], silver: [0.45, 0.45, 0.47], gunmetal: [0.3, 0.3, 0.32] };
+  /** A metal part built from a shop photo (tools/photo-to-frame.mjs) wears the photo as its colour: the studio's
+   * reflections, dark stripes and noise baked in, so it can't shine like metal. It is drawn as plain polished metal
+   * of the metal's own colour instead. Which metal: the colour in the model's folder name (prz-g26-rose-gold), else
+   * the hue of the lit texels under its own vertices. ponytail: a black bar on a gold front turns gold too (G05);
+   * keeping dark texels kept the photo's shadows as speckles. Two-tone metal fronts want a maker GLB. */
+  const flatMetal = (o: THREE.Mesh, named?: [number, number, number]) => {
+    const m = o.material as THREE.MeshStandardMaterial;
+    if (m.metalness < 0.9 || m.name === 'steel') return;
+    const lin = (v: number) => (v / 255) ** 2.2, luma = (p: number[]) => 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2];
+    const img = m.map?.image as (ImageBitmap | HTMLImageElement | undefined);
+    let metal = named;
+    if (img?.width && !metal) { // the hue of the lit texels under the mesh's own vertices (the rim, not the photo's background)
+      const c = document.createElement('canvas');
+      [c.width, c.height] = [Math.min(512, img.width), Math.min(512, img.height)];
+      const ctx = c.getContext('2d', { willReadFrequently: true })!;
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      const d = ctx.getImageData(0, 0, c.width, c.height).data;
+      const uv = o.geometry.getAttribute('uv'), px: number[][] = [];
+      for (let i = 0; uv && i < uv.count; i += Math.max(1, Math.floor(uv.count / 600))) {
+        const x = Math.min(c.width - 1, Math.floor(uv.getX(i) * c.width)), y = Math.min(c.height - 1, Math.floor((m.map!.flipY ? 1 - uv.getY(i) : uv.getY(i)) * c.height));
+        const j = (y * c.width + x) * 4, p = [lin(d[j]), lin(d[j + 1]), lin(d[j + 2])];
+        if (luma(p) >= 0.08) px.push(p);
+      }
+      if (px.length < 20) return;
+      const [r, g, b] = [0, 1, 2].map((k) => px.reduce((a, p) => a + p[k], 0) / px.length);
+      const chroma = (Math.max(r, g, b) - Math.min(r, g, b)) / Math.max(r, g, b);
+      metal = chroma < 0.12 ? (luma([r, g, b]) > 0.3 ? METALS.silver : METALS.gunmetal) : b / r < 0.45 ? METALS.gold : METALS['rose-gold'];
+    }
+    if (!metal) return;
+    if (img?.width || luma([m.color.r, m.color.g, m.color.b]) >= 0.08) m.color.setRGB(...metal, THREE.LinearSRGBColorSpace); // a dark flat colour is a black tip: stays
+    m.map = null;
+    m.roughness = Math.min(m.roughness, 0.2); // polished
+    m.needsUpdate = true;
   };
   const grainMaterial = (m: THREE.Material) => {
     const c = m.clone();
@@ -433,6 +492,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   });
   const lensGlare = new THREE.MeshPhysicalMaterial({
     color: 0x000000, // glass has no colour of its own: only reflection
+    envMap: softRoomMap, // its own: the studio's panels would show as squares (envMapIntensity follows the room, matchLight)
     roughness: 0.04,
     transparent: true,
     depthWrite: false,
@@ -606,6 +666,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     for (let i = 0; i < px.length; i += 4) luma += lumaOf(px, i) / (px.length / 4);
     const level = THREE.MathUtils.clamp(luma / 0.5, 0.2, 1) * 0.75; // mid-grey room → 0.75: a bright room once made the frames glow
     scene.environmentIntensity += (level - scene.environmentIntensity) * ease; // eased, so no flicker
+    lensGlare.envMapIntensity = scene.environmentIntensity; // its own map (three applies the scene's only to materials without one)
     fill.color.lerp(colourOf(px, 0, 16 * 4 * 4), ease); // top 4 rows of the probe
     fill.groundColor.lerp(colourOf(px, 16 * 5 * 4, px.length), ease); // bottom 4 rows
     fill.intensity = 0.5 * level;
@@ -836,9 +897,15 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   const render = (now = performance.now()) => {
     const [w, h] = sizeOf(source);
     if (!w || !h) return; // video between streams (quality change)
-    if (canvas.width !== w || canvas.height !== h) {
+    // Drawn at the screen's own pixels, up to 3.5 MP: at the camera's (720–960 wide, then stretched to fill a phone's
+    // 1200-wide screen) rims came out jagged and soft. The video is only ever upscaled; the glasses get the detail.
+    // ponytail: one cap for every phone; lower it with the quality level if a slow one shows it in the frame rate.
+    const fill = Math.max(canvas.clientWidth / w, canvas.clientHeight / h) * Math.min(devicePixelRatio || 1, 3); // object-fit: cover
+    const k = Math.min(Math.max(1, fill), Math.sqrt(3.5e6 / (w * h)));
+    const [W, H] = [Math.round(w * k), Math.round(h * k)];
+    if (canvas.width !== W || canvas.height !== H) {
       if (!(source instanceof HTMLVideoElement)) setBackground(); // fixed-size texture storage
-      renderer.setSize(w, h, false); // video size changes when the phone rotates
+      renderer.setSize(W, H, false); // video size changes when the phone rotates
       camera.aspect = w / h;
       camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(tanHalfFov(w, h)));
       camera.updateProjectionMatrix();
@@ -886,12 +953,14 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
         lens.userData.refract = refract;
       }
       frame.updateMatrixWorld(true);
+      const metalNamed = METALS[Object.keys(METALS).sort((a, b) => b.length - a.length).find((k) => url.includes(`-${k}/`)) ?? ''];
       frame.traverse((o) => {
         o.castShadow = o instanceof THREE.Mesh && !o.userData.glass && !o.parent?.userData.glass;
         let t: THREE.Object3D | null = o;
         while (t && !/^temple_[LR]$/.test(t.name)) t = t.parent;
         if (!(o instanceof THREE.Mesh) || o.userData.glass || o.parent?.userData.glass || o.userData.patched) return;
         o.userData.patched = true; // frames stay cached: patch each part's material once
+        if (o.material instanceof THREE.MeshStandardMaterial) flatMetal(o, metalNamed);
         if (!t) return void (o.material = grainMaterial(o.material));
         // Each vertex's distance along the temple (its own z, per the GLB contract: the arm runs back along −z from
         // the hinge), for bending it to the ear in the shader.
