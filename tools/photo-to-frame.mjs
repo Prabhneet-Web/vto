@@ -8,7 +8,7 @@
 // Sunglasses work too (their lenses are found by colour), and so do catalogue shots on a mirror floor.
 // ponytail: frames shot straight on; rimless frames, angled photos and rims the colour of their lenses go to a 3D artist.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { Document, NodeIO } from '@gltf-transform/core';
 import { KHRMaterialsClearcoat } from '@gltf-transform/extensions';
@@ -61,6 +61,7 @@ const rgba = Buffer.from(b64, 'base64');
 // white they were pale grey, which read as frame (a browline's thin wire rim became a thick white band).
 const opaque = (alphaB64) => { const a = Buffer.from(alphaB64, 'base64'); return a.some((v) => v < 128) ? (i) => a[i] >= 200 : () => true; };
 const solidPx = opaque(alpha);
+const cutOut = Buffer.from(alpha, 'base64').some((v) => v < 128);
 
 // 2. Frame mask: pixels clearly unlike the background (the median of the photo's border), largest connected piece.
 const border = [];
@@ -68,6 +69,14 @@ for (let x = 0; x < w; x++) border.push(x, (h - 1) * w + x);
 for (let y = 0; y < h; y++) border.push(y * w, y * w + w - 1);
 const bg = [0, 1, 2].map((k) => median(border.map((i) => rgba[i * 4 + k])));
 let fg = Uint8Array.from({ length: w * h }, (_, i) => (solidPx(i) && Math.hypot(rgba[i * 4] - bg[0], rgba[i * 4 + 1] - bg[1], rgba[i * 4 + 2] - bg[2]) > 40 ? 1 : 0));
+const erode = (mask, r) => {
+  for (let k = 0; k < r; k++) mask = Uint8Array.from(mask, (v, i) => (v && mask[i - 1] && mask[i + 1] && mask[i - w] && mask[i + w] ? 1 : 0));
+  return mask;
+};
+const dilate = (mask, r) => {
+  for (let k = 0; k < r; k++) mask = Uint8Array.from(mask, (v, i) => (v || mask[i - 1] || mask[i + 1] || mask[i - w] || mask[i + w] ? 1 : 0));
+  return mask;
+};
 const components = (want, mask = fg) => {
   const label = new Int32Array(w * h).fill(-1), sizes = [];
   for (let s = 0; s < w * h; s++) {
@@ -275,6 +284,10 @@ for (const hole of holes) {
   }
   if (floor < h) floor -= Math.round(w / 400); // the dark line where frame and floor meet goes too
   for (let i = floor * w; i < w * h; i++) fg[i] = 0;
+  // A cut-out's opaque pixels are all frame but the two lens patches: a white glare line along a glossy rim is as
+  // pale as the background, and left out it notched the rim's edge into scallops, which the normal map rounded into
+  // a row of studs. (Its clear nose pads come back too; the pad rule below takes them off a wire frame.)
+  if (cutOut) for (let i = 0; i < w * h; i++) if (!fg[i] && solidPx(i) && bgLabel[i] !== holes[0].id && bgLabel[i] !== holes[1].id) fg[i] = 1;
   // A matt floor, or a soft shadow that mirrors only loosely: a rim's underside is about as thick as its top
   // (measured above each lens's middle), so below the lenses' middles, frame is only what lies within 1.3× that plus
   // half a millimetre of a lens. Shadows spreading under and beside the rims go (and nose pads: ours replace them).
@@ -332,6 +345,31 @@ for (const hole of holes) {
       }
       if (n) console.log(`trimmed ${n} pale px off the lower edge (floor light, nose pads)`);
     }
+  }
+  // Clear silicone nose pads: pale blobs between the lenses, hung off the rims by thin arms. On a face they are all
+  // but invisible; drawn, they were white blobs beside the nose. Between the lenses a wire frame has its rim wire,
+  // hugging the openings, and its bridge, joining the two rims. A piece beyond the rims that hangs off one rim only
+  // is a pad with its arm, and goes. An acetate frame's pads are moulded into its thick dark rims and stay.
+  if (metal || browline) {
+    const r = Math.round((1.3 * (holes[1].cx - holes[0].cx)) / (lensMm + bridgeMm)); // 1.3 mm: wider than a rim wire
+    const near = (hole) => dilate(Uint8Array.from(bgLabel, (l) => (l === hole.id ? 1 : 0)), r);
+    const [nearL, nearR] = [near(holes[0]), near(holes[1])];
+    const [right0, left1] = [new Int32Array(h).fill(-1), new Int32Array(h).fill(-1)]; // each row's inner edge of either opening
+    for (let i = 0; i < w * h; i++) {
+      const [x, y] = [i % w, (i / w) | 0];
+      if (bgLabel[i] === holes[0].id) right0[y] = Math.max(right0[y], x);
+      if (bgLabel[i] === holes[1].id && (left1[y] < 0 || x < left1[y])) left1[y] = x;
+    }
+    const between = Uint8Array.from(fg, (v, i) => (v && !nearL[i] && !nearR[i] && right0[(i / w) | 0] >= 0 && i % w > right0[(i / w) | 0] && i % w < left1[(i / w) | 0] ? 1 : 0));
+    const { label, sizes } = components(1, between);
+    const touch = new Uint8Array(sizes.length); // 1: meets the left rim, 2: the right, 3: both (a bridge)
+    for (let i = 0; i < w * h; i++) {
+      if (label[i] < 0) continue;
+      for (const j of [i - 1, i + 1, i - w, i + w]) if (j >= 0 && j < w * h) touch[label[i]] |= (nearL[j] ? 1 : 0) | (nearR[j] ? 2 : 0);
+    }
+    let n = 0;
+    for (let i = 0; i < w * h; i++) if (label[i] >= 0 && touch[label[i]] !== 3) (fg[i] = 0), n++;
+    if (n) console.log(`nose pads: ${n} px hung off one rim between the lenses, left out`);
   }
   const { label, sizes } = components(1); // …and whatever that cut loose
   const biggest = sizes.indexOf(Math.max(...sizes));
@@ -397,10 +435,6 @@ function simplify(pts, eps) {
   }
   return far > eps ? [...simplify(pts.slice(0, at + 1), eps).slice(0, -1), ...simplify(pts.slice(at), eps)] : [a, b];
 }
-const erode = (mask, r) => {
-  for (let k = 0; k < r; k++) mask = Uint8Array.from(mask, (v, i) => (v && mask[i - 1] && mask[i + 1] && mask[i - w] && mask[i + w] ? 1 : 0));
-  return mask;
-};
 // Edge pixels are part frame, part white background: a light fringe all round the frame on a face. The outline is
 // traced one pixel in, and the photo's colours are only taken from deeper inside (a quarter of the rim's width, up
 // to 4 px), then spread outwards over the edge (below).
@@ -424,10 +458,16 @@ const gaps = [];
   const roomy = erode(Uint8Array.from(fg, (v) => 1 - v), Math.round(0.75 * pxPerMm));
   const keep = new Set();
   for (let i = 0; i < w * h; i++) if (roomy[i]) keep.add(label[i]);
+  const fill = new Set();
   sizes.forEach((n, id) => {
-    if (open.has(id) || !keep.has(id)) return;
-    gaps.push(trace((x, y) => x >= 0 && y >= 0 && x < w && y < h && label[y * w + x] === id));
+    if (open.has(id)) return;
+    if (keep.has(id)) gaps.push(trace((x, y) => x >= 0 && y >= 0 && x < w && y < h && label[y * w + x] === id));
+    else fill.add(id);
   });
+  // An enclosed piece too narrow to be a gap (a white glare line along a glossy brow, as pale as the background) is
+  // frame. As a notch in the mask it made the brow's top edge a thin strip, metal to the browline rule, with a
+  // bevel of its own in the normal map.
+  if (fill.size) for (let i = 0; i < w * h; i++) if (fill.has(label[i])) fg[i] = 1;
 }
 
 // 5. True size and the origin: the bridge's underside, where it rests on the nose. Lenses sit in a groove, so the
@@ -503,6 +543,11 @@ const extruded = new THREE.ExtrudeGeometry(shape, { depth: depth - 2 * round * 0
   .translate(0, 0, -depth / 2 + round * 0.8);
 const uv = extruded.attributes.uv; // the photo, projected straight on
 for (let i = 0; i < uv.count; i++) uv.setXY(i, (extruded.attributes.position.getX(i) / s + cx) / w, (cy - extruded.attributes.position.getY(i) / s) / h); // glTF: v runs down
+// A second set for the rounded shading (normal map, below): the caps as the photo; the walls and bevel steps, whose
+// projected UVs collapse onto the outline, a corner texel (background: flat), so their own rounded normals stand.
+const uv1 = new Float32Array(uv.count * 2);
+for (const g of extruded.groups) if (g.materialIndex === 0) for (let i = g.start; i < g.start + g.count; i++) [uv1[i * 2], uv1[i * 2 + 1]] = [uv.getX(i), uv.getY(i)];
+extruded.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2));
 const k = formK((lensMm + bridgeMm) / 2000);
 const front = wrap(extruded, k);
 
@@ -523,23 +568,39 @@ const ceiling = Math.max(2 * median(frameLuma), sortedLuma[Math.floor(frameLuma.
 const weakest = [];
 for (let i = 0; i < w * h; i += 7) if (solid[i]) weakest.push(Math.min(lin(rgba[i * 4]), lin(rgba[i * 4 + 1]), lin(rgba[i * 4 + 2])));
 const sheen = 0.8 * weakest.sort((a, b) => a - b)[Math.floor(weakest.length * 0.05)];
-// A browline's metal: its bright texels (the black brow is under 0.05, lit metal 0.15 and up; ponytail: one
+// A browline's metal: its bright texels (the black brow and its gloss are under 0.15, lit metal 0.25 and up; ponytail: one
 // threshold, a pale brow would read as metal), drawn in the metal named by the model's folder (prz-g01-black-silver),
 // else the photo's own colour.
 const METALS = { gold: [1, 0.773, 0.307], 'rose-gold': [0.94, 0.62, 0.48], silver: [0.45, 0.45, 0.47], gunmetal: [0.3, 0.3, 0.32] };
 const named = METALS[Object.keys(METALS).sort((a, b) => b.length - a.length).find((k) => out.includes(`-${k}/`))];
 const metalness = new Uint8Array(w * h); // per texel, for a browline
+// A browline's metal is its thin parts: the wire rim, the bridge bar, the hinges. Thin: gone when the mask is eroded
+// by 2 mm and grown back, plus 2 px so the wire's edge texels stay metal. (Picked by brightness, the glare streak on
+// a glossy black brow came out as a silver stripe.)
+const thin = browline && (() => { const r = Math.round(0.002 / s), thick = dilate(erode(fg, r), r + Math.round(0.0003 / s)); return dilate(fg.map((v, i) => (v && !thick[i] ? 1 : 0)), 2); })();
 for (let i = 0; i < w * h; i++) {
   if (!solid[i]) continue;
   const c = [0, 1, 2].map((k) => lin(rgba[i * 4 + k]));
   const l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
   const k = l > ceiling ? ceiling / l : 1;
-  if (browline && l > 0.12) {
+  if (browline && thin[i]) {
     metalness[i] = 255;
     for (let j = 0; j < 3; j++) tex[i * 4 + j] = srgb(named ? named[j] : c[j] * k * 0.9);
     continue;
   }
   for (let j = 0; j < 3; j++) tex[i * 4 + j] = srgb(metal ? c[j] * k * 0.9 : Math.max(0.004, c[j] * k - sheen));
+}
+// A plain-coloured acetate front (black, navy, neon) keeps no photo: what its texels still held was the studio's
+// leftover streaks, which read as dirt once the shading came from the rounded profile instead. Patterned fronts
+// (tortoiseshell) keep theirs. Plain: the corrected texels' 10th–90th percentile of brightness spans under 0.06.
+let flatColour = null;
+if (!metal && !browline) {
+  const own = [];
+  for (let i = 0; i < w * h; i += 5) if (solid[i]) own.push(i);
+  const lum = own.map((i) => 0.2126 * lin(tex[i * 4]) + 0.7152 * lin(tex[i * 4 + 1]) + 0.0722 * lin(tex[i * 4 + 2])).sort((a, b) => a - b);
+  const spread = lum[Math.floor(lum.length * 0.9)] - lum[Math.floor(lum.length * 0.1)];
+  if (spread < 0.06) flatColour = [0, 1, 2].map((k) => lin(median(own.map((i) => tex[i * 4 + k]))));
+  console.log(`acetate: brightness spread ${spread.toFixed(3)} → ${flatColour ? 'one colour' : 'the photo'}`);
 }
 // …and the frame's colours spread into the background along its edge (no white fringe).
 let edge = Uint8Array.from(solid);
@@ -562,6 +623,82 @@ const texture = png(tw, th, 3, (u, v) => {
   const i = (Math.min(h - 1, Math.round(v * (h - 1))) * w + Math.min(w - 1, Math.round(u * (w - 1)))) * 4;
   return [tex[i], tex[i + 1], tex[i + 2]];
 });
+// The front's rounded profile, as a normal map. A real rim's shading sweeps from its edges to its middle (a wire is a
+// tube, acetate is pillowed), which is what reads as a solid object: a flat front shaded alike all over read as a
+// cut-out. From the silhouette's distance to its edge: past the geometric bevel the tilt starts at THETA0 and is gone
+// R in. ponytail: one profile per material; a frame's own section (a flat-faced acetate brow) is unknown.
+// Exact Euclidean distance (Felzenszwalb & Huttenlocher's parabola envelope, a pass down the columns then along the
+// rows). A chamfer distance's gradient takes only eight directions, which beaded a slanting wire's normals.
+const dist = new Float32Array(w * h);
+{
+  const n = Math.max(w, h), f = new Float64Array(n), d = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
+  const envelope = (len) => {
+    let k = 0;
+    (v[0] = 0), (z[0] = -Infinity), (z[1] = Infinity);
+    for (let q = 1; q < len; q++) {
+      let sx = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+      while (sx <= z[k]) (k--), (sx = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]));
+      (k++), (v[k] = q), (z[k] = sx), (z[k + 1] = Infinity);
+    }
+    k = 0;
+    for (let q = 0; q < len; q++) {
+      while (z[k + 1] < q) k++;
+      d[q] = (q - v[k]) * (q - v[k]) + f[v[k]];
+    }
+  };
+  for (let x = 0; x < w; x++) {
+    for (let y = 0; y < h; y++) f[y] = fg[y * w + x] ? 1e12 : 0;
+    envelope(h);
+    for (let y = 0; y < h; y++) dist[y * w + x] = d[y];
+  }
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) f[x] = dist[y * w + x];
+    envelope(w);
+    for (let x = 0; x < w; x++) dist[y * w + x] = Math.sqrt(d[x]);
+  }
+}
+// Smoothed by 0.3 mm: the distance to a pixel-stepped edge ripples with the steps, and its gradient swung the normals
+// to and fro along a slanting wire, dashing its highlight.
+{
+  const r = Math.max(1, Math.round(0.0003 / s)), tmp = new Float32Array(w * h);
+  const pass = (src, dst, stride, len, lines, lineStride) => {
+    for (let l = 0; l < lines; l++) {
+      const base = l * lineStride;
+      let sum = 0;
+      for (let k = -r; k <= r; k++) sum += src[base + Math.min(len - 1, Math.max(0, k)) * stride];
+      for (let i = 0; i < len; i++) {
+        dst[base + i * stride] = sum / (2 * r + 1);
+        sum += src[base + Math.min(len - 1, i + r + 1) * stride] - src[base + Math.max(0, i - r) * stride];
+      }
+    }
+  };
+  pass(dist, tmp, 1, w, h, w); // along the rows
+  pass(tmp, dist, w, h, w, 1); // down the columns
+}
+const bevelPx = round / s, R = (metal ? 0.6 : 2.5) / 1000 / s, THETA0 = ((metal ? 45 : 32) * Math.PI) / 180; // past the bevel, mm
+const distAt = (x, y) => { // bilinear, clamped to the picture
+  x = Math.min(w - 1, Math.max(0, x)), y = Math.min(h - 1, Math.max(0, y));
+  const x0 = Math.min(w - 2, Math.floor(x)), y0 = Math.min(h - 2, Math.floor(y)), fx = x - x0, fy = y - y0, i = y0 * w + x0;
+  return dist[i] * (1 - fx) * (1 - fy) + dist[i + 1] * fx * (1 - fy) + dist[i + w] * (1 - fx) * fy + dist[i + w + 1] * fx * fy;
+};
+const normalAt = (x, y) => {
+  const d = distAt(x, y);
+  const t = Math.max(0, 1 - Math.max(0, d - bevelPx) / R), theta = THETA0 * t * t;
+  const [gx, gy] = [distAt(x + 1, y) - distAt(x - 1, y), distAt(x, y + 1) - distAt(x, y - 1)], gl = Math.hypot(gx, gy); // towards the middle
+  if (d <= 0 || !gl || !theta) return [0, 0, 1];
+  // outwards in the photo is (−gx, −gy); glTF's tangent space has +Y up the picture, i.e. −y of the photo
+  return [(-gx / gl) * Math.sin(theta), (gy / gl) * Math.sin(theta), Math.cos(theta)];
+};
+if (process.env.DUMP) writeFileSync(process.env.DUMP, png(w, h, 3, (u, v) => (fg[Math.round(v * (h - 1)) * w + Math.round(u * (w - 1))] ? [255, 255, 255] : [0, 0, 0]))); // the mask, to look at
+// Four samples at fixed quarter points of each texel: taken at the photo's pixels, a texel averaged one pixel or
+// two by where it fell, and along a rim's edge the highlight came out dashed.
+const normalMap = png(tw, th, 3, (u, v) => {
+  const [cx, cy, dx, dy] = [u * (w - 1), v * (h - 1), w / tw / 4, h / th / 4];
+  let [sx, sy, sz] = [0, 0, 0];
+  for (const [ox, oy] of [[-dx, -dy], [dx, -dy], [-dx, dy], [dx, dy]]) { const [a, b, c] = normalAt(cx + ox, cy + oy); (sx += a), (sy += b), (sz += c); }
+  const l = Math.hypot(sx, sy, sz);
+  return [sx, sy, sz].map((q) => Math.round(128 + (127 * q) / l));
+});
 // Arms take the colour of the frame's ends (the end pieces), where they meet it.
 const ends = [];
 for (let i = 0; i < w * h; i++) if (solid[i] && Math.abs((i % w) - (minX + maxX) / 2) > (maxX - minX) * 0.44) ends.push(i);
@@ -577,12 +714,19 @@ const mesh = (name, g, mat) => {
     .setAttribute('POSITION', acc(geo.attributes.position.array, 'VEC3'))
     .setAttribute('NORMAL', acc(geo.attributes.normal.array, 'VEC3'));
   if (geo.attributes.uv) prim.setAttribute('TEXCOORD_0', acc(geo.attributes.uv.array, 'VEC2'));
+  if (geo.attributes.uv1) prim.setAttribute('TEXCOORD_1', acc(geo.attributes.uv1.array, 'VEC2'));
   return doc.createMesh(name).addPrimitive(prim);
 };
 const node = (name, t, m) => (m ? doc.createNode(name).setTranslation(t).setMesh(m) : doc.createNode(name).setTranslation(t));
-const clearcoat = doc.createExtension(KHRMaterialsClearcoat).createClearcoat().setClearcoatFactor(1).setClearcoatRoughnessFactor(0.06);
-const frameMat = doc.createMaterial('frame').setBaseColorTexture(doc.createTexture('photo').setImage(texture).setMimeType('image/png'))
-  .setMetallicFactor(metal ? 1 : 0).setRoughnessFactor(metal ? 0.25 : 0.32);
+const gloss = doc.createExtension(KHRMaterialsClearcoat);
+const clearcoat = gloss.createClearcoat().setClearcoatFactor(1).setClearcoatRoughnessFactor(0.06);
+const normalTex = doc.createTexture('normal').setImage(normalMap).setMimeType('image/png');
+const frameMat = doc.createMaterial('frame').setMetallicFactor(metal ? 1 : 0).setRoughnessFactor(metal ? 0.25 : 0.32).setNormalTexture(normalTex);
+if (flatColour) frameMat.setBaseColorFactor([...flatColour, 1]);
+else frameMat.setBaseColorTexture(doc.createTexture('photo').setImage(texture).setMimeType('image/png'));
+frameMat.getNormalTextureInfo().setTexCoord(1);
+const frontCoat = gloss.createClearcoat().setClearcoatFactor(1).setClearcoatRoughnessFactor(0.06).setClearcoatNormalTexture(normalTex);
+frontCoat.getClearcoatNormalTextureInfo().setTexCoord(1);
 if (browline) { // metal where the texels are: glTF's metallic-roughness texture (B metal, G roughness: polished 0.2, acetate 0.32)
   const metalRough = png(tw, th, 3, (u, v) => {
     const i = Math.min(h - 1, Math.round(v * (h - 1))) * w + Math.min(w - 1, Math.round(u * (w - 1)));
@@ -591,7 +735,10 @@ if (browline) { // metal where the texels are: glTF's metallic-roughness texture
   frameMat.setMetallicFactor(1).setRoughnessFactor(1).setMetallicRoughnessTexture(doc.createTexture('metal').setImage(metalRough).setMimeType('image/png'));
 }
 const armMat = doc.createMaterial('arm').setBaseColorFactor([...armColor, 1]).setMetallicFactor(metal ? 1 : 0).setRoughnessFactor(metal ? 0.25 : 0.32);
-if (!metal) [frameMat, armMat].forEach((m) => m.setExtension('KHR_materials_clearcoat', clearcoat));
+if (!metal) {
+  frameMat.setExtension('KHR_materials_clearcoat', frontCoat);
+  armMat.setExtension('KHR_materials_clearcoat', clearcoat);
+}
 const steel = doc.createMaterial('steel').setBaseColorFactor([0.8, 0.8, 0.82, 1]).setMetallicFactor(1).setRoughnessFactor(0.3);
 const lensMat = doc.createMaterial('lens').setBaseColorFactor({ brown: [0.3, 0.17, 0.07, 0.85], green: [0.13, 0.17, 0.11, 0.85], grey: [0.16, 0.16, 0.16, 0.85] }[lensTint] ?? [0.9, 0.9, 0.9, 0.08])
   .setAlphaMode('BLEND').setRoughnessFactor(0.05); // the thumbnail's lenses; the try-on draws its own
@@ -639,6 +786,12 @@ if (side) {
   let [best, from] = [[0, 0], 0];
   for (let k = 1; k <= cols.length; k++) if (k === cols.length || cols[k][0] !== cols[k - 1][0] + 1) ([best, from] = [k - from > best[1] - best[0] ? [from, k] : best, k]);
   const run = cols.slice(...best);
+  // A side photo of the whole frame (PRIMZEE's cut-outs): the front seen edge-on stands at the hinge end, 35–50 mm
+  // tall against an arm's 3–11, its end piece tapering into the arm. When a column in the first 40% is over 2.5× the
+  // typical height, the front is there: the arm starts after the last column over 1.5×. An arm on its own is left alone.
+  const typical = median(run.map(([, t, b]) => b - t));
+  const over = (k) => run.findLastIndex(([, t, b], i) => i < run.length * 0.4 && b - t > k * typical);
+  if (over(2.5) >= 0) run.splice(0, over(1.5) + 1);
   const [ax0, ax1] = [run[0][0], run.at(-1)[0]];
   const m = templeMm / 1000 / (ax1 - ax0); // metres per pixel: the arm's length is its printed length
   const hy = (run[0][1] + run[0][2]) / 2; // the hinge end's middle sits at the hinge
