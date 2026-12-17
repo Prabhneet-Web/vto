@@ -32,7 +32,7 @@ const NEW_PERSON_MS = 2000;
 const BUDGET_MS = 1000 / 24; // per-frame work (tracking + drawing) that still sustains 24 fps
 const TURN_MS = 3500; // 180° view: recording length
 const MAX_PHOTO_PX = 1600;
-const FIT_TEXT: Record<FitBand, string> = { good: 'Good fit for your face', narrow: 'Narrow for your face', wide: 'Wide for your face' };
+const FIT_TEXT: Record<FitBand, string> = { good: 'Good fit for your face', narrow: 'Narrow for your face', wide: 'Wide for your face', small: "Kids' size: too small for you" };
 
 type Matrix = ArrayLike<number>;
 type Point = P;
@@ -496,7 +496,7 @@ function showFit() {
   const known = frame && !frame.size.assumed && measured?.frontal;
   $('fit').hidden = !(faceMm && known);
   if (faceMm && frame && known) {
-    const band = fitBand(frame.size.total, faceMm);
+    const band = fitBand(frame.size, faceMm);
     $('fit').textContent = FIT_TEXT[band];
     $('fit').dataset.band = band;
   }

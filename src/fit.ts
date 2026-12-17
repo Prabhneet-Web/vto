@@ -112,16 +112,22 @@ export function faceWidthMm(p: P[], m: ArrayLike<number>, w: number, h: number, 
   return (CANON_FACE_MM * ratio) / scale;
 }
 
-// A well-fitting frame is about 0.925 × the face width measured here, ±7 mm. Calibrated on measured faces, not the
-// canonical 153 mm: adults read 140–147 mm in photos (148–150 the canonical head, live), and the 0.88 × 153 used before
-// centred "Good fit" on 121–132 mm frames, kids' sizes, while 21 of PRIMZEE's adult frames read "Wide" (Dec 2026).
-// ponytail: two photos and the synthetic head; refine with tape-measured faces (a face read ≤143 mm still gets
-// "Good" on a 126 mm kids frame).
+// Fit from the frame's printed size (lens-bridge-arm, and the front's width) against the face measured here.
+// Front: a well-fitting frame is about 0.925 × the face width, ±7 mm. Calibrated on measured faces, not the canonical
+// 153 mm: adults read 140–147 mm in photos (148–150 the canonical head, live); the 0.88 × 153 used before centred
+// "Good fit" on 121–132 mm frames, kids' sizes (Dec 2026).
+// Arms: the front alone can't tell a kids' frame from a small adult one (PRIMZEE's kids frames are 122–126 mm wide, the
+// demo's adult round 124 mm), but the arms can: kids' are 115–130 mm, adults' 135–150, and on an adult head a kids' arm
+// ends before the ear. So an adult-sized face gets "small" for any arm under 133 mm, whatever the front's width.
+// ponytail: adults measured, children not (expected ~120–130 mm here); refine both with tape-measured faces.
 const FRAME_TO_FACE = 0.925;
 const FIT_TOLERANCE_MM = 7;
-export type FitBand = 'narrow' | 'good' | 'wide';
-export function fitBand(frameTotalMm: number, faceMm: number): FitBand {
-  const diff = frameTotalMm - FRAME_TO_FACE * faceMm;
+const KIDS_ARM_MM = 133;
+const ADULT_FACE_MM = 136;
+export type FitBand = 'narrow' | 'good' | 'wide' | 'small';
+export function fitBand(size: { total: number; temple: number }, faceMm: number): FitBand {
+  if (size.temple < KIDS_ARM_MM && faceMm >= ADULT_FACE_MM) return 'small';
+  const diff = size.total - FRAME_TO_FACE * faceMm;
   return diff < -FIT_TOLERANCE_MM ? 'narrow' : diff > FIT_TOLERANCE_MM ? 'wide' : 'good';
 }
 

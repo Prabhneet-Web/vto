@@ -78,14 +78,23 @@ test('faceWidthMm: canonical face at canonical scale is 153 mm; a 10% wider face
   expect(faceWidthMm(p, AHEAD_60CM, W, H, 1.1)).toBeCloseTo(153.28, 1); // same face in a smaller head scale
 });
 
-test('fitBand: adult frames (130–140 mm) suit an adult face as measured here (~145–149 mm), not kids frames', () => {
-  expect(fitBand(124, 149)).toBe('narrow');
-  expect(fitBand(132, 149)).toBe('good');
-  expect(fitBand(140, 149)).toBe('good');
-  expect(fitBand(126, 145.5)).toBe('narrow'); // a kids frame
-  expect(fitBand(139, 145.5)).toBe('good');
-  expect(fitBand(147, 145.5)).toBe('wide');
-  expect(fitBand(150, 140)).toBe('wide');
+test('fitBand: adult frames (130–140 mm) suit an adult face as measured here (~145–149 mm); kids frames never do', () => {
+  const adult = (total: number) => ({ total, temple: 145 });
+  expect(fitBand(adult(124), 149)).toBe('narrow'); // a small adult round
+  expect(fitBand(adult(132), 149)).toBe('good');
+  expect(fitBand(adult(140), 149)).toBe('good');
+  expect(fitBand(adult(139), 145.5)).toBe('good');
+  expect(fitBand(adult(147), 145.5)).toBe('wide');
+  expect(fitBand(adult(150), 140)).toBe('wide');
+  expect(fitBand({ total: 140, temple: 135 }, 149)).toBe('good'); // the shortest adult arm
+  // PRIMZEE's kids frames (46-16-125, 126 mm; 44-17-125, 122 mm) on adult faces, even a small one the front would pass
+  expect(fitBand({ total: 126, temple: 125 }, 145.5)).toBe('small');
+  expect(fitBand({ total: 126, temple: 125 }, 140)).toBe('small');
+  expect(fitBand({ total: 122, temple: 125 }, 149)).toBe('small');
+  expect(fitBand({ total: 126, temple: 130 }, 137)).toBe('small'); // a youth arm
+  // …and on a child's face (no adult arm needed): the front decides
+  expect(fitBand({ total: 116, temple: 125 }, 128)).toBe('good');
+  expect(fitBand(adult(140), 128)).toBe('wide');
 });
 
 test('median ignores outliers', () => {

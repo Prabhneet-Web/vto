@@ -35,7 +35,7 @@ The 3D frame is traced from **one straight-on front photo**. Its outline, colour
 |---|---|---|
 | sku | `PRZ-G46-BLACK` | Letters, digits and dashes only. One SKU per colour. |
 | name | `Matte Black Square` | As shoppers should read it. |
-| size | `52-18-145` | Printed inside the arm: lens width, bridge, arm length in mm. Without it, no fit badge is shown. |
+| size | `52-18-145` | Printed inside the arm: lens width, bridge, arm length in mm. The fit badge uses all of it. It compares the front's width with the shopper's face, and the arm length tells kids' frames (arms under 133 mm) from adult ones, so an adult is told a kids' frame is too small. Without the size, no fit badge is shown. |
 | material | `acetate` or `metal` | Metal frames are thin and shiny, acetate frames thick and glossy. |
 | photo | link or file | The front photo above. |
 | side | link or file | Optional: the arm photo. |
