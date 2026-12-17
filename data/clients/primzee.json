@@ -122,5 +122,582 @@
       "thumb": "/lashes/primzee/wet-look/thumb-v1.webp",
       "curl": "C"
     }
+  ],
+  "frameModels": [
+    {
+      "sku": "PRZ-G01-BLACK-SILVER",
+      "name": "Black & Silver Browline",
+      "glb": "/frames/primzee/prz-g01-black-silver/v1.glb",
+      "poster": "/frames/primzee/prz-g01-black-silver/v1.png",
+      "size": {
+        "lens": 52,
+        "bridge": 20,
+        "temple": 145,
+        "total": 144
+      },
+      "lenses": [
+        "clear"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "PRZ-G42-GREEN",
+      "name": "Bright Green Kids Sunglasses",
+      "glb": "/frames/primzee/prz-g42-green/v1.glb",
+      "poster": "/frames/primzee/prz-g42-green/v1.png",
+      "size": {
+        "lens": 46,
+        "bridge": 16,
+        "temple": 125,
+        "total": 126
+      },
+      "lenses": [
+        "grey"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "PRZ-G20-BLACK",
+      "name": "Glossy Black Butterfly",
+      "glb": "/frames/primzee/prz-g20-black/v1.glb",
+      "poster": "/frames/primzee/prz-g20-black/v1.png",
+      "size": {
+        "lens": 53,
+        "bridge": 16,
+        "temple": 140,
+        "total": 139
+      },
+      "lenses": [
+        "clear"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "PRZ-G30-BLACK",
+      "name": "Glossy Black Cat-Eye Sunglasses",
+      "glb": "/frames/primzee/prz-g30-black/v1.glb",
+      "poster": "/frames/primzee/prz-g30-black/v1.png",
+      "size": {
+        "lens": 55,
+        "bridge": 17,
+        "temple": 140,
+        "total": 148
+      },
+      "lenses": [
+        "grey"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "PRZ-G21-BLACK",
+      "name": "Glossy Black Oversized",
+      "glb": "/frames/primzee/prz-g21-black/v1.glb",
+      "poster": "/frames/primzee/prz-g21-black/v1.png",
+      "size": {
+        "lens": 55,
+        "bridge": 17,
+        "temple": 140,
+        "total": 150
+      },
+      "lenses": [
+        "clear"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "PRZ-G14-BLACK",
+      "name": "Glossy Black Rectangular Sunglasses",
+      "glb": "/frames/primzee/prz-g14-black/v1.glb",
+      "poster": "/frames/primzee/prz-g14-black/v1.png",
+      "size": {
+        "lens": 56,
+        "bridge": 17,
+        "temple": 145,
+        "total": 145
+      },
+      "lenses": [
+        "green"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "PRZ-G04-BLACK",
+      "name": "Glossy Black Rectangular",
+      "glb": "/frames/primzee/prz-g04-black/v1.glb",
+      "poster": "/frames/primzee/prz-g04-black/v1.png",
+      "size": {
+        "lens": 55,
+        "bridge": 17,
+        "temple": 145,
+        "total": 142
+      },
+      "lenses": [
+        "clear"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "PRZ-G03-BLACK-GOLD",
+      "name": "Glossy Black Square with Gold Inlay",
+      "glb": "/frames/primzee/prz-g03-black-gold/v1.glb",
+      "poster": "/frames/primzee/prz-g03-black-gold/v1.png",
+      "size": {
+        "lens": 54,
+        "bridge": 18,
+        "temple": 145,
+        "total": 144
+      },
+      "lenses": [
+        "clear"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "PRZ-G22-BLACK",
+      "name": "Glossy Black Square",
+      "glb": "/frames/primzee/prz-g22-black/v1.glb",
+      "poster": "/frames/primzee/prz-g22-black/v1.png",
+      "size": {
+        "lens": 53,
+        "bridge": 18,
+        "temple": 140,
+        "total": 141
+      },
+      "lenses": [
+        "clear"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "PRZ-G13-BLACK",
+      "name": "Glossy Black Wayfarer Sunglasses",
+      "glb": "/frames/primzee/prz-g13-black/v1.glb",
+      "poster": "/frames/primzee/prz-g13-black/v1.png",
+      "size": {
+        "lens": 54,
+        "bridge": 18,
+        "temple": 145,
+        "total": 146
+      },
+      "lenses": [
+        "grey"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "PRZ-G05-GOLD",
+      "name": "Gold Aviator Glasses",
+      "glb": "/frames/primzee/prz-g05-gold/v1.glb",
+      "poster": "/frames/primzee/prz-g05-gold/v1.png",
+      "size": {
+        "lens": 58,
+        "bridge": 14,
+        "temple": 140,
+        "total": 138
+      },
+      "lenses": [
+        "clear"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "PRZ-G23-GOLD",
+      "name": "Gold Hexagonal Eyeglasses",
+      "glb": "/frames/primzee/prz-g23-gold/v1.glb",
+      "poster": "/frames/primzee/prz-g23-gold/v1.png",
+      "size": {
+        "lens": 53,
+        "bridge": 18,
+        "temple": 140,
+        "total": 136
+      },
+      "lenses": [
+        "clear"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "PRZ-G45-HOT-PINK",
+      "name": "Hot Pink Kids Glasses",
+      "glb": "/frames/primzee/prz-g45-hot-pink/v1.glb",
+      "poster": "/frames/primzee/prz-g45-hot-pink/v1.png",
+      "size": {
+        "lens": 44,
+        "bridge": 17,
+        "temple": 125,
+        "total": 122
+      },
+      "lenses": [
+        "clear"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "PRZ-G06-NAVY",
+      "name": "Minimalist Round Frame",
+      "glb": "/frames/primzee/prz-g06-navy/v1.glb",
+      "poster": "/frames/primzee/prz-g06-navy/v1.png",
+      "size": {
+        "lens": 49,
+        "bridge": 21,
+        "temple": 145,
+        "total": 131
+      },
+      "lenses": [
+        "clear"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "PRZ-G40-NEON-LIME",
+      "name": "Neon Lime Kids Sunglasses",
+      "glb": "/frames/primzee/prz-g40-neon-lime/v1.glb",
+      "poster": "/frames/primzee/prz-g40-neon-lime/v1.png",
+      "size": {
+        "lens": 46,
+        "bridge": 16,
+        "temple": 125,
+        "total": 126
+      },
+      "lenses": [
+        "grey"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "PRZ-G10-GOLD",
+      "name": "Gold Aviator Sunglasses",
+      "glb": "/frames/primzee/prz-g10-gold/v1.glb",
+      "poster": "/frames/primzee/prz-g10-gold/v1.png",
+      "size": {
+        "lens": 58,
+        "bridge": 14,
+        "temple": 135,
+        "total": 140
+      },
+      "lenses": [
+        "green"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "PRZ-G39-ROSE-GOLD",
+      "name": "Rose Gold Aviator Sunglasses",
+      "glb": "/frames/primzee/prz-g39-rose-gold/v1.glb",
+      "poster": "/frames/primzee/prz-g39-rose-gold/v1.png",
+      "size": {
+        "lens": 58,
+        "bridge": 14,
+        "temple": 140,
+        "total": 143
+      },
+      "lenses": [
+        "brown"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "PRZ-G25-ROSE-GOLD",
+      "name": "Rose Gold Diamond-Set Rimless",
+      "glb": "/frames/primzee/prz-g25-rose-gold/v1.glb",
+      "poster": "/frames/primzee/prz-g25-rose-gold/v1.png",
+      "size": {
+        "lens": 53,
+        "bridge": 17,
+        "temple": 140,
+        "total": 138
+      },
+      "lenses": [
+        "clear"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "PRZ-G26-ROSE-GOLD",
+      "name": "Rose Gold Oval",
+      "glb": "/frames/primzee/prz-g26-rose-gold/v1.glb",
+      "poster": "/frames/primzee/prz-g26-rose-gold/v1.png",
+      "size": {
+        "lens": 51,
+        "bridge": 18,
+        "temple": 140,
+        "total": 134
+      },
+      "lenses": [
+        "clear"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "PRZ-G08-GUNMETAL",
+      "name": "Semi-Rimless Eyeglasses",
+      "glb": "/frames/primzee/prz-g08-gunmetal/v1.glb",
+      "poster": "/frames/primzee/prz-g08-gunmetal/v1.png",
+      "size": {
+        "lens": 55,
+        "bridge": 17,
+        "temple": 145,
+        "total": 140
+      },
+      "lenses": [
+        "clear"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "PRZ-G09-SILVER",
+      "name": "Silver Geometric Eyeglasses",
+      "glb": "/frames/primzee/prz-g09-silver/v1.glb",
+      "poster": "/frames/primzee/prz-g09-silver/v1.png",
+      "size": {
+        "lens": 53,
+        "bridge": 19,
+        "temple": 145,
+        "total": 140
+      },
+      "lenses": [
+        "clear"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "PRZ-G17-SILVER",
+      "name": "Sleek Silver Round Sunglasses",
+      "glb": "/frames/primzee/prz-g17-silver/v1.glb",
+      "poster": "/frames/primzee/prz-g17-silver/v1.png",
+      "size": {
+        "lens": 50,
+        "bridge": 21,
+        "temple": 145,
+        "total": 134
+      },
+      "lenses": [
+        "green"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "PRZ-G32-BLACK",
+      "name": "Slim Black Rectangular Sunglasses",
+      "glb": "/frames/primzee/prz-g32-black/v1.glb",
+      "poster": "/frames/primzee/prz-g32-black/v1.png",
+      "size": {
+        "lens": 54,
+        "bridge": 16,
+        "temple": 140,
+        "total": 141
+      },
+      "lenses": [
+        "grey"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "PRZ-G18-BLACK",
+      "name": "Tom Ford Square Sunglasses",
+      "glb": "/frames/primzee/prz-g18-black/v1.glb",
+      "poster": "/frames/primzee/prz-g18-black/v1.png",
+      "size": {
+        "lens": 52,
+        "bridge": 20,
+        "temple": 145,
+        "total": 144
+      },
+      "lenses": [
+        "grey"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "PRZ-G27-TRANSLUCENT-RO",
+      "name": "Translucent Rose Cat Eye",
+      "glb": "/frames/primzee/prz-g27-translucent-ro/v1.glb",
+      "poster": "/frames/primzee/prz-g27-translucent-ro/v1.png",
+      "size": {
+        "lens": 51,
+        "bridge": 18,
+        "temple": 140,
+        "total": 136
+      },
+      "lenses": [
+        "clear"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    }
   ]
 }

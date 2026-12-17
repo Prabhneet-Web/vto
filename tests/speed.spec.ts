@@ -50,25 +50,44 @@ test('a shop with glasses: the hair model runs while glasses are worn, not lense
   }
 });
 
+// A shop selling lenses and glasses (PRIMZEE): its lens shoppers never download them; the first frame chosen does.
+test('a shop with glasses, opened on a lens: the hair and person models wait for the first frame', async ({ page }) => {
+  const asked: string[] = [];
+  page.on('request', (r) => SEGMENTERS.test(r.url()) && asked.push(r.url()));
+  await page.goto('/?stats&delegate=CPU&sku=DEMO-CL-BLUE');
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  const stats = page.locator('#stats');
+  await expect(stats).toContainText('PD ', { timeout: 60_000 });
+  await page.waitForTimeout(3000);
+  expect(asked).toEqual([]);
+
+  await page.getByRole('button', { name: 'Glasses', exact: true }).click();
+  await expect.poll(() => asked.length, { timeout: 15_000 }).toBe(2);
+  const hairMs = async () => Number((await stats.textContent())?.match(/hair ([\d.]+)\)/)?.[1] ?? NaN);
+  await expect.poll(hairMs, { timeout: 60_000 }).toBeGreaterThan(0);
+});
+
 // The shop page on the try-on's own address: Playwright's page.route turns the browser cache off, and a shop on
 // another origin of the same site (primzee.com and tryon.primzee.com) shares the cache the same way.
-async function shopPage(page: Page) {
+async function shopPage(page: Page, sku = 'DEMO-OVAL-52') {
   await page.goto('/404.html');
-  await page.evaluate(() => {
-    document.body.innerHTML = '<button data-vto-sku="DEMO-OVAL-52" hidden>Try on</button>';
+  await page.evaluate((sku) => {
+    document.body.innerHTML = `<button data-vto-sku="${sku}" hidden>Try on</button>`;
     const s = document.createElement('script');
     s.src = '/v1/sdk.js';
     s.dataset.client = 'demo';
     document.head.append(s);
-  });
+  }, sku);
   await expect(page.getByRole('button', { name: 'Try on' })).toBeVisible();
 }
 const ahead = (page: Page, done: string[]) =>
   page.on('requestfinished', (r) => r.frame() === page.mainFrame() && /\/(assets|mediapipe)\//.test(r.url()) && done.push(new URL(r.url()).pathname));
 
 test('a shop page fetches the try-on ahead, and the try-on takes it from the cache', async ({ page }) => {
-  const { warm } = await (await page.request.get('/c/demo/catalog.json')).json();
-  expect(warm).toEqual(expect.arrayContaining([expect.stringMatching(/\.wasm$/), expect.stringMatching(/face_landmarker\.task$/), expect.stringMatching(SEGMENTERS)]));
+  const c = await (await page.request.get('/c/demo/catalog.json')).json();
+  expect(c.warm).toEqual(expect.arrayContaining([expect.stringMatching(/\.wasm$/), expect.stringMatching(/face_landmarker\.task$/)]));
+  expect(c.warmFrames).toEqual([expect.stringMatching(SEGMENTERS), expect.stringMatching(SEGMENTERS)]);
+  const warm = [...c.warm, ...c.warmFrames]; // a frame's Try on button: its hair and person models too
   for (const f of warm) { // a shop on another origin (primzee.com) may read them to the end
     expect((await page.request.fetch(f, { method: 'HEAD' })).headers()['access-control-allow-origin'], f).toBe('*');
   }
@@ -88,6 +107,16 @@ test('a shop page fetches the try-on ahead, and the try-on takes it from the cac
     );
   await expect.poll(async () => (await fromNetwork())?.some(([f]) => f.endsWith('.task')), { timeout: 60_000 }).toBe(true);
   expect((await fromNetwork())?.filter(([, bytes]) => bytes > 0)).toEqual([]); // all from the cache
+});
+
+test('a lens page fetches ahead without the glasses-only models', async ({ page }) => {
+  const { warm } = await (await page.request.get('/c/demo/catalog.json')).json();
+  const done: string[] = [];
+  ahead(page, done);
+  await shopPage(page, 'DEMO-CL-BLUE');
+  await expect.poll(() => done.length, { timeout: 15_000 }).toBe(warm.length);
+  await page.waitForTimeout(1000);
+  expect(done.filter((f) => SEGMENTERS.test(f))).toEqual([]);
 });
 
 test('no head start when the phone is saving data', async ({ page }) => {

@@ -172,11 +172,21 @@ const getTracker = () =>
     ));
 
 // Hair over the temples (scene.ts setHair): MediaPipe's hair segmenter (781 KB), and who is the person and what is
-// background (scene.ts setPerson: selfie segmenter, 250 KB), loaded during the consent screen right after the face
-// model (starting it mid-session stalled an iPhone for a second), run on every 12th frame at ≤256 px at full quality
-// only, and once on photos. Only glasses use them: a client without frames never loads them, and they run only while
-// a frame is worn (they ran for lenses too: ~20 ms every 12th frame on an iPhone, Dec 2026).
+// background (scene.ts setPerson: selfie segmenter, 250 KB), run on every 12th frame at ≤256 px at full quality only,
+// and once on photos. Only glasses use them: a client without frames never loads them, and they run only while a frame
+// is worn (they ran for lenses too: ~20 ms every 12th frame on an iPhone, Dec 2026). Loaded during the consent screen
+// right after the face model when the try-on opens on a frame; otherwise when the first frame is chosen, so a shop
+// selling lenses and glasses costs its lens shoppers nothing.
+// ponytail: starting them mid-session can pause an iPhone for about a second, once; it goes when MediaPipe moves to a
+// worker (speed plan Stage 2).
 const sellsGlasses = () => catalog.then((c) => c.frames.length > 0);
+/** It opens on a frame: one is named, or nothing known is and frames come first (selectProduct). */
+const opensOnGlasses = () =>
+  catalog.then((c) => {
+    const sku = params.get('sku');
+    const known = sku && [...c.frames, ...(c.contacts ?? []), ...(c.lashes ?? [])].some((p) => p.sku === sku);
+    return known ? c.frames.some((f) => f.sku === sku) : c.frames.length > 0;
+  });
 let hairPromise: Promise<ImageSegmenter> | undefined;
 let hair: ImageSegmenter | undefined;
 let person: ImageSegmenter | undefined;
@@ -361,6 +371,7 @@ async function selectProduct(sku: string) {
       const i = c.frames.indexOf(frame);
       for (const b of $('tints').querySelectorAll('button')) b.hidden = !frame.lenses.includes(b.dataset.tint as Tint);
       if (!frame.lenses.includes(tint)) setTint(frame.lenses[0]);
+      getHair().catch(() => {}); // the first frame worn: its hair and person models (once)
       await view.loadFrame(frame.glb, frame.fit);
       // Instant swipes, once tracking is up: earlier, they compete with the tracker's 6 MB download.
       getTracker().then(() => [c.frames[i + 1], c.frames[i - 1]].forEach((f) => f && view.preload(f.glb)), () => {});
@@ -415,7 +426,7 @@ function showTab(kind: Kind) {
       b.hidden = grouped && !!l && l.group !== contact?.group; // only the chosen collection's shades
     });
     $('lashes').querySelectorAll('button').forEach((b, j) => b.setAttribute('aria-pressed', String((j ? lashes[j - 1] : undefined) === lash)));
-    $('tints').hidden = !frame || kind !== 'frame';
+    $('tints').hidden = !frame || kind !== 'frame' || frame.lenses.length < 2; // one lens (sunglasses, a shop's clear demo lens): no choice
     $('frames').hidden = kind !== 'frame' || c.frames.length < 2;
     $('contacts').hidden = kind !== 'contact' || $('contacts').childElementCount < 2;
     $('groups').hidden = kind !== 'contact' || !grouped;
@@ -565,9 +576,9 @@ async function startLive() {
     // Usually the 6 MB tracker download failing on a weak connection: getTracker() starts over on the next try.
     return fail("The try-on couldn't start. Check your connection and try again.", false, ['Try again', () => startLive()]);
   }
-  // Glasses' hair and person models load during the consent screen; if that failed (no connection then), now. A load
-  // mid-session can stall an iPhone for a second, but only on this recovery path: otherwise it's the load already made.
-  sellsGlasses().then((yes) => (yes ? getHair() : undefined)).catch(() => {});
+  // Glasses' hair and person models, for a frame worn now: usually the load already made (consent screen, or when it was
+  // chosen); if that failed (no connection then), now.
+  if (frame) getHair().catch(() => {});
   view.setSource(camFrame);
   canvas.classList.add('mirror');
   canvas.classList.remove('whole');
@@ -1013,9 +1024,9 @@ $('save').onclick = async () => {
 for (const id of ['start', 'photo-instead', 'later']) $<HTMLButtonElement>(id).disabled = false; // handlers are attached now
 const unsupported = !document.createElement('canvas').getContext('webgl2') || typeof WebAssembly !== 'object';
 if (unsupported) fail("This browser can't run the try-on. Please update it, or try another browser.");
-// Download and start MediaPipe (~6.5 MB, +1 MB of hair and person models for glasses) while the shopper reads the consent screen, not after they tap Start.
+// Download and start MediaPipe (~6.5 MB, +1 MB of hair and person models when it opens on glasses) while the shopper reads the consent screen, not after they tap Start.
 // It only loads code and the model; the camera still waits for the tap.
-else getTracker().then(sellsGlasses).then((yes) => (yes ? getHair() : undefined)).catch(() => {}); // a failure here is retried, and reported, by Start
+else getTracker().then(opensOnGlasses).then((yes) => (yes ? getHair() : undefined)).catch(() => {}); // a failure here is retried, and reported, by Start
 addEventListener('keydown', (e) => e.key === 'Escape' && bridge?.hosted && $('close').click());
 canvas.addEventListener('webglcontextlost', (e) => {
   e.preventDefault();

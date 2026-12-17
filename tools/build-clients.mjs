@@ -3,7 +3,8 @@
 //   dist/c/<id>/brand.css      the client's colour, there from the first paint
 //   dist/c/<id>/<lang>/        the same page with the client's start screen in another language ("consent")
 //   dist/c/<id>/catalog.json   public catalogue, fetched by the page and by sdk.js on the client's site
-//   dist/c/<id>/textures.json  the client's own lens textures (newest version of each), listed in their shop's admin
+//   dist/c/<id>/textures.json  the client's own lens textures (newest version of each), lash strips and frames, listed in
+//                              their shop's admin
 // A shop that manages its own lenses ("contactsFrom" in its file, e.g. PRIMZEE Admin) sends {version, contacts}:
 //   - a Publish run (publish.yml) carries the list in its request (VTO_PUBLISH_CLIENT/_VERSION/_CONTACTS);
 //   - or the shop serves it at `contactsUrl`, read at every build (needs a public address);
@@ -65,14 +66,14 @@ try {
 writeFileSync('dist/index.html', readFileSync('dist/index.html', 'utf8').replace('<meta charset="utf-8" />', `<meta charset="utf-8" />\n    <meta name="vto-version" content="${version}" />`));
 
 // catalog.json `warm`: what the try-on needs first, for sdk.js to fetch ahead on the shop's page (public/v1/sdk.js):
-// the app script and stylesheet and the MediaPipe files index.html preloads, MediaPipe's loader, and for clients with
-// glasses the hair and person models (main.ts loads them only then).
+// the app script and stylesheet and the MediaPipe files index.html preloads, MediaPipe's loader; `warmFrames`, for clients
+// with glasses, adds the hair and person models, fetched only on a page that shows a frame (main.ts loads them only for one).
 const preloaded = [...readFileSync('dist/index.html', 'utf8').matchAll(/(?:src|href)="(\/(?:assets|mediapipe)\/[^"]+)"/g)].map((m) => m[1]);
 const mp = preloaded.find((f) => f.endsWith('.wasm'))?.replace(/[^/]+$/, '');
 const warm = [...preloaded, `${mp}vision_wasm_internal.js`];
-const warmGlasses = [...warm, `${mp}hair_segmenter.tflite`, `${mp}selfie_segmenter.tflite`];
+const warmFrames = [`${mp}hair_segmenter.tflite`, `${mp}selfie_segmenter.tflite`];
 // A wrong address would put a 404 in shoppers' caches for a year (/assets/* and /mediapipe/* are immutable).
-for (const f of warmGlasses) check(mp && existsSync(`dist${f}`), `warm: ${f} is not in dist`);
+for (const f of [...warm, ...warmFrames]) check(mp && existsSync(`dist${f}`), `warm: ${f} is not in dist`);
 
 const deploying = Boolean(process.env.VTO_DEPLOY);
 const publishing = process.env.VTO_PUBLISH_CLIENT; // the client whose shop pressed Publish (publish.yml)
@@ -101,8 +102,9 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
   const id = file.slice(0, -5);
   const at = `data/clients/${file}`;
   const local = `data/clients/${id}.local.json`;
-  // lashStrips: a shop's imported strips (tools/import-lashes.mjs), from which its published lash styles take theirs.
-  const { contactsUrl, contactsFrom, consent, lashStrips = [], ...c } = {
+  // lashStrips and frameModels: a shop's imported strips and frames (tools/import-lashes.mjs, import-catalog.mjs), from
+  // which its published lash styles and frame colours take theirs.
+  const { contactsUrl, contactsFrom, consent, lashStrips = [], frameModels = [], ...c } = {
     ...JSON.parse(readFileSync(at, 'utf8')),
     ...(!deploying && existsSync(local) ? JSON.parse(readFileSync(local, 'utf8')) : {}),
   };
@@ -116,16 +118,19 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
           version: Number(process.env.VTO_PUBLISH_VERSION),
           contacts: JSON.parse(process.env.VTO_PUBLISH_CONTACTS ?? 'null'),
           lashes: JSON.parse(process.env.VTO_PUBLISH_LASHES || '[]'),
+          frames: JSON.parse(process.env.VTO_PUBLISH_FRAMES || '[]'),
         };
       else if (!contactsUrl) throw new Error('no list sent (a Publish run carries one)');
       else if (!shopUrl(contactsUrl)) throw new Error(`contactsUrl ${contactsUrl} must be an https:// address`);
       else body = await lensList(contactsUrl);
       const listOf = (items) => Array.isArray(items) && items.every((l) => l && typeof l === 'object');
-      const shaped = Number.isInteger(body?.version) && listOf(body.contacts) && listOf(body.lashes ?? []);
-      if (!shaped) throw new Error('expected {version, contacts: [{sku, name, texture, opacity, group?}, …], lashes?: [{sku, name, texture}, …]}');
+      const shaped = Number.isInteger(body?.version) && listOf(body.contacts) && listOf(body.lashes ?? []) && listOf(body.frames ?? []);
+      if (!shaped) throw new Error('expected {version, contacts: [{sku, name, texture, opacity, group?}, …], lashes?: [{sku, name, texture}, …], frames?: [{sku, name, texture}, …]}');
       c.contacts = body.contacts;
       // Each lash style on one of the shop's imported strips, which brings its shape and its button's picture.
       c.lashes = (body.lashes ?? []).map((l) => ({ ...lashStrips.find((s) => s.texture === l.texture), sku: l.sku, name: l.name, texture: l.texture }));
+      // Each frame colour on one of the shop's imported frames (texture: its model), which brings its size, lenses and seating.
+      c.frames = (body.frames ?? []).map((f) => ({ ...frameModels.find((m) => m.glb === f.texture), sku: f.sku, name: f.name, glb: f.texture }));
       c.contactsVersion = body.version; // the shop's admin compares it with what it published, to say "live"
     } catch (e) {
       const why = `${at}: lenses from ${contactsFrom ?? contactsUrl}: ${e.message}`;
@@ -136,6 +141,7 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
           const live = await lensList(`${LIVE}/c/${id}/catalog.json`);
           c.contacts = Array.isArray(live.contacts) ? live.contacts : [];
           c.lashes = Array.isArray(live.lashes) ? live.lashes : [];
+          c.frames = Array.isArray(live.frames) ? live.frames : [];
           if (Number.isInteger(live.contactsVersion)) c.contactsVersion = live.contactsVersion;
           console.warn(`${why}. Keeping the ${c.contacts.length} lenses live at ${LIVE}.`);
         } catch (e2) {
@@ -163,6 +169,17 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
     check(['lens', 'bridge', 'temple', 'total'].every((k) => Number.isFinite(f.size?.[k])), `${where}: size needs lens, bridge, temple, total (mm)`);
     check(f.lenses?.length && f.lenses.every((l) => TINTS.includes(l)), `${where}: lenses must be from ${TINTS}`);
     check(f.fit?.offsetCm?.length === 3 && Number.isFinite(f.fit?.tiltDeg), `${where}: fit needs offsetCm [x,y,z] and tiltDeg`);
+    if (fetched) {
+      check(/^[A-Za-z0-9-]{1,64}$/.test(f.sku), `${where}: sku must be letters, digits and dashes`);
+      check(typeof f.name === 'string' && f.name && f.name.length <= 120, `${where}: name must be text, up to 120 characters`);
+      // Only this client's own imported frames: a shop can't show another client's glasses.
+      check(frameModels.some((m) => m.glb === f.glb), `${where}: texture must be one of ${id}'s frameModels (tools/import-catalog.mjs)`);
+    }
+  }
+  for (const m of frameModels) {
+    const where = `${at} frameModels ${m.sku}`;
+    check(new RegExp(`^/frames/${id}/[a-z0-9-]+/v\\d+\\.glb$`).test(m.glb) && existsSync(`dist${m.glb}`), `${where}: glb must exist under /frames/${id}/ and be versioned (…/v1.glb)`);
+    check(m.poster && existsSync(`dist${m.poster}`), `${where}: poster file not found`);
   }
   for (const l of c.contacts ?? []) {
     const where = `${at} contact ${l.sku}`;
@@ -214,13 +231,13 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
   });
   if (languages.length) c.languages = languages;
   writeFileSync(`dist/c/${id}/brand.css`, `:root { --brand: ${c.brandColor}; }\n`);
-  writeFileSync(`dist/c/${id}/catalog.json`, JSON.stringify({ id, ...c, warm: c.frames?.length ? warmGlasses : warm }));
-  // What the shop's admin can pick from: each lens's newest texture, then its imported lash strips.
+  writeFileSync(`dist/c/${id}/catalog.json`, JSON.stringify({ id, ...c, warm, ...(c.frames?.length && { warmFrames }) }));
+  // What the shop's admin can pick from: each lens's newest texture, then its imported lash strips and frames.
   const own = `dist/contacts/${id}`;
   const newest = (lens) =>
     readdirSync(`${own}/${lens}`).filter((f) => /^v\d+\.(png|webp)$/.test(f)).sort((a, b) => parseInt(b.slice(1)) - parseInt(a.slice(1)))[0];
   const lenses = existsSync(own) ? readdirSync(own, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort() : [];
-  const textures = [...lenses.flatMap((l) => (newest(l) ? [`/contacts/${id}/${l}/${newest(l)}`] : [])), ...lashStrips.map((s) => s.texture)];
+  const textures = [...lenses.flatMap((l) => (newest(l) ? [`/contacts/${id}/${l}/${newest(l)}`] : [])), ...lashStrips.map((s) => s.texture), ...frameModels.map((m) => m.glb)];
   if (textures.length) writeFileSync(`dist/c/${id}/textures.json`, JSON.stringify(textures));
   rules += `\n/c/${id}/*\n  Content-Security-Policy: ${CSP(["'self'", ...c.origins].join(' '))}\n  Access-Control-Allow-Origin: *\n`;
 }

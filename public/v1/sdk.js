@@ -27,6 +27,10 @@
   /** @type {string[]} */
   let warm = [];
   /** @type {string[]} */
+  let warmFrames = []; // glasses' hair and person models: only where a frame's Try on button shows
+  /** @type {Set<string>} */
+  let frameSkus = new Set();
+  /** @type {string[]} */
   let languages = []; // the client's start screen's languages; the first is its address, the others /c/<id>/<lang>/
   const update = () => {
     document.querySelectorAll('[data-vto-sku]').forEach((el) => {
@@ -56,23 +60,26 @@
     looking = window.setTimeout(() => {
       looking = 0;
       // On screen: getClientRects covers position:fixed buttons (offsetParent is null for those), not display:none.
-      const shown = [...document.querySelectorAll('[data-vto-sku]')].some((el) => el instanceof HTMLElement && !el.hidden && el.getClientRects().length);
-      if (!shown) return;
+      const shown = [...document.querySelectorAll('[data-vto-sku]')].filter((el) => el instanceof HTMLElement && !el.hidden && el.getClientRects().length);
+      if (!shown.length) return;
       started = true;
+      const files = shown.some((el) => frameSkus.has(/** @type {HTMLElement} */ (el).dataset.vtoSku ?? '')) ? [...warm, ...warmFrames] : warm;
       // Read to the end (CORS: _headers): an unread body can stop part-way and leave half a file in the cache.
       const get = (/** @type {string} */ f) => fetch(base + f, /** @type {RequestInit} */ ({ priority: 'low' })).then((r) => r.arrayBuffer());
-      setTimeout(() => warm.forEach((f) => get(f).catch(() => {})), 3000);
+      setTimeout(() => files.forEach((f) => get(f).catch(() => {})), 3000);
     }, 500);
   }
 
   fetch(`${page}catalog.json`)
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`no client "${script.dataset.client}" at ${base} (${r.status})`))))
-    .then((/** @type {{origins: string[], frames: {sku: string}[], contacts?: {sku: string}[], lashes?: {sku: string}[], warm?: string[], languages?: string[]}} */ c) => {
+    .then((/** @type {{origins: string[], frames: {sku: string}[], contacts?: {sku: string}[], lashes?: {sku: string}[], warm?: string[], warmFrames?: string[], languages?: string[]}} */ c) => {
       // A site the client hasn't listed can't show the try-on (its page refuses to be framed there): no buttons,
       // rather than a blank overlay. Tells the developer why.
       if (location.origin !== base && !c.origins.includes(location.origin)) throw new Error(`${location.origin} is not on this client's list of sites`);
       skus = new Set([...c.frames, ...(c.contacts ?? []), ...(c.lashes ?? [])].map((p) => p.sku));
       warm = c.warm ?? [];
+      warmFrames = c.warmFrames ?? [];
+      frameSkus = new Set(c.frames.map((f) => f.sku));
       languages = c.languages ?? [];
       update();
       new MutationObserver(update).observe(document.body, { childList: true, subtree: true }); // single-page shops
