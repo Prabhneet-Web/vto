@@ -101,7 +101,8 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
   const id = file.slice(0, -5);
   const at = `data/clients/${file}`;
   const local = `data/clients/${id}.local.json`;
-  const { contactsUrl, contactsFrom, consent, ...c } = {
+  // lashStrips: a shop's imported strips (tools/import-lashes.mjs), from which its published lash styles take theirs.
+  const { contactsUrl, contactsFrom, consent, lashStrips = [], ...c } = {
     ...JSON.parse(readFileSync(at, 'utf8')),
     ...(!deploying && existsSync(local) ? JSON.parse(readFileSync(local, 'utf8')) : {}),
   };
@@ -111,13 +112,20 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
     try {
       let body;
       if (publishing === id)
-        body = { version: Number(process.env.VTO_PUBLISH_VERSION), contacts: JSON.parse(process.env.VTO_PUBLISH_CONTACTS ?? 'null') };
+        body = {
+          version: Number(process.env.VTO_PUBLISH_VERSION),
+          contacts: JSON.parse(process.env.VTO_PUBLISH_CONTACTS ?? 'null'),
+          lashes: JSON.parse(process.env.VTO_PUBLISH_LASHES || '[]'),
+        };
       else if (!contactsUrl) throw new Error('no list sent (a Publish run carries one)');
       else if (!shopUrl(contactsUrl)) throw new Error(`contactsUrl ${contactsUrl} must be an https:// address`);
       else body = await lensList(contactsUrl);
-      const shaped = Number.isInteger(body?.version) && Array.isArray(body.contacts) && body.contacts.every((l) => l && typeof l === 'object');
-      if (!shaped) throw new Error('expected {version, contacts: [{sku, name, texture, opacity, group?}, …]}');
+      const listOf = (items) => Array.isArray(items) && items.every((l) => l && typeof l === 'object');
+      const shaped = Number.isInteger(body?.version) && listOf(body.contacts) && listOf(body.lashes ?? []);
+      if (!shaped) throw new Error('expected {version, contacts: [{sku, name, texture, opacity, group?}, …], lashes?: [{sku, name, texture}, …]}');
       c.contacts = body.contacts;
+      // Each lash style on one of the shop's imported strips, which brings its shape and its button's picture.
+      c.lashes = (body.lashes ?? []).map((l) => ({ ...lashStrips.find((s) => s.texture === l.texture), sku: l.sku, name: l.name, texture: l.texture }));
       c.contactsVersion = body.version; // the shop's admin compares it with what it published, to say "live"
     } catch (e) {
       const why = `${at}: lenses from ${contactsFrom ?? contactsUrl}: ${e.message}`;
@@ -127,6 +135,7 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
         try {
           const live = await lensList(`${LIVE}/c/${id}/catalog.json`);
           c.contacts = Array.isArray(live.contacts) ? live.contacts : [];
+          c.lashes = Array.isArray(live.lashes) ? live.lashes : [];
           if (Number.isInteger(live.contactsVersion)) c.contactsVersion = live.contactsVersion;
           console.warn(`${why}. Keeping the ${c.contacts.length} lenses live at ${LIVE}.`);
         } catch (e2) {
@@ -179,6 +188,16 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
     check(l.ratio >= 0.1 && l.ratio <= 1.5, `${where}: ratio (longest hair ÷ band, tools/import-lashes.mjs) must be 0.1 to 1.5`);
     check(l.lengthMm === undefined || (l.lengthMm >= 6 && l.lengthMm <= 20), `${where}: lengthMm must be 6 to 20`);
     check(l.curl === undefined || ['J', 'C', 'D'].includes(l.curl), `${where}: curl must be J, C or D`);
+    if (fetched) {
+      check(/^[A-Za-z0-9-]{1,64}$/.test(l.sku), `${where}: sku must be letters, digits and dashes`);
+      check(typeof l.name === 'string' && l.name.length <= 120, `${where}: name must be text, up to 120 characters`);
+      // Only this client's own imported strips: a shop can't show another client's lashes.
+      check(lashStrips.some((s) => s.texture === l.texture), `${where}: texture must be one of ${id}'s lashStrips (tools/import-lashes.mjs)`);
+    }
+  }
+  for (const s of lashStrips) {
+    const where = `${at} lashStrips ${s.sku}`;
+    check(new RegExp(`^/lashes/${id}/[a-z0-9-]+/v\\d+\\.(png|webp)$`).test(s.texture) && existsSync(`dist${s.texture}`), `${where}: texture must exist under /lashes/${id}/ and be versioned (…/v1.webp)`);
   }
   check(skus.size || (fetched && !deploying), `${at}: at least one frame, contact lens or lash`);
 
@@ -196,13 +215,13 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
   if (languages.length) c.languages = languages;
   writeFileSync(`dist/c/${id}/brand.css`, `:root { --brand: ${c.brandColor}; }\n`);
   writeFileSync(`dist/c/${id}/catalog.json`, JSON.stringify({ id, ...c, warm: c.frames?.length ? warmGlasses : warm }));
+  // What the shop's admin can pick from: each lens's newest texture, then its imported lash strips.
   const own = `dist/contacts/${id}`;
-  if (existsSync(own)) {
-    const newest = (lens) =>
-      readdirSync(`${own}/${lens}`).filter((f) => /^v\d+\.(png|webp)$/.test(f)).sort((a, b) => parseInt(b.slice(1)) - parseInt(a.slice(1)))[0];
-    const lenses = readdirSync(own, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
-    writeFileSync(`dist/c/${id}/textures.json`, JSON.stringify(lenses.flatMap((l) => (newest(l) ? [`/contacts/${id}/${l}/${newest(l)}`] : []))));
-  }
+  const newest = (lens) =>
+    readdirSync(`${own}/${lens}`).filter((f) => /^v\d+\.(png|webp)$/.test(f)).sort((a, b) => parseInt(b.slice(1)) - parseInt(a.slice(1)))[0];
+  const lenses = existsSync(own) ? readdirSync(own, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort() : [];
+  const textures = [...lenses.flatMap((l) => (newest(l) ? [`/contacts/${id}/${l}/${newest(l)}`] : [])), ...lashStrips.map((s) => s.texture)];
+  if (textures.length) writeFileSync(`dist/c/${id}/textures.json`, JSON.stringify(textures));
   rules += `\n/c/${id}/*\n  Content-Security-Policy: ${CSP(["'self'", ...c.origins].join(' '))}\n  Access-Control-Allow-Origin: *\n`;
 }
 if (problems.length) {

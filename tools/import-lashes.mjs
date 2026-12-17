@@ -48,7 +48,10 @@ const read = async (src) => (/^https?:\/\//.test(src) ? Buffer.from(await (await
 const browser = await chromium.launch({ channel: 'chrome' });
 const page = await browser.newPage();
 const config = JSON.parse(readFileSync(configFile, 'utf8'));
-config.lashes ??= [];
+// A shop that lists its own products (contactsFrom: PRIMZEE) keeps its strips as a library, `lashStrips`: its admin
+// gives each lash style one of them, and Publish sends the styles (tools/build-clients.mjs). Other clients list theirs.
+const list = config.contactsFrom ? 'lashStrips' : 'lashes';
+config[list] ??= [];
 const failed = [];
 const made = [];
 for (const row of rows) {
@@ -59,7 +62,7 @@ for (const row of rows) {
     if (!/^[A-Za-z0-9-]+$/.test(sku)) throw new Error(`sku "${sku}": letters, digits and dashes only`);
     if (curl && !['J', 'C', 'D'].includes(curl)) throw new Error(`curl "${curl}": J, C or D`);
     if (lengthMm !== undefined && !(lengthMm >= 6 && lengthMm <= 20)) throw new Error(`lengthMm ${lengthMm}: 6 to 20`);
-    const old = config.lashes.find((l) => l.sku === sku);
+    const old = config[list].find((l) => l.sku === sku);
     if (thumbsOnly && !(old && thumb)) throw new Error(old ? 'no thumb in its row' : 'not imported yet: import it without --thumbs first');
     const out = thumbsOnly ? undefined : await page.evaluate(straighten, { b64: (await read(image)).toString('base64'), strip: STRIP });
     if (out?.error) throw new Error(out.error);
@@ -82,9 +85,9 @@ for (const row of rows) {
     }
     if (lengthMm) entry.lengthMm = lengthMm;
     if (curl) entry.curl = curl;
-    const i = config.lashes.findIndex((l) => l.sku === sku);
-    if (i >= 0) config.lashes[i] = entry;
-    else config.lashes.push(entry);
+    const i = config[list].findIndex((l) => l.sku === sku);
+    if (i >= 0) config[list][i] = entry;
+    else config[list].push(entry);
     made.push([`${sku} ${name}`, Buffer.from(out.found).toString('base64'), readFileSync(`${dir}/v${v}.webp`).toString('base64')]);
     console.log(`✓ ${sku} ${name}: ${dir}/v${v}.webp (${out.notes.join(', ')}; hairs ${out.ratio} × the band)`);
   } catch (e) {
@@ -99,7 +102,7 @@ if (sheet && made.length) {
 await browser.close();
 writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
 if (failed.length) console.log(`\n${failed.length} not imported:\n  ${failed.join('\n  ')}`);
-console.log(`\n${rows.length - failed.length} imported; ${config.lashes.length} lash style(s) in ${configFile}. Next: npm run deploy.`);
+console.log(`\n${rows.length - failed.length} imported; ${config[list].length} lash style(s) in ${configFile} (${list}). Next: npm run deploy.`);
 
 // ---------- in the browser ----------
 
