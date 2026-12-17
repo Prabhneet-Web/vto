@@ -150,8 +150,8 @@
     {
       "sku": "PRZ-G42-GREEN",
       "name": "Bright Green Kids Sunglasses",
-      "glb": "/frames/primzee/prz-g42-green/v1.glb",
-      "poster": "/frames/primzee/prz-g42-green/v1.png",
+      "glb": "/frames/primzee/prz-g42-green/v2.glb",
+      "poster": "/frames/primzee/prz-g42-green/v2.png",
       "size": {
         "lens": 46,
         "bridge": 16,
@@ -168,8 +168,7 @@
           0
         ],
         "tiltDeg": 6
-      },
-      "withdrawn": true
+      }
     },
     {
       "sku": "PRZ-G20-BLACK",
@@ -215,7 +214,8 @@
           0
         ],
         "tiltDeg": 6
-      }
+      },
+      "tall": true
     },
     {
       "sku": "PRZ-G21-BLACK",
@@ -358,8 +358,8 @@
     {
       "sku": "PRZ-G05-GOLD",
       "name": "Gold Aviator Glasses",
-      "glb": "/frames/primzee/prz-g05-gold/v1.glb",
-      "poster": "/frames/primzee/prz-g05-gold/v1.png",
+      "glb": "/frames/primzee/prz-g05-gold/v2.glb",
+      "poster": "/frames/primzee/prz-g05-gold/v2.png",
       "size": {
         "lens": 58,
         "bridge": 14,
@@ -376,8 +376,7 @@
           0
         ],
         "tiltDeg": 6
-      },
-      "withdrawn": true
+      }
     },
     {
       "sku": "PRZ-G23-GOLD",
@@ -451,13 +450,13 @@
     {
       "sku": "PRZ-G40-NEON-LIME",
       "name": "Neon Lime Kids Sunglasses",
-      "glb": "/frames/primzee/prz-g40-neon-lime/v1.glb",
-      "poster": "/frames/primzee/prz-g40-neon-lime/v1.png",
+      "glb": "/frames/primzee/prz-g40-neon-lime/v2.glb",
+      "poster": "/frames/primzee/prz-g40-neon-lime/v2.png",
       "size": {
         "lens": 46,
         "bridge": 16,
         "temple": 125,
-        "total": 126
+        "total": 127
       },
       "lenses": [
         "grey"
@@ -469,14 +468,13 @@
           0
         ],
         "tiltDeg": 6
-      },
-      "withdrawn": true
+      }
     },
     {
       "sku": "PRZ-G10-GOLD",
       "name": "Gold Aviator Sunglasses",
-      "glb": "/frames/primzee/prz-g10-gold/v1.glb",
-      "poster": "/frames/primzee/prz-g10-gold/v1.png",
+      "glb": "/frames/primzee/prz-g10-gold/v2.glb",
+      "poster": "/frames/primzee/prz-g10-gold/v2.png",
       "size": {
         "lens": 58,
         "bridge": 14,
@@ -615,8 +613,8 @@
     {
       "sku": "PRZ-G17-SILVER",
       "name": "Sleek Silver Round Sunglasses",
-      "glb": "/frames/primzee/prz-g17-silver/v1.glb",
-      "poster": "/frames/primzee/prz-g17-silver/v1.png",
+      "glb": "/frames/primzee/prz-g17-silver/v2.glb",
+      "poster": "/frames/primzee/prz-g17-silver/v2.png",
       "size": {
         "lens": 50,
         "bridge": 21,
@@ -638,8 +636,8 @@
     {
       "sku": "PRZ-G32-BLACK",
       "name": "Slim Black Rectangular Sunglasses",
-      "glb": "/frames/primzee/prz-g32-black/v1.glb",
-      "poster": "/frames/primzee/prz-g32-black/v1.png",
+      "glb": "/frames/primzee/prz-g32-black/v2.glb",
+      "poster": "/frames/primzee/prz-g32-black/v2.png",
       "size": {
         "lens": 54,
         "bridge": 16,

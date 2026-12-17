@@ -16,6 +16,9 @@
 // ponytail: static _headers allow 100 rules (~95 clients); past that, a ~20-line Worker sets the header instead.
 import { execSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { getBounds, NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { MeshoptDecoder } from 'meshoptimizer';
 import { onModel } from './frame-library.mjs';
 
 const TINTS = ['clear', 'grey', 'brown', 'green', 'mirror'];
@@ -75,6 +78,26 @@ const warm = [...preloaded, `${mp}vision_wasm_internal.js`];
 const warmFrames = [`${mp}hair_segmenter.tflite`, `${mp}selfie_segmenter.tflite`];
 // A wrong address would put a 404 in shoppers' caches for a year (/assets/* and /mediapipe/* are immutable).
 for (const f of [...warm, ...warmFrames]) check(mp && existsSync(`dist${f}`), `warm: ${f} is not in dist`);
+
+// Each frame model's own shape, read from its file (Dec 2026: a lost rim, arms standing up as horns and a frame resting
+// on its lens tops reached shoppers; tools/photo-to-frame.mjs now refuses those, this catches any model, made anywhere):
+// its front within 3 mm of its printed width; at most 6.5 mm above the lenses ("tall": true for a cat-eye); its lens
+// tops 6 mm or more above where it rests on the nose (the origin).
+await MeshoptDecoder.ready;
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+const shaped = new Set();
+async function checkShape(f, where) {
+  if (shaped.has(f.glb) || !existsSync(`dist${f.glb}`)) return; // once each; a missing file is reported on its own
+  shaped.add(f.glb);
+  const nodes = (await io.read(`dist${f.glb}`)).getRoot().listNodes();
+  const [front, L, R] = ['front', 'lens_L', 'lens_R'].map((n) => nodes.find((x) => x.getName() === n));
+  if (!front || !L || !R) return void problems.push(`${where}: the model needs front, lens_L and lens_R`);
+  const [box, lensTop] = [getBounds(front), 1000 * Math.max(getBounds(L).max[1], getBounds(R).max[1])];
+  const width = 1000 * (box.max[0] - box.min[0]), above = 1000 * box.max[1] - lensTop;
+  check(Math.abs(width - f.size?.total) <= 3, `${where}: the model is ${width.toFixed(1)} mm wide, not ${f.size?.total} mm (its rim lost?)`);
+  check(f.tall || above <= 6.5, `${where}: the front stands ${above.toFixed(1)} mm above the lenses (arms showing above it? A cat-eye: "tall": true)`);
+  check(lensTop >= 6, `${where}: the lens tops are ${lensTop.toFixed(1)} mm above where it rests on the nose (at least 6)`);
+}
 
 const deploying = Boolean(process.env.VTO_DEPLOY);
 const publishing = process.env.VTO_PUBLISH_CLIENT; // the client whose shop pressed Publish (publish.yml)
@@ -222,6 +245,7 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
     check(new RegExp(`^/lashes/${id}/[a-z0-9-]+/v\\d+\\.(png|webp)$`).test(s.texture) && existsSync(`dist${s.texture}`), `${where}: texture must exist under /lashes/${id}/ and be versioned (…/v1.webp)`);
   }
   check(skus.size || (fetched && !deploying), `${at}: at least one frame, contact lens or lash`);
+  for (const f of [...(c.frames ?? []), ...frameModels.filter((m) => !m.withdrawn)]) await checkShape(f, `${at} frame ${f.sku}`);
 
   mkdirSync(`dist/c/${id}`, { recursive: true });
   let html = app.replace('</head>', `  <link rel="stylesheet" href="/c/${id}/brand.css" />\n  </head>`);
@@ -242,7 +266,7 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
   const newest = (lens) =>
     readdirSync(`${own}/${lens}`).filter((f) => /^v\d+\.(png|webp)$/.test(f)).sort((a, b) => parseInt(b.slice(1)) - parseInt(a.slice(1)))[0];
   const lenses = existsSync(own) ? readdirSync(own, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort() : [];
-  const textures = [...lenses.flatMap((l) => (newest(l) ? [`/contacts/${id}/${l}/${newest(l)}`] : [])), ...lashStrips.map((s) => s.texture), ...frameModels.map((m) => m.glb)];
+  const textures = [...lenses.flatMap((l) => (newest(l) ? [`/contacts/${id}/${l}/${newest(l)}`] : [])), ...lashStrips.map((s) => s.texture), ...frameModels.filter((m) => !m.withdrawn).map((m) => m.glb)]; // withdrawn: not offered
   if (textures.length) writeFileSync(`dist/c/${id}/textures.json`, JSON.stringify(textures));
   rules += `\n/c/${id}/*\n  Content-Security-Policy: ${CSP(["'self'", ...c.origins].join(' '))}\n  Access-Control-Allow-Origin: *\n`;
 }
