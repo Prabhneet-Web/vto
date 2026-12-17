@@ -65,6 +65,18 @@ test('Back closes the try-on and stays on the page; after X, Back leaves the pag
   await expect(page).toHaveURL('https://shop.example/');
 });
 
+// Owner, Dec 2026: filters on the shop's list didn't reach the try-on, which still showed every frame, lens and lash.
+test('from a filtered list, the try-on shows only that list', async ({ page }) => {
+  const filtered = shop.replace('<div class="card">', '<div class="card" data-vto-only="DEMO-OVAL-52 DEMO-ROUND-49">');
+  await page.route('https://shop.example/**', (route) => route.fulfill({ contentType: 'text/html', body: filtered }));
+  await page.goto(`https://shop.example/client-site.html?vto=${VTO}`);
+  await page.locator('[data-vto-sku="DEMO-OVAL-52"]').click();
+  const vto = page.frameLocator('iframe[title="Virtual try-on"]');
+  await expect(vto.locator('#frames > button')).toHaveCount(2, { timeout: 60_000 });
+  await expect(vto.getByRole('button', { name: 'Rectangle black' })).toHaveCount(0);
+  await expect(vto.locator('#kinds')).toBeHidden(); // the demo's lenses aren't in the list: no Glasses / Contacts switch
+});
+
 test('a site that is not on the client allowlist cannot embed the try-on', async ({ page }) => {
   const refused: string[] = [];
   page.on('console', (m) => m.text().includes('frame-ancestors') && refused.push(m.text()));
