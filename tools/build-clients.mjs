@@ -16,6 +16,7 @@
 // ponytail: static _headers allow 100 rules (~95 clients); past that, a ~20-line Worker sets the header instead.
 import { execSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { onModel } from './frame-library.mjs';
 
 const TINTS = ['clear', 'grey', 'brown', 'green', 'mirror'];
 const CSP = (ancestors) =>
@@ -109,6 +110,11 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
     ...(!deploying && existsSync(local) ? JSON.parse(readFileSync(local, 'utf8')) : {}),
   };
   const fetched = Boolean(contactsFrom || contactsUrl); // the shop's lenses: another system's data
+  const onLibrary = (f, glb) => {
+    const frame = onModel(frameModels, f, glb);
+    if (!frame) console.warn(`${at}: frame ${f.sku} left out: its model is withdrawn (tools/frame-library.mjs)`);
+    return frame;
+  };
   if (fetched) {
     // Everything below is checked as strictly as a hand-written file, plus the shapes.
     try {
@@ -129,8 +135,7 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
       c.contacts = body.contacts;
       // Each lash style on one of the shop's imported strips, which brings its shape and its button's picture.
       c.lashes = (body.lashes ?? []).map((l) => ({ ...lashStrips.find((s) => s.texture === l.texture), sku: l.sku, name: l.name, texture: l.texture }));
-      // Each frame colour on one of the shop's imported frames (texture: its model), which brings its size, lenses and seating.
-      c.frames = (body.frames ?? []).map((f) => ({ ...frameModels.find((m) => m.glb === f.texture), sku: f.sku, name: f.name, glb: f.texture }));
+      c.frames = (body.frames ?? []).map((f) => onLibrary(f, f.texture)).filter(Boolean); // texture: the frame's model
       c.contactsVersion = body.version; // the shop's admin compares it with what it published, to say "live"
     } catch (e) {
       const why = `${at}: lenses from ${contactsFrom ?? contactsUrl}: ${e.message}`;
@@ -141,7 +146,7 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
           const live = await lensList(`${LIVE}/c/${id}/catalog.json`);
           c.contacts = Array.isArray(live.contacts) ? live.contacts : [];
           c.lashes = Array.isArray(live.lashes) ? live.lashes : [];
-          c.frames = Array.isArray(live.frames) ? live.frames : [];
+          c.frames = Array.isArray(live.frames) ? live.frames.map((f) => onLibrary(f, f.glb)).filter(Boolean) : [];
           if (Number.isInteger(live.contactsVersion)) c.contactsVersion = live.contactsVersion;
           console.warn(`${why}. Keeping the ${c.contacts.length} lenses live at ${LIVE}.`);
         } catch (e2) {

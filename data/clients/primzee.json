@@ -168,7 +168,8 @@
           0
         ],
         "tiltDeg": 6
-      }
+      },
+      "withdrawn": true
     },
     {
       "sku": "PRZ-G20-BLACK",
@@ -375,7 +376,8 @@
           0
         ],
         "tiltDeg": 6
-      }
+      },
+      "withdrawn": true
     },
     {
       "sku": "PRZ-G23-GOLD",
@@ -467,7 +469,8 @@
           0
         ],
         "tiltDeg": 6
-      }
+      },
+      "withdrawn": true
     },
     {
       "sku": "PRZ-G10-GOLD",
@@ -513,7 +516,8 @@
           0
         ],
         "tiltDeg": 6
-      }
+      },
+      "withdrawn": true
     },
     {
       "sku": "PRZ-G25-ROSE-GOLD",
@@ -536,7 +540,8 @@
           0
         ],
         "tiltDeg": 6
-      }
+      },
+      "withdrawn": true
     },
     {
       "sku": "PRZ-G26-ROSE-GOLD",
@@ -619,7 +624,7 @@
         "total": 134
       },
       "lenses": [
-        "green"
+        "grey"
       ],
       "fit": {
         "offsetCm": [
