@@ -6,6 +6,8 @@
 // a plain background (link or file) · side (optional): one arm from the outside, hinge on the left, for its real
 // shape and colours (otherwise a standard arm). Each frame is built by tools/photo-to-frame.mjs, gets a thumbnail, and is added to
 // (or updated in) data/clients/<client-id>.json. Rows it can't build are listed for a 3D artist; nothing else changes.
+// A shop that lists its own products (contactsFrom: PRIMZEE) keeps its frames as a library, `frameModels`, under
+// /frames/<client-id>/: its admin gives each frame colour one of them, and Publish sends the list (tools/build-clients.mjs).
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
@@ -42,6 +44,9 @@ const header = rows.shift().map((h) => h.toLowerCase());
 const col = (row, name) => row[header.indexOf(name)] ?? '';
 
 const config = JSON.parse(readFileSync(configFile, 'utf8'));
+const list = config.contactsFrom ? 'frameModels' : 'frames';
+const folder = config.contactsFrom ? `public/frames/${client}` : 'public/frames';
+config[list] ??= [];
 const built = [], failed = [];
 mkdirSync('assets-src/photos', { recursive: true });
 for (const row of rows) {
@@ -61,9 +66,9 @@ for (const row of rows) {
     const sideFile = side ? await fetched(side, 'side') : '';
     // A new version, past any this product ever had: published files are cached by browsers for a year, so a reused
     // name (after files were deleted, say) would keep showing the old model. Git remembers every one.
-    let v = Math.max(0, ...pastVersions(`public/frames/${slug}`)) + 1;
-    while (existsSync(`public/frames/${slug}/v${v}.glb`)) v++;
-    const glb = `public/frames/${slug}/v${v}.glb`;
+    let v = Math.max(0, ...pastVersions(`${folder}/${slug}`)) + 1;
+    while (existsSync(`${folder}/${slug}/v${v}.glb`)) v++;
+    const glb = `${folder}/${slug}/v${v}.glb`;
     const log = execFileSync('node', ['tools/photo-to-frame.mjs', file, size, material || 'acetate', glb, ...(sideFile ? [sideFile] : [])], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     const front = Number(log.match(/front ([\d.]+) mm wide/)?.[1]);
     const [lens, bridge, temple] = size.split('-').map(Number);
@@ -81,9 +86,9 @@ for (const row of rows) {
 if (built.length) {
   execFileSync('node', ['tools/make-posters.mjs', ...built.map((b) => b.glb)], { stdio: ['ignore', 'ignore', 'inherit'] });
   for (const { entry } of built) {
-    const i = config.frames.findIndex((f) => f.sku === entry.sku);
-    if (i >= 0) config.frames[i] = { ...config.frames[i], ...entry, fit: config.frames[i].fit }; // keep any hand seating
-    else config.frames.push(entry);
+    const i = config[list].findIndex((f) => f.sku === entry.sku);
+    if (i >= 0) config[list][i] = { ...config[list][i], ...entry, fit: config[list][i].fit }; // keep any hand seating
+    else config[list].push(entry);
   }
   writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
 }
