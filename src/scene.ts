@@ -12,7 +12,7 @@ const OCCLUDER = '/models/face-occluder-v1.glb';
 // the lens's own reflection is added on top (Fresnel: faint face-on, stronger as the head turns away).
 // [transmission, reflection colour (linear RGB), reflection strength, metalness]
 const TINTS = {
-  clear: [[0.97, 0.97, 0.97], [1, 1, 1], 0.08, 0], // anti-reflective glass: well under 1% face-on, neutral (a green veil looked fake on a phone)
+  clear: [[0.99, 0.99, 0.99], [1, 1, 1], 0.08, 0], // anti-reflective glass: well under 1% face-on, neutral (a green veil looked fake on a phone; 0.97 drew a 3% step at the lens edge)
   grey: [[0.16, 0.16, 0.16], [1, 1, 1], 1, 0], // category 3 sunglasses, ~15% light
   brown: [[0.3, 0.17, 0.07], [1, 1, 1], 1, 0],
   green: [[0.13, 0.17, 0.11], [1, 1, 1], 1, 0], // the classic grey-green sunglass lens
@@ -27,7 +27,7 @@ type Source = HTMLVideoElement | HTMLCanvasElement | ImageBitmap;
 const CONTACT_SHADOW = /* glsl */ `
 #define SHADOW_SPAN_CM 24.0  // key.shadow.camera: 24 cm square…
 #define SHADOW_DEPTH_CM 40.0 // …and 40 cm deep
-#define LIGHT_SPREAD 0.25    // penumbra width per cm of gap: a broad room light (~14° half-angle)
+#define LIGHT_SPREAD 0.15    // penumbra width per cm of gap: a room light (~8.5° half-angle); capped at 0.6 cm
 // One fixed sampling pattern: rotating it per pixel showed as a halftone dot screen on a real phone.
 vec2 disk(int i, int n) {
   float t = float(i) * 2.39996323;
@@ -46,10 +46,13 @@ float contactShadow() {
   }
   if (found == 0.0) return 0.0;
   float gap = (z - blocker / found) * SHADOW_DEPTH_CM; // cm from the frame to this skin, along the light
-  float radius = max(gap * LIGHT_SPREAD, 0.06) / SHADOW_SPAN_CM;
+  float radius = clamp(gap * LIGHT_SPREAD, 0.06, 0.6) / SHADOW_SPAN_CM;
   float lit = 0.0;
   for (int i = 0; i < 16; i++) lit += step(z, texture2D(directionalShadowMap[ 0 ], c.xy + disk(i, 16) * radius).r);
-  return (1.0 - lit / 16.0) * (1.0 - smoothstep(0.5, 3.5, gap)); // smoothstep needs edge0 < edge1 (GLSL spec)
+  // Contact (gone by 1.2 cm) plus the sky a brow bar blocks (a bar 2 cm off still darkens the socket ~30%, in any
+  // light): a frame always sits within 3 cm of the face, and a fade to nothing by 3.5 cm left no shadow a shopper
+  // would notice. smoothstep needs edge0 < edge1 (GLSL spec).
+  return (1.0 - lit / 16.0) * (0.6 * (1.0 - smoothstep(0.3, 1.2, gap)) + 0.4 * (1.0 - smoothstep(1.2, 6.0, gap)));
 #else
   return 0.0;
 #endif
@@ -63,10 +66,6 @@ float contactShadow() {
 // +Z faces the face, as the camera does.
 // ponytail: one generic room; the light estimated from the face (light.ts) could steer these if it looks off.
 const WINDOW = { ceiling: 15, side: 1.5 };
-// Metal shows the room it mirrors, and the walls (0.45 × the room's level, ≤0.75) left gold olive, rose gold grey and
-// silver near black next to their product photos. Metals see the room this much brighter (2 = three times); acetate and
-// lenses are unchanged. (three.js overwrites a material's envMapIntensity with the scene's, hence in the shader.)
-const METAL_LIFT = 2;
 function softRoom() {
   const geo = new THREE.SphereGeometry(10, 96, 48);
   const pos = geo.getAttribute('position');
@@ -81,6 +80,34 @@ function softRoom() {
     d.fromBufferAttribute(pos, i).normalize();
     let l = 0.45 + 0.25 * d.y; // floor 0.2, walls 0.45, ceiling 0.7
     for (const { dir, power, edge } of lights) l += power * THREE.MathUtils.smoothstep(d.dot(dir), edge[0], edge[1]);
+    colors.push(l, l, l);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  const room = new THREE.Scene();
+  room.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+  return room;
+}
+
+// The frames' room: a product photographer's tent. A strip softbox above the camera, a cyclorama behind it, and white
+// walls and floor a little dimmer. A front's flat middle mirrors the cyc (the body tone: gold, steel, black), a rim's
+// upper flank (the rounded shading from the importer's normal map) mirrors the strip as a white crown, its flanks the
+// walls. That sweep is what makes metal read as a polished tube and black acetate as glossy; an even room lit
+// everything alike (gold read as yellow paint, black as charcoal: owner's iPhone, Dec 2026), and a dark room (0.02 to
+// 0.3) turned a rounded gold wire olive, as most of a wire is flank. Black stays black in a bright tent: acetate
+// mirrors 4%. Built here, nothing to download. Lenses keep the soft room: a strip mirrored across a lens is a white bar.
+const STUDIO = { cyc: 0.8, room: 0.6, floor: 0.5, side: 0.6, strip: 4 }; // calibration knobs
+function studio() {
+  const geo = new THREE.SphereGeometry(10, 128, 64);
+  const pos = geo.getAttribute('position');
+  const soft = (x: number, edge: number, w: number) => 1 - THREE.MathUtils.smoothstep(x, edge - w, edge + w);
+  const d = new THREE.Vector3(), colors: number[] = [];
+  for (let i = 0; i < pos.count; i++) {
+    d.fromBufferAttribute(pos, i).normalize();
+    const el = Math.asin(d.y), az = Math.atan2(d.x, d.z); // az 0: +Z, behind the camera
+    let l = STUDIO.room + (STUDIO.floor - STUDIO.room) * soft(el, -0.6, 0.2); // the floor
+    l += STUDIO.side * soft(Math.abs(Math.abs(az) - Math.PI / 2), 0.6, 0.25) * soft(Math.abs(el), 0.5, 0.2); // ±X: a little
+    l += STUDIO.cyc * soft(Math.abs(az), 1.05, 0.3) * soft(el, 0.21, 0.12) * soft(-el, 0.44, 0.15); // the cyc, the body tone: az ±60°, el −25°…+12° (a flat front, tilted 8°, mirrors el −16°)
+    l += STUDIO.strip * soft(Math.abs(az), 0.87, 0.07) * soft(Math.abs(el - 0.81), 0.15, 0.07); // a strip softbox above the camera, el 38°…55°, az ±50°: the white crown on a rim's upper flank (wider, it greyed a black brow)
     colors.push(l, l, l);
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
@@ -105,7 +132,8 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   // black acetate silver. three.js's studio room (RoomEnvironment) was used next: its small panels, 40–100× brighter
   // than its walls, showed in every lens as white squares on a real iPhone held low.
   const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(softRoom(), 0.04).texture;
+  const softRoomMap = pmrem.fromScene(softRoom(), 0.04).texture; // the lenses' (lensGlare)
+  scene.environment = pmrem.fromScene(studio(), 0.04).texture; // the frames'
   pmrem.dispose();
 
   // MediaPipe's own virtual camera (face_geometry_from_landmarks_graph.cc): 63° vertical, 1 to 10,000 cm.
@@ -351,11 +379,48 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     Object.assign(sh.uniforms, grain);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uGrain, uSeed;')
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n  reflectedLight.indirectSpecular *= 1.0 + ${METAL_LIFT.toFixed(2)} * metalnessFactor;`)
       .replace(
         '#include <dithering_fragment>',
-        'gl_FragColor.rgb += uGrain * 3.46 * (fract(sin(dot(gl_FragCoord.xy + uSeed, vec2(12.9898, 78.233))) * 43758.5453) - 0.5);\n#include <dithering_fragment>',
+        'gl_FragColor.rgb += uGrain * 3.46 * (fract(sin(dot(floor(gl_FragCoord.xy * 0.5) + uSeed, vec2(12.9898, 78.233))) * 43758.5453) - 0.5);\n#include <dithering_fragment>', // 2×2 blocks: a phone's video noise is chroma-subsampled, per-pixel grain read sharper than it
       );
+  };
+  /** Measured metal colours (physicallybased.info, CC0). A frame sold as "silver" is plated steel, not sterling: the
+   * shop's silver photos read mid-grey with white edges. Rose gold: between gold and copper. */
+  const METALS: Record<string, [number, number, number]> = { gold: [1, 0.773, 0.307], 'rose-gold': [0.94, 0.62, 0.48], silver: [0.45, 0.45, 0.47], gunmetal: [0.3, 0.3, 0.32] };
+  /** A metal part built from a shop photo (tools/photo-to-frame.mjs) wears the photo as its colour: the studio's
+   * reflections, dark stripes and noise baked in, so it can't shine like metal. It is drawn as plain polished metal
+   * of the metal's own colour instead. Which metal: the colour in the model's folder name (prz-g26-rose-gold), else
+   * the hue of the lit texels under its own vertices. ponytail: a black bar on a gold front turns gold too (G05);
+   * keeping dark texels kept the photo's shadows as speckles. Two-tone metal fronts want a maker GLB. */
+  const flatMetal = (o: THREE.Mesh, named?: [number, number, number]) => {
+    const m = o.material as THREE.MeshStandardMaterial;
+    if (m.metalness < 0.9 || m.name === 'steel' || m.metalnessMap) return; // a browline says per texel what is metal
+    const lin = (v: number) => (v / 255) ** 2.2, luma = (p: number[]) => 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2];
+    const img = m.map?.image as (ImageBitmap | HTMLImageElement | undefined);
+    let metal = named;
+    if (img?.width && !metal) { // the hue of the lit texels under the mesh's own vertices (the rim, not the photo's background)
+      const c = document.createElement('canvas');
+      [c.width, c.height] = [Math.min(512, img.width), Math.min(512, img.height)];
+      const ctx = c.getContext('2d', { willReadFrequently: true })!;
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      const d = ctx.getImageData(0, 0, c.width, c.height).data;
+      const uv = o.geometry.getAttribute('uv'), px: number[][] = [];
+      for (let i = 0; uv && i < uv.count; i += Math.max(1, Math.floor(uv.count / 600))) {
+        const x = Math.min(c.width - 1, Math.floor(uv.getX(i) * c.width)), y = Math.min(c.height - 1, Math.floor((m.map!.flipY ? 1 - uv.getY(i) : uv.getY(i)) * c.height));
+        const j = (y * c.width + x) * 4, p = [lin(d[j]), lin(d[j + 1]), lin(d[j + 2])];
+        if (luma(p) >= 0.08) px.push(p);
+      }
+      if (px.length < 20) return;
+      const [r, g, b] = [0, 1, 2].map((k) => px.reduce((a, p) => a + p[k], 0) / px.length);
+      const chroma = (Math.max(r, g, b) - Math.min(r, g, b)) / Math.max(r, g, b);
+      // a cool hue (navy, green) is paint over metal: it keeps its photo
+      metal = chroma < 0.12 ? (luma([r, g, b]) > 0.3 ? METALS.silver : METALS.gunmetal) : r > g && r > b ? (b / r < 0.45 ? METALS.gold : METALS['rose-gold']) : undefined;
+    }
+    if (!metal) return;
+    if (img?.width || luma([m.color.r, m.color.g, m.color.b]) >= 0.08) m.color.setRGB(...metal, THREE.LinearSRGBColorSpace); // a dark flat colour is a black tip: stays
+    m.map = null;
+    m.roughness = Math.min(m.roughness, 0.2); // polished: plated gold and steel are 0.05–0.12, but a mirror shows every flaw in a traced rim's normals as a speck; rougher smears the strip
+    m.needsUpdate = true;
   };
   const grainMaterial = (m: THREE.Material) => {
     const c = m.clone();
@@ -433,6 +498,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   });
   const lensGlare = new THREE.MeshPhysicalMaterial({
     color: 0x000000, // glass has no colour of its own: only reflection
+    envMap: softRoomMap, // its own: the studio's panels would show as squares (envMapIntensity follows the room, matchLight)
     roughness: 0.04,
     transparent: true,
     depthWrite: false,
@@ -605,7 +671,9 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     luma = 0;
     for (let i = 0; i < px.length; i += 4) luma += lumaOf(px, i) / (px.length / 4);
     const level = THREE.MathUtils.clamp(luma / 0.5, 0.2, 1) * 0.75; // mid-grey room → 0.75: a bright room once made the frames glow
-    scene.environmentIntensity += (level - scene.environmentIntensity) * ease; // eased, so no flicker
+    const lit = Math.max(0.6, level); // the studio is the frames' own: a dim room shouldn't turn gold to mud
+    scene.environmentIntensity += (lit - scene.environmentIntensity) * ease; // eased, so no flicker
+    lensGlare.envMapIntensity += (level - lensGlare.envMapIntensity) * ease; // its own map (three applies the scene's only to materials without one): the lenses mirror the room as it is
     fill.color.lerp(colourOf(px, 0, 16 * 4 * 4), ease); // top 4 rows of the probe
     fill.groundColor.lerp(colourOf(px, 16 * 5 * 4, px.length), ease); // bottom 4 rows
     fill.intensity = 0.5 * level;
@@ -674,11 +742,11 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     if (!fit) return;
     // Held in front of the face (within ~55° of the camera) and not from below, so even a poor fit casts plausible shadows.
     const dir = new THREE.Vector3(...fit.dir);
-    dir.y = Math.max(dir.y, -0.1);
+    dir.y = Math.max(dir.y, 0.35); // lights are above faces: the brow's shadow falls on the cheek, never up
     dir.z = Math.max(dir.z, 0.6);
     keyDir.lerp(dir.normalize(), ease);
     key.intensity += (level * (0.3 + 0.9 * fit.directional) - key.intensity) * ease;
-    skinShadow.opacity += (0.15 + 0.45 * fit.directional - skinShadow.opacity) * ease; // harder light, darker shadow
+    skinShadow.opacity += (0.3 + 0.25 * fit.directional - skinShadow.opacity) * ease; // harder light, darker shadow
     glint.value += (THREE.MathUtils.smoothstep(fit.directional, 0.6, 0.9) - glint.value) * ease;
   };
 
@@ -836,9 +904,15 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   const render = (now = performance.now()) => {
     const [w, h] = sizeOf(source);
     if (!w || !h) return; // video between streams (quality change)
-    if (canvas.width !== w || canvas.height !== h) {
+    // Drawn at 1.5× the camera's pixels (720–960 wide, stretched to fill a phone's 1200-wide screen) when the screen
+    // has them: at 1× rims came out jagged. The video is only ever upscaled; the glasses get the detail.
+    // ponytail: one cap for every phone; lower it with the quality level if a slow one shows it in the frame rate.
+    const fill = Math.max(canvas.clientWidth / w, canvas.clientHeight / h) * Math.min(devicePixelRatio || 1, 3); // object-fit: cover
+    const k = Math.min(Math.max(1, fill), 1.5); // 1.5: past it the frame's 1 px edges sit sharp on the video's soft ones (pasted on), and a mid-range phone can't fill the pixels
+    const [W, H] = [Math.round(w * k), Math.round(h * k)];
+    if (canvas.width !== W || canvas.height !== H) {
       if (!(source instanceof HTMLVideoElement)) setBackground(); // fixed-size texture storage
-      renderer.setSize(w, h, false); // video size changes when the phone rotates
+      renderer.setSize(W, H, false); // video size changes when the phone rotates
       camera.aspect = w / h;
       camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(tanHalfFov(w, h)));
       camera.updateProjectionMatrix();
@@ -886,12 +960,14 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
         lens.userData.refract = refract;
       }
       frame.updateMatrixWorld(true);
+      const metalNamed = METALS[Object.keys(METALS).sort((a, b) => b.length - a.length).find((k) => url.includes(`-${k}/`)) ?? ''];
       frame.traverse((o) => {
         o.castShadow = o instanceof THREE.Mesh && !o.userData.glass && !o.parent?.userData.glass;
         let t: THREE.Object3D | null = o;
         while (t && !/^temple_[LR]$/.test(t.name)) t = t.parent;
         if (!(o instanceof THREE.Mesh) || o.userData.glass || o.parent?.userData.glass || o.userData.patched) return;
         o.userData.patched = true; // frames stay cached: patch each part's material once
+        if (o.material instanceof THREE.MeshStandardMaterial) flatMetal(o, metalNamed);
         if (!t) return void (o.material = grainMaterial(o.material));
         // Each vertex's distance along the temple (its own z, per the GLB contract: the arm runs back along −z from
         // the hinge), for bending it to the ear in the shader.
@@ -1120,7 +1196,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     get light() {
       const d = keyDir.clone().normalize();
       const deg = (r: number) => Math.round(THREE.MathUtils.radToDeg(r));
-      return { right: deg(Math.atan2(d.x, d.z)), up: deg(Math.asin(d.y)), hardness: (skinShadow.opacity - 0.15) / 0.45 };
+      return { right: deg(Math.atan2(d.x, d.z)), up: deg(Math.asin(d.y)), hardness: (skinShadow.opacity - 0.3) / 0.25 };
     },
 
     /** The shopper is wearing their own glasses (seen on two light checks in a row). */

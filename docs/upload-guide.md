@@ -25,18 +25,19 @@ The 3D frame is traced from **one straight-on front photo**. Its outline, colour
 | **Use soft, even light**, with no bright glare along the rims. | Glare washes the colour out: pale and neon acetate came out faded (G27, G40, G45). |
 | **Shoot at least 2000 px wide**, with the frame filling 70–90% of the width and nothing touching the edges. | Thin metal rims need the pixels. Web thumbnails come out blurry and thin. |
 | Optical frames: **clear demo lenses, or none**. Sunglasses: **their real lenses**. | The lens colour is read from the photo. |
+| **Nose pads may stay on.** On a metal or browline frame, the clear pads and their arms are left out of the model. | A pad is all but invisible on a face; drawn, it was a white blob beside the nose. An acetate frame's moulded pads are part of its rim and stay. |
 | **No logos, text, watermarks, props or people.** | They are traced into the frame. A third-party brand name or logo is also a legal risk. |
 
-**Side photo (recommended):** one arm from the outside, laid flat and fully open, hinge on the left, on the same background. It gives the arm its real shape and colours. Without it, the arm is a standard one in the frame's colour.
+**Side photo (recommended):** one arm from the outside, laid flat and fully open, hinge on the left, on the same background. A side view of the whole frame works too: the front, seen edge-on at the hinge end, is left out. It gives the arm its real shape and colours. Without it, the arm is a standard one in the frame's colour.
 
 ### Details for each colour
 
 | Column | Example | Notes |
 |---|---|---|
-| sku | `PRZ-G46-BLACK` | Letters, digits and dashes only. One SKU per colour. |
+| sku | `PRZ-G46-BLACK` | Letters, digits and dashes only. One SKU per colour. End a metal frame's SKU with its metal, `-GOLD`, `-ROSE-GOLD`, `-SILVER` or `-GUNMETAL`: the try-on then draws it in that metal's own colour, polished, instead of the photo's shading. |
 | name | `Matte Black Square` | As shoppers should read it. |
 | size | `52-18-145` | Printed inside the arm: lens width, bridge, arm length in mm. The fit badge uses all of it. It compares the front's width with the shopper's face, and the arm length tells kids' frames (arms under 133 mm) from adult ones, so an adult is told a kids' frame is too small. Without the size, no fit badge is shown. |
-| material | `acetate` or `metal` | Metal frames are thin and shiny, acetate frames thick and glossy. |
+| material | `acetate`, `metal` or `browline` | Metal frames are thin and shiny, acetate frames thick and glossy. A browline (clubmaster) is an acetate brow over a metal wire rim: its bright parts are drawn as the metal named in the SKU. |
 | photo | link or file | The front photo above. |
 | side | link or file | Optional: the arm photo. |
 
