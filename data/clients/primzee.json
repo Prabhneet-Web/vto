@@ -24,5 +24,103 @@
       "agree": "أوافق وأبدأ التجربة",
       "later": "ربما لاحقاً"
     }
-  }
+  },
+  "lashStrips": [
+    {
+      "sku": "natural",
+      "name": "Natural",
+      "texture": "/lashes/primzee/natural/v1.webp",
+      "ratio": 0.274,
+      "curl": "J",
+      "thumb": "/lashes/primzee/natural/thumb-v2.webp"
+    },
+    {
+      "sku": "classic",
+      "name": "Classic",
+      "texture": "/lashes/primzee/classic/v1.webp",
+      "ratio": 0.292,
+      "thumb": "/lashes/primzee/classic/thumb-v1.webp",
+      "curl": "C"
+    },
+    {
+      "sku": "wispy",
+      "name": "Wispy",
+      "texture": "/lashes/primzee/wispy/v1.webp",
+      "ratio": 0.292,
+      "thumb": "/lashes/primzee/wispy/thumb-v1.webp",
+      "curl": "C"
+    },
+    {
+      "sku": "doll-eye",
+      "name": "Doll Eye",
+      "texture": "/lashes/primzee/doll-eye/v1.webp",
+      "ratio": 0.402,
+      "thumb": "/lashes/primzee/doll-eye/thumb-v1.webp",
+      "curl": "D"
+    },
+    {
+      "sku": "cat-eye",
+      "name": "Cat Eye",
+      "texture": "/lashes/primzee/cat-eye/v1.webp",
+      "ratio": 0.315,
+      "thumb": "/lashes/primzee/cat-eye/thumb-v1.webp",
+      "curl": "C"
+    },
+    {
+      "sku": "fox-eye",
+      "name": "Fox Eye",
+      "texture": "/lashes/primzee/fox-eye/v1.webp",
+      "ratio": 0.263,
+      "thumb": "/lashes/primzee/fox-eye/thumb-v1.webp",
+      "curl": "C"
+    },
+    {
+      "sku": "volume",
+      "name": "Volume",
+      "texture": "/lashes/primzee/volume/v1.webp",
+      "ratio": 0.251,
+      "thumb": "/lashes/primzee/volume/thumb-v1.webp",
+      "curl": "C"
+    },
+    {
+      "sku": "russian-volume",
+      "name": "Russian Volume",
+      "texture": "/lashes/primzee/russian-volume/v1.webp",
+      "ratio": 0.257,
+      "curl": "D",
+      "thumb": "/lashes/primzee/russian-volume/thumb-v2.webp"
+    },
+    {
+      "sku": "mega-volume",
+      "name": "Mega Volume",
+      "texture": "/lashes/primzee/mega-volume/v1.webp",
+      "ratio": 0.379,
+      "thumb": "/lashes/primzee/mega-volume/thumb-v1.webp",
+      "curl": "D"
+    },
+    {
+      "sku": "dramatic",
+      "name": "Dramatic",
+      "texture": "/lashes/primzee/dramatic/v1.webp",
+      "ratio": 0.263,
+      "thumb": "/lashes/primzee/dramatic/thumb-v1.webp",
+      "curl": "D"
+    },
+    {
+      "sku": "hybrid",
+      "name": "Hybrid",
+      "texture": "/lashes/primzee/hybrid/v1.webp",
+      "ratio": 0.257,
+      "thumb": "/lashes/primzee/hybrid/thumb-v1.webp",
+      "curl": "C"
+    },
+    {
+      "sku": "wet-look",
+      "name": "Wet Look",
+      "texture": "/lashes/primzee/wet-look/v1.webp",
+      "ratio": 0.496,
+      "thumb": "/lashes/primzee/wet-look/thumb-v1.webp",
+      "curl": "C"
+    }
+  ]
 }
