@@ -67,7 +67,9 @@ let pd = 0;
 let faceMm = 0;
 // The shopper's PD from their prescription (?pd=63, vto:setPd): an exact ruler where the iris is only an average.
 let givenPd = 0;
-let measured: { scale: number; pd: number; face: number; m: number[] } | undefined; // by the iris (fit.ts IRIS_MM)
+// By the iris (fit.ts IRIS_MM). frontal: a face turned away reads narrower or wider (a photo turned 30° read 133 to
+// 171 mm), so then the fit badge stays off; live sizing samples only frontal frames.
+let measured: { scale: number; pd: number; face: number; m: number[]; frontal: boolean } | undefined;
 let photoFace: { x: number; y: number; span: number; w: number; h: number } | undefined; // photo px: between the outer eye corners
 let level = params.get('res') === '480' ? 1 : 0; // quality: 0 720p · 1 360p · 2 no hair mask · 3 suggest a photo
 const samples = { scale: [] as number[], pd: [] as number[], face: [] as number[] };
@@ -309,15 +311,7 @@ catalog.then(
       if (kind === 'contact') contact ? showTab('contact') : selectProduct((lastContact ?? contacts[0]).sku);
       if (kind === 'lash') lash ? showTab('lash') : selectProduct((lastLash ?? lashes[0]).sku);
     };
-    selectProduct(params.get('sku') ?? (c.frames[0] ?? lashes[0] ?? contacts[0]).sku).then(() => {
-      const image = tab === 'lash' ? lash?.thumb : frame?.poster ?? contact?.texture;
-      if (!image) return;
-      const img = new Image();
-      img.src = image;
-      img.alt = '';
-      $('hero').className = tab; // frame, contact or lash: style.css #hero
-      $('hero').replaceChildren(img);
-    });
+    selectProduct(params.get('sku') ?? (c.frames[0] ?? lashes[0] ?? contacts[0]).sku); // and the start screen's picture (showTab)
     bridge.send(unsupported ? 'vto:unsupported' : 'vto:ready'); // unsupported: the client shows its product photos
   },
   () => fail('This try-on is not available right now. Please try again later.', false, ['Try again', () => location.reload()]),
@@ -372,11 +366,17 @@ async function selectProduct(sku: string) {
       for (const b of $('tints').querySelectorAll('button')) b.hidden = !frame.lenses.includes(b.dataset.tint as Tint);
       if (!frame.lenses.includes(tint)) setTint(frame.lenses[0]);
       getHair().catch(() => {}); // the first frame worn: its hair and person models (once)
-      await view.loadFrame(frame.glb, frame.fit);
+      // Not downloaded within 250 ms: the frame worn so far comes off, so it never shows under this one's name (it
+      // stayed on 3 s on a slow network, Dec 2026), and the shopper is told.
+      const chosen = frame;
+      const slow = setTimeout(() => frame === chosen && mode !== 'off' && (view.showGlasses(false), refresh(), say((loadError = 'Loading…'))), 250);
+      await view.loadFrame(frame.glb, frame.fit).finally(() => clearTimeout(slow));
+      if (frame === chosen) view.showGlasses($('compare').getAttribute('aria-pressed') !== 'true'); // not while comparing
       // Instant swipes, once tracking is up: earlier, they compete with the tracker's 6 MB download.
       getTracker().then(() => [c.frames[i + 1], c.frames[i - 1]].forEach((f) => f && view.preload(f.glb)), () => {});
     }
     refresh();
+    if (loadError) say(); // "Loading…", or an earlier failure: a photo has no live guidance to replace it
     loadError = '';
   } catch {
     // Kept until a product loads: the live guidance (guide) rewrites the prompt every frame and used to wipe this at once.
@@ -413,6 +413,15 @@ async function wearLash(l: Lash | undefined) {
 /** The rows, name and buttons for one kind of product (Glasses, Contacts, Lashes), and what is worn now. */
 function showTab(kind: Kind) {
   tab = kind;
+  // The start screen's picture: the first product shown, at once (it waited for its 3D model: a blank circle for 5–8 s).
+  const image = kind === 'lash' ? lash?.thumb : frame?.poster ?? contact?.texture;
+  if (image && !$('hero').childElementCount) {
+    const img = new Image();
+    img.src = image;
+    img.alt = '';
+    $('hero').className = kind; // frame, contact or lash: style.css #hero
+    $('hero').replaceChildren(img);
+  }
   catalog.then((c) => {
     const contacts = c.contacts ?? [];
     const lashes = c.lashes ?? [];
@@ -484,7 +493,7 @@ function setPd(mm: number) {
 
 function showFit() {
   // Only from a printed size: an assumed one can be a few mm off per lens, and the badge would say so with confidence.
-  const known = frame && !frame.size.assumed;
+  const known = frame && !frame.size.assumed && measured?.frontal;
   $('fit').hidden = !(faceMm && known);
   if (faceMm && frame && known) {
     const band = fitBand(frame.size.total, faceMm);
@@ -709,7 +718,7 @@ function measure(points: NormalizedLandmark[], m: number[]) {
   // Used from the first 10 (~⅓ s), refined at 20 and 30: the owner looked straight for 0.7 s, then turned for 8 s,
   // and was never sized (the frames drawn at an average head's size, no fit shown).
   if (samples.scale.length % 10 === 0) {
-    measured = { scale: median(samples.scale), pd: median(samples.pd), face: median(samples.face), m };
+    measured = { scale: median(samples.scale), pd: median(samples.pd), face: median(samples.face), m, frontal: true };
     applySize();
     if (shapeSum) view.setFaceShape(shapeSum.map((v) => v / shapeCount));
   }
@@ -874,7 +883,7 @@ async function usePhoto(file: File) {
     const span = Math.hypot(px[33].x - px[263].x, px[33].y - px[263].y);
     if (span < 40) return photoFailed('The face in that photo is too small. Try a closer or larger photo.');
     const s = fitScale(px, m, image.width, image.height);
-    measured = { scale: s, pd: pdMm(px), face: faceWidthMm(px, m, image.width, image.height, s), m };
+    measured = { scale: s, pd: pdMm(px), face: faceWidthMm(px, m, image.width, image.height, s), m, frontal: facingCamera(m) };
     applySize();
     const canon = view.canonicalFace();
     if (canon) view.setFaceShape(faceShape(points, m, image.width, image.height, canon));
