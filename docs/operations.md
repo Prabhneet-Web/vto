@@ -19,6 +19,8 @@ Then fix forward on `main`. A rollback also restores that version's client catal
 
 ## Adding or changing a client
 
+For the shop's team: [upload-guide.md](upload-guide.md), how to photograph and publish glasses, lenses and lashes for the best result.
+
 1. `data/clients/<id>.json`: name, brand colour, the client's `https://` origins, frames and lenses. The build checks every field.
 2. Frames from a spreadsheet: `node tools/import-catalog.mjs <id> frames.csv` (docs/frame-models.md).
    Coloured lenses from a spreadsheet: `node tools/import-lenses.mjs <id> lenses.csv`, columns `sku,name,image,opacity` (image: the printed pattern straight on, on a plain light background; a file or a link). A client may have only lenses, only frames, or both: the try-on shows only what they have.

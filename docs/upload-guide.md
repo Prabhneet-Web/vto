@@ -1,0 +1,154 @@
+# Adding glasses, lenses and lashes to the try-on, for the best result
+
+Every product in the try-on is built from a photo. The try-on can only look as good as that photo, so most of this guide is about the photo.
+
+Each product goes through three steps:
+
+1. **Photograph** each product colour as described below. Send the photos, one row per colour in a spreadsheet, to the developer.
+2. **The developer imports them.** A glasses frame is built in 3D at its true size, a lens pattern is cut out, and a lash strip is straightened. The developer checks the result and deploys it. The new items then appear in PRIMZEE Admin's lists.
+3. **In PRIMZEE Admin**, go to **Catalog → Try-on**. Give each product colour its frame, lens image or lash strip. Turn on its **Try on button** and press **Publish to try-on**. Shoppers see the change within a minute or two, once the page says **Live: the try-on shows version N**.
+
+---
+
+## Glasses
+
+The 3D frame is traced from **one straight-on front photo**. Its outline, colour and lens holes all come from that photo, and its size comes from the size printed on the arm.
+
+### The front photo (one per colour)
+
+| Do | Why |
+|---|---|
+| **Shoot dead straight on.** Put the camera at lens height, centred on the bridge, from at least 1 m, zoomed in. Both lenses must look the same size. | An angled shot builds a lopsided frame. |
+| **Open the arms and point them straight back**, so they hide behind the front. Nothing may stick up or out past the rims. | An arm showing above the rim is traced as part of the front, and shows as a "horn" on the face (G42, G40, G32). |
+| **Use a plain white, seamless background** with no floor, reflection or shadow. A transparent PNG cut-out is even better. | Shadows and reflections are traced as frame. |
+| **Use a mid-grey background** for silver, white, clear and very pale frames. | A pale rim on white disappears, and parts of the frame go missing. |
+| **Use soft, even light**, with no bright glare along the rims. | Glare washes the colour out: pale and neon acetate came out faded (G27, G40, G45). |
+| **Shoot at least 2000 px wide**, with the frame filling 70–90% of the width and nothing touching the edges. | Thin metal rims need the pixels. Web thumbnails come out blurry and thin. |
+| Optical frames: **clear demo lenses, or none**. Sunglasses: **their real lenses**. | The lens colour is read from the photo. |
+| **No logos, text, watermarks, props or people.** | They are traced into the frame. A third-party brand name or logo is also a legal risk. |
+
+**Side photo (recommended):** one arm from the outside, laid flat and fully open, hinge on the left, on the same background. It gives the arm its real shape and colours. Without it, the arm is a standard one in the frame's colour.
+
+### Details for each colour
+
+| Column | Example | Notes |
+|---|---|---|
+| sku | `PRZ-G46-BLACK` | Letters, digits and dashes only. One SKU per colour. |
+| name | `Matte Black Square` | As shoppers should read it. |
+| size | `52-18-145` | Printed inside the arm: lens width, bridge, arm length in mm. Without it, no fit badge is shown. |
+| material | `acetate` or `metal` | Metal frames are thin and shiny, acetate frames thick and glossy. |
+| photo | link or file | The front photo above. |
+| side | link or file | Optional: the arm photo. |
+
+Also say which lens colours a shopper can choose: clear, grey, brown, green or mirror.
+
+### Frames a photo can't build
+
+For these frames, ask the manufacturer for its 3D design file (STEP, OBJ, FBX or GLB). Makers design every frame in 3D and usually share the file for free.
+- **Rimless and semi-rimless frames**, and very thin wire frames (G39, G25). There is no rim to trace.
+- **Dark sunglasses in a black frame.** The lens and rim merge into one shape in the photo.
+- **Wrap-around sports frames.** The curve doesn't show in a front photo.
+- **Gradient lenses.** From a photo they come out as one flat tint.
+
+### What the developer runs
+
+```sh
+node tools/import-catalog.mjs primzee frames.csv   # builds each frame and its picture
+npm run deploy                                      # tests, publishes the library, checks the live site
+```
+
+- Rows that can't be built are listed with the reason. Nothing is published for them.
+- Before deploying, look at each new frame on a face: is it the right width, does it sit on the nose, does it match the photo?
+- A rebuilt frame gets a new version and replaces the old one on the next deploy. PRIMZEE doesn't need to publish again.
+- A frame that looks wrong is marked `"withdrawn": true` in `data/clients/primzee.json` and deployed. It leaves the try-on, and its Try on buttons hide, until it is fixed.
+
+### In PRIMZEE Admin
+
+1. Go to **Catalog → Try-on → Glasses**.
+2. For each frame colour, choose its **Frame**: the one built from *that colour's* photo, not a similar-looking one.
+3. Turn on **Show a Try on button for this frame colour**.
+4. Press **Publish to try-on**, and wait for **Live: the try-on shows version N**.
+
+---
+
+## Coloured contact lenses
+
+The try-on lays the lens's printed pattern over the shopper's iris. It keeps each printed dot's colour, and lets the shopper's own pupil and eye show through.
+
+### The lens photo (one per shade)
+
+- **The printed pattern on its own, seen straight on.** It must be a circle, not an oval: a lens shot at an angle is refused.
+- **A plain white or light background.** No case, blister pack, fingers or eye.
+- **Sharp, with even light** and no reflections on the lens.
+- **At least 600 px across the lens.**
+- **Not a photo of someone wearing it.** The try-on adds the eye itself.
+
+**Details:** `sku`, `name`, `image`, and optionally `opacity`. The opacity is how strong the colour is, from 0 to 1. It can be changed later in the Admin.
+
+### What the developer runs
+
+```sh
+node tools/import-lenses.mjs primzee lenses.csv
+npm run deploy
+```
+
+New lens images appear in the Admin's list once they are live.
+
+### In PRIMZEE Admin
+
+1. Go to **Catalog → Try-on → Lenses**.
+2. For each shade, choose its **Lens image**.
+3. Set **Colour strength**: natural shades look right at about 80–90%, and bold shades at 100%.
+4. Turn on its Try on button, then press **Publish to try-on**.
+
+Shades are grouped by their product: a product is a collection, such as "Blue & Aqua", and its variants are the shades.
+
+---
+
+## Strip eyelashes
+
+The try-on traces each hair of the strip and draws it in 3D along the shopper's lash line, following blinks and head turns.
+
+### The lash photo (one per style)
+
+- **One strip on its own, photographed flat.** Either way up is fine.
+- **A transparent or plain light background.** One strip per picture, and the band in one piece.
+- **Sharp, so single hairs are visible.** The sharper the photo, the truer the hairs.
+- **The whole strip in the picture**, including both ends.
+- **Not on an eye.**
+
+### The button picture (recommended)
+
+A close-up of an eye wearing the style: the eye in the middle, the lashes across the top half, and the eyebrow left out.
+
+**Details:** `sku`, `name`, `image`, `thumb` (the close-up), `lengthMm` (the longest hair, 6–20 mm, from the box), and `curl` (J, C or D).
+
+### What the developer runs
+
+```sh
+node tools/import-lashes.mjs primzee lashes.csv --sheet check.png
+npm run deploy
+```
+
+Open `check.png` before deploying: the red band line must run the whole length of each strip. To remake only the button pictures later, run the same command with `--thumbs`.
+
+### In PRIMZEE Admin
+
+1. Go to **Catalog → Try-on → Lashes**.
+2. For each style, choose its **Lash strip** and turn on its Try on button.
+3. Press **Publish to try-on**.
+
+---
+
+## After publishing: a two-minute check
+
+Open the product on the shop. Try it on with the camera, or a photo, both straight on and turned a little to the side.
+
+| Check | If it's wrong |
+|---|---|
+| The glasses sit on the bridge of the nose, with the lenses over the eyes. | Tell the developer the SKU: it needs a rebuild. |
+| The frame's colour and shape match the product photo, with nothing sticking out. | A new photo following the rules above, or the maker's 3D file. |
+| The lens colour looks like the product photo. | Change the **Colour strength**, or send a sharper lens photo. |
+| The lashes follow the lash line, and the style is the right length. | Check `lengthMm`, or send a sharper strip photo. |
+
+**Something looks wrong on the live site?** Turn off that product's **Try on button** and press **Publish to try-on**. The button disappears from the shop within a minute or two, while the photo or model is fixed.
