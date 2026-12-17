@@ -112,10 +112,13 @@ export function faceWidthMm(p: P[], m: ArrayLike<number>, w: number, h: number, 
   return (CANON_FACE_MM * ratio) / scale;
 }
 
-// Starting values, to calibrate with real fittings (M5): the canonical face (an average adult, 153 mm here)
-// suits a ~135 mm medium frame, so a well-fitting frame is about 0.88 × this face width, ±5 mm.
-const FRAME_TO_FACE = 0.88;
-const FIT_TOLERANCE_MM = 5;
+// A well-fitting frame is about 0.925 × the face width measured here, ±7 mm. Calibrated on measured faces, not the
+// canonical 153 mm: adults read 140–147 mm in photos (148–150 the canonical head, live), and the 0.88 × 153 used before
+// centred "Good fit" on 121–132 mm frames, kids' sizes, while 21 of PRIMZEE's adult frames read "Wide" (Dec 2026).
+// ponytail: two photos and the synthetic head; refine with tape-measured faces (a face read ≤143 mm still gets
+// "Good" on a 126 mm kids frame).
+const FRAME_TO_FACE = 0.925;
+const FIT_TOLERANCE_MM = 7;
 export type FitBand = 'narrow' | 'good' | 'wide';
 export function fitBand(frameTotalMm: number, faceMm: number): FitBand {
   const diff = frameTotalMm - FRAME_TO_FACE * faceMm;

@@ -78,10 +78,14 @@ test('faceWidthMm: canonical face at canonical scale is 153 mm; a 10% wider face
   expect(faceWidthMm(p, AHEAD_60CM, W, H, 1.1)).toBeCloseTo(153.28, 1); // same face in a smaller head scale
 });
 
-test('fitBand: a 132 mm frame suits the average face, not a small or a large one', () => {
-  expect(fitBand(132, 153)).toBe('good');
-  expect(fitBand(132, 135)).toBe('wide');
-  expect(fitBand(132, 165)).toBe('narrow');
+test('fitBand: adult frames (130–140 mm) suit an adult face as measured here (~145–149 mm), not kids frames', () => {
+  expect(fitBand(124, 149)).toBe('narrow');
+  expect(fitBand(132, 149)).toBe('good');
+  expect(fitBand(140, 149)).toBe('good');
+  expect(fitBand(126, 145.5)).toBe('narrow'); // a kids frame
+  expect(fitBand(139, 145.5)).toBe('good');
+  expect(fitBand(147, 145.5)).toBe('wide');
+  expect(fitBand(150, 140)).toBe('wide');
 });
 
 test('median ignores outliers', () => {

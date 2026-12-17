@@ -62,15 +62,25 @@ float contactShadow() {
 // matte ball facing the camera is lit to 0.94, about half the studio room's 1.7, which washed acetate out to grey.
 // +Z faces the face, as the camera does.
 // ponytail: one generic room; the light estimated from the face (light.ts) could steer these if it looks off.
+const WINDOW = { ceiling: 15, side: 1.5 };
+// Metal shows the room it mirrors, and the walls (0.45 × the room's level, ≤0.75) left gold olive, rose gold grey and
+// silver near black next to their product photos. Metals see the room this much brighter (2 = three times); acetate and
+// lenses are unchanged. (three.js overwrites a material's envMapIntensity with the scene's, hence in the shader.)
+const METAL_LIFT = 2;
 function softRoom() {
   const geo = new THREE.SphereGeometry(10, 96, 48);
   const pos = geo.getAttribute('position');
-  const lights = [[0, 1, 0, 15], [-1, 0.2, 0.18, 8], [1, 0.2, 0.18, 8]].map(([x, y, z, power]) => ({ dir: new THREE.Vector3(x, y, z).normalize(), power }));
+  // [direction, power, the soft edge's outer and inner angle]. The windows are dim and wide: bright (8) with a 9–26°
+  // edge, a frame turned ~30° mirrored one across its whole far half, which went grey, and a far sunglass lens showed
+  // the edge as a hard white band (every client, Dec 2026).
+  const lights = [[0, 1, 0, WINDOW.ceiling, 0.45, 0.15], [-1, 0.2, 0.18, WINDOW.side, 0.9, 0.2], [1, 0.2, 0.18, WINDOW.side, 0.9, 0.2]].map(
+    ([x, y, z, power, outer, inner]) => ({ dir: new THREE.Vector3(x, y, z).normalize(), power, edge: [Math.cos(outer), Math.cos(inner)] }),
+  );
   const d = new THREE.Vector3(), colors: number[] = [];
   for (let i = 0; i < pos.count; i++) {
     d.fromBufferAttribute(pos, i).normalize();
     let l = 0.45 + 0.25 * d.y; // floor 0.2, walls 0.45, ceiling 0.7
-    for (const { dir, power } of lights) l += power * THREE.MathUtils.smoothstep(d.dot(dir), Math.cos(0.45), Math.cos(0.15));
+    for (const { dir, power, edge } of lights) l += power * THREE.MathUtils.smoothstep(d.dot(dir), edge[0], edge[1]);
     colors.push(l, l, l);
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
@@ -339,10 +349,13 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   const grain = { uGrain: { value: 0 }, uSeed: { value: 0 } };
   const addGrain = (sh: THREE.WebGLProgramParametersWithUniforms) => {
     Object.assign(sh.uniforms, grain);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uGrain, uSeed;').replace(
-      '#include <dithering_fragment>',
-      'gl_FragColor.rgb += uGrain * 3.46 * (fract(sin(dot(gl_FragCoord.xy + uSeed, vec2(12.9898, 78.233))) * 43758.5453) - 0.5);\n#include <dithering_fragment>',
-    );
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uGrain, uSeed;')
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n  reflectedLight.indirectSpecular *= 1.0 + ${METAL_LIFT.toFixed(2)} * metalnessFactor;`)
+      .replace(
+        '#include <dithering_fragment>',
+        'gl_FragColor.rgb += uGrain * 3.46 * (fract(sin(dot(gl_FragCoord.xy + uSeed, vec2(12.9898, 78.233))) * 43758.5453) - 0.5);\n#include <dithering_fragment>',
+      );
   };
   const grainMaterial = (m: THREE.Material) => {
     const c = m.clone();
