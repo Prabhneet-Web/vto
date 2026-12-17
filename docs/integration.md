@@ -17,7 +17,11 @@ You will need:
    ```html
    <button data-vto-sku="SKU123" hidden>Try on</button>
    ```
-   Tapping the button opens the try-on full-screen over your page.
+   Tapping the button opens the try-on full-screen over your page. On a filtered product list, put the list's SKUs
+   on an element around its buttons, and the try-on shows only those (apps: add `&only=SKU123,SKU456` to the address):
+   ```html
+   <div data-vto-only="SKU123 SKU456">…your product cards…</div>
+   ```
 3. Listen for add-to-cart:
    ```js
    addEventListener('vto:addtocart', (e) => myCart.add(e.detail.sku, { lens: e.detail.lens }));
@@ -36,7 +40,7 @@ Other events on `window`:
 - `vto:unsupported`: the browser can't run it, so keep showing your product photos.
 
 Optional API:
-- `VTO.open('SKU123')` opens the try-on.
+- `VTO.open('SKU123')` opens the try-on; `VTO.open('SKU123', 'SKU123 SKU456')` opens it showing only those.
 - `VTO.setFrame('SKU456')` switches the frame while it's open.
 - `VTO.setRx(-2.5)` previews the shopper's prescription (dioptres, −8 to +6) (call it any time after `VTO.open`, even straight away): strong lenses change how big the eyes look. The shopper can also pick it in the try-on. Apps: add `&rx=-2.5` to the address, or run `vto.receive({ type: 'vto:setRx', sph: -2.5 })`.
 - `VTO.setPd(63)` gives the shopper's PD (pupillary distance, mm, from their prescription) if you have it. Frames are then sized exactly to their face; without it, size is estimated from the eyes, typically within a few percent. Apps: add `&pd=63` to the address, or run `vto.receive({ type: 'vto:setPd', mm: 63 })`.

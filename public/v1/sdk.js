@@ -2,9 +2,10 @@
 // Virtual try-on for client websites. Add once per page:
 //   <script src="https://vto.example.com/v1/sdk.js" data-client="your-id" async></script>
 // Put data-vto-sku="SKU" (and the `hidden` attribute) on any button: the SDK shows it only when that SKU
-// has a 3D model, and opens the try-on full-screen when it's tapped.
+// has a 3D model, and opens the try-on full-screen when it's tapped. Inside an element with data-vto-only="SKU1 SKU2"
+// (a filtered product list), the try-on shows only those.
 // Events on window: vto:addtocart {sku, lens} · vto:close · vto:state {state} · vto:ready
-// API: window.VTO.open(sku) · window.VTO.close() · window.VTO.setFrame(sku) · window.VTO.setRx(sph) · window.VTO.setPd(mm)
+// API: window.VTO.open(sku, only?) · window.VTO.close() · window.VTO.setFrame(sku) · window.VTO.setRx(sph) · window.VTO.setPd(mm)
 // Back (the browser's, a phone's button or gesture) closes the try-on. VTO.close() returns a promise: a shop that
 // navigates right after closing (add to cart → product page) awaits it, so that Back can't undo the navigation.
 (() => {
@@ -90,12 +91,12 @@
     const el = e.target instanceof Element ? e.target.closest('[data-vto-sku]') : null;
     if (el instanceof HTMLElement && el.dataset.vtoSku) {
       e.preventDefault();
-      open(el.dataset.vtoSku);
+      open(el.dataset.vtoSku, /** @type {HTMLElement | null} */ (el.closest('[data-vto-only]'))?.dataset.vtoOnly);
     }
   });
 
-  /** @param {string} sku */
-  function open(sku) {
+  /** @param {string} sku @param {string} [only] a filtered list, SKUs split by spaces: the try-on shows just those */
+  function open(sku, only) {
     if (overlay) return send('vto:setFrame', { sku });
     opener = document.activeElement;
     // A modal <dialog> sits above everything on the page (top layer: no z-index fights with chat widgets),
@@ -111,7 +112,8 @@
     });
     frame = document.createElement('iframe');
     const lang = document.documentElement.lang.slice(0, 2).toLowerCase(); // the shop page's language
-    frame.src = `${page}${languages.indexOf(lang) > 0 ? `${lang}/` : ''}?sku=${encodeURIComponent(sku)}`;
+    const list = only?.trim().split(/\s+/).join(',');
+    frame.src = `${page}${languages.indexOf(lang) > 0 ? `${lang}/` : ''}?sku=${encodeURIComponent(sku)}${list ? `&only=${encodeURIComponent(list)}` : ''}`;
     frame.allow = 'camera; fullscreen; web-share';
     frame.title = 'Virtual try-on';
     frame.style.cssText = 'display:block;width:100%;height:100%;border:0';

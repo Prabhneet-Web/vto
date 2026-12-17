@@ -25,5 +25,16 @@ export async function loadCatalog(): Promise<Catalog> {
   const url = import.meta.env.DEV ? `/data/clients/${clientId}.json` : `/c/${clientId}/catalog.json`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`catalog ${res.status}`);
-  return { id: clientId, ...(await res.json()) };
+  return only({ id: clientId, ...(await res.json()) }, new URLSearchParams(location.search));
+}
+
+/** ?only=A,B,C: the shop's filtered list (sdk.js data-vto-only), so the try-on shows just those, and ?sku. Tabs left
+ *  empty hide themselves. A list the try-on has none of (out of date) shows everything rather than nothing. */
+function only(c: Catalog, params: URLSearchParams): Catalog {
+  const list = params.get('only');
+  if (!list) return c;
+  const keep = new Set([...list.split(','), params.get('sku')]);
+  const kept = <T extends { sku: string }>(items: T[] = []) => items.filter((p) => keep.has(p.sku));
+  const shown = { ...c, frames: kept(c.frames), contacts: kept(c.contacts), lashes: kept(c.lashes) };
+  return shown.frames.length + shown.contacts.length + shown.lashes.length ? shown : c;
 }
