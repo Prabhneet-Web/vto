@@ -2,6 +2,10 @@
 
 Every product in the try-on is built from a photo. The try-on can only look as good as that photo, so most of this guide is about the photo.
 
+**File type:** PNG at full resolution, with a transparent background where the product is cut out. JPG only if there is no other option, at the highest quality: JPG compression blurs exactly what the importer traces, thin rims, single lash hairs and the printed dots on a lens.
+
+A two-page PDF of this guide is at `docs/upload-guide.pdf` (rebuild it with `node tools/make-upload-guide.mjs`).
+
 Each product goes through three steps:
 
 1. **Photograph** each product colour as described below. Send the photos, one row per colour in a spreadsheet, to the developer.
@@ -16,36 +20,37 @@ The 3D frame is traced from **one straight-on front photo**. Its outline, colour
 
 ### The front photo (one per colour)
 
-| Do | Why |
-|---|---|
-| **Shoot dead straight on.** Put the camera at lens height, centred on the bridge, from at least 1 m, zoomed in. Both lenses must look the same size. | An angled shot builds a lopsided frame. |
-| **Open the arms and point them straight back**, so they hide behind the front. Nothing may stick up or out past the rims. | An arm showing above the rim is traced as part of the front, and shows as a "horn" on the face (G42, G40, G32). |
-| **Use a plain white, seamless background** with no floor, reflection or shadow. A transparent PNG cut-out is even better. | Shadows and reflections are traced as frame. |
-| **Use a mid-grey background** for silver, white, clear and very pale frames. | A pale rim on white disappears, and parts of the frame go missing. |
-| **Use soft, even light**, with no bright glare along the rims. | Glare washes the colour out: pale and neon acetate came out faded (G27, G40, G45). |
-| **Shoot at least 2000 px wide**, with the frame filling 70–90% of the width and nothing touching the edges. | Thin metal rims need the pixels. Web thumbnails come out blurry and thin. |
-| Optical frames: **clear demo lenses, or none**. Sunglasses: **their real lenses**. | The lens colour is read from the photo. |
-| **Nose pads may stay on.** On a metal or browline frame, the clear pads and their arms are left out of the model. | A pad is all but invisible on a face; drawn, it was a white blob beside the nose. An acetate frame's moulded pads are part of its rim and stay. |
-| **No logos, text, watermarks, props or people.** | They are traced into the frame. A third-party brand name or logo is also a legal risk. |
+| Do                                                                                                                                                   | Why                                                                                                                                             |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Shoot dead straight on.** Put the camera at lens height, centred on the bridge, from at least 1 m, zoomed in. Both lenses must look the same size. | An angled shot builds a lopsided frame.                                                                                                         |
+| **Open the arms and point them straight back**, so they hide behind the front. Nothing may stick up or out past the rims.                            | An arm showing above the rim is traced as part of the front, and shows as a "horn" on the face (G42, G40, G32).                                 |
+| **Use a plain white, seamless background** with no floor, reflection or shadow. A transparent PNG cut-out is even better.                            | Shadows and reflections are traced as frame.                                                                                                    |
+| **Use a mid-grey background** for silver, white, clear and very pale frames.                                                                         | A pale rim on white disappears, and parts of the frame go missing.                                                                              |
+| **Use soft, even light**, with no bright glare along the rims.                                                                                       | Glare washes the colour out: pale and neon acetate came out faded (G27, G40, G45).                                                              |
+| **Shoot at least 2000 px wide**, with the frame filling 70–90% of the width and nothing touching the edges.                                          | Thin metal rims need the pixels. Web thumbnails come out blurry and thin.                                                                       |
+| Optical frames: **clear demo lenses, or none**. Sunglasses: **their real lenses**.                                                                   | The lens colour is read from the photo.                                                                                                         |
+| **Nose pads may stay on.** On a metal or browline frame, the clear pads and their arms are left out of the model.                                    | A pad is all but invisible on a face; drawn, it was a white blob beside the nose. An acetate frame's moulded pads are part of its rim and stay. |
+| **No logos, text, watermarks, props or people.**                                                                                                     | They are traced into the frame. A third-party brand name or logo is also a legal risk.                                                          |
 
 **Side photo (recommended):** one arm from the outside, laid flat and fully open, hinge on the left, on the same background. A side view of the whole frame works too: the front, seen edge-on at the hinge end, is left out. It gives the arm its real shape and colours. Without it, the arm is a standard one in the frame's colour.
 
 ### Details for each colour
 
-| Column | Example | Notes |
-|---|---|---|
-| sku | `PRZ-G46-BLACK` | Letters, digits and dashes only. One SKU per colour. End a metal frame's SKU with its metal, `-GOLD`, `-ROSE-GOLD`, `-SILVER` or `-GUNMETAL`: the try-on then draws it in that metal's own colour, polished, instead of the photo's shading. |
-| name | `Matte Black Square` | As shoppers should read it. |
-| size | `52-18-145` | Printed inside the arm: lens width, bridge, arm length in mm. The fit badge uses all of it. It compares the front's width with the shopper's face, and the arm length tells kids' frames (arms under 133 mm) from adult ones, so an adult is told a kids' frame is too small. Without the size, no fit badge is shown. |
-| material | `acetate`, `metal` or `browline` | Metal frames are thin and shiny, acetate frames thick and glossy. A browline (clubmaster) is an acetate brow over a metal wire rim: its bright parts are drawn as the metal named in the SKU. |
-| photo | link or file | The front photo above. |
-| side | link or file | Optional: the arm photo. |
+| Column   | Example                          | Notes                                                                                                                                                                                                                                                                                                                  |
+| -------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| sku      | `PRZ-G46-BLACK`                  | Letters, digits and dashes only. One SKU per colour. End a metal frame's SKU with its metal, `-GOLD`, `-ROSE-GOLD`, `-SILVER` or `-GUNMETAL`: the try-on then draws it in that metal's own colour, polished, instead of the photo's shading.                                                                           |
+| name     | `Matte Black Square`             | As shoppers should read it.                                                                                                                                                                                                                                                                                            |
+| size     | `52-18-145`                      | Printed inside the arm: lens width, bridge, arm length in mm. The fit badge uses all of it. It compares the front's width with the shopper's face, and the arm length tells kids' frames (arms under 133 mm) from adult ones, so an adult is told a kids' frame is too small. Without the size, no fit badge is shown. |
+| material | `acetate`, `metal` or `browline` | Metal frames are thin and shiny, acetate frames thick and glossy. A browline (clubmaster) is an acetate brow over a metal wire rim: its bright parts are drawn as the metal named in the SKU.                                                                                                                          |
+| photo    | link or file                     | The front photo above.                                                                                                                                                                                                                                                                                                 |
+| side     | link or file                     | Optional: the arm photo.                                                                                                                                                                                                                                                                                               |
 
 Also say which lens colours a shopper can choose: clear, grey, brown, green or mirror.
 
 ### Frames a photo can't build
 
 For these frames, ask the manufacturer for its 3D design file (STEP, OBJ, FBX or GLB). Makers design every frame in 3D and usually share the file for free.
+
 - **Rimless and semi-rimless frames**, and very thin wire frames (G39, G25). There is no rim to trace.
 - **Dark sunglasses in a black frame.** The lens and rim merge into one shape in the photo.
 - **Wrap-around sports frames.** The curve doesn't show in a front photo.
@@ -66,7 +71,7 @@ npm run deploy                                      # tests, publishes the libra
 ### In PRIMZEE Admin
 
 1. Go to **Catalog → Try-on → Glasses**.
-2. For each frame colour, choose its **Frame**: the one built from *that colour's* photo, not a similar-looking one.
+2. For each frame colour, choose its **Frame**: the one built from _that colour's_ photo, not a similar-looking one.
 3. Turn on **Show a Try on button for this frame colour**.
 4. Press **Publish to try-on**, and wait for **Live: the try-on shows version N**.
 
@@ -145,11 +150,11 @@ Open `check.png` before deploying: the red band line must run the whole length o
 
 Open the product on the shop. Try it on with the camera, or a photo, both straight on and turned a little to the side.
 
-| Check | If it's wrong |
-|---|---|
-| The glasses sit on the bridge of the nose, with the lenses over the eyes. | Tell the developer the SKU: it needs a rebuild. |
+| Check                                                                            | If it's wrong                                                  |
+| -------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| The glasses sit on the bridge of the nose, with the lenses over the eyes.        | Tell the developer the SKU: it needs a rebuild.                |
 | The frame's colour and shape match the product photo, with nothing sticking out. | A new photo following the rules above, or the maker's 3D file. |
-| The lens colour looks like the product photo. | Change the **Colour strength**, or send a sharper lens photo. |
-| The lashes follow the lash line, and the style is the right length. | Check `lengthMm`, or send a sharper strip photo. |
+| The lens colour looks like the product photo.                                    | Change the **Colour strength**, or send a sharper lens photo.  |
+| The lashes follow the lash line, and the style is the right length.              | Check `lengthMm`, or send a sharper strip photo.               |
 
 **Something looks wrong on the live site?** Turn off that product's **Try on button** and press **Publish to try-on**. The button disappears from the shop within a minute or two, while the photo or model is fixed.
