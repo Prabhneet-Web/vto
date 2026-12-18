@@ -1,0 +1,89 @@
+import { expect, test } from 'vitest';
+import { type Grey, shiftOf } from './flow';
+
+// A textured picture (sums of waves, like skin and brows at this scale), and the same picture moved by (dx, dy); in
+// less light (gain), with a camera's grain: white, or blotchy (one value per block of pixels, as JPEG blocks and a
+// phone's denoising leave it).
+const picture = (w: number, h: number, dx = 0, dy = 0, noise = 0, seed = 7, gain = 1, blotch = 1): Grey => {
+  const rnd = () => { // mulberry32: streams from neighbouring seeds are unrelated
+    let t = (seed = (seed + 0x6d2b79f5) | 0);
+    t = Math.imul(t ^ (t >>> 15), 1 | t);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32 - 0.5;
+  };
+  const across = Math.ceil(w / blotch) + 1, grain = Array.from({ length: across * (Math.ceil(h / blotch) + 1) }, rnd);
+  const [ox, oy] = [Math.floor((rnd() + 0.5) * blotch), Math.floor((rnd() + 0.5) * blotch)];
+  const v = new Float32Array(w * h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const [X, Y] = [x - dx, y - dy];
+      const lit = 128 + 40 * Math.sin(X / 3.1 + Y / 7.3) + 30 * Math.cos(X / 5.7 - Y / 2.9) + 20 * Math.sin((X * Y) / 97);
+      v[y * w + x] = gain * lit + noise * grain[Math.floor((y + oy) / blotch) * across + Math.floor((x + ox) / blotch)];
+    }
+  return { w, h, v };
+};
+
+test('shiftOf: the picture’s own move, to a twentieth of a pixel, also through camera noise and a covered part', () => {
+  for (const [dx, dy] of [[0, 0], [1.7, -0.6], [-4.2, 3.3], [6, -5]]) { // 6 px here: ~20 px a frame at 720p
+    const r = shiftOf(picture(96, 48), picture(96, 48, dx, dy, 6));
+    expect(r.ok).toBe(true);
+    expect(Math.abs(r.dx - dx)).toBeLessThan(0.05);
+    expect(Math.abs(r.dy - dy)).toBeLessThan(0.05);
+  }
+  // too far to match (a whip of the phone): never a wrong move passed as right; the points take over
+  const far = shiftOf(picture(96, 48), picture(96, 48, 9, -7, 6));
+  expect(!far.ok || Math.hypot(far.dx - 9, far.dy + 7) < 0.1).toBe(true);
+  // pixels left out (the eyes) don't count: a patch that changed there (a blink) doesn't pull the move
+  const a = picture(96, 48), b = picture(96, 48, 2, 1);
+  const use = new Uint8Array(96 * 48).fill(1);
+  for (let y = 10; y < 30; y++) for (let x = 15; x < 40; x++) (b.v[y * 96 + x] = 30), (use[y * 96 + x] = 0);
+  const r = shiftOf(a, b, use);
+  expect(Math.abs(r.dx - 2)).toBeLessThan(0.1);
+  expect(Math.abs(r.dy - 1)).toBeLessThan(0.1);
+  // the camera's exposure changing between the two frames is not a move: a fifth darker, as a video camera's curve
+  // (0.8 v − 5), sRGB's (− 2.8) and a plain power curve (− 0) each put it
+  for (const off of [-5, -2.8, 0]) {
+    const darker = picture(96, 48, 1.7, -0.6);
+    darker.v.forEach((v, i) => (darker.v[i] = 0.8 * v + off));
+    const exposed = shiftOf(picture(96, 48), darker);
+    expect(exposed.ok, `exposure ${off}`).toBe(true);
+    expect(Math.hypot(exposed.dx - 1.7, exposed.dy + 0.6), `exposure ${off}`).toBeLessThan(0.05);
+  }
+  // nor is what a move brings into the patch a change of light: a dark brow along the top edge, more of it in view
+  // after the move (balanced over the patch as it lay, this read 0.1–0.2 px off)
+  const brow = (dx: number, dy: number) => {
+    const g = picture(96, 48, dx, dy);
+    for (let y = 0; y < 48; y++) for (let x = 0; x < 96; x++) if (y - dy < 9 + 3 * Math.sin((x - dx) / 15)) g.v[y * 96 + x] -= 75;
+    return g;
+  };
+  for (const [dx, dy] of [[2, 6], [-4, -6], [5, 4]]) {
+    const r = shiftOf(brow(0, 0), brow(dx, dy));
+    expect(r.ok).toBe(true);
+    expect(Math.hypot(r.dx - dx, r.dy - dy), `brow ${dx}, ${dy}`).toBeLessThan(0.05);
+  }
+  // its likely error grows with the picture's grain (a dim room), so a grainy match is trusted less
+  const grainy = (noise: number) => shiftOf(picture(96, 48, 0, 0, noise, 1), picture(96, 48, 1, 1, noise, 2)).sd;
+  expect(grainy(30)).toBeGreaterThan(5 * grainy(3));
+  // an even wall has nothing to match on
+  expect(shiftOf({ w: 96, h: 48, v: new Float32Array(96 * 48).fill(90) }, { w: 96, h: 48, v: new Float32Array(96 * 48).fill(90) }).ok).toBe(false);
+});
+
+test('shiftOf: its likely error is the real one, white grain or blotchy; grain alone is no match', () => {
+  let seed = 100;
+  for (const blotch of [1, 4]) {
+    let [err, said, n] = [0, 0, 0];
+    for (let t = 0; t < 40; t++) {
+      const [dx, dy] = [((t * 7) % 9) / 3 - 1.3, ((t * 5) % 7) / 2.5 - 1.2]; // within ±1.4 px
+      const r = shiftOf(picture(64, 48, 0, 0, 10, ++seed, 0.35, blotch), picture(64, 48, dx, dy, 10, ++seed, 0.35, blotch)); // a dim room
+      if (!r.ok) continue;
+      n++;
+      err += (r.dx - dx) ** 2 + (r.dy - dy) ** 2;
+      said += r.sd ** 2;
+    }
+    expect(n).toBeGreaterThan(30);
+    expect(Math.sqrt(err / said)).toBeGreaterThan(0.6);
+    expect(Math.sqrt(err / said)).toBeLessThan(1.6);
+    // two pictures of grain alone: whatever lines up by chance is not a move
+    for (let t = 0; t < 40; t++) expect(shiftOf(picture(64, 48, 0, 0, 30, ++seed, 0, blotch), picture(64, 48, 0, 0, 30, ++seed, 0, blotch)).ok, `grain ${blotch}, ${t}`).toBe(false);
+  }
+});

@@ -192,6 +192,26 @@ test('steadyHead: tracking noise is averaged, a real turn follows within a few f
   const gap = steadyHead();
   at(gap, head(0, -40, 0), 0);
   expect(yaw(at(gap, head(0, -40, 20), 500))).toBeCloseTo(20, 5);
+  // the picture's own move (flow.ts) carries the eyes at once: a hand-held phone's shake, 8 px a frame back and forth,
+  // is followed to within 1 px; without it the glasses trail it by several
+  const [carried, trailing] = [steadyHead(), steadyHead()];
+  let [worst, lag] = [0, 0];
+  const shake = (i: number) => [0, 8, 16, 8][i % 4];
+  for (let i = 0; i < 30; i++) {
+    const dx = shake(i), raw = head(0, -40, 0), want = project(raw, MID, W, H).x + dx;
+    const a = carried(raw, eyes(raw, dx), W, H, i * 33, i ? { x: dx - shake(i - 1), y: 0, sd: 0.05 } : undefined);
+    worst = Math.max(worst, Math.abs(project(a, MID, W, H).x - want));
+    if (i > 10) lag = Math.max(lag, Math.abs(project(at(trailing, raw, i * 33, dx), MID, W, H).x - want));
+    else at(trailing, raw, i * 33, dx);
+  }
+  expect(worst).toBeLessThan(1);
+  expect(lag).toBeGreaterThan(3);
+  // a hand passing over the eyes of a still face moves the picture there, 4 px a frame; the glasses stay by the tracked
+  // eyes (within 5% of the eye span, 100 px here), where the move alone would take them 40 px away
+  const passed = steadyHead(), still = head(0, -40, 0), home = project(still, MID, W, H).x;
+  let strayed = 0;
+  for (let i = 0; i < 11; i++) strayed = Math.max(strayed, Math.abs(project(passed(still, eyes(still), W, H, i * 33, i ? { x: 4, y: 0, sd: 0.05 } : undefined), MID, W, H).x - home));
+  expect(strayed).toBeLessThanOrEqual(5);
 });
 
 test('skinTest and coverStart: a temple goes into a turban or cap, lies on a visible ear', () => {

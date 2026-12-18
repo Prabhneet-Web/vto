@@ -236,7 +236,19 @@ export const follow = (cutoffHz: number, dt: number) => 1 / (1 + 1 / (2 * Math.P
 // the glasses move 0.39% of the eye span a frame (was 1.31%) and wander 1.5% (was 3.6%); on the synthetic 88°/s turn
 // the turn trails as before (0.83°, was 0.85°) and the eyes 0.25 px more (3.58 px at 720p), less with the iPhone's
 // noise added (4.02 px, was 4.05).
-export const STEADY = { pinHz: 0.3, pinPerSpan: 40, turnHz: 0.3, turnPerDeg: 0.15, depthHz: 0.3, depthPerCm: 0.3, speedHz: 0.5 };
+// moveSds: the picture's own move (flow.ts) counts by half when it is this many times its likely error, in full well
+// over that, hardly at all under it (Dec 2026, "they keep dancing": on a hand-held phone the glasses trailed the face).
+// On a still selfie moved as a hand moves a phone, the glasses' eyes are 0.52% of the eye span off the face's (were
+// 0.93%; the worst frame 0.96%, was 3.50%); in a dim room's grain 0.62% (0.96%), where they shake 0.18% at rest
+// (0.10%: at 0 sds 0.29%, at 4 0.14% but a head's turn is then followed less closely). On real clips they move against
+// the face, frame to frame, by 0.41% on a hand-held selfie (was 1.55%), 0.03% on a talking head (0.22%) and 0.38% on a
+// 180° turn (0.52%). The benchmark, Lenskart's smoothing (its build's One-Euro settings on the same tracker output):
+// 0.66% on the moved selfie (worst frame 1.74%), 0.81% in the dim room, 1.75% on the hand-held one.
+// moveReach: how far (eye spans) the picture's move may take the glasses from the tracked eyes: a bound on a move that
+// is wrong and sure of itself. A hand passing over the eyes is not one (a covered eye's match is refused, flow.ts
+// SHARED; the glasses then go where the tracker's own points go, 20–30% of the eye span off, as before): on that clip
+// the bound changes nothing. It is there for what the clips don't show.
+export const STEADY = { pinHz: 0.3, pinPerSpan: 40, turnHz: 0.3, turnPerDeg: 0.15, depthHz: 0.3, depthPerCm: 0.3, speedHz: 0.5, moveSds: 3, moveReach: 0.05 };
 
 /**
  * The head, held steady: tracking noise is averaged out, real movement passes through. Pinned across the picture to
@@ -244,11 +256,14 @@ export const STEADY = { pinHz: 0.3, pinPerSpan: 40, turnHz: 0.3, turnPerDeg: 0.1
  * a speed-adaptive low-pass ("One Euro" filter) whose speed is averaged as a direction too (pixels across, the axis of
  * turn, nearer or farther): noise points every way and cancels out, a real move adds up and raises the cutoff within a
  * few frames. Taken as a size alone, noise read as movement (a still head "turned" at ~20°/s) and passed through.
- * Returns a function of (head matrix, points px, picture size, time in ms); a gap over 300 ms (face lost) starts afresh.
+ * Returns a function of (head matrix, points px, picture size, time in ms, the picture's own move at the eyes since the
+ * last frame, px: flow.ts); a gap over 300 ms (face lost) starts afresh. With that move the steady eyes go where the
+ * picture went, and the filter is left only what the points disagree with: their wander, which it averages out, and the
+ * move's own small errors, which it takes up slowly. A hand-held phone's shake no longer trails ("they keep dancing").
  */
 export function steadyHead(k = STEADY) {
   let last: { t: number; q: Quaternion; z: number; eyes: P; turn: Vector3; depth: number; drift: P } | undefined;
-  return (next: ArrayLike<number>, p: P[], w: number, h: number, t: number): number[] => {
+  return (next: ArrayLike<number>, p: P[], w: number, h: number, t: number, moved?: P & { sd: number }): number[] => {
     mB.fromArray(next).decompose(vB, qB, one);
     const seen = eyeMid(p);
     if (!last || t - last.t > 300 || t <= last.t) {
@@ -268,6 +283,15 @@ export function steadyHead(k = STEADY) {
     last.z += (vB.z - last.z) * follow(k.depthHz + k.depthPerCm * Math.abs(last.depth), dt);
     // eyes, eye spans/s
     const span = Math.hypot(p[33].x - p[263].x, p[33].y - p[263].y) || 1;
+    if (moved) {
+      // …as far as it can be told from its own error: all of a move well over moveSds times that, next to none of
+      // one under it (a still face in a dim room: the picture's grain alone "moves" it a little every frame)
+      const m4 = (moved.x ** 2 + moved.y ** 2) ** 2, f = m4 / (m4 + (k.moveSds * moved.sd) ** 4 || 1);
+      const to = { x: last.eyes.x + f * moved.x, y: last.eyes.y + f * moved.y };
+      // …and only where it keeps the glasses by the tracked eyes (moveReach), or brings them nearer
+      const off = (e: P) => Math.hypot(e.x - seen.x, e.y - seen.y);
+      if (off(to) <= Math.max(k.moveReach * span, off(last.eyes))) last.eyes = to;
+    }
     last.drift.x += ks * ((seen.x - last.eyes.x) / span / dt - last.drift.x);
     last.drift.y += ks * ((seen.y - last.eyes.y) / span / dt - last.drift.y);
     const kp = follow(k.pinHz + k.pinPerSpan * Math.hypot(last.drift.x, last.drift.y), dt);
