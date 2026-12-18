@@ -36,7 +36,10 @@ test('turned: only the far temple fades behind its hinge', async ({ page }) => {
     await page.goto('/c/primzee/?stats&delegate=CPU&sku=PRZ-G21-BLACK'); // stats: vtoView on window
     await page.locator('#photo-input').setInputFiles(`tests/fixtures/angle_${key}.jpg`);
     await page.locator('#prompt').waitFor({ state: 'hidden', timeout: 60_000 });
-    const got = await page.evaluate(() => (window as unknown as { vtoView: { farTemple: number[] } }).vtoView.farTemple);
+    // the frame's temples on (a slow machine loads the model after the face is found: CI, Dec 2026)
+    type View = { vtoView: { farTemple: number[]; templeEnds: unknown[] } };
+    await expect.poll(() => page.evaluate(() => (window as unknown as View).vtoView.templeEnds.length), { timeout: 60_000 }).toBe(2);
+    const got = await page.evaluate(() => (window as unknown as View).vtoView.farTemple);
     expect(got.map((v) => Math.round(v)), key).toEqual(far);
   }
 });
