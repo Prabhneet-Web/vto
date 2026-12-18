@@ -183,13 +183,22 @@ export function eyeMotion() {
     if (!p) return void (last = undefined);
     const eyes = eyeBoxes(p);
     if (!eyes.every((e) => e.scale < 8)) return void (last = undefined); // eyes under 5 px wide: nothing to cut
-    const all = [...eyes, ...(last ?? [])];
     // the cut: around this frame's and the last frame's boxes, at the finest of their scales
-    const [x0, y0] = [Math.min(...all.map((e) => e.box.x)) - 2, Math.min(...all.map((e) => e.box.y)) - 2];
-    const [x1, y1] = [Math.max(...all.map((e) => e.box.x + e.box.w)) + 2, Math.max(...all.map((e) => e.box.y + e.box.h)) + 2];
-    if (x0 < 0 || y0 < 0 || x1 > src.width || y1 > src.height) return void (last = undefined); // partly out of the picture
-    const k = Math.max(...all.map((e) => e.scale)), [w, h] = [Math.ceil((x1 - x0) * k), Math.ceil((y1 - y0) * k)];
-    if (ctx.canvas.width !== w || ctx.canvas.height !== h) [ctx.canvas.width, ctx.canvas.height] = [w, h];
+    const cutFor = (all: typeof eyes) => {
+      const [x0, y0] = [Math.min(...all.map((e) => e.box.x)) - 2, Math.min(...all.map((e) => e.box.y)) - 2];
+      const [x1, y1] = [Math.max(...all.map((e) => e.box.x + e.box.w)) + 2, Math.max(...all.map((e) => e.box.y + e.box.h)) + 2];
+      const k = Math.max(...all.map((e) => e.scale));
+      return { x0, y0, x1, y1, k, w: Math.ceil((x1 - x0) * k), h: Math.ceil((y1 - y0) * k) };
+    };
+    let c = cutFor([...eyes, ...(last ?? [])]);
+    // The eyes far from where they were, or another size altogether (another face found, a whip of the phone): nothing
+    // to match there, and no cut that size (two eyes side by side: about 150 × 55 px)
+    if (c.w * c.h > 60_000) (last = undefined), (c = cutFor(eyes));
+    const { x0, y0, k, w, h } = c;
+    if (x0 < 0 || y0 < 0 || c.x1 > src.width || c.y1 > src.height) return void (last = undefined); // partly out of the picture
+    // (only ever grown: the cut's size changes by a pixel on most frames, and each resize is a new canvas)
+    if (ctx.canvas.width < w) ctx.canvas.width = w;
+    if (ctx.canvas.height < h) ctx.canvas.height = h;
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(src, x0, y0, w / k, h / k, 0, 0, w, h);
     const cut = grey(ctx.getImageData(0, 0, w, h).data, w, h);
