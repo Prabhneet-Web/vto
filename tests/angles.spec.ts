@@ -33,7 +33,8 @@ test('glasses stay on the eyes at every angle', async ({ page }) => {
 test('turned: only the far temple fades behind its hinge', async ({ page }) => {
   const want: Record<string, number[]> = { '0_0_0': [0, 0], '30_0_0': [1, 0], '-30_0_0': [0, 1] };
   for (const [key, far] of Object.entries(want)) {
-    await page.goto('/c/primzee/?stats&delegate=CPU&sku=PRZ-G21-BLACK'); // stats: vtoView on window
+    // stats: vtoView on window. The demo's frame: a shop's own frames come with its Publish, and CI's build has none
+    await page.goto('/c/demo/?stats&delegate=CPU&sku=DEMO-RECT-54');
     await page.locator('#photo-input').setInputFiles(`tests/fixtures/angle_${key}.jpg`);
     await page.locator('#prompt').waitFor({ state: 'hidden', timeout: 60_000 });
     // the frame's temples on (a slow machine loads the model after the face is found: CI, Dec 2026)
