@@ -58,8 +58,8 @@ test('photo mode: glasses on an uploaded photo, shown unmirrored', async ({ page
   await page.goto('/?delegate=CPU');
   await page.locator('#photo-input').setInputFiles('tests/fixtures/portrait.jpg');
   await expect(page.getByRole('button', { name: 'Back to camera' })).toBeVisible();
+  await expect(page.locator('#canvas')).not.toHaveClass(/mirror/, { timeout: 30_000 }); // read and framed
   await expect(page.locator('#prompt')).toBeHidden({ timeout: 30_000 });
-  await expect(page.locator('#canvas')).not.toHaveClass(/mirror/);
   // Re-renders must keep working after the first one (the photo bitmap is freed): a tint changes the picture.
   const before = await page.locator('#canvas').screenshot();
   await page.getByRole('button', { name: 'Mirror' }).click();
@@ -80,6 +80,7 @@ test('photo mode: a landscape photo is shown around the face, big', async ({ pag
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/?stats&delegate=CPU');
   await page.locator('#photo-input').setInputFiles('tests/fixtures/landscape.jpg');
+  await expect(page.locator('#canvas')).toHaveClass(/whole/, { timeout: 30_000 }); // the photo framed (the prompt can still be hidden before it is read)
   await expect(page.locator('#prompt')).toBeHidden({ timeout: 30_000 });
   const box = (await page.locator('#canvas').boundingBox())!;
   const eyes = await page.evaluate(() => (window as unknown as { vtoView: { eyesDrawn: number[][] } }).vtoView.eyesDrawn);

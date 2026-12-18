@@ -127,8 +127,8 @@
     {
       "sku": "PRZ-G01-BLACK-SILVER",
       "name": "Black & Silver Browline",
-      "glb": "/frames/primzee/prz-g01-black-silver/v3.glb",
-      "poster": "/frames/primzee/prz-g01-black-silver/v3.png",
+      "glb": "/frames/primzee/prz-g01-black-silver/v4.glb",
+      "poster": "/frames/primzee/prz-g01-black-silver/v4.png",
       "size": {
         "lens": 52,
         "bridge": 20,
@@ -249,8 +249,8 @@
     {
       "sku": "PRZ-G14-BLACK",
       "name": "Glossy Black Rectangular Sunglasses",
-      "glb": "/frames/primzee/prz-g14-black/v4.glb",
-      "poster": "/frames/primzee/prz-g14-black/v4.png",
+      "glb": "/frames/primzee/prz-g14-black/v5.glb",
+      "poster": "/frames/primzee/prz-g14-black/v5.png",
       "size": {
         "lens": 56,
         "bridge": 17,
@@ -272,8 +272,8 @@
     {
       "sku": "PRZ-G04-BLACK",
       "name": "Glossy Black Rectangular",
-      "glb": "/frames/primzee/prz-g04-black/v4.glb",
-      "poster": "/frames/primzee/prz-g04-black/v4.png",
+      "glb": "/frames/primzee/prz-g04-black/v5.glb",
+      "poster": "/frames/primzee/prz-g04-black/v5.png",
       "size": {
         "lens": 55,
         "bridge": 17,
@@ -347,8 +347,8 @@
     {
       "sku": "PRZ-G13-BLACK",
       "name": "Glossy Black Wayfarer Sunglasses",
-      "glb": "/frames/primzee/prz-g13-black/v4.glb",
-      "poster": "/frames/primzee/prz-g13-black/v4.png",
+      "glb": "/frames/primzee/prz-g13-black/v5.glb",
+      "poster": "/frames/primzee/prz-g13-black/v5.png",
       "size": {
         "lens": 54,
         "bridge": 18,

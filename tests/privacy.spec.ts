@@ -75,3 +75,52 @@ test('page hidden: camera off; shown again: resumes with a single loop', async (
   expect(fps).toBeGreaterThan(5);
   expect(fps).toBeLessThanOrEqual(31); // a second loop would count every camera frame twice
 });
+
+// QA (Dec 2026): put in the background while the camera was starting (the model still loading), the camera came on in
+// the hidden page: visibilitychange had fired before there was a camera to stop. The start now checks.
+test('hidden while starting: the camera stops; shown again: it starts', async ({ page }) => {
+  await page.addInitScript(() => {
+    const streams: MediaStream[] = ((window as unknown as { streams: MediaStream[] }).streams = []);
+    const gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = (c) => gum(c).then((s) => (streams.push(s), s));
+  });
+  await page.goto('/?stats&delegate=CPU');
+  const setHidden = (hidden: boolean) =>
+    page.evaluate((h) => {
+      Object.defineProperty(document, 'hidden', { value: h, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+  await setHidden(true);
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  const states = () => page.evaluate(() => (window as unknown as { streams: MediaStream[] }).streams.map((s) => s.getTracks()[0].readyState));
+  await expect.poll(states, { timeout: 60_000 }).toEqual(['ended']); // opened, then stopped: nothing runs unseen
+  await expect.poll(() => page.evaluate(() => document.body.dataset.mode), { timeout: 60_000 }).toBe('off');
+  await setHidden(false);
+  await expect(page.locator('#stats')).toContainText('fps', { timeout: 60_000 });
+});
+
+test('hidden while the face model loads: the camera stops at once; shown again, it comes back', async ({ page }) => {
+  await page.addInitScript(() => {
+    const streams: MediaStream[] = ((window as unknown as { streams: MediaStream[] }).streams = []);
+    const gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = (c) => gum(c).then((s) => (streams.push(s), s));
+  });
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await page.route('**/face_landmarker.task', async (route) => (await held, route.continue())); // a slow connection
+  await page.goto('/?stats&delegate=CPU');
+  const setHidden = (hidden: boolean) =>
+    page.evaluate((h) => {
+      Object.defineProperty(document, 'hidden', { value: h, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+  const states = () => page.evaluate(() => (window as unknown as { streams: MediaStream[] }).streams.map((s) => s.getTracks()[0].readyState));
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  await expect.poll(states, { timeout: 30_000 }).toEqual(['live']); // the camera is on, the model still coming
+  await setHidden(true);
+  await expect.poll(states, { timeout: 5_000 }).toEqual(['ended']); // off now, not when the model arrives
+  await setHidden(false);
+  release();
+  await expect(page.locator('#stats')).toContainText('fps', { timeout: 60_000 });
+  expect((await states()).at(-1)).toBe('live');
+});

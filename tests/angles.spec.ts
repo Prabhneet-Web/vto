@@ -25,3 +25,22 @@ test('glasses stay on the eyes at every angle', async ({ page }) => {
   }
   expect(off).toEqual([]);
 });
+
+// QA (Dec 2026): on the head-turn clip (a face with no sides), a thick far temple ran through the far lens and ended in
+// a square cut over the background, as nothing hid it there. The far temple now fades out behind its hinge (scene.ts
+// uFar): only the far one, from a 10° turn. On these stills the far side is the wearer's left at +30°, right at −30°
+// (the head itself hides the bar here, so the side chosen is what is checked).
+test('turned: only the far temple fades behind its hinge', async ({ page }) => {
+  const want: Record<string, number[]> = { '0_0_0': [0, 0], '30_0_0': [1, 0], '-30_0_0': [0, 1] };
+  for (const [key, far] of Object.entries(want)) {
+    // stats: vtoView on window. The demo's frame: a shop's own frames come with its Publish, and CI's build has none
+    await page.goto('/c/demo/?stats&delegate=CPU&sku=DEMO-RECT-54');
+    await page.locator('#photo-input').setInputFiles(`tests/fixtures/angle_${key}.jpg`);
+    await page.locator('#prompt').waitFor({ state: 'hidden', timeout: 60_000 });
+    // the frame's temples on (a slow machine loads the model after the face is found: CI, Dec 2026)
+    type View = { vtoView: { farTemple: number[]; templeEnds: unknown[] } };
+    await expect.poll(() => page.evaluate(() => (window as unknown as View).vtoView.templeEnds.length), { timeout: 60_000 }).toBe(2);
+    const got = await page.evaluate(() => (window as unknown as View).vtoView.farTemple);
+    expect(got.map((v) => Math.round(v)), key).toEqual(far);
+  }
+});

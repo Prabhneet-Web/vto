@@ -56,6 +56,7 @@ const facingCamera = (m: Matrix) => {
 const yawOf = (m: Matrix) => Math.atan2(m[8], m[10]);
 const toPx = (pts: NormalizedLandmark[], w: number, h: number) => pts.map((p) => ({ x: p.x * w, y: p.y * h }));
 
+const sameSku = (a: string, b: string) => a.toLowerCase() === b.toLowerCase(); // shops type SKUs in either case (QA, Dec 2026)
 const say = (text = '') => {
   $('prompt').textContent = text;
   $('prompt').hidden = !text;
@@ -186,8 +187,8 @@ const sellsGlasses = () => catalog.then((c) => c.frames.length > 0);
 const opensOnGlasses = () =>
   catalog.then((c) => {
     const sku = params.get('sku');
-    const known = sku && [...c.frames, ...(c.contacts ?? []), ...(c.lashes ?? [])].some((p) => p.sku === sku);
-    return known ? c.frames.some((f) => f.sku === sku) : c.frames.length > 0;
+    const known = sku && [...c.frames, ...(c.contacts ?? []), ...(c.lashes ?? [])].some((p) => sameSku(p.sku, sku));
+    return known ? c.frames.some((f) => sameSku(f.sku, sku)) : c.frames.length > 0;
   });
 let hairPromise: Promise<ImageSegmenter> | undefined;
 let hair: ImageSegmenter | undefined;
@@ -345,11 +346,12 @@ async function selectProduct(sku: string) {
   const c = await catalog;
   const contacts = c.contacts ?? [];
   const lashes = c.lashes ?? [];
-  const asLash = lashes.find((l) => l.sku === sku);
+  const asLash = lashes.find((l) => sameSku(l.sku, sku));
   if (asLash) return wearLash(asLash);
-  contact = contacts.find((l) => l.sku === sku);
-  frame = contact ? undefined : c.frames.find((f) => f.sku === sku);
+  contact = contacts.find((l) => sameSku(l.sku, sku));
+  frame = contact ? undefined : c.frames.find((f) => sameSku(f.sku, sku));
   if (!frame && !contact) {
+    console.warn(`${sku}: not in this catalogue; showing the first product`); // the shop's own SKU typed wrong (QA, Dec 2026)
     if (!c.frames.length && lashes.length) return wearLash(lashes[0]); // as on opening: frames, else lashes, else lenses
     [frame, contact] = [c.frames[0], c.frames[0] ? undefined : contacts[0]];
   }
@@ -445,7 +447,7 @@ function showTab(kind: Kind) {
     $('intensity').hidden = !contact || kind !== 'contact';
     $('rx').hidden = !frame || kind !== 'frame';
     $<HTMLButtonElement>('cart').disabled = (kind === 'lash' && !lash) || (kind === 'contact' && !contact);
-    const worn = [(frame ?? contact)?.name, lash && `${lash.name} lashes`].filter(Boolean).join(' and ');
+    const worn = [(frame ?? contact)?.name, lash && (/lash/i.test(lash.name) ? lash.name : `${lash.name} lashes`)].filter(Boolean).join(' and ');
     canvas.setAttribute('aria-label', `Camera view, wearing ${worn || 'nothing'}`);
     centreChosen(mode === 'off' ? 'instant' : 'smooth');
   });
@@ -521,7 +523,9 @@ async function startCamera() {
       audio: false,
       video: { facingMode: 'user', width: { ideal: width }, height: { ideal: height }, resizeMode: 'none' } as MediaTrackConstraints,
     });
-    await video.play();
+    // stopped meanwhile (the page was hidden: visibilitychange): no error, startLive takes it from there
+    await video.play().catch((e) => { if (video.srcObject) throw e; });
+    if (!video.srcObject) return;
     asked = `${width}×${height}`;
     if (video.videoHeight > video.videoWidth === portrait) break;
   }
@@ -565,6 +569,8 @@ function stopCamera() {
   video.srcObject = null;
 }
 
+let resumeOnShow = false; // the camera stopped as the page was hidden comes back when shown (visibilitychange)
+let starting = false; // startLive is waiting for the camera, the face model or the catalogue: it finishes the job
 async function startLive() {
   $('consent').hidden = $('message').hidden = true;
   view.forgetCoverings();
@@ -574,10 +580,13 @@ async function startLive() {
     // "Starting the camera…" read as stuck: say what it's waiting for.
     let loaded = false;
     const tracking = getTracker().then(() => (loaded = true));
-    await Promise.all([startCamera().then(() => loaded || say('Getting the try-on ready (first time only)…')), tracking, catalog]);
+    starting = true;
+    // (a camera that comes on in a hidden page goes off at once; hidden later, visibilitychange stops it)
+    await Promise.all([startCamera().then(() => (document.hidden ? stopCamera() : loaded || say('Getting the try-on ready (first time only)…'))), tracking, catalog]);
     await tracker.setOptions({ runningMode: 'VIDEO' });
     await Promise.all([hair, person].map((s) => s?.setOptions({ runningMode: 'VIDEO' }))); // back from a photo
   } catch (e) {
+    starting = false;
     const name = (e as Error).name;
     if (name === 'NotAllowedError') return fail('Camera access was blocked. Allow the camera in your browser settings, or use a photo instead.', true);
     if (name === 'NotFoundError' || name === 'NotReadableError') return fail('No camera is available. You can use a photo instead.', true);
@@ -585,6 +594,17 @@ async function startLive() {
     // Usually the 6 MB tracker download failing on a weak connection: getTracker() starts over on the next try.
     return fail("The try-on couldn't start. Check your connection and try again.", false, ['Try again', () => startLive()]);
   }
+  starting = false;
+  // Put in the background while starting (the face model can take ~35 s on a slow connection): the camera must not run
+  // in a hidden page, so it was stopped, and comes on when the page is shown again; shown again already, now (QA and
+  // review, Dec 2026).
+  if (document.hidden) {
+    stopCamera();
+    setMode('off');
+    resumeOnShow = true;
+    return;
+  }
+  if (!video.srcObject) return startLive();
   // Glasses' hair and person models, for a frame worn now: usually the load already made (consent screen, or when it was
   // chosen); if that failed (no connection then), now.
   if (frame) getHair().catch(() => {});
@@ -1044,13 +1064,13 @@ canvas.addEventListener('webglcontextlost', (e) => {
 });
 
 // Camera off whenever the page is hidden; back on when it returns.
-let resumeOnShow = false;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && (mode === 'live' || mode === 'turn')) {
     stopCamera();
     setMode('off');
     resumeOnShow = true;
-  } else if (!document.hidden && resumeOnShow) {
+  } else if (document.hidden && starting) stopCamera();
+  else if (!document.hidden && resumeOnShow) {
     resumeOnShow = false;
     startLive();
   }

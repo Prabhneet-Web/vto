@@ -3,7 +3,9 @@ import { expect, test } from '@playwright/test';
 // Metal reads as its colour, not olive: an even grey room mirrored in gold came out a dark khaki next to its product
 // photo (Dec 2026: L* 61, hue 60), and a dark studio room did too once the rims were rounded, as a wire is mostly
 // flank and flanks mirror the room (L* 61, hue 91). The product tent (scene.ts studio) with the metal's measured
-// colour gives L* 65, hue 91. The frame's pixels are those "Hold to compare" changes; their median colour in CIE Lab.
+// colour gave L* 65, hue 91: lemon next to the shop's listing photo, which is a deeper amber gold (QA, Dec 2026); a
+// warmer gold (scene.ts METALS) in a warm room gives hue 75. The frame's pixels are those "Hold to compare" changes;
+// their median colour in CIE Lab.
 test.use({ viewport: { width: 402, height: 874 } });
 
 test('gold frames look gold on the face, not olive', async ({ page }) => {
@@ -41,6 +43,6 @@ test('gold frames look gold on the face, not olive', async ({ page }) => {
   }, [worn, bare]);
   console.log({ L, hue });
   expect(L).toBeGreaterThan(62);
-  expect(hue).toBeGreaterThan(70); // gold, not orange…
-  expect(hue).toBeLessThan(95); // …nor green-yellow
+  expect(hue).toBeGreaterThan(65); // gold, not orange…
+  expect(hue).toBeLessThan(85); // …nor lemon (hue 88–91 read as yellow paint on a face: QA, Dec 2026)
 });
