@@ -599,8 +599,12 @@ if (!metal && !browline) {
   for (let i = 0; i < w * h; i += 5) if (solid[i]) own.push(i);
   const lum = own.map((i) => 0.2126 * lin(tex[i * 4]) + 0.7152 * lin(tex[i * 4 + 1]) + 0.0722 * lin(tex[i * 4 + 2])).sort((a, b) => a - b);
   const spread = lum[Math.floor(lum.length * 0.9)] - lum[Math.floor(lum.length * 0.1)];
-  if (spread < 0.06) flatColour = [0, 1, 2].map((k) => lin(median(own.map((i) => tex[i * 4 + k]))));
-  console.log(`acetate: brightness spread ${spread.toFixed(3)} → ${flatColour ? 'one colour' : 'the photo'}`);
+  // A dark grey front (glossy black) is plain too: its spread is the studio's highlights, which, lit again on a face,
+  // read as a grey mottle (G20 measured L* 55 on the head shot, a mid-grey, for a black frame).
+  const mid = [0, 1, 2].map((k) => lin(median(own.map((i) => tex[i * 4 + k]))));
+  const midLum = 0.2126 * mid[0] + 0.7152 * mid[1] + 0.0722 * mid[2], chroma = (Math.max(...mid) - Math.min(...mid)) / Math.max(...mid, 1e-6);
+  if (spread < 0.06 || (midLum < 0.08 && chroma < 0.2)) flatColour = mid;
+  console.log(`acetate: brightness spread ${spread.toFixed(3)}, middle ${midLum.toFixed(3)} chroma ${chroma.toFixed(2)} → ${flatColour ? 'one colour' : 'the photo'}`);
 }
 // …and the frame's colours spread into the background along its edge (no white fringe).
 let edge = Uint8Array.from(solid);

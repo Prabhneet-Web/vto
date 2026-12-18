@@ -43,11 +43,11 @@ const CLOSING = [0.04, 0.17];
 const OPEN_EYE = 0.3, NARROW_OPEN = 0.18;
 /** An eye's openness as an eye that opens OPEN_EYE wide would read it (wide: its own open; wider eyes unchanged). */
 export const ownOpen = (open: number, wide: number) => open * Math.max(1, OPEN_EYE / Math.max(NARROW_OPEN, wide));
-const OUTER_UP_DEG = 12; // the flare past the outer corner: up from the eye's corner-to-corner line
+const OUTER_UP_DEG = 35; // the flare past the outer corner: up from the eye's corner-to-corner line (12 lay it flat along the lid, a winged liner; the brand's close-ups sweep up at ~35°)
 // The lid wraps round the eyeball: hairs leave it facing inwards at the inner corner and outwards at the outer one
 // (degrees from straight ahead, at the band's ends), so from the front they fan out like real lashes.
 const WRAP_DEG = [20, 45];
-const SHADOW = 0.22; // darkening of the eye right under the lash line
+const SHADOW = 0.12; // darkening of the eye right under the lash line (0.22 drew the roots as a liner line)
 const SHADOW_EYE = 0.08; // its depth, as a share of the eye's width
 // An eye turned this far away (degrees, as the head's matrix reads the turn) starts to fade, and is gone. On the angle
 // test photos the matrix reads ~3/4 of the true turn (30° → 26°, 45° → 34°). Before the nose hid the far eye's lashes
@@ -271,13 +271,18 @@ const picture = /* glsl */ `
     vec3 p = vec3(px, 1.0);
     return clamp(dot(uNose, p) + 0.5, 0.0, 1.0) * clamp(dot(uEdge, p) + 0.5, 0.0, 1.0) * uOpacity;
   }
-  // The light on this face: the lid's brightest skin against a well-lit 0.7. Never brighter than the photo: the
-  // studio's highlights must not glow in a dim room, and lifted blacks read as a sticker.
+  // The light on this face: the lid's brightest skin against a well-lit 0.55 (a lid sits under the brow: 0.5–0.6 in
+  // an ordinary room, 0.7 only in a studio, which dimmed every lash). Never brighter than the photo: the studio's
+  // highlights must not glow in a dim room, and lifted blacks read as a sticker.
   float lit() {
     float skin = 0.0;
     for (int i = 0; i < 3; i++) skin = max(skin, luma(picture(uSkin[i])));
-    return clamp(skin / 0.7, 0.2, 1.0);
+    return clamp(skin / 0.55, 0.3, 1.0);
   }
+  // Hairs are blended in sRGB values, a camera in light: a black hair over half a pixel leaves half the light, which
+  // is 73% of the skin's sRGB value, not 50%. Blended as is, every thin hair drew ~1.6× too heavy and the fan as ink.
+  // So a cover becomes the share of the sRGB value it takes.
+  float ink(float cover) { return 1.0 - pow(1.0 - cover, 0.4545); }
   // Glare on glasses: it lies over all behind them, lifting the darkest things there: the pupil (under ${GLARE_BLACK} on
   // every test face without it) and the lid's edge along the lash line. Hairs behind it get as much, read at their
   // root: drawn black over it, they sat on the glasses like a sticker; read at the pupil alone, a window's reflection
@@ -345,6 +350,7 @@ const ribbonFragment = /* glsl */ `
     float along = smoothstep(uBand.x, uBand.x + 0.04, vStrip.x) * (1.0 - smoothstep(uBand.y - 0.04, uBand.y, vStrip.x));
     float own = smoothstep(0.02, 0.08, luma(fill) - luma(c)) * along * smoothstep(0.0, 0.06, vStrip.y) *
       (1.0 - smoothstep(0.7 * uOwnV, uOwnV, vStrip.y));
+    missed.a = ink(missed.a);
     float a = 1.0 - (1.0 - own) * (1.0 - missed.a);
     gl_FragColor = vec4((behind(missed.rgb * lit(), vRoot) * missed.a + fill * own * (1.0 - missed.a)) / max(a, 1e-4), a * seen(vPx));
   }`;
@@ -408,7 +414,7 @@ const strandFragment = /* glsl */ `
       d += abs(luma(picture(s + vec2(1.0, 0.0))) - c) + abs(luma(picture(s + vec2(0.0, 1.0))) - c);
     }
     float noise = fract(sin(dot(floor(vPx) + uSeed, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-    gl_FragColor = vec4(behind(vRgb * lit(), vRoot) + 2.0 * min(0.06, uGrain * d / 6.0) * noise, cover * seen(vPx));
+    gl_FragColor = vec4(behind(vRgb * lit(), vRoot) + 2.0 * min(0.06, uGrain * d / 6.0) * noise, ink(cover) * seen(vPx));
   }`;
 
 /** A strip photo's hairs (strandsFrom), traced by a worker (trace.worker.ts): the live picture goes on meanwhile. Here

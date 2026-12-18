@@ -95,19 +95,33 @@ const fragmentShader = /* glsl */ `
       around = max(around, dot(picture(p), vec3(0.299, 0.587, 0.114)));
     }
     float lit = clamp(around / 0.8, 0.1, 1.15);
+    // The iris's own brightness (8 points at 0.6 of its radius: inside it, outside the pupil). The lens's pigment is
+    // shaded by the eye under it relative to that: the pupil, the dark limbal rim and the crypts show through the
+    // print as they do through a real lens, and a dark iris no longer dims the whole lens by itself.
+    float irisL = 0.0;
+    for (int i = 0; i < 8; i++) {
+      float a = float(i) * 0.785398 + 0.3927;
+      vec2 p = uCenterPx + (uAxis * cos(a) * uRadii.x + vec2(-uAxis.y, uAxis.x) * sin(a) * uRadii.y) * 0.6;
+      irisL += dot(picture(p), vec3(0.299, 0.587, 0.114)) / 8.0;
+    }
+    float r = length(lensUv - 0.5) * 2.0;
+    float under = light / max(irisL, 0.02);
+    // The wearer's pupil: much darker than the iris, near the centre. It dilates past the print's clear middle in a
+    // dim room; drawn over, the lens read as a sticker.
+    lens.a *= 1.0 - (1.0 - smoothstep(0.45, 0.7, under)) * (1.0 - smoothstep(0.4, 0.55, r));
     // The white of the eye: nearly as bright as the brightest point around the iris, and nearly colourless. The lens's
     // outer band stays off it: looking sideways, MediaPipe's iris circle reaches ~1 mm onto the white, and pale lens
     // dots there showed as a crescent beside the iris. The iris itself (even a light grey one) is far darker.
     float chroma = max(max(eye.r, eye.g), eye.b) - min(min(eye.r, eye.g), eye.b);
     float white = smoothstep(0.72, 0.9, light / max(around, 0.05)) * (1.0 - smoothstep(0.1, 0.22, chroma));
-    lens.a *= 1.0 - white * smoothstep(0.7, 0.92, length(lensUv - 0.5) * 2.0);
+    lens.a *= 1.0 - white * smoothstep(0.7, 0.92, r);
     // Under the lids: the lens fades out over the last 2 screen pixels before the lid margin (vInside is 0 on it and
     // linear within each triangle, so value / gradient = distance in pixels), not cut off along a jagged line.
     lens.a *= smoothstep(0.0, 2.0, vInside / max(fwidth(vInside), 1e-5));
     // Shut eyes: the lid contour still leaves a 1–5 px slit along the lashes (0.01–0.05 of the eye's width on real
     // blink footage; an open eye is 0.2–0.3, a half-shut or downcast one 0.09 and up, where the lens must still show).
-    vec3 color = mix(eye, lens.rgb * lit * (0.75 + 0.5 * light), lens.a * uOpacity * smoothstep(0.05, 0.1, uOpen));
-    color = max(color, smoothstep(0.75, 0.95, light) * eye); // keep the catchlights
+    vec3 color = mix(eye, lens.rgb * lit * (0.75 + 0.5 * irisL) * clamp(under, 0.5, 1.2), lens.a * uOpacity * smoothstep(0.05, 0.1, uOpen));
+    color = max(color, smoothstep(0.65, 0.92, light) * eye); // keep the catchlights (a window's reflection is often no brighter than 0.7)
     gl_FragColor = vec4(color, 1.0);
   }`;
 

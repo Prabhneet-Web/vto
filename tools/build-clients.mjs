@@ -138,6 +138,13 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
     if (!frame) console.warn(`${at}: frame ${f.sku} left out: its model is withdrawn (tools/frame-library.mjs)`);
     return frame;
   };
+  // Each lash style on one of the shop's imported strips, which brings its shape and its button's picture. Found by
+  // folder, as a frame's model is (frame-library.mjs): a strip rebuilt since the shop published (v2) takes over.
+  const folderOf = (t) => String(t).replace(/\/v\d+\.\w+$/, '');
+  const onStrip = (l) => {
+    const strip = lashStrips.find((s) => folderOf(s.texture) === folderOf(l.texture));
+    return { ...strip, sku: l.sku, name: l.name, texture: strip?.texture ?? l.texture };
+  };
   if (fetched) {
     // Everything below is checked as strictly as a hand-written file, plus the shapes.
     try {
@@ -156,8 +163,7 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
       const shaped = Number.isInteger(body?.version) && listOf(body.contacts) && listOf(body.lashes ?? []) && listOf(body.frames ?? []);
       if (!shaped) throw new Error('expected {version, contacts: [{sku, name, texture, opacity, group?}, …], lashes?: [{sku, name, texture}, …], frames?: [{sku, name, texture}, …]}');
       c.contacts = body.contacts;
-      // Each lash style on one of the shop's imported strips, which brings its shape and its button's picture.
-      c.lashes = (body.lashes ?? []).map((l) => ({ ...lashStrips.find((s) => s.texture === l.texture), sku: l.sku, name: l.name, texture: l.texture }));
+      c.lashes = (body.lashes ?? []).map(onStrip);
       c.frames = (body.frames ?? []).map((f) => onLibrary(f, f.texture)).filter(Boolean); // texture: the frame's model
       c.contactsVersion = body.version; // the shop's admin compares it with what it published, to say "live"
     } catch (e) {
@@ -168,7 +174,7 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
         try {
           const live = await lensList(`${LIVE}/c/${id}/catalog.json`);
           c.contacts = Array.isArray(live.contacts) ? live.contacts : [];
-          c.lashes = Array.isArray(live.lashes) ? live.lashes : [];
+          c.lashes = Array.isArray(live.lashes) ? live.lashes.map(onStrip) : [];
           c.frames = Array.isArray(live.frames) ? live.frames.map((f) => onLibrary(f, f.glb)).filter(Boolean) : [];
           if (Number.isInteger(live.contactsVersion)) c.contactsVersion = live.contactsVersion;
           console.warn(`${why}. Keeping the ${c.contacts.length} lenses live at ${LIVE}.`);

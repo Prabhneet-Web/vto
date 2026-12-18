@@ -168,10 +168,11 @@ async function straighten({ b64, strip }) {
   const solid = [[], [], []];
   for (let i = 0; i < d.length; i += 4 * 7) if (d[i + 3] > 250) for (let k = 0; k < 3; k++) solid[k].push(d[i + k]);
   const hair = solid.map((v) => v.sort((a, b) => a - b)[v.length >> 1] ?? 20);
-  // A lash photographed grey (Russian Volume: its hairs' median 102 of 765, the others 19–45) is darkened to the
-  // others' black, shine and all, or it is drawn grey on every face.
+  // A lash photographed grey (Russian Volume: its hairs' median 102 of 765, the others 19–45) is darkened to a worn
+  // lash's black, shine and all, or it is drawn grey on every face. Worn, a black lash's hairs read 20–35 of 255 in
+  // the brand's eye close-ups (light on the hair's gloss): a median of 80 of 765. At 45, every lash drew as ink.
   // ponytail: lashes are black; a brand's brown lashes need a colour column in the CSV to skip this.
-  const dim = Math.min(1, 45 / (hair[0] + hair[1] + hair[2] || 1));
+  const dim = Math.min(1, 80 / (hair[0] + hair[1] + hair[2] || 1));
   if (dim < 1) {
     for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) d[i + k] *= dim;
     for (let k = 0; k < 3; k++) hair[k] *= dim;
