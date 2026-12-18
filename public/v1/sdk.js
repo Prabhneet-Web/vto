@@ -19,6 +19,7 @@
   let skus = new Set();
   /** @type {HTMLDialogElement | undefined} */
   let overlay;
+  /** @type {Promise<void> | undefined} */ let closing; // a close() whose history entry is still being dropped
   /** @type {Element | null} */
   let opener = null;
   /** @type {HTMLIFrameElement | undefined} */
@@ -97,6 +98,7 @@
 
   /** @param {string} sku @param {string} [only] a filtered list, SKUs split by spaces: the try-on shows just those */
   function open(sku, only) {
+    if (closing) return void closing.then(() => open(sku, only)); // VTO.close(); VTO.open(sku) in one go: the entry is still going
     if (overlay) return send('vto:setFrame', { sku });
     opener = document.activeElement;
     // A modal <dialog> sits above everything on the page (top layer: no z-index fights with chat widgets),
@@ -145,10 +147,10 @@
     document.documentElement.style.overflow = overflow;
     if (opener instanceof HTMLElement) opener.focus(); // back to the "Try on" button
     if (!wasOpen || !history.state?.vto) return Promise.resolve(); // closed by Back: its entry is already gone
-    return new Promise((resolve) => {
-      addEventListener('popstate', () => resolve(), { once: true });
+    return (closing = new Promise((resolve) => {
+      addEventListener('popstate', () => ((closing = undefined), resolve()), { once: true });
       history.back(); // closed any other way: drop its entry, so the next Back leaves the page as expected
-    });
+    }));
   }
 
   addEventListener('popstate', () => {
@@ -163,6 +165,7 @@
   /** @type {object[]} */ let queue = [];
   /** @param {string} type @param {Record<string, unknown>} [data] */
   function send(type, data = {}) {
+    if (closing) return void closing.then(() => send(type, data)); // after the open() waiting on the same close
     const message = { v: 1, type, ...data };
     if (ready) frame?.contentWindow?.postMessage(message, base);
     else if (frame) queue.push(message);

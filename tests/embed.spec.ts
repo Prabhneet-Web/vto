@@ -67,7 +67,8 @@ test('Back closes the try-on and stays on the page; after X, Back leaves the pag
 
 // Owner, Dec 2026: filters on the shop's list didn't reach the try-on, which still showed every frame, lens and lash.
 test('from a filtered list, the try-on shows only that list', async ({ page }) => {
-  const filtered = shop.replace('<div class="card">', '<div class="card" data-vto-only="DEMO-OVAL-52 DEMO-ROUND-49">');
+  // (one SKU in lower case: shops type them either way; it was dropped: review, Dec 2026)
+  const filtered = shop.replace('<div class="card">', '<div class="card" data-vto-only="DEMO-OVAL-52 demo-round-49">');
   await page.route('https://shop.example/**', (route) => route.fulfill({ contentType: 'text/html', body: filtered }));
   await page.goto(`https://shop.example/client-site.html?vto=${VTO}`);
   await page.locator('[data-vto-sku="DEMO-OVAL-52"]').click();
@@ -104,4 +105,28 @@ test('the SDK added twice opens one try-on; a site not on the list shows no butt
   await page.goto(`https://other.example/client-site.html?vto=${VTO}`);
   await expect.poll(() => warnings.join(' ')).toContain('https://other.example is not on this client');
   await expect(page.locator('[data-vto-sku="DEMO-OVAL-52"]')).toBeHidden();
+});
+
+// QA (Dec 2026): VTO.close() followed at once by VTO.open(other), a shop's "try another" button, left nothing open and
+// fired a stray vto:close: open() ran while close() was still dropping its history entry, and that entry's popstate
+// then closed the new try-on. open() now waits for a pending close().
+test('close then open at once reopens on the other product, with no stray vto:close', async ({ page }) => {
+  await page.route('https://shop.example/**', (route) => route.fulfill({ contentType: 'text/html', body: shop }));
+  await page.goto(`https://shop.example/client-site.html?vto=${VTO}`);
+  await page.locator('[data-vto-sku="DEMO-OVAL-52"]').click();
+  await page.frameLocator('iframe[title="Virtual try-on"]').getByRole('button', { name: 'Start camera' }).waitFor({ timeout: 60_000 });
+  const closes = await page.evaluate(async () => {
+    let n = 0;
+    addEventListener('vto:close', () => n++);
+    const VTO = (window as unknown as { VTO: { close(): Promise<void>; open(sku: string): void; setRx(sph: number): void } }).VTO;
+    VTO.close();
+    VTO.open('DEMO-RECT-54');
+    VTO.setRx(-3); // a shop passes the shopper's prescription on straight away (review, Dec 2026: it was dropped)
+    await new Promise((r) => setTimeout(r, 1500));
+    return n;
+  });
+  expect(closes).toBe(0);
+  await expect(page.locator('iframe[title="Virtual try-on"]')).toHaveAttribute('src', /sku=DEMO-RECT-54/);
+  expect(await page.evaluate(() => !!history.state?.vto)).toBe(true); // and Back will close it, not leave the page
+  await expect(page.frameLocator('iframe[title="Virtual try-on"]').locator('#rx')).toHaveValue('-3', { timeout: 60_000 });
 });

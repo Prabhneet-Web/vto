@@ -101,7 +101,7 @@ function softRoom() {
 // everything alike (gold read as yellow paint, black as charcoal: owner's iPhone, Dec 2026), and a dark room (0.02 to
 // 0.3) turned a rounded gold wire olive, as most of a wire is flank. Black stays black in a bright tent: acetate
 // mirrors 4%. Built here, nothing to download. Lenses keep the soft room: a strip mirrored across a lens is a white bar.
-const STUDIO = { cyc: 0.8, room: 0.6, floor: 0.5, side: 0.6, strip: 4 }; // calibration knobs
+const STUDIO = { cyc: 0.8, room: 0.6, floor: 0.5, side: 0.6, strip: 4, warm: [0.93, 0.82] }; // calibration knobs (warm: the room's green and blue against its red)
 function studio() {
   const geo = new THREE.SphereGeometry(10, 128, 64);
   const pos = geo.getAttribute('position');
@@ -114,7 +114,9 @@ function studio() {
     l += STUDIO.side * soft(Math.abs(Math.abs(az) - Math.PI / 2), 0.6, 0.25) * soft(Math.abs(el), 0.5, 0.2); // ±X: a little
     l += STUDIO.cyc * soft(Math.abs(az), 1.05, 0.3) * soft(el, 0.21, 0.12) * soft(-el, 0.44, 0.15); // the cyc, the body tone: az ±60°, el −25°…+12° (a flat front, tilted 8°, mirrors el −16°)
     l += STUDIO.strip * soft(Math.abs(az), 0.87, 0.07) * soft(Math.abs(el - 0.81), 0.15, 0.07); // a strip softbox above the camera, el 38°…55°, az ±50°: the white crown on a rim's upper flank (wider, it greyed a black brow)
-    colors.push(l, l, l);
+    // A warm room (tungsten, daylight through curtains: what the shop's own photos are lit by). A thin gold wire is
+    // mostly flank, and flanks mirror the walls: in a white tent it read lemon (hue 91; the shop photo 60).
+    colors.push(l, l * STUDIO.warm[0], l * STUDIO.warm[1]);
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   const room = new THREE.Scene();
@@ -371,6 +373,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   const templeUniforms = {
     uHeadInv: { value: new THREE.Matrix4() },
     uEarCut: { value: new THREE.Vector2(EAR_Z - TIP_KEPT, EAR_Z - TIP_KEPT) }, // head-space depth where a temple's tip fades out (fitArm)
+    uFar: { value: new THREE.Vector2() }, // 1 for the temple on the far side of a turned head (setHead): it fades out behind its hinge, as the occluder head seldom matches a real cheek there (a bar through the far lens, cut flat in mid-air: QA, Dec 2026)
     uBend: { value: new THREE.Vector2() }, // how far each temple's bend moved towards its hinge (fitArm), temple units
     uHair: { value: hairTex },
     uHairOn: { value: new THREE.Vector2() }, // wearer's left, right
@@ -392,7 +395,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   };
   /** Measured metal colours (physicallybased.info, CC0). A frame sold as "silver" is plated steel, not sterling: the
    * shop's silver photos read mid-grey with white edges. Rose gold: between gold and copper. */
-  const METALS: Record<string, [number, number, number]> = { gold: [1, 0.773, 0.307], 'rose-gold': [0.94, 0.62, 0.48], silver: [0.45, 0.45, 0.47], gunmetal: [0.3, 0.3, 0.32] };
+  const METALS: Record<string, [number, number, number]> = { gold: [1, 0.58, 0.2], 'rose-gold': [0.94, 0.62, 0.48], silver: [0.45, 0.45, 0.47], gunmetal: [0.3, 0.3, 0.32] };
   /** A metal part built from a shop photo (tools/photo-to-frame.mjs) wears the photo as its colour: the studio's
    * reflections, dark stripes and noise baked in, so it can't shine like metal. It is drawn as plain polished metal
    * of the metal's own colour instead. Which metal: the colour in the model's folder name (prz-g26-rose-gold), else
@@ -468,7 +471,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
         )
         .replace(
           '#include <common>',
-          '#include <common>\nuniform float uHairZ, uSide;\nuniform sampler2D uHair;\nuniform vec2 uEarCut, uHairOn, uCoverZ;\nuniform mat4 uHairClip;\nvarying vec3 vHead;',
+          '#include <common>\nuniform float uHairZ, uSide;\nuniform sampler2D uHair;\nuniform vec2 uEarCut, uHairOn, uCoverZ, uFar;\nuniform mat4 uHairClip;\nvarying vec3 vHead;',
         )
         .replace(
           'void main() {',
@@ -478,6 +481,8 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   // left a torn end on a thick black arm (the owner's iPhone).
   float earCut = uSide > 0.0 ? uEarCut.x : uEarCut.y;
   float earFade = smoothstep(earCut - ${TIP_FADE.toFixed(2)}, earCut, vHead.z);
+  // the far temple of a turned head: gone from 0.3 cm to 2.7 cm behind the hinge (uHairZ is 1.2 cm behind it)
+  earFade *= 1.0 - (uSide > 0.0 ? uFar.x : uFar.y) * (1.0 - smoothstep(uHairZ - 1.5, uHairZ + 0.9, vHead.z));
   if (earFade <= 0.0) discard;
   if (vHead.z < (uSide > 0.0 ? uCoverZ.x : uCoverZ.y) - 0.5 * earDither) discard; // inside a turban, cap or hair
   if ((uSide > 0.0 ? uHairOn.x : uHairOn.y) > 0.5 && vHead.z < uHairZ) {
@@ -1088,6 +1093,14 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       head.matrix.fromArray(matrix as number[]); // column-major, exactly as three.js's own MediaPipe example uses it
       head.matrixWorldNeedsUpdate = true;
       head.visible = true;
+      // The far temple of a turned head (uFar, templeMaterial): the hinge farther from the camera, which sits at the
+      // origin (the head matrix's own sign conventions picked the wrong side). By distance, not depth: a face off to
+      // one side, looking at the camera, is not turned (review, Dec 2026). Past 2.5 cm (a 10° turn) it starts to fade,
+      // fully by 5 cm (21°).
+      head.updateMatrixWorld(true);
+      const [tL, tR] = ['temple_L', 'temple_R'].map((n) => glasses.getObjectByName(n)?.getWorldPosition(new THREE.Vector3()).length());
+      if (tL === undefined || tR === undefined) templeUniforms.uFar.value.set(0, 0);
+      else templeUniforms.uFar.value.set(THREE.MathUtils.smoothstep(tL - tR, 2.5, 5), THREE.MathUtils.smoothstep(tR - tL, 2.5, 5));
     },
 
     /** The canonical face (468 points, cm) once loaded: what faceShape() aligns to. */
@@ -1175,6 +1188,10 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     },
     get coverDots() {
       return coverDots;
+    },
+    /** How far each temple (wearer's left, right) fades behind its hinge as the far side of a turned head, 0–1. */
+    get farTemple() {
+      return templeUniforms.uFar.value.toArray();
     },
     /** Where the glasses' eyes are drawn on the picture (0–1): the canonical eye centres (corners 33/133, 263/362)
      * through the head matrix, for the angle checks. */

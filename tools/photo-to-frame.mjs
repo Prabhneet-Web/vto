@@ -571,7 +571,7 @@ const sheen = 0.8 * weakest.sort((a, b) => a - b)[Math.floor(weakest.length * 0.
 // A browline's metal: its bright texels (the black brow and its gloss are under 0.15, lit metal 0.25 and up; ponytail: one
 // threshold, a pale brow would read as metal), drawn in the metal named by the model's folder (prz-g01-black-silver),
 // else the photo's own colour.
-const METALS = { gold: [1, 0.773, 0.307], 'rose-gold': [0.94, 0.62, 0.48], silver: [0.45, 0.45, 0.47], gunmetal: [0.3, 0.3, 0.32] };
+const METALS = { gold: [1, 0.58, 0.2], 'rose-gold': [0.94, 0.62, 0.48], silver: [0.45, 0.45, 0.47], gunmetal: [0.3, 0.3, 0.32] };
 const named = METALS[Object.keys(METALS).sort((a, b) => b.length - a.length).find((k) => out.includes(`-${k}/`))];
 const metalness = new Uint8Array(w * h); // per texel, for a browline
 // A browline's metal is its thin parts: the wire rim, the bridge bar, the hinges. Thin: gone when the mask is eroded
@@ -763,7 +763,8 @@ for (let y = minY; y <= maxY; y++) for (let x = maxX; x > maxX - 3; x--) if (fg[
 // sit, 28% down the lens (a thin metal hinge often blends into a white background).
 const [holeTop, holeH] = [Math.min(holes[0].minY, holes[1].minY), Math.max(holes[0].maxY, holes[1].maxY) - Math.min(holes[0].minY, holes[1].minY)];
 const stub = widest.filter((y) => y < holeTop + 0.4 * holeH);
-const hingeY = toM([0, stub.length ? median(stub) : holeTop + 0.28 * holeH]).y;
+const hingeRow = stub.length ? median(stub) : holeTop + 0.28 * holeH;
+const hingeY = toM([0, hingeRow]).y;
 const hingeX = half + toM([minX + (maxX - minX) / 2, 0]).x - 0.003; // just inside the front's end
 let arm = metal
   ? new THREE.CylinderGeometry(armW / 2, armW / 2, armLen, 10).rotateX(Math.PI / 2).translate(0, 0, -armLen / 2 - 0.002)
@@ -799,6 +800,15 @@ if (side) {
   const [ax0, ax1] = [run[0][0], run.at(-1)[0]];
   const m = templeMm / 1000 / (ax1 - ax0); // metres per pixel: the arm's length is its printed length
   const hy = (run[0][1] + run[0][2]) / 2; // the hinge end's middle sits at the hinge
+  // The hinge end stays within the front's end piece: a cut-out's end-on front leaves its tapering end piece in the
+  // arm's first columns, taller than the rim, drawn as a black post above it (G01, G04, G13, G14: QA, Dec 2026).
+  // Over the first 12 mm, the arm's top and bottom edges are held to the front's top and bottom at the hinge (1.5 mm
+  // least), and never tighter than the arm just past them: a rounded end piece's tip is narrower than the arm, and held
+  // to it the arm had a thin neck, then a step (review, Dec 2026).
+  const ref = run.find(([x]) => (x - ax0) * m >= 0.012) ?? run.at(-1);
+  let [rise, drop] = [(hingeRow - Math.min(...widest)) * s, (Math.max(...widest) - hingeRow) * s].map((v) => Math.max(v, 0.0015) / m);
+  [rise, drop] = [Math.max(rise, hy - ref[1]), Math.max(drop, ref[2] - hy)];
+  for (const c of run) if ((c[0] - ax0) * m < 0.012) (c[1] = Math.max(c[1], hy - rise)), (c[2] = Math.min(c[2], hy + drop));
   const P = ([x, y]) => [(x - ax0) * m, (hy - y) * m];
   const outline = simplify([...run.map(([x, t]) => [x, t]), ...[...run].reverse().map(([x, , b]) => [x, b])], 0.6).map(P);
   const thick = metal ? 0.0018 : 0.0035; // across the arm, which a side photo can't show
@@ -827,8 +837,9 @@ if (side) {
   }
   g = toCreasedNormals(g, THREE.MathUtils.degToRad(50));
   arm = g.translate(0, 0, -core / 2).rotateY(Math.PI / 2).translate(0, 0, -0.002); // along the photo → back along -Z
-  // the ear: where the arm starts to bend down (its top edge leaves the straight line of its first half by 2 mm)
-  const half = run.filter(([x]) => x < ax0 + 0.5 * (ax1 - ax0));
+  // the ear: where the arm starts to bend down (its top edge leaves the straight line of its first half by 2 mm; that
+  // line taken past the hinge end's first 12 mm, which the end piece shapes, not the arm)
+  const half = run.filter(([x]) => x >= ax0 + 0.012 / m && x < ax0 + 0.5 * (ax1 - ax0));
   const slope = (half.at(-1)[1] - half[0][1]) / (half.at(-1)[0] - half[0][0] || 1);
   const bend = run.find(([x, t]) => x > ax0 + 0.5 * (ax1 - ax0) && t - (half[0][1] + slope * (x - half[0][0])) > 0.002 / m) ?? run.at(-0.25 * run.length | 0);
   [earZ, earY] = [-(bend[0] - ax0) * m - 0.002, (hy - bend[2]) * m]; // the arm's underside rests on the ear

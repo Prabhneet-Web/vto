@@ -33,8 +33,8 @@ export async function loadCatalog(): Promise<Catalog> {
 function only(c: Catalog, params: URLSearchParams): Catalog {
   const list = params.get('only');
   if (!list) return c;
-  const keep = new Set([...list.split(','), params.get('sku')]);
-  const kept = <T extends { sku: string }>(items: T[] = []) => items.filter((p) => keep.has(p.sku));
+  const keep = new Set([...list.split(','), params.get('sku') ?? ''].map((s) => s.toLowerCase())); // any case, as main.ts sameSku
+  const kept = <T extends { sku: string }>(items: T[] = []) => items.filter((p) => keep.has(p.sku.toLowerCase()));
   const shown = { ...c, frames: kept(c.frames), contacts: kept(c.contacts), lashes: kept(c.lashes) };
   return shown.frames.length + shown.contacts.length + shown.lashes.length ? shown : c;
 }
