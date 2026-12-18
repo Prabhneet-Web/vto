@@ -38,7 +38,9 @@ test('glasses and lenses hold still on a still head (≤ 1 px RMS)', async ({ pa
 test('a slow phone stops reading the picture’s move before it lowers the picture quality', async ({ page, context }) => {
   test.setTimeout(150_000);
   const cdp = await context.newCDPSession(page);
-  await page.goto('/?stats&delegate=CPU');
+  // (tracking on the page's own thread, ?track=main: this thread's work is what the move is shed for; with tracking in
+  // the worker a throttled page stays within its budget, and a slow worker is answered by the quality level)
+  await page.goto('/?stats&delegate=CPU&track=main');
   await page.getByRole('button', { name: 'Start camera' }).click();
   const stats = page.locator('#stats');
   await expect(stats).toContainText('fps', { timeout: 60_000 });
