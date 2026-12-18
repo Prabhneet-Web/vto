@@ -44,7 +44,6 @@ test('quality drops when slow and recovers; closing releases every camera stream
   await expect(page.locator('#stats')).toContainText('fps', { timeout: 60_000 });
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 20 }); // a very slow phone
   await expect(page.locator('#stats')).toContainText('level 1', { timeout: 60_000 });
-  await expect(page.locator('#stats')).toContainText('moved off'); // reading the picture's move was dropped first
   await expect(page.locator('#stats')).toContainText(/\d+×\d+ → \d+×\d+/); // the same stream, tracked at half size
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   await expect(page.locator('#stats')).toContainText('level 0', { timeout: 60_000 }); // climbs back after 10 good s

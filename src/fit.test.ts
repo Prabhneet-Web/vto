@@ -192,6 +192,12 @@ test('steadyHead: tracking noise is averaged, a real turn follows within a few f
   const gap = steadyHead();
   at(gap, head(0, -40, 0), 0);
   expect(yaw(at(gap, head(0, -40, 20), 500))).toBeCloseTo(20, 5);
+  // so does a picture of another size (a slow phone's half-size copy): the eyes are where they are seen in it, at once
+  const sized = steadyHead(), there = head(0, -40, 0);
+  for (let i = 0; i < 5; i++) at(sized, there, i * 33);
+  const halved = eyes(there).map((q) => ({ x: q.x / 2, y: q.y / 2 }));
+  const inHalf = project(sized(there, halved, W / 2, H / 2, 5 * 33), MID, W / 2, H / 2);
+  expect(Math.hypot(inHalf.x - project(there, MID, W, H).x / 2, inHalf.y - project(there, MID, W, H).y / 2)).toBeLessThan(0.5);
   // the picture's own move (flow.ts) carries the eyes at once: a hand-held phone's shake, 8 px a frame back and forth,
   // is followed to within 1 px; without it the glasses trail it by several
   const [carried, trailing] = [steadyHead(), steadyHead()];

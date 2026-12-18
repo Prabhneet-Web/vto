@@ -660,7 +660,8 @@ function loop(gen: number) {
     win.trackMs += performance.now() - now;
     win.tracked++;
     const sinceTrack = performance.now();
-    const px = points && toPx(points, w, h), move = moveOff ? undefined : moved(camFrame, px);
+    // (read only for glasses: lenses and lashes sit on the eyes' own points; unread, its last patches are dropped)
+    const px = points && toPx(points, w, h), move = moved(camFrame, frame && !moveOff ? px : undefined);
     win.moveMs += performance.now() - sinceTrack;
     if (move) win.moved++;
     if (points && m) {

@@ -257,17 +257,19 @@ export const STEADY = { pinHz: 0.3, pinPerSpan: 40, turnHz: 0.3, turnPerDeg: 0.1
  * turn, nearer or farther): noise points every way and cancels out, a real move adds up and raises the cutoff within a
  * few frames. Taken as a size alone, noise read as movement (a still head "turned" at ~20°/s) and passed through.
  * Returns a function of (head matrix, points px, picture size, time in ms, the picture's own move at the eyes since the
- * last frame, px: flow.ts); a gap over 300 ms (face lost) starts afresh. With that move the steady eyes go where the
+ * last frame, px: flow.ts); a gap over 300 ms (face lost) or a picture of another size starts afresh. With that move the steady eyes go where the
  * picture went, and the filter is left only what the points disagree with: their wander, which it averages out, and the
  * move's own small errors, which it takes up slowly. A hand-held phone's shake no longer trails ("they keep dancing").
  */
 export function steadyHead(k = STEADY) {
-  let last: { t: number; q: Quaternion; z: number; eyes: P; turn: Vector3; depth: number; drift: P } | undefined;
+  let last: { t: number; w: number; q: Quaternion; z: number; eyes: P; turn: Vector3; depth: number; drift: P } | undefined;
   return (next: ArrayLike<number>, p: P[], w: number, h: number, t: number, moved?: P & { sd: number }): number[] => {
     mB.fromArray(next).decompose(vB, qB, one);
     const seen = eyeMid(p);
-    if (!last || t - last.t > 300 || t <= last.t) {
-      last = { t, q: qB.clone(), z: vB.z, eyes: seen, turn: new Vector3(), depth: 0, drift: { x: 0, y: 0 } };
+    // (a picture of another size, a slow phone going to its half-size copy: the steady eyes are in the old one's px,
+    // and the glasses slid in from twice as far out)
+    if (!last || t - last.t > 300 || t <= last.t || w !== last.w) {
+      last = { t, w, q: qB.clone(), z: vB.z, eyes: seen, turn: new Vector3(), depth: 0, drift: { x: 0, y: 0 } };
       return pinTo(next, seen, w, h);
     }
     const dt = (t - last.t) / 1000, ks = follow(k.speedHz, dt);
