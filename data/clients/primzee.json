@@ -173,8 +173,8 @@
     {
       "sku": "PRZ-G20-BLACK",
       "name": "Glossy Black Butterfly",
-      "glb": "/frames/primzee/prz-g20-black/v3.glb",
-      "poster": "/frames/primzee/prz-g20-black/v3.png",
+      "glb": "/frames/primzee/prz-g20-black/v4.glb",
+      "poster": "/frames/primzee/prz-g20-black/v4.png",
       "size": {
         "lens": 53,
         "bridge": 16,
@@ -182,7 +182,10 @@
         "total": 139
       },
       "lenses": [
-        "clear"
+        "clear",
+        "grey",
+        "brown",
+        "mirror"
       ],
       "fit": {
         "offsetCm": [
@@ -196,13 +199,13 @@
     {
       "sku": "PRZ-G30-BLACK",
       "name": "Glossy Black Cat-Eye Sunglasses",
-      "glb": "/frames/primzee/prz-g30-black/v3.glb",
-      "poster": "/frames/primzee/prz-g30-black/v3.png",
+      "glb": "/frames/primzee/prz-g30-black/v4.glb",
+      "poster": "/frames/primzee/prz-g30-black/v4.png",
       "size": {
         "lens": 55,
         "bridge": 17,
         "temple": 140,
-        "total": 148
+        "total": 147
       },
       "lenses": [
         "grey"
@@ -220,8 +223,8 @@
     {
       "sku": "PRZ-G21-BLACK",
       "name": "Glossy Black Oversized",
-      "glb": "/frames/primzee/prz-g21-black/v3.glb",
-      "poster": "/frames/primzee/prz-g21-black/v3.png",
+      "glb": "/frames/primzee/prz-g21-black/v4.glb",
+      "poster": "/frames/primzee/prz-g21-black/v4.png",
       "size": {
         "lens": 55,
         "bridge": 17,
@@ -229,7 +232,10 @@
         "total": 150
       },
       "lenses": [
-        "clear"
+        "clear",
+        "grey",
+        "brown",
+        "mirror"
       ],
       "fit": {
         "offsetCm": [
@@ -243,8 +249,8 @@
     {
       "sku": "PRZ-G14-BLACK",
       "name": "Glossy Black Rectangular Sunglasses",
-      "glb": "/frames/primzee/prz-g14-black/v3.glb",
-      "poster": "/frames/primzee/prz-g14-black/v3.png",
+      "glb": "/frames/primzee/prz-g14-black/v4.glb",
+      "poster": "/frames/primzee/prz-g14-black/v4.png",
       "size": {
         "lens": 56,
         "bridge": 17,
@@ -266,8 +272,8 @@
     {
       "sku": "PRZ-G04-BLACK",
       "name": "Glossy Black Rectangular",
-      "glb": "/frames/primzee/prz-g04-black/v3.glb",
-      "poster": "/frames/primzee/prz-g04-black/v3.png",
+      "glb": "/frames/primzee/prz-g04-black/v4.glb",
+      "poster": "/frames/primzee/prz-g04-black/v4.png",
       "size": {
         "lens": 55,
         "bridge": 17,
@@ -275,7 +281,10 @@
         "total": 142
       },
       "lenses": [
-        "clear"
+        "clear",
+        "grey",
+        "brown",
+        "mirror"
       ],
       "fit": {
         "offsetCm": [
@@ -312,16 +321,19 @@
     {
       "sku": "PRZ-G22-BLACK",
       "name": "Glossy Black Square",
-      "glb": "/frames/primzee/prz-g22-black/v3.glb",
-      "poster": "/frames/primzee/prz-g22-black/v3.png",
+      "glb": "/frames/primzee/prz-g22-black/v4.glb",
+      "poster": "/frames/primzee/prz-g22-black/v4.png",
       "size": {
         "lens": 53,
         "bridge": 18,
         "temple": 140,
-        "total": 141
+        "total": 140
       },
       "lenses": [
-        "clear"
+        "clear",
+        "grey",
+        "brown",
+        "mirror"
       ],
       "fit": {
         "offsetCm": [
@@ -335,8 +347,8 @@
     {
       "sku": "PRZ-G13-BLACK",
       "name": "Glossy Black Wayfarer Sunglasses",
-      "glb": "/frames/primzee/prz-g13-black/v3.glb",
-      "poster": "/frames/primzee/prz-g13-black/v3.png",
+      "glb": "/frames/primzee/prz-g13-black/v4.glb",
+      "poster": "/frames/primzee/prz-g13-black/v4.png",
       "size": {
         "lens": 54,
         "bridge": 18,
@@ -659,8 +671,8 @@
     {
       "sku": "PRZ-G18-BLACK",
       "name": "Tom Ford Square Sunglasses",
-      "glb": "/frames/primzee/prz-g18-black/v3.glb",
-      "poster": "/frames/primzee/prz-g18-black/v3.png",
+      "glb": "/frames/primzee/prz-g18-black/v4.glb",
+      "poster": "/frames/primzee/prz-g18-black/v4.png",
       "size": {
         "lens": 52,
         "bridge": 20,
