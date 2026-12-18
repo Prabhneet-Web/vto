@@ -12,7 +12,7 @@ const OCCLUDER = '/models/face-occluder-v1.glb';
 // the lens's own reflection is added on top (Fresnel: faint face-on, stronger as the head turns away).
 // [transmission, reflection colour (linear RGB), reflection strength, metalness]
 const TINTS = {
-  clear: [[0.99, 0.99, 0.99], [1, 1, 1], 0.08, 0], // anti-reflective glass: well under 1% face-on, neutral (a green veil looked fake on a phone; 0.97 drew a 3% step at the lens edge)
+  clear: [[0.99, 0.99, 0.99], [1, 1, 1], 0.25, 0], // coated glass: ~1% face-on, 25% at a grazing edge, neutral (a green veil looked fake on a phone; 0.97 drew a 3% step at the lens edge; 0.08 showed no glass at all on a black frame)
   grey: [[0.16, 0.16, 0.16], [1, 1, 1], 1, 0], // category 3 sunglasses, ~15% light
   brown: [[0.3, 0.17, 0.07], [1, 1, 1], 1, 0],
   green: [[0.13, 0.17, 0.11], [1, 1, 1], 1, 0], // the classic grey-green sunglass lens
@@ -65,14 +65,20 @@ float contactShadow() {
 // matte ball facing the camera is lit to 0.94, about half the studio room's 1.7, which washed acetate out to grey.
 // +Z faces the face, as the camera does.
 // ponytail: one generic room; the light estimated from the face (light.ts) could steer these if it looks off.
-const WINDOW = { ceiling: 15, side: 1.5 };
+// Powers for a 1% lens (TINTS clear 0.25); at the old 0.08 they were ceiling 15, side 1.5, and at 0.25 a head turned
+// 30° mirrored a side window across its whole far lens as a grey wash.
+const WINDOW = { ceiling: 5, side: 0.5, front: 3 };
 function softRoom() {
   const geo = new THREE.SphereGeometry(10, 96, 48);
   const pos = geo.getAttribute('position');
   // [direction, power, the soft edge's outer and inner angle]. The windows are dim and wide: bright (8) with a 9–26°
   // edge, a frame turned ~30° mirrored one across its whole far half, which went grey, and a far sunglass lens showed
-  // the edge as a hard white band (every client, Dec 2026).
-  const lights = [[0, 1, 0, WINDOW.ceiling, 0.45, 0.15], [-1, 0.2, 0.18, WINDOW.side, 0.9, 0.2], [1, 0.2, 0.18, WINDOW.side, 0.9, 0.2]].map(
+  // the edge as a hard white band (every client, Dec 2026). The front window sits 40° above the camera, behind the
+  // photographer: a lens's curved top (curved(), 0.55 rad) mirrors it as a soft highlight that fades towards the
+  // lens's middle and slides as the head tilts, the one cue that a dark frame holds glass. Face-on, the middle of a
+  // lens sees only its edge (40° off, the edge 40°…14°): no veil; a phone held low turns the whole lens into it, at
+  // 1% reflectance (TINTS) a lift of ~0.1, as a window does in a selfie.
+  const lights = [[0, 1, 0, WINDOW.ceiling, 0.45, 0.15], [-1, 0.2, 0.18, WINDOW.side, 0.9, 0.2], [1, 0.2, 0.18, WINDOW.side, 0.9, 0.2], [0, 0.64, 0.77, WINDOW.front, 0.7, 0.25]].map(
     ([x, y, z, power, outer, inner]) => ({ dir: new THREE.Vector3(x, y, z).normalize(), power, edge: [Math.cos(outer), Math.cos(inner)] }),
   );
   const d = new THREE.Vector3(), colors: number[] = [];
@@ -517,7 +523,9 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   };
   // Real lenses are curved (a ~4 D front, ~125 mm radius): a light or window reflects as a small highlight. A flat lens
   // reflects one patch of the room across its whole face, which turned whole lenses white on a phone held below
-  // the face. The reflection pass gets normals tilted outwards like that curve (~0.35 rad at the edge).
+  // the face. The reflection pass gets normals tilted outwards like that curve (~0.55 rad at the edge: enough for
+  // the top of a lens to catch the room's ceiling light as a crescent that slides as the head tilts; at 0.35 it
+  // caught nothing, and a dark frame's lenses showed no glass).
   const curved = (geo: THREE.BufferGeometry) => {
     const g = geo.clone();
     g.computeBoundingBox();
@@ -528,8 +536,8 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     const n = new THREE.Vector3();
     for (let i = 0; i < pos.count; i++) {
       n.fromBufferAttribute(nrm, i);
-      n.x += ((pos.getX(i) - c.x) / r) * 0.35 * Math.sign(n.z || 1);
-      n.y += ((pos.getY(i) - c.y) / r) * 0.35 * Math.sign(n.z || 1);
+      n.x += ((pos.getX(i) - c.x) / r) * 0.55 * Math.sign(n.z || 1);
+      n.y += ((pos.getY(i) - c.y) / r) * 0.55 * Math.sign(n.z || 1);
       n.normalize();
       nrm.setXYZ(i, n.x, n.y, n.z);
     }
