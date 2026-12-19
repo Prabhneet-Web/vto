@@ -384,7 +384,7 @@ function onHostMessage(m: Message) {
   if (m.type === 'vto:setLens' && frame?.lenses.includes(m.lens as Tint)) setTint(m.lens as Tint); // unknown names once threw
   if (m.type === 'vto:setRx' && typeof m.sph === 'number') setRx(m.sph);
   if (m.type === 'vto:setPd' && typeof m.mm === 'number') setPd(m.mm);
-  if (m.type === 'vto:close') (stopCamera(), setMode('off')); // (off: no camera is expected, so none is missed)
+  if (m.type === 'vto:close') stopCamera();
 }
 
 /** Keeps the chosen product, and its collection, in the middle of its strip. A strip whose items all fit is centred
@@ -727,11 +727,17 @@ async function startLive() {
 // A camera that stops giving pictures (a call, another app taking it, a webcam unplugged): the picture stood still for
 // good, with nothing said. Seen on Chrome's test camera under load (19 Dec 2026), in a page that only plays it too.
 // Said, not opened again unasked: a start of its own could meet the page being left, a photo being picked or the shop
-// closing, and leave a camera on (review). Counted in the timer's ticks, not by the clock: a stalled page or a
-// computer's sleep is not the camera's silence.
+// closing, and leave a camera on (review). Counted in the timer's ticks, and only those the page was drawn between: a
+// stalled page, a computer's sleep or a frame scrolled out of sight (which gets no camera pictures either) is not the
+// camera's silence. Nor is a camera taken away on purpose (the shop's vto:close): no stream, nothing missing.
+// ponytail: a camera the phone itself paused (muted) is said the same after 5 s; wait for its unmute if shoppers meet it
 let quiet = 0; // seconds without a picture from the camera
+let drawn = true; // the page was drawn since the last tick counted
 setInterval(() => {
-  if (mode !== 'live' && mode !== 'turn') quiet = 0;
+  if (!drawn) return; // (one request waits)
+  drawn = false;
+  requestAnimationFrame(() => (drawn = true));
+  if ((mode !== 'live' && mode !== 'turn') || !video.srcObject) quiet = 0;
   else if (++quiet > 4) fail('The camera has stopped. Try again, or use a photo instead.', true, ['Try again', () => startLive()]);
 }, 1000);
 
