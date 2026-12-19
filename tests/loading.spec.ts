@@ -60,3 +60,26 @@ test('a photo picked while the first frame loads keeps saying it is finding the 
   await expect(prompt).toBeHidden({ timeout: 60_000 });
   await expect(page.locator('#fit')).toBeVisible();
 });
+
+// Review, Dec 2026: any earlier choice arriving took "Loading…" off while the one chosen was still downloading; and
+// lenses had no message at all.
+test('only the newest choice ends the loading; a lens says it too', async ({ page }) => {
+  await page.goto('/c/demo/?delegate=CPU&sku=DEMO-OVAL-52');
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
+  const prompt = page.locator('#prompt');
+  await prompt.waitFor({ state: 'hidden', timeout: 60_000 });
+  const gold = await hold(page, '**/frames/round-gold/**'), lens = await hold(page, '**/contacts/**');
+  await page.getByRole('button', { name: 'Round gold' }).click();
+  await expect(prompt).toHaveText('Loading…');
+  await expect(page.locator('#ghost')).toBeVisible();
+  await page.getByRole('button', { name: 'Contacts', exact: true }).click();
+  await expect(page.locator('#ghost')).toBeHidden(); // no outline of glasses while a lens is on its way
+  await expect(prompt).toHaveText('Loading…');
+  const arrived = page.waitForResponse('**/frames/round-gold/**');
+  gold();
+  await arrived;
+  await page.waitForTimeout(500); // the frame passed over is in, and says nothing
+  await expect(prompt).toHaveText('Loading…');
+  lens();
+  await expect(prompt).toBeHidden();
+});

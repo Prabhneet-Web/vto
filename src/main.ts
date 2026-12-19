@@ -420,40 +420,57 @@ async function selectProduct(sku: string) {
   view.showGlasses(Boolean(frame));
   tune?.show(frame, contact);
   showFit();
-  try {
+  const chosen = frame;
+  await wear('worn', async () => {
     await view.setContacts(contact);
     view.setContactOpacity(lensOpacity());
-    if (frame) {
-      const i = c.frames.indexOf(frame);
-      for (const b of $('tints').querySelectorAll('button')) b.hidden = !frame.lenses.includes(b.dataset.tint as Tint);
-      if (!frame.lenses.includes(tint)) setTint(frame.lenses[0]);
-      getHair().catch(() => {}); // the first frame worn: its hair and person models (once)
-      // Not downloaded within 250 ms: the frame worn so far comes off, so it never shows under this one's name (it
-      // stayed on 3 s on a slow network, Dec 2026), and the shopper is told.
-      const chosen = frame;
-      const slow = setTimeout(() => {
-        if (frame !== chosen) return;
-        view.showGlasses(false);
-        refresh();
-        loadError = LOADING; // known on the start screen too, said once there is a picture (the live guidance, a photo's face found)
-        if (mode !== 'off' && !finding) say(loadError);
-        ghost();
-      }, 250);
-      await view.loadFrame(frame.glb, frame.fit).finally(() => clearTimeout(slow));
-      if (frame === chosen) view.showGlasses($('compare').getAttribute('aria-pressed') !== 'true'); // not while comparing
-      // Instant swipes, once tracking is up: earlier, they compete with the tracker's 6 MB download.
-      getTracker().then(() => [c.frames[i + 1], c.frames[i - 1]].forEach((f) => f && view.preload(f.glb)), () => {});
-    }
+    if (!chosen) return;
+    const i = c.frames.indexOf(chosen);
+    for (const b of $('tints').querySelectorAll('button')) b.hidden = !chosen.lenses.includes(b.dataset.tint as Tint);
+    if (!chosen.lenses.includes(tint)) setTint(chosen.lenses[0]);
+    getHair().catch(() => {}); // the first frame worn: its hair and person models (once)
+    await view.loadFrame(chosen.glb, chosen.fit);
+    if (frame === chosen) view.showGlasses($('compare').getAttribute('aria-pressed') !== 'true'); // not while comparing
+    // Instant swipes, once tracking is up: earlier, they compete with the tracker's 6 MB download.
+    getTracker().then(() => [c.frames[i + 1], c.frames[i - 1]].forEach((f) => f && view.preload(f.glb)), () => {});
+  }, () => chosen && view.showGlasses(false));
+}
+
+/** Something chosen goes on: a frame or a lens ('worn'), or lashes. Not downloaded within 250 ms, the shopper is told,
+ * and what it replaces comes off (`off`), so it never shows under the new one's name (a frame stayed on 3 s on a slow
+ * network, Dec 2026). Only the newest choice of each speaks: an earlier one arriving took the message off while the one
+ * chosen was still downloading. False when it could not be loaded. */
+const picks = { worn: 0, lash: 0 }, late = { worn: false, lash: false };
+async function wear(layer: 'worn' | 'lash', load: () => Promise<unknown>, off?: () => void) {
+  const mine = ++picks[layer];
+  ghost(); // (a lens chosen while a frame was downloading: its outline goes)
+  const slow = setTimeout(() => {
+    if (mine !== picks[layer]) return;
+    off?.();
     refresh();
-    // "Loading…", or an earlier failure, comes off: a photo has no live guidance to replace it. (Not while a photo's
-    // face is being found or the camera is starting: their messages stay until they are done.)
-    if (loadError && !finding && !starting) say();
-    loadError = '';
+    late[layer] = true;
+    loadError = LOADING; // known on the start screen too, said once there is a picture (the live guidance, a photo's face found)
+    if (mode !== 'off' && !finding) say(loadError);
+    ghost();
+  }, 250);
+  let error = '';
+  try {
+    await load();
   } catch {
-    // Kept until a product loads: the live guidance (guide) rewrites the prompt every frame and used to wipe this at once.
-    say((loadError = "This product couldn't be loaded. Check your connection, then tap it again."));
+    error = "This product couldn't be loaded. Check your connection, then tap it again.";
   }
+  clearTimeout(slow);
+  if (mine !== picks[layer]) return !error;
+  refresh();
+  late[layer] = false;
+  const was = loadError;
+  // An error is kept until a product loads: the live guidance (guide) rewrites the prompt every frame and used to wipe it.
+  loadError = error || (late.worn || late.lash ? LOADING : '');
+  // "Loading…", or an earlier failure, comes off: a photo has no live guidance to replace it. (Not while a photo's
+  // face is being found or the camera is starting: their messages stay until they are done.)
+  if (error || (was && !finding && !starting)) say(mode === 'off' && !error ? '' : loadError);
   ghost();
+  return !error;
 }
 const LOADING = 'Loading…';
 let loadError = '';
@@ -462,7 +479,7 @@ let loadError = '';
  * in the picture shown. */
 let eyes: Point[] | undefined; // the outer corners in the picture shown, 0–1
 function ghost() {
-  const on = Boolean(eyes && frame && loadError === LOADING && (mode === 'live' || mode === 'photo'));
+  const on = Boolean(eyes && frame && late.worn && loadError === LOADING && (mode === 'live' || mode === 'photo'));
   $('ghost').toggleAttribute('hidden', !on);
   if (!on) return;
   const r = canvas.getBoundingClientRect(), has = (c: string) => canvas.classList.contains(c);
@@ -478,8 +495,7 @@ function ghost() {
 async function noLenses() {
   contact = undefined;
   showTab('contact');
-  await view.setContacts(undefined);
-  refresh();
+  await wear('worn', () => view.setContacts(undefined));
 }
 
 /** Strip lashes on (or off: "No lashes"), keeping the glasses or lens. */
@@ -488,15 +504,8 @@ async function wearLash(l: Lash | undefined) {
   lash = l;
   lastLash = l ?? lastLash;
   showTab('lash');
-  try {
-    await view.setLashes(l);
-    refresh();
-    loadError = '';
-  } catch {
-    // The style worn stays on (lashes.ts set): so do its name, button and cart, if nothing newer was chosen meanwhile.
-    if (lash === l) (lash = was), showTab(tab);
-    say((loadError = "This product couldn't be loaded. Check your connection, then tap it again."));
-  }
+  // Not loaded, the style worn stays on (lashes.ts set): so do its name, button and cart, if nothing newer was chosen meanwhile.
+  if (!(await wear('lash', () => view.setLashes(l))) && lash === l) (lash = was), showTab(tab);
 }
 
 /** The rows, name and buttons for one kind of product (Glasses, Contacts, Lashes), and what is worn now. */
@@ -532,7 +541,8 @@ function showTab(kind: Kind) {
     $('kinds').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === kind)));
     $('name').textContent = { lash: lash?.name ?? 'No lashes', contact: contact?.name ?? 'No lenses', frame: frame?.name ?? '' }[kind];
     $('intensity').hidden = !contact || kind !== 'contact';
-    $('zoom').hidden = !$('intensity').hidden; // one slider on the left
+    $('zoom').hidden = !$('intensity').hidden; // one slider on the left…
+    if ($('zoom').hidden) setZoom(1); // …and no picture left enlarged without it
     $('rx').hidden = !frame || kind !== 'frame';
     $<HTMLButtonElement>('cart').disabled = (kind === 'lash' && !lash) || (kind === 'contact' && !contact);
     const worn = [(frame ?? contact)?.name, lash && (/lash/i.test(lash.name) ? lash.name : `${lash.name} lashes`)].filter(Boolean).join(' and ');
@@ -631,6 +641,7 @@ function fitView() {
   canvas.classList.toggle('whole', screen >= 1 && Math.min(camera / screen, screen / camera) < 0.8);
 }
 addEventListener('resize', fitView);
+addEventListener('resize', ghost);
 addEventListener('resize', () => centreChosen('instant')); // a turned phone: the strip may fit now, or no longer
 video.addEventListener('resize', fitView); // the stream's size is known (or changed with the quality level)
 
@@ -662,6 +673,8 @@ let resumeOnShow = false; // the camera stopped as the page was hidden comes bac
 let starting = false; // startLive is waiting for the camera, the face model or the catalogue: it finishes the job
 async function startLive() {
   finding = 0;
+  eyes = undefined; // a photo's: the outline of a frame still downloading comes back on the live face
+  ghost();
   setScan('load', 0.1);
   $('consent').hidden = $('message').hidden = true;
   view.forgetCoverings();
@@ -704,8 +717,7 @@ async function startLive() {
   photoFace = undefined; // a photo's framing (framePhoto) is off: kept, it showed the camera zoomed into the photo's box
   canvas.removeAttribute('style');
   fitView();
-  setMode('live');
-  say();
+  setMode('live'); // (what is said stays until the first picture tracked is up: guideScan)
   void view.warm(); // shaders compiling while the first frames (no face yet) are drawn, not when the face arrives
   loop(++loopGen);
 }
@@ -979,7 +991,7 @@ function endScan() {
   say();
   if (document.activeElement === document.body) focusControls(); // (they were hidden when the start screen went)
   try {
-    if (pd) localStorage.setItem(SCANNED, '1');
+    if (lastM) localStorage.setItem(SCANNED, '1'); // a face was there to ask
   } catch {}
 }
 
@@ -1242,7 +1254,12 @@ $<HTMLInputElement>('photo-input').onchange = (e) => {
 };
 $('live').onclick = () => startLive();
 // Closer, to look at a detail. ponytail: the picture on screen only; "Save picture" keeps the whole view
-$('zoom-slider').oninput = (e) => document.body.style.setProperty('--zoom', (e.target as HTMLInputElement).value);
+$('zoom-slider').oninput = (e) => setZoom(Number((e.target as HTMLInputElement).value));
+function setZoom(by: number) {
+  $<HTMLInputElement>('zoom-slider').value = String(by);
+  document.body.style.setProperty('--zoom', String(by));
+  ghost(); // (a photo has no frame loop to move the outline)
+}
 $('turn-start').onclick = () => {
   turnFrames = [];
   turnShot = 0;

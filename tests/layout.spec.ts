@@ -1,0 +1,44 @@
+import { expect, test } from '@playwright/test';
+
+// Every control on the screen and none over another, with all three kinds of product, on the screens that once failed
+// in review (Dec 2026): a small iPhone inside Safari's bars (the cart fell off the bottom), narrow phones (the kinds
+// covered the close button), a phone on its side with a notch (the zoom covered "Hold to compare").
+const SCREENS = [
+  { name: 'small iPhone in Safari', width: 320, height: 454 },
+  { name: 'narrow phone', width: 360, height: 640 },
+  { name: 'iPhone', width: 390, height: 844 },
+  { name: 'on its side, with a notch', width: 852, height: 393, notch: 59 },
+  { name: 'laptop', width: 1280, height: 720 },
+];
+test('the controls fit the screen, whatever it is', async ({ page, context }) => {
+  await page.route('**/c/demo/catalog.json', async (route) => {
+    const c = await (await route.fetch()).json();
+    const { lashes } = await (await route.fetch({ url: new URL('/c/lashes/catalog.json', route.request().url()).href })).json();
+    const contacts = c.contacts.map((l: object, i: number) => ({ ...l, group: i % 2 ? 'Blue & Aqua' : 'Brown & Hazel' }));
+    await route.fulfill({ json: { ...c, contacts, lashes } });
+  });
+  await page.goto('/c/demo/?delegate=CPU');
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
+  await expect(page.locator('#prompt')).toBeHidden({ timeout: 60_000 });
+  await page.evaluate(() => (document.getElementById('cart')!.hidden = document.getElementById('close')!.hidden = false)); // as in a shop
+  const cdp = await context.newCDPSession(page);
+  for (const { name, width, height, notch = 0 } of SCREENS) {
+    await page.setViewportSize({ width, height });
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { left: notch, right: notch } });
+    for (const kind of ['Glasses', 'Contacts', 'Lashes']) {
+      await page.getByRole('button', { name: kind, exact: true }).click();
+      await expect(page.locator('#kinds [aria-pressed="true"]')).toHaveText(kind);
+      const wrong = await page.evaluate(() => {
+        const seen = [...document.querySelectorAll<HTMLElement>('#close, #kinds, #rail > *, #zoom, #intensity, #tints, #groups, #frames, #contacts, #lashes, #info, #actions > button')]
+          .filter((e) => e.offsetParent)
+          .map((e) => [e.id, e.getBoundingClientRect()] as const);
+        const off = seen.filter(([, r]) => r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1).map(([id]) => `${id} off the screen`);
+        const over = seen.flatMap(([a, r], i) => seen.slice(i + 1)
+          .filter(([, q]) => Math.min(r.right, q.right) - Math.max(r.left, q.left) > 1 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 1)
+          .map(([b]) => `${a} over ${b}`));
+        return [...off, ...over];
+      });
+      expect(wrong, `${name}, ${kind}`).toEqual([]);
+    }
+  }
+});

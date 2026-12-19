@@ -10,7 +10,15 @@ test.use({
     args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--enable-unsafe-swiftshader', `--use-file-for-fake-video-capture=${resolve('tests/fixtures/turn.mjpeg')}`],
   },
 });
-const scan = (page: Page) => page.evaluate(() => document.body.dataset.scan ?? '');
+/** The steps gone through: each is noted as it comes, as 'face' can be over in a third of a second. */
+const stages = (page: Page) => page.evaluate(() => (window as unknown as { stages: string[] }).stages);
+test.beforeEach(({ page }) =>
+  page.addInitScript(() => {
+    const seen: string[] = ((window as unknown as { stages: string[] }).stages = []);
+    const note = () => seen.at(-1) !== (document.body?.dataset.scan ?? '') && seen.push(document.body?.dataset.scan ?? '');
+    new MutationObserver(note).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-scan'] });
+  }),
+);
 
 test('a first visit: the oval while it loads, the guided turn, then the controls; only once', async ({ page }) => {
   let release!: () => void;
@@ -25,19 +33,18 @@ test('a first visit: the oval while it loads, the guided turn, then the controls
   await expect(page.locator('#prompt')).toContainText('Getting the try-on ready', { timeout: 15_000 });
   expect(await page.locator('#video').evaluate((v) => v.clientWidth)).toBe(390); // the camera's picture, behind the oval
   await expect(page.locator('#frames')).toBeHidden();
-  const early = await page.locator('#progress').evaluate((p) => (p as HTMLProgressElement).value);
+  await expect.poll(() => page.locator('#progress').evaluate((p) => (p as HTMLProgressElement).value)).toBe(0.3); // the camera is on, the model is not in
 
   release();
-  await expect.poll(() => scan(page), { timeout: 60_000 }).toBe('face');
-  expect(await page.locator('#progress').evaluate((p) => (p as HTMLProgressElement).value)).toBeGreaterThan(early);
+  await expect.poll(() => stages(page), { timeout: 60_000 }).toContain('face');
   await expect(page.locator('#frames')).toBeVisible({ timeout: 20_000 }); // over: at the latest 9 s after the first picture
   await expect(page.locator('#scan')).toBeHidden();
-  await expect(page.locator('#fit')).toBeVisible({ timeout: 30_000 }); // measured
+  await expect(page.locator('#fit')).toBeVisible({ timeout: 120_000 }); // measured (GitHub's ~2 fps: few straight-on frames per loop of the clip)
 
   await page.reload();
   await page.getByRole('button', { name: 'Start camera' }).click();
   await expect(page.locator('#frames')).toBeVisible({ timeout: 60_000 });
-  expect(await page.evaluate(() => localStorage.getItem('vto-scanned'))).toBe('1');
+  expect(await stages(page)).toEqual(['load', '']); // the oval while it starts, and nothing asked again
 });
 
 // The outline of glasses sits on the eyes, not beside them, whatever the picture is cropped to.
