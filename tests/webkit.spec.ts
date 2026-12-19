@@ -1,7 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
 // Safari's engine (WebKit): MediaPipe, WebGL drawing, the security policy, the catalogue and the contact-lens
-// shader run as on an iPhone. Playwright's WebKit has no fake camera, so the photo path stands in for live video.
+// shader run as on an iPhone. Playwright's WebKit has no fake camera: the photo path here, live video in the last test.
 test('WebKit: glasses and coloured contacts on a photo, no errors', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -51,5 +52,58 @@ test('WebKit: lashes on a photo, traced in a worker, no errors', async ({ page }
   const drawn = () => page.evaluate(() => (window as unknown as { vtoView: { lashesDrawn: number[] } }).vtoView.lashesDrawn);
   await expect.poll(drawn).toEqual([1, 1]);
   expect(workers.some((u) => u.includes('trace.worker'))).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+// The live camera as on an iPhone. In place of the fake camera WebKit lacks, the page's camera request is answered
+// with a canvas playing still.mjpeg (a still head with sensor noise), so the picture handed to the worker and back,
+// MediaPipe on the worker's own GPU context, the picture's own move and the drawing all run in Safari's engine.
+test('WebKit: the live camera, tracked in a worker, holds the glasses still, no errors', async ({ page }) => {
+  const errors: string[] = [], workers: string[] = [];
+  page.on('worker', (w) => workers.push(w.url()));
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && !/^(INFO|I\d{4}|W\d{4})/.test(m.text()) && errors.push(m.text()));
+  const clip = readFileSync('tests/fixtures/still.mjpeg'), starts: number[] = [];
+  for (let i = 0; i >= 0 && starts.length <= 30; i = clip.indexOf(Buffer.from([0xff, 0xd8, 0xff]), i + 3)) starts.push(i); // its first second
+  await page.route('**/camera/*.jpg', (route) => {
+    const i = parseInt(route.request().url().split('/').pop()!);
+    return route.fulfill({ contentType: 'image/jpeg', body: clip.subarray(starts[i], starts[i + 1]) });
+  });
+  await page.addInitScript((n) => {
+    Object.defineProperty(MediaDevices.prototype, 'getUserMedia', { configurable: true, value: async () => {
+      const pictures = await Promise.all(Array.from({ length: n }, (_, i) => new Promise<HTMLImageElement>((ok, no) => {
+        const picture = new Image();
+        picture.onload = () => ok(picture);
+        picture.onerror = no;
+        picture.src = `/camera/${i}.jpg`;
+      })));
+      const canvas = document.createElement('canvas'), pen = canvas.getContext('2d')!;
+      [canvas.width, canvas.height] = [pictures[0].naturalWidth, pictures[0].naturalHeight];
+      let i = 0;
+      const draw = () => pen.drawImage(pictures[i++ % n], 0, 0);
+      draw();
+      setInterval(draw, 1000 / 30);
+      return canvas.captureStream(30);
+    } });
+  }, starts.length - 1);
+
+  await page.goto('/?stats');
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  const stats = page.locator('#stats');
+  await expect(stats).toContainText(/moved (9\d|100)%|moved off/, { timeout: 60_000 }); // as steadiness.spec.ts
+  await expect(stats).toContainText('PD ', { timeout: 60_000 });
+  await page.waitForTimeout(4500); // two full 2 s windows after measuring
+  const text = (await stats.textContent()) ?? '';
+  console.log(text);
+  const [, glasses, sizeAndTilt, eyes] = text.match(/glasses ([\d.]+) px · their size and tilt ([\d.]+) px · eyes ([\d.]+) px/) ?? [];
+  expect(Number(glasses)).toBeLessThanOrEqual(1);
+  expect(Number(sizeAndTilt)).toBeLessThanOrEqual(0.5);
+  expect(Number(eyes)).toBeLessThanOrEqual(1);
+  // On a Mac, as on an iPhone, a worker gets the GPU. WebKit on Linux gives a worker no WebGL, and the page tracks on
+  // its own thread (plan item 99): the rest of this test still holds there.
+  if (process.platform === 'darwin') {
+    expect(workers.some((u) => u.includes('track.worker'))).toBe(true);
+    expect(text).toContain(' · worker');
+  }
   expect(errors).toEqual([]);
 });
