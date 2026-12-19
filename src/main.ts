@@ -167,9 +167,10 @@ const askOf = <T extends object>(w: Worker, msg: Ask, transfer: Transferable[] =
     w.postMessage({ id: askNo, ...msg }, transfer);
   });
 const ask = <T extends object>(msg: Ask, transfer?: Transferable[]) => askOf<T>(worker!, msg, transfer);
+let workerOff = params.get('track') === 'main' || typeof OffscreenCanvas === 'undefined'; // …or it crashed: not started again
 const startWorker = () =>
   new Promise<Worker>((resolve, reject) => {
-    if (params.get('track') === 'main' || typeof OffscreenCanvas === 'undefined') return reject(new Error('tracking on the main thread'));
+    if (workerOff) return reject(new Error('tracking on the main thread'));
     const w = new Worker(new URL('./track.worker.ts', import.meta.url)); // classic, not a module: see track.worker.ts
     w.onmessage = ({ data }) => {
       const reply = replies.get(data.id);
@@ -177,6 +178,7 @@ const startWorker = () =>
       if (reply) data.error ? reply[1](new Error(data.error)) : reply[0](data);
     };
     w.onerror = (e) => { // a crash: whatever was asked fails, and tracking comes back to this thread
+      workerOff = true;
       w.terminate();
       for (const [, r] of replies) r[1](new Error(e.message));
       replies.clear();
@@ -687,8 +689,37 @@ let turnShot = 0; // when the last 180° frame was kept
 // One frame loop at a time: after the camera restarts (tab shown again, back from a photo) a callback from the
 // previous loop can still be pending on the video element; its old generation number makes it stop.
 let loopGen = 0;
-let inFlight = false; // a frame in the worker
+let inFlight: false | 'frame' | 'masks' = false; // a frame in the worker (with the hair and person masks asked)
+let missed = false; // a camera frame came while one was in the worker: the newest goes as soon as it is back
+let failed = 0; // pictures in a row the worker could not track
 let sent = 0; // frames sent to it: every 12th asks for the hair and person masks
+/** The camera's newest frame to the worker; back, it is shown (show), and if the camera gave one meanwhile, the newest
+ * goes at once. Waiting for the camera's next frame instead halved the frame rate when a round trip was a little over
+ * one frame (35 ms: 15 fps, where the page's own thread had shown 28) and walked the quality levels down. */
+function send(gen: number) {
+  const now = performance.now();
+  const k = level >= 1 ? 0.5 : 1; // (as loop)
+  const [w, h] = [Math.round(video.videoWidth * k), Math.round(video.videoHeight * k)];
+  const masks = Boolean(hasHair() && frame && level < 2 && ++sent % 12 === 0);
+  [inFlight, missed] = [masks ? 'masks' : 'frame', false];
+  createImageBitmap(video, k < 1 ? { resizeWidth: w, resizeHeight: h } : {})
+    .then((image) =>
+      ask<Result>({ type: 'frame', image, w, h, bar: barFor(w, h), t: now, hair: masks }, [image]).catch((e) => {
+        // A worker that fails on every picture (its WebGL context lost) would leave the picture still for good: after
+        // a second of it, tracking comes back to this thread, as after a crash.
+        if (++failed === 30) worker?.onerror?.call(worker, new ErrorEvent('error', { message: String(e) }));
+        throw e;
+      }),
+    )
+    .then(
+      (r) => {
+        [inFlight, failed] = [false, 0];
+        show(gen, now, r);
+        if (missed && worker && gen === loopGen && (mode === 'live' || mode === 'turn')) send(gen);
+      },
+      () => (inFlight = false),
+    );
+}
 function loop(gen: number) {
   if (gen !== loopGen || (mode !== 'live' && mode !== 'turn')) return;
   const now = performance.now();
@@ -702,14 +733,13 @@ function loop(gen: number) {
   // (Level 2 once tracked every other frame; in between, glasses and lenses sat where the face had been.)
   if (worker) {
     win.arrived++;
-    // One frame in the worker at a time; a camera frame arriving meanwhile is skipped, never queued (a queue is lag).
-    if (inFlight) win.skipped++;
+    // One frame in the worker at a time, never a queue (a queue is lag): a camera frame arriving meanwhile waits to go
+    // the moment the worker is free (send), and is skipped only when a newer one comes first. (Not counted behind a
+    // frame with masks, which comes back a frame late by design: counted, a phone at level 1 never climbed back.)
+    if (!inFlight) send(gen);
     else {
-      inFlight = true;
-      const masks = Boolean(hasHair() && frame && level < 2 && ++sent % 12 === 0);
-      createImageBitmap(video, k < 1 ? { resizeWidth: w, resizeHeight: h } : {})
-        .then((image) => ask<Result>({ type: 'frame', image, w, h, bar: barFor(w, h), t: now, hair: masks }, [image]))
-        .then((r) => ((inFlight = false), show(gen, now, r)), () => (inFlight = false));
+      if (missed && inFlight === 'frame') win.skipped++;
+      missed = true;
     }
   } else if (tracker) {
     if (camFrame.width !== w || camFrame.height !== h) [camFrame.width, camFrame.height] = [w, h];

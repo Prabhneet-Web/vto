@@ -41,8 +41,14 @@ async function make<T>(create: (delegate: Delegate) => Promise<T>): Promise<T> {
   }
 }
 
-async function handle(m: Ask): Promise<[reply: object, transfer: Transferable[]]> {
+async function handle(m: Exclude<Ask, { type: 'hair' }>): Promise<[reply: object, transfer: Transferable[]]> {
   if (m.type === 'init') {
+    // MediaPipe reads every picture through WebGL, on either delegate. Safari 16.4–16.7 (the last for an iPhone 8 or X)
+    // and WebKit on Linux have OffscreenCanvas but no WebGL on one in a worker: there the face model started on the
+    // CPU all the same, then failed on every picture ("That file couldn't be read as a photo": tests/webkit.spec.ts
+    // on GitHub's Linux). Refused here, the page tracks on its own thread (main.ts getTracker).
+    const gl = new OffscreenCanvas(1, 1);
+    if (!(gl.getContext('webgl2') ?? gl.getContext('webgl'))) throw new Error('no WebGL in a worker');
     delegate = m.delegate;
     files = await FilesetResolver.forVisionTasks(m.mp);
     tracker = await make((d) =>
@@ -55,20 +61,6 @@ async function handle(m: Ask): Promise<[reply: object, transfer: Transferable[]]
       }),
     );
     return [{ delegate }, []];
-  }
-  if (m.type === 'hair') {
-    [hair, person] = await make((d) =>
-      Promise.all(['hair_segmenter.tflite', 'selfie_segmenter.tflite'].map((model) =>
-        ImageSegmenter.createFromOptions(files, {
-          baseOptions: { modelAssetPath: `${m.mp}/${model}`, delegate: d },
-          canvas: new OffscreenCanvas(1, 1),
-          runningMode: running,
-          outputConfidenceMasks: true,
-          outputCategoryMask: false,
-        }),
-      )),
-    );
-    return [{}, []];
   }
   if (m.type === 'mode') {
     running = m.running;
@@ -116,14 +108,42 @@ function track({ image, w, h, bar, hair: masks }: Frame): [Result, Transferable[
   return [out, transfer];
 }
 
+/** The hair and person models: fetched and started (a second or more, ~1 MB) while frames keep being answered. In the
+ * queue the picture froze until they were in, when a shopper switched from lenses to glasses. */
+const makeSegmenters = (mp: string) =>
+  make((d) =>
+    Promise.all(['hair_segmenter.tflite', 'selfie_segmenter.tflite'].map((model) =>
+      ImageSegmenter.createFromOptions(files, {
+        baseOptions: { modelAssetPath: `${mp}/${model}`, delegate: d },
+        canvas: new OffscreenCanvas(1, 1),
+        runningMode: running,
+        outputConfidenceMasks: true,
+        outputCategoryMask: false,
+      }),
+    )),
+  );
+
 let queue = Promise.resolve(); // one message after another: init before hair, a mode change before the next frame
-onmessage = ({ data }: MessageEvent<Ask & { id: number }>) => {
-  queue = queue.then(async () => {
+const answer = (id: number, work: () => Promise<[reply: object, transfer: Transferable[]]>) =>
+  (queue = queue.then(async () => {
     try {
-      const [reply, transfer] = await handle(data);
-      postMessage({ id: data.id, ...reply }, { transfer });
+      const [reply, transfer] = await work();
+      postMessage({ id, ...reply }, { transfer });
     } catch (e) {
-      postMessage({ id: data.id, error: String((e as Error)?.message ?? e) });
+      postMessage({ id, error: String((e as Error)?.message ?? e) });
     }
-  });
+  }));
+onmessage = ({ data }: MessageEvent<Ask & { id: number }>) => {
+  if (data.type !== 'hair') return void answer(data.id, () => handle(data));
+  // Beside the queue, and only in it once they are in (waiting for them there held every frame behind them just the
+  // same). Asked after init, and once at a time (main.ts getHair).
+  const made = makeSegmenters(data.mp);
+  const use = () =>
+    answer(data.id, async () => {
+      const s = await made; // (failed: answered as an error, and the page asks again)
+      await Promise.all(s.map((t) => t.setOptions({ runningMode: running }))); // (the mode may have changed meanwhile)
+      [hair, person] = s;
+      return [{}, []];
+    });
+  made.then(use, use);
 };
