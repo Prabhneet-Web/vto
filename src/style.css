@@ -541,6 +541,9 @@ select:focus-visible {
 #cart {
   flex: 1;
   min-height: 48px;
+  padding: 0 6px;
+  font-size: clamp(14px, 4vw, 16px); /* one line on the smallest phones */
+  white-space: nowrap;
 }
 #save {
   background: #26262a;
@@ -811,8 +814,15 @@ body[data-mode='turn'] #actions {
   #zoom svg:first-child {
     order: 1; /* closer on the right */
   }
-  .carousel {
+  #zoom svg:last-child {
+    order: -1;
+  }
+  :is(.carousel, #info, #actions, #turn) {
     background: none;
+  }
+  #save,
+  #cart {
+    font-size: 15px;
   }
   #prompt,
   #stats,
