@@ -2,6 +2,7 @@ import { FaceLandmarker, FilesetResolver, ImageSegmenter, type ImageSegmenterRes
 import { createBridge, type Message } from './bridge';
 import { type Contact, type Frame, type Lash, loadCatalog } from './catalog';
 import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceShape, nearPdMm, faceWidthMm, hairDown, steadyHead, type FitBand, fitBand, fitScale, median, type P, pdMm, project, TAN_HALF_FOV, tanHalfFov } from './fit';
+import { eyeMotion } from './flow';
 import { createScene, type Tint } from './scene';
 import './style.css';
 
@@ -625,10 +626,12 @@ const next = (f: () => void) =>
 let lastSeen = -Infinity;
 let lastM: number[] | undefined;
 const steady = steadyHead(); // the head held steady (fit.ts); a lost face starts afresh
+const moved = eyeMotion(); // the picture's own move at the eyes, frame to frame (flow.ts): the glasses ride on it
+let moveOff = params.has('nomove'); // (?nomove: the points alone, as before, to compare the two on a device)
 let frameNo = 0;
 let liveSince = 0;
 let minFps = Infinity;
-const newWindow = (t: number) => ({ t, frames: 0, tracked: 0, found: 0, trackMs: 0, workMs: 0, copyMs: 0, hairMs: 0, renderMs: 0, bridge: [] as P[], iris: [] as P[], tips: [] as P[], lash: [] as P[], lid: [] as P[] });
+const newWindow = (t: number) => ({ t, frames: 0, tracked: 0, found: 0, moved: 0, trackMs: 0, workMs: 0, copyMs: 0, hairMs: 0, renderMs: 0, moveMs: 0, bridge: [] as P[], iris: [] as P[], tips: [] as P[], lash: [] as P[], lid: [] as P[] });
 let win = newWindow(0);
 let turnUntil = 0;
 let turnShot = 0; // when the last 180° frame was kept
@@ -656,9 +659,14 @@ function loop(gen: number) {
     const { points, m, raw } = track(camFrame, w, h, now);
     win.trackMs += performance.now() - now;
     win.tracked++;
+    const sinceTrack = performance.now();
+    // (read only for glasses: lenses and lashes sit on the eyes' own points; unread, its last patches are dropped)
+    const px = points && toPx(points, w, h), move = moved(camFrame, frame && !moveOff ? px : undefined);
+    win.moveMs += performance.now() - sinceTrack;
+    if (move) win.moved++;
     if (points && m) {
       if (mode === 'live' && now - lastSeen > NEW_PERSON_MS) (forgetSize(), view.forgetCoverings());
-      lastM = params.has('raw') ? m : steady(raw!, toPx(points, w, h), w, h, now); // turn, distance and eye pin steadied (fit.ts)
+      lastM = params.has('raw') ? m : steady(raw!, px!, w, h, now, move); // turn, distance and eye pin steadied (fit.ts)
       lastSeen = now;
       win.found++;
       win.bridge.push(project(lastM, BRIDGE, w, h)); // steadiness of the glasses, in video pixels
@@ -767,10 +775,18 @@ function report(now: number) {
   const workMs = win.workMs / Math.max(win.frames, 1);
   if (mode === 'live' && now - liveSince > 5000) {
     slowWindows = workMs > BUDGET_MS ? slowWindows + 1 : 0;
-    if (slowWindows >= 2 && level < 3) { // two slow windows in a row: one-off stalls (a shader compiling) don't count
+    // Reading the picture's move goes first where it costs a real share of the frame (a phone that copies the whole
+    // camera picture for each cut): the glasses then follow the points alone, as they did before it. At level 3 too:
+    // a session that began on lenses (no move read) reaches it with the move still to come.
+    // ponytail: off for the session; give it the levels' climb-back if phones turn out to drop it for a passing stall
+    const shedMove = !moveOff && win.moveMs / Math.max(win.frames, 1) > 2;
+    if (slowWindows >= 2 && (level < 3 || shedMove)) { // two slow windows in a row: one-off stalls (a shader compiling) don't count
       slowWindows = 0;
-      drops[level] = (drops[level] ?? 0) + 1;
-      level++;
+      if (shedMove) moveOff = true;
+      else {
+        drops[level] = (drops[level] ?? 0) + 1;
+        level++;
+      }
       goodSince = 0;
     } else if (level > 0 && workMs < 0.6 * BUDGET_MS && (drops[level - 1] ?? 0) < 2) {
       goodSince ||= now;
@@ -785,8 +801,8 @@ function report(now: number) {
     $('stats').hidden = false;
     const per = (ms: number) => (ms / Math.max(win.frames, 1)).toFixed(1); // ms per frame
     $('stats').textContent = [
-      `${fps.toFixed(1)} fps · min ${minFps === Infinity ? '–' : minFps.toFixed(1)} · tracking ${(win.trackMs / Math.max(win.tracked, 1)).toFixed(1)} ms · work ${workMs.toFixed(1)} ms (camera ${per(win.copyMs)} · draw ${per(win.renderMs)} · hair ${per(win.hairMs)})`,
-      `face ${Math.round((100 * win.found) / Math.max(win.tracked, 1))}% · ${video.videoWidth}×${video.videoHeight}${camFrame.width !== video.videoWidth ? ` → ${camFrame.width}×${camFrame.height}` : ''} (asked ${asked}) · ${delegate} · level ${level} · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`,
+      `${fps.toFixed(1)} fps · min ${minFps === Infinity ? '–' : minFps.toFixed(1)} · tracking ${(win.trackMs / Math.max(win.tracked, 1)).toFixed(1)} ms · work ${workMs.toFixed(1)} ms (camera ${per(win.copyMs)} · draw ${per(win.renderMs)} · move ${per(win.moveMs)} · hair ${per(win.hairMs)})`,
+      `face ${Math.round((100 * win.found) / Math.max(win.tracked, 1))}% · moved ${moveOff ? 'off' : `${Math.round((100 * win.moved) / Math.max(win.found, 1))}%`} · ${video.videoWidth}×${video.videoHeight}${camFrame.width !== video.videoWidth ? ` → ${camFrame.width}×${camFrame.height}` : ''} (asked ${asked}) · ${delegate} · level ${level} · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`,
       pd
         ? `PD ${pd.toFixed(1)} mm (near${givenPd ? `, from ${givenPd} given` : ''}) · face ${faceMm.toFixed(0)} mm · frame scale ${scale.toFixed(3)} · lenses ${view.lensGapMm.toFixed(0)} mm from the eyes · eyes ${lastM ? eyeDistanceCm(lastM, scale).toFixed(0) : '–'} cm away`
         : 'measuring size: look straight at the camera',

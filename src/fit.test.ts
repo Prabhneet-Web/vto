@@ -192,6 +192,41 @@ test('steadyHead: tracking noise is averaged, a real turn follows within a few f
   const gap = steadyHead();
   at(gap, head(0, -40, 0), 0);
   expect(yaw(at(gap, head(0, -40, 20), 500))).toBeCloseTo(20, 5);
+  // so does a picture of another size (a slow phone's half-size copy): the eyes are where they are seen in it, at once
+  const sized = steadyHead(), there = head(0, -40, 0);
+  for (let i = 0; i < 5; i++) at(sized, there, i * 33);
+  const halved = eyes(there).map((q) => ({ x: q.x / 2, y: q.y / 2 }));
+  const inHalf = project(sized(there, halved, W / 2, H / 2, 5 * 33), MID, W / 2, H / 2);
+  expect(Math.hypot(inHalf.x - project(there, MID, W, H).x / 2, inHalf.y - project(there, MID, W, H).y / 2)).toBeLessThan(0.5);
+  // the picture's own move (flow.ts) carries the eyes at once: a hand-held phone's shake, 8 px a frame back and forth,
+  // is followed to within 1 px; without it the glasses trail it by several
+  const [carried, trailing] = [steadyHead(), steadyHead()];
+  let [worst, lag] = [0, 0];
+  const shake = (i: number) => [0, 8, 16, 8][i % 4];
+  for (let i = 0; i < 30; i++) {
+    const dx = shake(i), raw = head(0, -40, 0), want = project(raw, MID, W, H).x + dx;
+    const a = carried(raw, eyes(raw, dx), W, H, i * 33, i ? { x: dx - shake(i - 1), y: 0, sd: 0.05 } : undefined);
+    worst = Math.max(worst, Math.abs(project(a, MID, W, H).x - want));
+    if (i > 10) lag = Math.max(lag, Math.abs(project(at(trailing, raw, i * 33, dx), MID, W, H).x - want));
+    else at(trailing, raw, i * 33, dx);
+  }
+  expect(worst).toBeLessThan(1);
+  expect(lag).toBeGreaterThan(3);
+  // a wrong move that is sure of itself, 8 px a frame on a still face (over the reach: 5% of the eye span, 100 px here),
+  // is not taken: the glasses stay on the tracked eyes (without the bound they stray 2.7 px)
+  const passed = steadyHead(), still = head(0, -40, 0), home = project(still, MID, W, H).x;
+  let strayed = 0;
+  for (let i = 0; i < 11; i++) strayed = Math.max(strayed, Math.abs(project(passed(still, eyes(still), W, H, i * 33, i ? { x: 8, y: 0, sd: 0.05 } : undefined), MID, W, H).x - home));
+  expect(strayed).toBeLessThan(1);
+  // a dim room's grain "moves" the picture of a still face a little every frame, each move about its own likely error:
+  // hardly taken (moveSds), the glasses hold still (taken in full they wander 0.4–1 px)
+  const grainy = steadyHead();
+  let wander = 0;
+  for (let i = 0; i < 60; i++) {
+    const move = i ? { x: (i % 2 ? 1 : -1) * (0.3 + 0.2 * ((i * 7) % 3) / 2), y: (i % 3 ? 0.4 : -0.4), sd: 0.4 } : undefined;
+    wander = Math.max(wander, Math.abs(project(grainy(still, eyes(still), W, H, i * 33, move), MID, W, H).x - home));
+  }
+  expect(wander).toBeLessThan(0.1);
 });
 
 test('skinTest and coverStart: a temple goes into a turban or cap, lies on a visible ear', () => {
