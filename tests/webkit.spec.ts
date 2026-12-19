@@ -31,6 +31,9 @@ test('WebKit: glasses and coloured contacts on a photo, no errors', async ({ pag
   const before = await canvas();
   await page.getByRole('button', { name: 'Contacts' }).click();
   await page.getByRole('button', { name: 'Blue' }).click();
+  // A tap that is felt on an iPhone: the card is a label of a hidden switch, which the tap moves (main.ts card).
+  if (await page.evaluate(() => 'switch' in HTMLInputElement.prototype)) await expect(page.locator('#tick')).toBeChecked();
+  else console.log('this WebKit has no switch control: the tap is not checked');
   await expect.poll(async () => Buffer.compare(before, await canvas())).not.toBe(0);
   await shot('test-results/webkit-contacts.png');
   expect(errors).toEqual([]);

@@ -63,6 +63,7 @@ const sameSku = (a: string, b: string) => a.toLowerCase() === b.toLowerCase(); /
 const say = (text = '') => {
   $('prompt').textContent = text;
   $('prompt').hidden = !text;
+  $('prompt').toggleAttribute('data-busy', text.endsWith('…')); // waiting for something: a bar runs under it
 };
 
 let mode: Mode = 'off';
@@ -130,7 +131,7 @@ function fail(text: string, offerPhoto = false, action?: [label: string, run: ()
 
 /** Carousel item: product thumbnail (or lens swatch); the chosen one's name shows above the strip. */
 function card(name: string, image: string | undefined, kind: 'card' | 'swatch', onclick: () => void) {
-  const b = button(image ? '' : name, onclick);
+  const b = button(image ? '' : name, () => (navigator.vibrate?.(10), onclick())); // a tap that is felt: Android…
   b.className = kind;
   b.title = name;
   b.setAttribute('aria-label', name);
@@ -141,6 +142,14 @@ function card(name: string, image: string | undefined, kind: 'card' | 'swatch', 
     img.decoding = 'async';
     img.loading = 'lazy'; // only when on screen: hidden rows (lens swatches while trying glasses) and long carousels cost nothing
     b.append(img);
+  }
+  // …and an iPhone, where Safari has no vibrate(): its switch control gives a tap when a finger moves it, and a tap on a
+  // card is one on a label of a hidden switch. (A script clicking that label gave one too, until iOS 26.5 by report.)
+  // ponytail: felt only on a device, and nothing happens where it doesn't work.
+  if ('switch' in HTMLInputElement.prototype) {
+    const tap = document.createElement('label');
+    tap.htmlFor = 'tick';
+    b.append(tap);
   }
   return b;
 }
@@ -426,8 +435,9 @@ async function selectProduct(sku: string) {
         if (frame !== chosen) return;
         view.showGlasses(false);
         refresh();
-        loadError = 'Loading…'; // known on the start screen too, said once there is a picture (the live guidance, a photo's face found)
+        loadError = LOADING; // known on the start screen too, said once there is a picture (the live guidance, a photo's face found)
         if (mode !== 'off' && !finding) say(loadError);
+        ghost();
       }, 250);
       await view.loadFrame(frame.glb, frame.fit).finally(() => clearTimeout(slow));
       if (frame === chosen) view.showGlasses($('compare').getAttribute('aria-pressed') !== 'true'); // not while comparing
@@ -443,8 +453,26 @@ async function selectProduct(sku: string) {
     // Kept until a product loads: the live guidance (guide) rewrites the prompt every frame and used to wipe this at once.
     say((loadError = "This product couldn't be loaded. Check your connection, then tap it again."));
   }
+  ghost();
 }
+const LOADING = 'Loading…';
 let loadError = '';
+
+/** The outline of glasses (index.html #ghost) on the face while a frame downloads: on the outer eye corners, as they are
+ * in the picture shown. */
+let eyes: Point[] | undefined; // the outer corners in the picture shown, 0–1
+function ghost() {
+  const on = Boolean(eyes && frame && loadError === LOADING && (mode === 'live' || mode === 'photo'));
+  $('ghost').toggleAttribute('hidden', !on);
+  if (!on) return;
+  const r = canvas.getBoundingClientRect(), has = (c: string) => canvas.classList.contains(c);
+  const s = Math[has('whole') ? 'min' : 'max'](r.width / canvas.width, r.height / canvas.height); // object-fit
+  const [a, b] = eyes!
+    .map((p) => ({ x: r.left + r.width / 2 + (has('mirror') ? -1 : 1) * (p.x - 0.5) * canvas.width * s, y: r.top + r.height / 2 + (p.y - 0.5) * canvas.height * s }))
+    .sort((p, q) => p.x - q.x);
+  $('ghost').style.width = `${1.55 * Math.hypot(b.x - a.x, b.y - a.y)}px`; // a frame against the eyes' outer corners
+  $('ghost').style.transform = `translate(${(a.x + b.x) / 2}px, ${(a.y + b.y) / 2}px) translate(-50%, -45%) rotate(${Math.atan2(b.y - a.y, b.x - a.x)}rad)`;
+}
 
 /** "No lenses": the lens off, the lashes kept. */
 async function noLenses() {
@@ -504,6 +532,7 @@ function showTab(kind: Kind) {
     $('kinds').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === kind)));
     $('name').textContent = { lash: lash?.name ?? 'No lashes', contact: contact?.name ?? 'No lenses', frame: frame?.name ?? '' }[kind];
     $('intensity').hidden = !contact || kind !== 'contact';
+    $('zoom').hidden = !$('intensity').hidden; // one slider on the left
     $('rx').hidden = !frame || kind !== 'frame';
     $<HTMLButtonElement>('cart').disabled = (kind === 'lash' && !lash) || (kind === 'contact' && !contact);
     const worn = [(frame ?? contact)?.name, lash && (/lash/i.test(lash.name) ? lash.name : `${lash.name} lashes`)].filter(Boolean).join(' and ');
@@ -620,6 +649,7 @@ function framePhoto() {
     height: `${h * s}px`,
     left: `${edge(w * s, W, W / 2 - x * s)}px`,
     top: `${edge(h * s, H, 0.38 * H - y * s)}px`,
+    transformOrigin: `${x * s}px ${y * s}px`, // (#zoom)
   });
 }
 
@@ -632,6 +662,7 @@ let resumeOnShow = false; // the camera stopped as the page was hidden comes bac
 let starting = false; // startLive is waiting for the camera, the face model or the catalogue: it finishes the job
 async function startLive() {
   finding = 0;
+  setScan('load', 0.1);
   $('consent').hidden = $('message').hidden = true;
   view.forgetCoverings();
   say('Starting the camera…');
@@ -639,10 +670,10 @@ async function startLive() {
     // On a slow connection the camera is on long before the tracker has downloaded (~35 s at 1.6 Mbit/s), and
     // "Starting the camera…" read as stuck: say what it's waiting for.
     let loaded = false;
-    const tracking = getTracker().then(() => (loaded = true));
+    const tracking = getTracker().then(() => ((loaded = true), setScan(scan, video.srcObject ? 0.5 : 0.3)));
     starting = true;
     // (a camera that comes on in a hidden page goes off at once; hidden later, visibilitychange stops it)
-    await Promise.all([startCamera().then(() => (document.hidden ? stopCamera() : loaded || say('Getting the try-on ready (first time only)…'))), tracking, catalog]);
+    await Promise.all([startCamera().then(() => (document.hidden ? stopCamera() : (setScan(scan, loaded ? 0.5 : 0.3), loaded || say('Getting the try-on ready (first time only)…')))), tracking, catalog]);
     await setRunning('VIDEO'); // back from a photo
   } catch (e) {
     starting = false;
@@ -842,6 +873,8 @@ function draw(taken: number, now: number, points: Point3[] | undefined, m: numbe
       }
     }
     view.setEyes(points);
+    eyes = points && [points[33], points[263]];
+    ghost();
     const lash = view.lashTipAt; // the lashes' outer hair tip, steadied, against the eyelid as tracked
     if (points && lash) (win.lash.push(lash), win.lid.push({ x: points[159].x * w, y: points[159].y * h }));
   }
@@ -900,7 +933,58 @@ function measure(points: Point3[], m: number[]) {
   }
 }
 
+// ---------- the first seconds: an oval to put the face in ----------
+
+// 'load': the camera and the face model are starting (the camera's own picture shows as soon as there is one). Then on a
+// first visit the face is measured with the shopper's help, as Lenskart does it: 'face' until they have looked straight
+// at the camera, and for glasses 'turn', a turn of the head each way, which shows the arms where ears and hair are
+// (scene.ts coverings). Over in SCAN_MS whatever was seen: the try-on never waits for it.
+const SCAN_MS = 9000;
+const SCAN_TURN = 15; // degrees each way
+let scan: '' | 'load' | 'face' | 'turn' = '';
+let scanFrom = 0;
+let turned = [0, 0]; // degrees, the furthest each way
+function setScan(next: typeof scan, done = 0) {
+  scan = next;
+  document.body.toggleAttribute('data-scan', Boolean(next));
+  if (next) document.body.dataset.scan = next;
+  $('scan').hidden = !next;
+  $<HTMLProgressElement>('progress').value = done;
+}
+const SCANNED = 'vto-scanned'; // kept on this device: that the guided measuring was done once, nothing about the face
+const firstVisit = () => {
+  try {
+    return !localStorage.getItem(SCANNED);
+  } catch {
+    return false; // no storage (a shop's frame in a strict browser): never asked, rather than every time
+  }
+};
+function guideScan(now: number) {
+  if (scan === 'load') {
+    [scanFrom, turned] = [now, [0, 0]];
+    if (!firstVisit()) return endScan(); // the first picture is up: nothing more to wait for
+  }
+  const seen = lastM && now - lastSeen <= LOST_MS;
+  const yaw = seen ? (yawOf(lastM!) * 180) / Math.PI : 0;
+  turned = [Math.max(turned[0], yaw), Math.max(turned[1], -yaw)];
+  const measuredBy = pd ? 1 : Math.min(samples.scale.length / 10, 1);
+  const turnedBy = frame ? turned.reduce((s, d) => s + Math.min(d / SCAN_TURN, 1), 0) / 2 : 1;
+  if (now - scanFrom > SCAN_MS || (pd && turnedBy === 1)) return endScan();
+  setScan(pd ? 'turn' : 'face', 0.5 + 0.25 * measuredBy + (pd ? 0.25 * turnedBy : 0));
+  if (!seen) say(view.luma < 0.12 ? 'Find more light, facing a window or lamp' : 'Place your face in the oval');
+  else say(pd ? 'Now turn your head slowly, left and right' : 'Look straight at the camera');
+}
+function endScan() {
+  setScan('');
+  say();
+  if (document.activeElement === document.body) focusControls(); // (they were hidden when the start screen went)
+  try {
+    if (pd) localStorage.setItem(SCANNED, '1');
+  } catch {}
+}
+
 function guide(now: number) {
+  if (scan) return guideScan(now);
   if (loadError) say(loadError);
   else if (now - lastSeen > LOST_MS) say('Move your face into the frame');
   else if (view.luma < 0.12) say('Find more light, facing a window or lamp');
@@ -1039,7 +1123,6 @@ canvas.onpointerup = (e) => {
   const i = items.findIndex((b) => b.getAttribute('aria-pressed') === 'true');
   const to = items[i + (dx < 0 ? 1 : -1)]; // swipe left: the next one, as the strip below moves
   if (!to) return;
-  navigator.vibrate?.(5);
   to.click();
 };
 canvas.onpointercancel = () => (drag = swipe = undefined);
@@ -1098,6 +1181,7 @@ async function usePhoto(file: File) {
     canvas.classList.remove('boxed');
     photoFace = { x: (px[33].x + px[263].x) / 2, y: (px[33].y + px[263].y) / 2, span, w: image.width, h: image.height };
     framePhoto();
+    eyes = [points[33], points[263]];
     view.setSource(image);
     view.setHead(m, scale);
     view.setEyes(points);
@@ -1106,6 +1190,7 @@ async function usePhoto(file: File) {
     view.render();
     image.close();
     say(view.glassesWorn ? 'For the best fit, use a photo without glasses' : loadError); // (a frame still loading says so)
+    ghost();
   } catch (e) {
     if (finding !== mine) return;
     console.warn('photo failed', e);
@@ -1122,6 +1207,7 @@ const photoFailed = (text: string) => fail(text, true, ['Use the camera', () => 
 function setMode(next: Mode) {
   const appearing = mode === 'off' && next !== 'off';
   mode = next;
+  if (next !== 'live') (setScan(''), (eyes = undefined), ghost());
   document.body.dataset.mode = next;
   const focused = document.activeElement;
   $('controls').hidden = next === 'off';
@@ -1136,9 +1222,11 @@ function setMode(next: Mode) {
   const lost = focused instanceof HTMLElement && focused !== document.body && !focused.offsetParent;
   // The recorded turn's one new control. While recording, every control is hidden and focus fell to the page.
   if (next === 'review' && (lost || focused === document.body || $('controls').contains(focused))) $('turn-slider').focus();
-  else if (lost) [...$('controls').querySelectorAll<HTMLElement>('button, input, select')].find((el) => el.offsetParent)?.focus();
+  else if (lost) focusControls();
   bridge?.send('vto:state', { state: next });
 }
+
+const focusControls = () => [...$('controls').querySelectorAll<HTMLElement>('button, input, select')].find((el) => el.offsetParent)?.focus();
 
 /** Re-render stills after a change; the live loop renders on its own. */
 const refresh = () => (mode === 'review' || mode === 'photo') && view.render();
@@ -1153,6 +1241,8 @@ $<HTMLInputElement>('photo-input').onchange = (e) => {
   input.value = '';
 };
 $('live').onclick = () => startLive();
+// Closer, to look at a detail. ponytail: the picture on screen only; "Save picture" keeps the whole view
+$('zoom-slider').oninput = (e) => document.body.style.setProperty('--zoom', (e.target as HTMLInputElement).value);
 $('turn-start').onclick = () => {
   turnFrames = [];
   turnShot = 0;
