@@ -775,12 +775,14 @@ function report(now: number) {
   const workMs = win.workMs / Math.max(win.frames, 1);
   if (mode === 'live' && now - liveSince > 5000) {
     slowWindows = workMs > BUDGET_MS ? slowWindows + 1 : 0;
-    if (slowWindows >= 2 && level < 3) { // two slow windows in a row: one-off stalls (a shader compiling) don't count
+    // Reading the picture's move goes first where it costs a real share of the frame (a phone that copies the whole
+    // camera picture for each cut): the glasses then follow the points alone, as they did before it. At level 3 too:
+    // a session that began on lenses (no move read) reaches it with the move still to come.
+    // ponytail: off for the session; give it the levels' climb-back if phones turn out to drop it for a passing stall
+    const shedMove = !moveOff && win.moveMs / Math.max(win.frames, 1) > 2;
+    if (slowWindows >= 2 && (level < 3 || shedMove)) { // two slow windows in a row: one-off stalls (a shader compiling) don't count
       slowWindows = 0;
-      // Reading the picture's move goes first where it costs a real share of the frame (a phone that copies the whole
-      // camera picture for each cut): the glasses then follow the points alone, as they did before it.
-      // ponytail: off for the session; give it the levels' climb-back if phones turn out to drop it for a passing stall
-      if (!moveOff && win.moveMs / Math.max(win.frames, 1) > 2) moveOff = true;
+      if (shedMove) moveOff = true;
       else {
         drops[level] = (drops[level] ?? 0) + 1;
         level++;

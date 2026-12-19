@@ -3,8 +3,9 @@ import { type Grey, shiftOf } from './flow';
 
 // A textured picture (sums of waves, like skin and brows at this scale), and the same picture moved by (dx, dy); in
 // less light (gain), with a camera's grain: white, or blotchy (one value per block of pixels, as JPEG blocks and a
-// phone's denoising leave it).
-const picture = (w: number, h: number, dx = 0, dy = 0, noise = 0, seed = 7, gain = 1, blotch = 1): Grey => {
+// phone's denoising leave it). `lit`: the picture itself, by default fine waves only (16–18 px long).
+const waves = (X: number, Y: number) => 128 + 40 * Math.sin(X / 3.1 + Y / 7.3) + 30 * Math.cos(X / 5.7 - Y / 2.9) + 20 * Math.sin((X * Y) / 97);
+const picture = (w: number, h: number, dx = 0, dy = 0, noise = 0, seed = 7, gain = 1, blotch = 1, lit = waves): Grey => {
   const rnd = () => { // mulberry32: streams from neighbouring seeds are unrelated
     let t = (seed = (seed + 0x6d2b79f5) | 0);
     t = Math.imul(t ^ (t >>> 15), 1 | t);
@@ -16,9 +17,7 @@ const picture = (w: number, h: number, dx = 0, dy = 0, noise = 0, seed = 7, gain
   const v = new Float32Array(w * h);
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
-      const [X, Y] = [x - dx, y - dy];
-      const lit = 128 + 40 * Math.sin(X / 3.1 + Y / 7.3) + 30 * Math.cos(X / 5.7 - Y / 2.9) + 20 * Math.sin((X * Y) / 97);
-      v[y * w + x] = gain * lit + noise * grain[Math.floor((y + oy) / blotch) * across + Math.floor((x + ox) / blotch)];
+      v[y * w + x] = gain * lit(x - dx, y - dy) + noise * grain[Math.floor((y + oy) / blotch) * across + Math.floor((x + ox) / blotch)];
     }
   return { w, h, v };
 };
@@ -30,6 +29,12 @@ test('shiftOf: the picture’s own move, to a twentieth of a pixel, also through
     expect(Math.abs(r.dx - dx)).toBeLessThan(0.05);
     expect(Math.abs(r.dy - dy)).toBeLessThan(0.05);
   }
+  // a face has coarse detail with the fine (a brow, a lid's shadow): its fine waves alone would match a 6 px move off by
+  // a wave, and only the coarse levels of the pyramid find the right one
+  const face = (X: number, Y: number) => 128 + 35 * Math.sin(X / 11 + Y / 17) + 30 * Math.cos(X / 15 - Y / 9) + 22 * Math.cos(X / 1.9 - Y / 2.6) + 15 * Math.sin(X / 2.3 + Y / 1.5);
+  const coarse = shiftOf(picture(96, 48, 0, 0, 0, 7, 1, 1, face), picture(96, 48, 6, -5, 6, 7, 1, 1, face));
+  expect(coarse.ok).toBe(true);
+  expect(Math.hypot(coarse.dx - 6, coarse.dy + 5)).toBeLessThan(0.05);
   // too far to match (a whip of the phone): never a wrong move passed as right; the points take over
   const far = shiftOf(picture(96, 48), picture(96, 48, 9, -7, 6));
   expect(!far.ok || Math.hypot(far.dx - 9, far.dy + 7) < 0.1).toBe(true);
@@ -38,6 +43,7 @@ test('shiftOf: the picture’s own move, to a twentieth of a pixel, also through
   const use = new Uint8Array(96 * 48).fill(1);
   for (let y = 10; y < 30; y++) for (let x = 15; x < 40; x++) (b.v[y * 96 + x] = 30), (use[y * 96 + x] = 0);
   const r = shiftOf(a, b, use);
+  expect(r.ok).toBe(true); // (counted, the changed block leaves the match too poor to pass)
   expect(Math.abs(r.dx - 2)).toBeLessThan(0.1);
   expect(Math.abs(r.dy - 1)).toBeLessThan(0.1);
   // the camera's exposure changing between the two frames is not a move: a fifth darker, as a video camera's curve

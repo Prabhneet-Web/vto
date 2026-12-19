@@ -25,8 +25,10 @@ const half = (g: Grey, use?: Uint8Array): [Grey, Uint8Array | undefined] => {
   return [{ w, h, v }, u];
 };
 
+// (per pixel, so no array literals here or in the loops below: building and taking apart a pair a pixel doubled the
+// move's cost in Chrome's engine)
 const at = (g: Grey, x: number, y: number) => {
-  const [x0, y0] = [Math.floor(x), Math.floor(y)], [fx, fy] = [x - x0, y - y0], i = y0 * g.w + x0;
+  const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0, i = y0 * g.w + x0;
   return (g.v[i] * (1 - fx) + g.v[i + 1] * fx) * (1 - fy) + (g.v[i + g.w] * (1 - fx) + g.v[i + g.w + 1] * fx) * fy;
 };
 
@@ -47,7 +49,7 @@ function matched(a: Grey, b: Grey, use: Uint8Array | undefined, d: readonly [num
   out.fill(NaN);
   for (let y = 1; y < a.h - 1; y++)
     for (let x = 1; x < a.w - 1; x++) {
-      const i = y * a.w + x, [sx, sy] = [x + d[0], y + d[1]];
+      const i = y * a.w + x, sx = x + d[0], sy = y + d[1];
       if ((use && !use[i]) || sx < 1 || sy < 1 || sx >= b.w - 2 || sy >= b.h - 2) continue;
       n++; sa += a.v[i]; sb += out[i] = at(b, sx, sy);
     }
@@ -97,7 +99,7 @@ function errorOf(a: Grey, b: Grey, use: Uint8Array | undefined, d: readonly [num
   let [hxx, hxy, hyx, hyy, ga, gb, gab] = [0, 0, 0, 0, 0, 0, 0];
   for (let y = 1; y < a.h - 1; y++)
     for (let x = 1; x < a.w - 1; x++) {
-      const i = y * a.w + x, [sx, sy] = [x + d[0], y + d[1]];
+      const i = y * a.w + x, sx = x + d[0], sy = y + d[1];
       if (m[i] !== m[i]) continue;
       const gx = (a.v[i + 1] - a.v[i - 1]) / 2, gy = (a.v[i + a.w] - a.v[i - a.w]) / 2;
       const r = gain * m[i] + off - a.v[i], c = 2 * ((y >> 3) * cw + (x >> 3));
@@ -160,7 +162,7 @@ export function eyesOut(p: readonly { x: number; y: number }[], box: Box, scale:
     const [rx, ry] = [0.65 * Math.hypot(p[o].x - p[i].x, p[o].y - p[i].y), Math.max(0.35 * Math.hypot(p[o].x - p[i].x, p[o].y - p[i].y), 0.9 * Math.abs(p[up].y - p[lo].y))];
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++) {
-        const [X, Y] = [box.x + (x + 0.5) / scale, box.y + (y + 0.5) / scale];
+        const X = box.x + (x + 0.5) / scale, Y = box.y + (y + 0.5) / scale;
         if (((X - cx) / rx) ** 2 + ((Y - cy) / ry) ** 2 < 1) use[y * w + x] = 0;
       }
   }
@@ -190,10 +192,13 @@ export function eyeMotion() {
       const k = Math.max(...all.map((e) => e.scale));
       return { x0, y0, x1, y1, k, w: Math.ceil((x1 - x0) * k), h: Math.ceil((y1 - y0) * k) };
     };
+    // No cut over 60 000 px (two eyes side by side: about 150 × 55 px). Over it: the eyes far from where they were, or
+    // another size altogether (another face found, a whip of the phone), nothing to match there; or, with this frame's
+    // eyes alone, a head turned past about 55°, where the far eye's fine scale is taken across both eyes (up to 480 000
+    // px a frame, upscaled, for no move): none read until the head turns back.
     let c = cutFor([...eyes, ...(last ?? [])]);
-    // The eyes far from where they were, or another size altogether (another face found, a whip of the phone): nothing
-    // to match there, and no cut that size (two eyes side by side: about 150 × 55 px)
     if (c.w * c.h > 60_000) (last = undefined), (c = cutFor(eyes));
+    if (c.w * c.h > 60_000) return;
     const { x0, y0, k, w, h } = c;
     if (x0 < 0 || y0 < 0 || c.x1 > src.width || c.y1 > src.height) return void (last = undefined); // partly out of the picture
     // (only ever grown: the cut's size changes by a pixel on most frames, and each resize is a new canvas)
@@ -206,7 +211,7 @@ export function eyeMotion() {
       const [pw, ph] = [Math.round(box.w * scale), Math.round(box.h * scale)], v = new Float32Array(pw * ph);
       for (let y = 0; y < ph; y++)
         for (let x = 0; x < pw; x++) {
-          const [u, t] = [(box.x + (x + 0.5) / scale - x0) * k - 0.5, (box.y + (y + 0.5) / scale - y0) * k - 0.5];
+          const u = (box.x + (x + 0.5) / scale - x0) * k - 0.5, t = (box.y + (y + 0.5) / scale - y0) * k - 0.5;
           v[y * pw + x] = at(cut, Math.min(Math.max(u, 0), w - 1.001), Math.min(Math.max(t, 0), h - 1.001));
         }
       return { w: pw, h: ph, v };
