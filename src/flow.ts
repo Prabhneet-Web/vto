@@ -175,11 +175,12 @@ export function eyesOut(p: readonly { x: number; y: number }[], box: Box, scale:
  * cost a copy of the whole frame on a phone); the patches are sampled from it. Call with no points when the face is
  * lost. */
 export function eyeMotion() {
-  // not OffscreenCanvas: Safari < 16.4 lacks it
-  const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+  // (a canvas of the page's where there is one: Safari < 16.4 has no OffscreenCanvas; in the tracking worker, its own)
+  const canvas = typeof document === 'undefined' ? new OffscreenCanvas(1, 1) : document.createElement('canvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
   let last: { a: Grey; use: Uint8Array; box: Box; scale: number }[] | undefined;
   let size = '';
-  return (src: HTMLCanvasElement | OffscreenCanvas, p?: readonly { x: number; y: number }[]): { x: number; y: number; sd: number } | undefined => {
+  return (src: HTMLCanvasElement | OffscreenCanvas | ImageBitmap, p?: readonly { x: number; y: number }[]): { x: number; y: number; sd: number } | undefined => {
     const sized = `${src.width}×${src.height}`;
     if (sized !== size) (size = sized), (last = undefined); // another picture size (a slow phone's half-size copy)
     if (!p) return void (last = undefined);

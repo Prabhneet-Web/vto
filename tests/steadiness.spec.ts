@@ -33,17 +33,33 @@ test('glasses and lenses hold still on a still head (≤ 1 px RMS)', async ({ pa
   expect(Number(eyes)).toBeLessThanOrEqual(1);
 });
 
-// Reading the picture's move costs a little every frame. A phone over its frame budget gives that up first (the glasses
-// then follow the points alone, as they did before it) and only then the picture's sharpness.
-test('a slow phone stops reading the picture’s move before it lowers the picture quality', async ({ page, context }) => {
+// Reading the picture's move is what keeps the glasses still on a hand-held phone, so a phone over its frame budget
+// gives up the picture's sharpness first, level by level, and the move only after the last of them. (The other way
+// round, as it was, the owner's iPhone dropped the move within seconds and the glasses hopped on their face.)
+test('a slow phone lowers the picture quality before it stops reading the picture’s move', async ({ page, context }) => {
   test.setTimeout(150_000);
   const cdp = await context.newCDPSession(page);
-  // (tracking on the page's own thread, ?track=main: this thread's work is what the move is shed for; with tracking in
-  // the worker a throttled page stays within its budget, and a slow worker is answered by the quality level)
+  // (tracking on the page's own thread, ?track=main: there the move is read on this thread and can be shed at all; in
+  // the worker it is read off this thread and never is)
   await page.goto('/?stats&delegate=CPU&track=main');
   await page.getByRole('button', { name: 'Start camera' }).click();
   const stats = page.locator('#stats');
   await expect(stats).toContainText('fps', { timeout: 60_000 });
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
-  await expect(stats).toContainText(/moved off .* level 0/, { timeout: 90_000 });
+  await expect(stats).toContainText(/moved \d+% .* level 1/, { timeout: 90_000 });
+});
+
+// With tracking in the worker the move is read there, on every frame of a well-lit face, whatever this thread is doing.
+test('the worker reads the picture’s move, and a throttled page keeps it', async ({ page, context }) => {
+  test.setTimeout(150_000);
+  const cdp = await context.newCDPSession(page);
+  await page.goto('/?stats&delegate=CPU');
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  const stats = page.locator('#stats');
+  await expect(stats).toContainText(/moved (9\d|100)% .* worker/, { timeout: 60_000 });
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+  await page.waitForTimeout(12_000); // long enough for two slow windows after the 5 s warm-up, were it shed
+  const text = (await stats.textContent()) ?? '';
+  console.log(text.split('\n').slice(0, 2).join('\n'));
+  expect(text).not.toContain('moved off');
 });

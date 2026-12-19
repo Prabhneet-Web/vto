@@ -704,7 +704,7 @@ function send(gen: number) {
   [inFlight, missed] = [masks ? 'masks' : 'frame', false];
   createImageBitmap(video, k < 1 ? { resizeWidth: w, resizeHeight: h } : {})
     .then((image) =>
-      ask<Result>({ type: 'frame', image, w, h, bar: barFor(w, h), t: now, hair: masks }, [image]).catch((e) => {
+      ask<Result>({ type: 'frame', image, w, h, bar: barFor(w, h), t: now, hair: masks, move: Boolean(frame) && !moveOff }, [image]).catch((e) => {
         // A worker that fails on every picture (its WebGL context lost) would leave the picture still for good: after
         // a second of it, tracking comes back to this thread, as after a crash.
         if (++failed === 30) worker?.onerror?.call(worker, new ErrorEvent('error', { message: String(e) }));
@@ -790,12 +790,13 @@ function draw(taken: number, now: number, points: Point3[] | undefined, m: numbe
   frameNo++;
   win.frames++;
   {
-    // The picture's own move at the eyes since the last frame drawn (flow.ts), in the picture tracked, which camFrame
-    // is on either path. Read only for glasses: lenses and lashes sit on the eyes' own points (unread, its last
-    // patches are dropped).
+    // The picture's own move at the eyes since the last frame drawn (flow.ts), in the picture tracked: read by the
+    // worker where it tracks (off this thread, so a slow phone never has to drop it), here otherwise. Only for
+    // glasses: lenses and lashes sit on the eyes' own points (unread, its last patches are dropped).
     const sinceMove = performance.now();
-    const px = points && toPx(points, w, h), move = moved(camFrame, frame && !moveOff ? px : undefined);
-    win.moveMs += performance.now() - sinceMove;
+    const px = points && toPx(points, w, h), [mx, my, sd] = masks?.move ?? [];
+    const move = masks ? (sd === undefined ? undefined : { x: mx!, y: my!, sd }) : moved(camFrame, frame && !moveOff ? px : undefined);
+    win.moveMs += masks ? masks.moveMs : performance.now() - sinceMove;
     if (move) win.moved++;
     if (points && m) {
       if (mode === 'live' && now - lastSeen > NEW_PERSON_MS) (forgetSize(), view.forgetCoverings());
@@ -916,19 +917,18 @@ function report(now: number) {
   const skipped = win.skipped / Math.max(win.arrived, 1);
   if (mode === 'live' && now - liveSince > 5000) {
     slowWindows = workMs > BUDGET_MS || (fps < 20 && skipped > 1 / 3) ? slowWindows + 1 : 0;
-    // Reading the picture's move goes first where it costs a real share of this thread's frame (a phone that copies the
-    // whole camera picture for each cut): the glasses then follow the points alone, as they did before it. Only when
-    // this thread is over budget (frames skipped while the worker tracks are not its doing). At level 3 too: a session
-    // that began on lenses (no move read) reaches it with the move still to come.
+    // Reading the picture's move goes last, after every quality level, and only where this thread reads it (no worker)
+    // and it costs a real share of the frame: it is what keeps the glasses still on a hand-held phone. Dropped first,
+    // as it was, the owner's iPhone lost it within seconds (15 fps on this thread): the glasses then hopped 0.45 px a
+    // picture against the face, 0.10 with it (19 Dec 2026, measured on their screen recording and replayed).
     // ponytail: off for the session; give it the levels' climb-back if phones turn out to drop it for a passing stall
-    const shedMove = !moveOff && workMs > BUDGET_MS && win.moveMs / Math.max(win.frames, 1) > 2;
+    const shedMove = !moveOff && !worker && level >= 3 && workMs > BUDGET_MS && win.moveMs / Math.max(win.frames, 1) > 2;
     if (slowWindows >= 2 && (level < 3 || shedMove)) { // two slow windows in a row: one-off stalls (a shader compiling) don't count
       slowWindows = 0;
-      if (shedMove) moveOff = true;
-      else {
+      if (level < 3) {
         drops[level] = (drops[level] ?? 0) + 1;
         level++;
-      }
+      } else moveOff = true;
       goodSince = 0;
     } else if (level > 0 && workMs < 0.6 * BUDGET_MS && skipped < 0.05 && (drops[level - 1] ?? 0) < 2) {
       goodSince ||= now;
@@ -1059,7 +1059,7 @@ async function usePhoto(file: File) {
     let result: Result | undefined; // from the worker, with the masks
     if (worker) {
       const { width: w, height: h } = image;
-      result = await ask<Result>({ type: 'frame', image, w, h, bar: barFor(w, h), t: 0, hair: masks }, [image]);
+      result = await ask<Result>({ type: 'frame', image, w, h, bar: barFor(w, h), t: 0, hair: masks, move: false }, [image]);
       image = result.image;
       found = unpack(result, w, h);
     } else found = track(image, image.width, image.height);
