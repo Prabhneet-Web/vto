@@ -58,8 +58,9 @@ test('the worker reads the picture’s move, and a throttled page keeps it', asy
   const stats = page.locator('#stats');
   await expect(stats).toContainText(/moved (9\d|100)% .* worker/, { timeout: 60_000 });
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
-  await page.waitForTimeout(12_000); // long enough for two slow windows after the 5 s warm-up, were it shed
-  const text = (await stats.textContent()) ?? '';
-  console.log(text.split('\n').slice(0, 2).join('\n'));
-  expect(text).not.toContain('moved off');
+  // Three windows on, it is still read. (GitHub's ~2 fps leave moves too big to read on most frames: any share of them.)
+  const clock = async () => Number((await stats.textContent())?.match(/ · (\d+):(\d\d)/)?.slice(1).reduce((m, s) => String(60 * Number(m) + Number(s))));
+  const from = await clock();
+  await expect.poll(clock, { timeout: 60_000 }).toBeGreaterThan(from + 6);
+  await expect(stats).toContainText(/moved [1-9]\d*% .* worker/, { timeout: 30_000 });
 });

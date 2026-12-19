@@ -422,14 +422,22 @@ async function selectProduct(sku: string) {
       // Not downloaded within 250 ms: the frame worn so far comes off, so it never shows under this one's name (it
       // stayed on 3 s on a slow network, Dec 2026), and the shopper is told.
       const chosen = frame;
-      const slow = setTimeout(() => frame === chosen && mode !== 'off' && (view.showGlasses(false), refresh(), say((loadError = 'Loading…'))), 250);
+      const slow = setTimeout(() => {
+        if (frame !== chosen) return;
+        view.showGlasses(false);
+        refresh();
+        loadError = 'Loading…'; // known on the start screen too, said once there is a picture (the live guidance, a photo's face found)
+        if (mode !== 'off' && !finding) say(loadError);
+      }, 250);
       await view.loadFrame(frame.glb, frame.fit).finally(() => clearTimeout(slow));
       if (frame === chosen) view.showGlasses($('compare').getAttribute('aria-pressed') !== 'true'); // not while comparing
       // Instant swipes, once tracking is up: earlier, they compete with the tracker's 6 MB download.
       getTracker().then(() => [c.frames[i + 1], c.frames[i - 1]].forEach((f) => f && view.preload(f.glb)), () => {});
     }
     refresh();
-    if (loadError) say(); // "Loading…", or an earlier failure: a photo has no live guidance to replace it
+    // "Loading…", or an earlier failure, comes off: a photo has no live guidance to replace it. (Not while a photo's
+    // face is being found or the camera is starting: their messages stay until they are done.)
+    if (loadError && !finding && !starting) say();
     loadError = '';
   } catch {
     // Kept until a product loads: the live guidance (guide) rewrites the prompt every frame and used to wipe this at once.
@@ -623,6 +631,7 @@ function stopCamera() {
 let resumeOnShow = false; // the camera stopped as the page was hidden comes back when shown (visibilitychange)
 let starting = false; // startLive is waiting for the camera, the face model or the catalogue: it finishes the job
 async function startLive() {
+  finding = 0;
   $('consent').hidden = $('message').hidden = true;
   view.forgetCoverings();
   say('Starting the camera…');
@@ -1037,7 +1046,14 @@ canvas.onpointercancel = () => (drag = swipe = undefined);
 
 // ---------- photo mode ----------
 
+// A photo's face is being found: "Finding your face…" stays until it is. A frame's model arriving meanwhile used to
+// blank it, seconds before the face was found (a photo picked on a cold start; GitHub's WebKit run looked for the fit
+// note then, and failed on every first attempt).
+// It is the photo's number, and 0 once it is done with: a newer photo, or going back to the camera, takes over from one
+// still being found, which then stops. It used to finish anyway, over the live picture: a still photo, its glasses moving.
+let finding = 0, photos = 0;
 async function usePhoto(file: File) {
+  const mine = (finding = ++photos);
   stopCamera();
   view.forgetCoverings();
   closeTurn();
@@ -1047,6 +1063,7 @@ async function usePhoto(file: File) {
   try {
     await Promise.all([getTracker(), catalog]);
     const masks = (await sellsGlasses()) && (await getHair().then(() => true, () => false)); // hair over the temples
+    if (finding !== mine) return;
     await setRunning('IMAGE');
     let image = await createImageBitmap(file); // respects EXIF orientation
     const k = MAX_PHOTO_PX / Math.max(image.width, image.height);
@@ -1063,6 +1080,7 @@ async function usePhoto(file: File) {
       image = result.image;
       found = unpack(result, w, h);
     } else found = track(image, image.width, image.height);
+    if (finding !== mine) return image.close();
     const { points, m } = found;
     if (!points || !m) return photoFailed('No face found in that photo. Try a clear, front-facing one.');
     const px = toPx(points, image.width, image.height);
@@ -1087,10 +1105,13 @@ async function usePhoto(file: File) {
     else if (masks) segmentHair(image, image.width, image.height, points, m);
     view.render();
     image.close();
-    say(view.glassesWorn ? 'For the best fit, use a photo without glasses' : '');
+    say(view.glassesWorn ? 'For the best fit, use a photo without glasses' : loadError); // (a frame still loading says so)
   } catch (e) {
+    if (finding !== mine) return;
     console.warn('photo failed', e);
     photoFailed("That file couldn't be read as a photo. Try another one.");
+  } finally {
+    if (finding === mine) finding = 0;
   }
 }
 /** A photo that can't be used: say why, with both ways on (not a blank picture with "Save picture" under it). */
@@ -1195,6 +1216,8 @@ document.querySelector<HTMLAnchorElement>('#consent a')?.addEventListener('click
   bridge.send('vto:privacy');
 });
 $('close').onclick = () => {
+  finding = 0; // a photo still being found: not shown in a closed try-on
+  say();
   stopCamera();
   closeTurn();
   setMode('off');
