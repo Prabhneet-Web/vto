@@ -643,7 +643,13 @@ select:focus-visible {
   background: #fff;
   color: #000;
 }
-/* All three kinds on a narrow phone: beside the close button, not over it. */
+/* All three kinds on a phone: in the middle of what the close button leaves, so a wider font never puts them over it
+   (GitHub's did at 390 px); on a narrow one, at the far end and closer together. */
+@media (max-width: 479px) {
+  #top:has(#close:not([hidden])) ~ #controls > #kinds:not(:has([hidden])) {
+    margin-inline: 64px 12px;
+  }
+}
 @media (max-width: 389px) {
   #kinds:not(:has([hidden])) {
     justify-self: end;

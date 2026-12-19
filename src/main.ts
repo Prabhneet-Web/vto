@@ -671,7 +671,7 @@ function stopCamera() {
 
 let resumeOnShow = false; // the camera stopped as the page was hidden comes back when shown (visibilitychange)
 let starting = false; // startLive is waiting for the camera, the face model or the catalogue: it finishes the job
-async function startLive() {
+async function startLive(): Promise<void> {
   finding = 0;
   eyes = undefined; // a photo's: the outline of a frame still downloading comes back on the live face
   ghost();
@@ -707,7 +707,7 @@ async function startLive() {
     resumeOnShow = true;
     return;
   }
-  if (!video.srcObject) return startLive();
+  if (!video.srcObject) return $('message').hidden ? startLive() : undefined; // (undefined: given up on meanwhile, and said so)
   // Glasses' hair and person models, for a frame worn now: usually the load already made (consent screen, or when it was
   // chosen); if that failed (no connection then), now.
   if (frame) getHair().catch(() => {});
@@ -721,6 +721,22 @@ async function startLive() {
   void view.warm(); // shaders compiling while the first frames (no face yet) are drawn, not when the face arrives
   loop(++loopGen);
 }
+
+// A camera that stops giving pictures (a call, another app taking it, a webcam unplugged) fires nothing here: the picture
+// stood still for good, with nothing said. Seen on Chrome's test camera under load (19 Dec 2026), in a page that only
+// plays it too; opening it again brings it back, playing the video again doesn't. Once on its own, then the shopper is
+// told. Counted in the timer's ticks, not by the clock: a stalled page or a computer's sleep is not the camera's silence.
+let quiet = 0; // seconds without a picture from the camera
+let reopened = false; // since it last gave two seconds of them (report)
+setInterval(() => {
+  // (while opening it again, only once it is on: the browser may be asking for the camera, and that takes as long as it takes)
+  if ((starting ? !(reopened && video.srcObject) : mode !== 'live' && mode !== 'turn') || ++quiet < 4) return;
+  if ((video.srcObject as MediaStream | null)?.getVideoTracks()[0]?.muted) return say('Your camera is paused'); // by the phone or the shopper: it comes back on its own
+  quiet = 0;
+  if (reopened) return fail('The camera has stopped. Try again, or use a photo instead.', true, ['Try again', () => startLive()]);
+  reopened = true;
+  startLive();
+}, 1000);
 
 const next = (f: () => void) =>
   'requestVideoFrameCallback' in video ? video.requestVideoFrameCallback(f) : requestAnimationFrame(f);
@@ -775,6 +791,7 @@ function send(gen: number) {
 function loop(gen: number) {
   if (gen !== loopGen || (mode !== 'live' && mode !== 'turn')) return;
   const now = performance.now();
+  quiet = 0;
   if (!liveSince) liveSince = win.t = now;
 
   // Slow phones (level ≥ 1) track and show a half-size copy of the same stream. Re-opening the camera at 640×480
@@ -1011,6 +1028,7 @@ function guide(now: number) {
 }
 
 function report(now: number) {
+  reopened = false;
   const fps = (win.frames * 1000) / (now - win.t);
   if (now - liveSince > 10_000) minFps = Math.min(minFps, fps); // skip warm-up
   // Quality levels follow our own work, not the camera's frame rate: in dim light phones slow the camera to 15–20 fps,

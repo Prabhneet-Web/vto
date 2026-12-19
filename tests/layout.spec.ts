@@ -7,6 +7,7 @@ const SCREENS = [
   { name: 'small iPhone in Safari', width: 320, height: 454 },
   { name: 'narrow phone', width: 360, height: 640 },
   { name: 'iPhone', width: 390, height: 844 },
+  { name: 'iPhone, wider letters', width: 390, height: 844, font: 'Verdana' }, // as GitHub's own font is (19 Dec 2026)
   { name: 'on its side, with a notch', width: 852, height: 393, notch: 59 },
   { name: 'laptop', width: 1280, height: 720 },
 ];
@@ -22,8 +23,9 @@ test('the controls fit the screen, whatever it is', async ({ page, context }) =>
   await expect(page.locator('#prompt')).toBeHidden({ timeout: 60_000 });
   await page.evaluate(() => (document.getElementById('cart')!.hidden = document.getElementById('close')!.hidden = false)); // as in a shop
   const cdp = await context.newCDPSession(page);
-  for (const { name, width, height, notch = 0 } of SCREENS) {
+  for (const { name, width, height, notch = 0, font = '' } of SCREENS) {
     await page.setViewportSize({ width, height });
+    await page.evaluate((f) => document.querySelectorAll<HTMLElement>('#kinds button').forEach((b) => (b.style.fontFamily = f)), font);
     await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { left: notch, right: notch } });
     for (const kind of ['Glasses', 'Contacts', 'Lashes']) {
       await page.getByRole('button', { name: kind, exact: true }).click();
