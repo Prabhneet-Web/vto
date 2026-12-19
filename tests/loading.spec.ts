@@ -36,3 +36,27 @@ test('a frame still downloading: the old one comes off and the shopper is told',
   }
   await expect(page.locator('#prompt')).toBeHidden();
 });
+
+// A photo picked while the first frame's model is still coming (a cold start): "Finding your face…" stays until the
+// face is found. It was replaced by the frame's "Loading…", which the model's arrival then took off: nothing said,
+// with the face still seconds away. GitHub's WebKit photo test looked for the fit note then, and failed on every cold
+// first attempt.
+test('a photo picked while the first frame loads keeps saying it is finding the face', async ({ page }) => {
+  const frameIn = await hold(page, '**/frames/**/*.glb'), faceIn = await hold(page, '**/face_landmarker.task');
+  await page.goto('/c/demo/?delegate=CPU');
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
+  const prompt = page.locator('#prompt');
+  try {
+    await expect(prompt).toHaveText('Finding your face…');
+    await page.waitForTimeout(600); // past the 250 ms after which a frame still loading says so
+    await expect(prompt).toHaveText('Finding your face…');
+    frameIn();
+    await page.waitForTimeout(1500); // the frame's model is in; the face model is not
+    await expect(prompt).toHaveText('Finding your face…');
+  } finally {
+    frameIn();
+    faceIn();
+  }
+  await expect(prompt).toBeHidden({ timeout: 60_000 });
+  await expect(page.locator('#fit')).toBeVisible();
+});

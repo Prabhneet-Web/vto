@@ -1,9 +1,10 @@
-import { FaceLandmarker, FilesetResolver, ImageSegmenter, type ImageSegmenterResult, type NormalizedLandmark } from '@mediapipe/tasks-vision';
+import type { FaceLandmarker, ImageSegmenter, ImageSegmenterResult } from '@mediapipe/tasks-vision';
 import { createBridge, type Message } from './bridge';
 import { type Contact, type Frame, type Lash, loadCatalog } from './catalog';
 import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceShape, nearPdMm, faceWidthMm, hairDown, steadyHead, type FitBand, fitBand, fitScale, median, type P, pdMm, project, TAN_HALF_FOV, tanHalfFov } from './fit';
 import { eyeMotion } from './flow';
 import { createScene, type Tint } from './scene';
+import type { Ask, Delegate, Result, Running } from './track.worker';
 import './style.css';
 
 type Kind = 'frame' | 'contact' | 'lash'; // the product rows: Glasses, Contacts, Lashes
@@ -18,7 +19,7 @@ window.fetch = (input, init) =>
     : pageFetch(input, init);
 
 // URL options: ?sku=… (first frame), ?stats (performance overlay), ?delegate=CPU (default GPU), ?res=480,
-// ?bare (nothing drawn on the face, and once the camera runs nothing over it either: a phone's screen recording of it
+// ?track=main (MediaPipe on the page's own thread, not its worker), ?bare (nothing drawn on the face, and once the camera runs nothing over it either: a phone's screen recording of it
 // is a clean clip to tune with on a computer; with ?stats on, the panel lay over the owner's eyes).
 const params = new URLSearchParams(location.search);
 if (params.has('bare')) document.body.dataset.bare = '';
@@ -37,6 +38,7 @@ const FIT_TEXT: Record<FitBand, string> = { good: 'Good fit for your face', narr
 
 type Matrix = ArrayLike<number>;
 type Point = P;
+type Point3 = { x: number; y: number; z: number }; // a face point, normalized to the picture
 const BRIDGE = [0, 2.77, 5.58]; // where the frame's bridge rests on the canonical face (cm), as in scene.ts
 type TurnFrame = { image: ImageBitmap; m: number[]; points: Point[]; yaw: number };
 type Mode = 'off' | 'live' | 'turn' | 'review' | 'photo';
@@ -55,7 +57,7 @@ const facingCamera = (m: Matrix) => {
   return m[10] > 0 && Math.abs(m[8]) / c < 0.17 && Math.abs(m[9]) / c < 0.42;
 };
 const yawOf = (m: Matrix) => Math.atan2(m[8], m[10]);
-const toPx = (pts: NormalizedLandmark[], w: number, h: number) => pts.map((p) => ({ x: p.x * w, y: p.y * h }));
+const toPx = (pts: readonly Point[], w: number, h: number) => pts.map((p) => ({ x: p.x * w, y: p.y * h }));
 
 const sameSku = (a: string, b: string) => a.toLowerCase() === b.toLowerCase(); // shops type SKUs in either case (QA, Dec 2026)
 const say = (text = '') => {
@@ -150,39 +152,83 @@ function button(text: string, onclick: () => void) {
   return b;
 }
 
-let trackerPromise: Promise<FaceLandmarker> | undefined;
-let tracker: FaceLandmarker;
+// ---------- face tracking: in a worker, or on this thread ----------
+
+// MediaPipe (the face model; for glasses the hair and person models too) runs in track.worker.ts: its ~20 ms a frame
+// no longer hold the page, which draws each frame as the worker returns it while the next is tracked (one in flight,
+// never a queue). Where a worker can't run it (no OffscreenCanvas; `vite dev`; a crash), it runs here as before.
+let worker: Worker | undefined; // up, with the face model in
+let trackDelegate: Delegate = delegate; // as actually used: a worker without a GPU falls back to the CPU on its own
+const replies = new Map<number, [resolve: (r: unknown) => void, reject: (e: Error) => void]>();
+let askNo = 0;
+const askOf = <T extends object>(w: Worker, msg: Ask, transfer: Transferable[] = []) =>
+  new Promise<T>((resolve, reject) => {
+    replies.set(++askNo, [resolve as (r: unknown) => void, reject]);
+    w.postMessage({ id: askNo, ...msg }, transfer);
+  });
+const ask = <T extends object>(msg: Ask, transfer?: Transferable[]) => askOf<T>(worker!, msg, transfer);
+let workerOff = params.get('track') === 'main' || typeof OffscreenCanvas === 'undefined'; // …or it crashed: not started again
+const startWorker = () =>
+  new Promise<Worker>((resolve, reject) => {
+    if (workerOff) return reject(new Error('tracking on the main thread'));
+    const w = new Worker(new URL('./track.worker.ts', import.meta.url)); // classic, not a module: see track.worker.ts
+    w.onmessage = ({ data }) => {
+      const reply = replies.get(data.id);
+      replies.delete(data.id);
+      if (reply) data.error ? reply[1](new Error(data.error)) : reply[0](data);
+    };
+    w.onerror = (e) => { // a crash: whatever was asked fails, and tracking comes back to this thread
+      workerOff = true;
+      w.terminate();
+      for (const [, r] of replies) r[1](new Error(e.message));
+      replies.clear();
+      if (worker !== w) return reject(new Error(e.message));
+      worker = trackerPromise = hairPromise = undefined;
+      workerHair = false;
+      getTracker().then(() => frame && getHair()).catch(() => {});
+    };
+    getModel()
+      .then((model) => askOf<{ delegate: Delegate }>(w, { type: 'init', mp: MP, model, delegate }, [model]))
+      .then((r) => ((trackDelegate = r.delegate), resolve(w)), (e) => (w.terminate(), reject(e)));
+  });
+
+let trackerPromise: Promise<unknown> | undefined;
+let tracker: FaceLandmarker | undefined; // on this thread
 // The face model (2.4 MB) is taken at once, from index.html's preload, alongside the runtime: MediaPipe itself would
 // only ask for it once its runtime (3.8 MB) is in. On 4G that brought glasses ~1.5 s sooner.
 let modelPromise: Promise<ArrayBuffer> | undefined;
 const getModel = () =>
   (modelPromise ??= fetch(`${MP}/face_landmarker.task`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`face model: ${r.status}`)))));
+const tasks = () => import('@mediapipe/tasks-vision'); // only without the worker, which carries its own copy
 const getTracker = () =>
-  (trackerPromise ??= Promise.all([FilesetResolver.forVisionTasks(MP), getModel()])
-    .then(([files, model]) =>
-      FaceLandmarker.createFromOptions(files, {
-        baseOptions: { modelAssetBuffer: new Uint8Array(model), delegate },
-        runningMode: 'VIDEO',
-        numFaces: 1, // MediaPipe only smooths landmarks (and so the head matrix) when tracking one face
-        outputFacialTransformationMatrixes: true,
-      }),
-    )
-    .then(
-      (t) => (tracker = t),
-      (e) => {
-        trackerPromise = modelPromise = undefined; // a network blip shouldn't break Start for good: the next tap retries
-        throw e;
-      },
-    ));
+  (trackerPromise ??= startWorker()
+    .then((w) => (worker = w), (e) => (console.warn('tracking worker', e), mainTracker()))
+    .catch((e) => {
+      trackerPromise = modelPromise = undefined; // a network blip shouldn't break Start for good: the next tap retries
+      throw e;
+    }));
+async function mainTracker() {
+  modelPromise = undefined; // a model handed to a worker that failed is gone from here: fetched again (the browser's cache)
+  const { FaceLandmarker, FilesetResolver } = await tasks();
+  const [files, model] = await Promise.all([FilesetResolver.forVisionTasks(MP), getModel()]);
+  return (tracker = await FaceLandmarker.createFromOptions(files, {
+    baseOptions: { modelAssetBuffer: new Uint8Array(model), delegate },
+    runningMode: 'VIDEO',
+    numFaces: 1, // MediaPipe only smooths landmarks (and so the head matrix) when tracking one face
+    outputFacialTransformationMatrixes: true,
+  }));
+}
+/** Live frames, or one photo: MediaPipe's running mode, for the face model and the hair and person models. */
+const setRunning = (running: Running) =>
+  worker ? ask({ type: 'mode', running }) : Promise.all([tracker, hair, person].map((t) => t?.setOptions({ runningMode: running })));
 
 // Hair over the temples (scene.ts setHair): MediaPipe's hair segmenter (781 KB), and who is the person and what is
 // background (scene.ts setPerson: selfie segmenter, 250 KB), run on every 12th frame at ≤256 px at full quality only,
 // and once on photos. Only glasses use them: a client without frames never loads them, and they run only while a frame
 // is worn (they ran for lenses too: ~20 ms every 12th frame on an iPhone, Dec 2026). Loaded during the consent screen
 // right after the face model when the try-on opens on a frame; otherwise when the first frame is chosen, so a shop
-// selling lenses and glasses costs its lens shoppers nothing.
-// ponytail: starting them mid-session can pause an iPhone for about a second, once; it goes when MediaPipe moves to a
-// worker (speed plan Stage 2).
+// selling lenses and glasses costs its lens shoppers nothing. In the worker, like the face model, so starting them
+// mid-session no longer pauses the page.
 const sellsGlasses = () => catalog.then((c) => c.frames.length > 0);
 /** It opens on a frame: one is named, or nothing known is and frames come first (selectProduct). */
 const opensOnGlasses = () =>
@@ -191,31 +237,33 @@ const opensOnGlasses = () =>
     const known = sku && [...c.frames, ...(c.contacts ?? []), ...(c.lashes ?? [])].some((p) => sameSku(p.sku, sku));
     return known ? c.frames.some((f) => sameSku(f.sku, sku)) : c.frames.length > 0;
   });
-let hairPromise: Promise<ImageSegmenter> | undefined;
-let hair: ImageSegmenter | undefined;
+let hairPromise: Promise<unknown> | undefined;
+let hair: ImageSegmenter | undefined; // on this thread…
 let person: ImageSegmenter | undefined;
+let workerHair = false; // …or in the worker
 const getHair = () =>
-  (hairPromise ??= FilesetResolver.forVisionTasks(MP)
-    .then((files) =>
-      Promise.all(['hair_segmenter.tflite', 'selfie_segmenter.tflite'].map((model) =>
-        ImageSegmenter.createFromOptions(files, {
-          baseOptions: { modelAssetPath: `${MP}/${model}`, delegate },
-          runningMode: 'VIDEO',
-          outputConfidenceMasks: true,
-          outputCategoryMask: false,
-        }),
-      )),
-    )
-    .then(
-      ([h, p]) => ((person = p), (hair = h)),
-      (e) => {
-        hairPromise = undefined;
-        throw e;
-      },
-    ));
+  (hairPromise ??= getTracker()
+    .then(() => (worker ? ask({ type: 'hair', mp: MP }).then(() => void (workerHair = true)) : mainHair()))
+    .catch((e) => {
+      hairPromise = undefined;
+      throw e;
+    }));
+async function mainHair() {
+  const { FilesetResolver, ImageSegmenter } = await tasks();
+  const files = await FilesetResolver.forVisionTasks(MP);
+  [hair, person] = await Promise.all(['hair_segmenter.tflite', 'selfie_segmenter.tflite'].map((model) =>
+    ImageSegmenter.createFromOptions(files, {
+      baseOptions: { modelAssetPath: `${MP}/${model}`, delegate },
+      runningMode: 'VIDEO',
+      outputConfidenceMasks: true,
+      outputCategoryMask: false,
+    }),
+  ));
+}
+const hasHair = () => (worker ? workerHair : Boolean(hair));
 const hairIn = document.createElement('canvas');
 const hairCtx = hairIn.getContext('2d')!;
-function segmentHair(image: HTMLCanvasElement | ImageBitmap, w: number, h: number, points: NormalizedLandmark[], head: number[], now?: number) {
+function segmentHair(image: HTMLCanvasElement | ImageBitmap, w: number, h: number, points: Point3[], head: number[], now?: number) {
   const k = 256 / Math.max(w, h); // hair edges need no more, and the mask is read back every time
   const [sw, sh] = [Math.round(w * k), Math.round(h * k)];
   if (hairIn.width !== sw || hairIn.height !== sh) [hairIn.width, hairIn.height] = [sw, sh];
@@ -241,14 +289,16 @@ function segmentHair(image: HTMLCanvasElement | ImageBitmap, w: number, h: numbe
 // MediaPipe also assumes a 63° vertical camera. Laptop webcams see far less, so it would put the face too close:
 // exaggerated perspective, arms converging. Letterboxing the image (black bars) to 63° makes its assumption true;
 // landmarks are mapped back to the image. Portrait phones need no bars.
-// The live loop copies each camera frame once (camFrame) and both tracks and shows that copy, so the picture and the face
-// points always match, whatever a browser does with camera orientation or cropping (iPhones vary).
+// The live loop shows each camera frame as one copy (camFrame: the picture the worker tracked and sent back, or the
+// copy tracked here), so the picture and the face points always match, whatever a browser does with camera
+// orientation or cropping (iPhones vary).
 const camFrame = document.createElement('canvas');
 const camCtx = camFrame.getContext('2d', { alpha: false })!;
 const padded = document.createElement('canvas');
 const padCtx = padded.getContext('2d', { alpha: false })!; // opaque: bars are black
+const barFor = (w: number, h: number) => Math.round(((TAN_HALF_FOV / tanHalfFov(w, h) - 1) * h) / 2);
 function track(image: HTMLCanvasElement | ImageBitmap, w: number, h: number, now?: number) {
-  const bar = Math.round(((TAN_HALF_FOV / tanHalfFov(w, h) - 1) * h) / 2);
+  const bar = barFor(w, h);
   let input = image;
   if (bar) {
     if (padded.width !== w || padded.height !== h + 2 * bar) [padded.width, padded.height] = [w, h + 2 * bar];
@@ -260,7 +310,7 @@ function track(image: HTMLCanvasElement | ImageBitmap, w: number, h: number, now
   // 7 px on average, 15 px at worst, at 720p) and a coloured lens was drawn on the closing lid. Its smoothing strength
   // comes from the time between frames: this far apart there is none, and the points are this frame's own (lag 0;
   // a still head stays within 0.3 px). tools/eval-eyes.mjs measures both.
-  const result = now === undefined ? tracker.detect(input) : tracker.detectForVideo(input, ++trackNo * 1e6);
+  const result = now === undefined ? tracker!.detect(input) : tracker!.detectForVideo(input, ++trackNo * 1e6);
   const points = result.faceLandmarks[0]?.map((p) => (bar ? { ...p, y: (p.y * (h + 2 * bar) - bar) / h } : p));
   if (!points) return { points };
   const raw = result.facialTransformationMatrixes[0].data;
@@ -372,14 +422,22 @@ async function selectProduct(sku: string) {
       // Not downloaded within 250 ms: the frame worn so far comes off, so it never shows under this one's name (it
       // stayed on 3 s on a slow network, Dec 2026), and the shopper is told.
       const chosen = frame;
-      const slow = setTimeout(() => frame === chosen && mode !== 'off' && (view.showGlasses(false), refresh(), say((loadError = 'Loading…'))), 250);
+      const slow = setTimeout(() => {
+        if (frame !== chosen) return;
+        view.showGlasses(false);
+        refresh();
+        loadError = 'Loading…'; // known on the start screen too, said once there is a picture (the live guidance, a photo's face found)
+        if (mode !== 'off' && !finding) say(loadError);
+      }, 250);
       await view.loadFrame(frame.glb, frame.fit).finally(() => clearTimeout(slow));
       if (frame === chosen) view.showGlasses($('compare').getAttribute('aria-pressed') !== 'true'); // not while comparing
       // Instant swipes, once tracking is up: earlier, they compete with the tracker's 6 MB download.
       getTracker().then(() => [c.frames[i + 1], c.frames[i - 1]].forEach((f) => f && view.preload(f.glb)), () => {});
     }
     refresh();
-    if (loadError) say(); // "Loading…", or an earlier failure: a photo has no live guidance to replace it
+    // "Loading…", or an earlier failure, comes off: a photo has no live guidance to replace it. (Not while a photo's
+    // face is being found or the camera is starting: their messages stay until they are done.)
+    if (loadError && !finding && !starting) say();
     loadError = '';
   } catch {
     // Kept until a product loads: the live guidance (guide) rewrites the prompt every frame and used to wipe this at once.
@@ -573,6 +631,7 @@ function stopCamera() {
 let resumeOnShow = false; // the camera stopped as the page was hidden comes back when shown (visibilitychange)
 let starting = false; // startLive is waiting for the camera, the face model or the catalogue: it finishes the job
 async function startLive() {
+  finding = 0;
   $('consent').hidden = $('message').hidden = true;
   view.forgetCoverings();
   say('Starting the camera…');
@@ -584,8 +643,7 @@ async function startLive() {
     starting = true;
     // (a camera that comes on in a hidden page goes off at once; hidden later, visibilitychange stops it)
     await Promise.all([startCamera().then(() => (document.hidden ? stopCamera() : loaded || say('Getting the try-on ready (first time only)…'))), tracking, catalog]);
-    await tracker.setOptions({ runningMode: 'VIDEO' });
-    await Promise.all([hair, person].map((s) => s?.setOptions({ runningMode: 'VIDEO' }))); // back from a photo
+    await setRunning('VIDEO'); // back from a photo
   } catch (e) {
     starting = false;
     const name = (e as Error).name;
@@ -617,6 +675,7 @@ async function startLive() {
   fitView();
   setMode('live');
   say();
+  void view.warm(); // shaders compiling while the first frames (no face yet) are drawn, not when the face arrives
   loop(++loopGen);
 }
 
@@ -631,7 +690,7 @@ let moveOff = params.has('nomove'); // (?nomove: the points alone, as before, to
 let frameNo = 0;
 let liveSince = 0;
 let minFps = Infinity;
-const newWindow = (t: number) => ({ t, frames: 0, tracked: 0, found: 0, moved: 0, trackMs: 0, workMs: 0, copyMs: 0, hairMs: 0, renderMs: 0, moveMs: 0, bridge: [] as P[], iris: [] as P[], tips: [] as P[], lash: [] as P[], lid: [] as P[] });
+const newWindow = (t: number) => ({ t, frames: 0, arrived: 0, skipped: 0, tracked: 0, found: 0, moved: 0, trackMs: 0, workMs: 0, copyMs: 0, hairMs: 0, renderMs: 0, moveMs: 0, latency: 0, bridge: [] as P[], iris: [] as P[], tips: [] as P[], lash: [] as P[], lid: [] as P[] });
 let win = newWindow(0);
 let turnUntil = 0;
 let turnShot = 0; // when the last 180° frame was kept
@@ -639,34 +698,118 @@ let turnShot = 0; // when the last 180° frame was kept
 // One frame loop at a time: after the camera restarts (tab shown again, back from a photo) a callback from the
 // previous loop can still be pending on the video element; its old generation number makes it stop.
 let loopGen = 0;
+let inFlight: false | 'frame' | 'masks' = false; // a frame in the worker (with the hair and person masks asked)
+let missed = false; // a camera frame came while one was in the worker: the newest goes as soon as it is back
+let failed = 0; // pictures in a row the worker could not track
+let sent = 0; // frames sent to it: every 12th asks for the hair and person masks
+/** The camera's newest frame to the worker; back, it is shown (show), and if the camera gave one meanwhile, the newest
+ * goes at once. Waiting for the camera's next frame instead halved the frame rate when a round trip was a little over
+ * one frame (35 ms: 15 fps, where the page's own thread had shown 28) and walked the quality levels down. */
+function send(gen: number) {
+  const now = performance.now();
+  const k = level >= 1 ? 0.5 : 1; // (as loop)
+  const [w, h] = [Math.round(video.videoWidth * k), Math.round(video.videoHeight * k)];
+  const masks = Boolean(hasHair() && frame && level < 2 && ++sent % 12 === 0);
+  [inFlight, missed] = [masks ? 'masks' : 'frame', false];
+  createImageBitmap(video, k < 1 ? { resizeWidth: w, resizeHeight: h } : {})
+    .then((image) =>
+      ask<Result>({ type: 'frame', image, w, h, bar: barFor(w, h), t: now, hair: masks, move: Boolean(frame) && !moveOff }, [image]).catch((e) => {
+        // A worker that fails on every picture (its WebGL context lost) would leave the picture still for good: after
+        // a second of it, tracking comes back to this thread, as after a crash.
+        if (++failed === 30) worker?.onerror?.call(worker, new ErrorEvent('error', { message: String(e) }));
+        throw e;
+      }),
+    )
+    .then(
+      (r) => {
+        [inFlight, failed] = [false, 0];
+        show(gen, now, r);
+        if (missed && worker && gen === loopGen && (mode === 'live' || mode === 'turn')) send(gen);
+      },
+      () => (inFlight = false),
+    );
+}
 function loop(gen: number) {
   if (gen !== loopGen || (mode !== 'live' && mode !== 'turn')) return;
   const now = performance.now();
   if (!liveSince) liveSince = win.t = now;
-  frameNo++;
-  win.frames++;
 
   // Slow phones (level ≥ 1) track and show a half-size copy of the same stream. Re-opening the camera at 640×480
   // instead froze the picture for ~1 s on a shopper's iPhone, then showed it zoomed out without glasses for another.
   const k = level >= 1 ? 0.5 : 1;
   const [w, h] = [Math.round(video.videoWidth * k), Math.round(video.videoHeight * k)];
-  if (camFrame.width !== w || camFrame.height !== h) [camFrame.width, camFrame.height] = [w, h];
-  camCtx.drawImage(video, 0, 0, w, h);
-  win.copyMs += performance.now() - now;
   // Every frame shown is tracked, at every quality level: the picture and what's drawn on it always belong together.
   // (Level 2 once tracked every other frame; in between, glasses and lenses sat where the face had been.)
-  {
+  if (worker) {
+    win.arrived++;
+    // One frame in the worker at a time, never a queue (a queue is lag): a camera frame arriving meanwhile waits to go
+    // the moment the worker is free (send), and is skipped only when a newer one comes first. (Not counted behind a
+    // frame with masks, which comes back a frame late by design: counted, a phone at level 1 never climbed back.)
+    if (!inFlight) send(gen);
+    else {
+      if (missed && inFlight === 'frame') win.skipped++;
+      missed = true;
+    }
+  } else if (tracker) {
+    if (camFrame.width !== w || camFrame.height !== h) [camFrame.width, camFrame.height] = [w, h];
+    camCtx.drawImage(video, 0, 0, w, h);
+    win.copyMs += performance.now() - now;
     const { points, m, raw } = track(camFrame, w, h, now);
     win.trackMs += performance.now() - now;
     win.tracked++;
-    const sinceTrack = performance.now();
-    // (read only for glasses: lenses and lashes sit on the eyes' own points; unread, its last patches are dropped)
-    const px = points && toPx(points, w, h), move = moved(camFrame, frame && !moveOff ? px : undefined);
-    win.moveMs += performance.now() - sinceTrack;
+    draw(now, now, points, m, raw);
+  }
+  next(() => loop(gen));
+}
+
+/** A frame back from the worker: its picture into camFrame, and what was found in it drawn over it. */
+function show(gen: number, taken: number, r: Result) {
+  if (gen !== loopGen || (mode !== 'live' && mode !== 'turn')) return r.image.close();
+  const now = performance.now();
+  const { width: w, height: h } = r.image;
+  if (camFrame.width !== w || camFrame.height !== h) [camFrame.width, camFrame.height] = [w, h];
+  camCtx.drawImage(r.image, 0, 0);
+  r.image.close();
+  win.copyMs += performance.now() - now;
+  win.trackMs += r.trackMs;
+  win.tracked++;
+  const { points, m, raw } = unpack(r, w, h);
+  draw(taken, now, points, m, raw, r);
+}
+
+/** The worker's answer as track() gives it: the points as objects, the head anchored to the eyes (fit.ts). */
+function unpack(r: Result, w: number, h: number) {
+  const p = r.points;
+  const points = p && Array.from({ length: p.length / 3 }, (_, i) => ({ x: p[3 * i], y: p[3 * i + 1], z: p[3 * i + 2] }));
+  if (!points) return { points };
+  const [m, shift] = anchorToEyes(r.matrix!, toPx(points, w, h), w, h);
+  anchorShift = shift;
+  return { points, m, raw: r.matrix! };
+}
+
+/** The hair and person masks the worker found in a frame, onto the scene (as segmentHair does on this thread). */
+function applyMasks({ person: p, hair: hm }: Result, points: Point3[], head: number[]) {
+  if (p) view.setPerson(p.mask, p.w, p.h);
+  if (hm) view.setHair(hm.mask, hm.w, hm.h, hairDown(hm.mask, hm.w, hm.h, points), head);
+}
+
+/** Draws camFrame (the picture tracked) with the face found in it. taken: when the camera gave it; now: this frame's time. */
+function draw(taken: number, now: number, points: Point3[] | undefined, m: number[] | undefined, raw: Matrix | undefined, masks?: Result) {
+  const { width: w, height: h } = camFrame;
+  frameNo++;
+  win.frames++;
+  {
+    // The picture's own move at the eyes since the last frame drawn (flow.ts), in the picture tracked: read by the
+    // worker where it tracks (off this thread, so a slow phone never has to drop it), here otherwise. Only for
+    // glasses: lenses and lashes sit on the eyes' own points (unread, its last patches are dropped).
+    const sinceMove = performance.now();
+    const px = points && toPx(points, w, h), [mx, my, sd] = masks?.move ?? [];
+    const move = masks ? (sd === undefined ? undefined : { x: mx!, y: my!, sd }) : moved(camFrame, frame && !moveOff ? px : undefined);
+    win.moveMs += masks ? masks.moveMs : performance.now() - sinceMove;
     if (move) win.moved++;
     if (points && m) {
       if (mode === 'live' && now - lastSeen > NEW_PERSON_MS) (forgetSize(), view.forgetCoverings());
-      lastM = params.has('raw') ? m : steady(raw!, px!, w, h, now, move); // turn, distance and eye pin steadied (fit.ts)
+      lastM = params.has('raw') ? m : steady(raw!, px!, w, h, taken, move); // turn, distance and eye pin steadied (fit.ts), on the picture's time
       lastSeen = now;
       win.found++;
       win.bridge.push(project(lastM, BRIDGE, w, h)); // steadiness of the glasses, in video pixels
@@ -681,7 +824,12 @@ function loop(gen: number) {
         recordTurn(lastM, points);
       }
       // Every 12th frame: one run costs about a frame (~30 ms), and the mask follows the head in between (scene.ts).
-      if (hair && frame && level < 2 && frameNo % 12 === 0) {
+      // The worker's come with the frame that asked for them (hairMs: its run and their drawing); here they run now.
+      if (masks?.hair) {
+        const t = performance.now();
+        applyMasks(masks, points, lastM);
+        win.hairMs += masks.hairMs + performance.now() - t;
+      } else if (!worker && hair && frame && level < 2 && frameNo % 12 === 0) {
         const t = performance.now();
         segmentHair(camFrame, w, h, points, lastM, now);
         win.hairMs += performance.now() - t;
@@ -703,12 +851,12 @@ function loop(gen: number) {
   view.render(now);
   win.renderMs += performance.now() - t;
   win.workMs += performance.now() - now;
+  win.latency += performance.now() - taken;
 
   // A slow phone keeps recording (up to 3× as long) until it has enough frames to swipe through.
   if (mode === 'turn' && now > turnUntil && (pendingTurn.length >= 12 || now > turnUntil + 2 * TURN_MS)) return void finishTurn();
   if (mode === 'live') guide(now);
   if (now - win.t >= 2000) report(now);
-  next(() => loop(gen));
 }
 
 /** RMS distance from the mean, px: how much a point shakes while the head is still (target ≤ 1 px at 720p). */
@@ -723,7 +871,7 @@ function forgetSize() {
   [samples.scale, samples.pd, samples.face, shapeSum, shapeCount] = [[], [], [], undefined, 0];
 }
 
-function measure(points: NormalizedLandmark[], m: number[]) {
+function measure(points: Point3[], m: number[]) {
   // The shopper's own glasses change how big the iris looks (the size ruler): when they come off, measure again.
   // Never waits on them: a missed or mistaken detection must not leave sizing stuck.
   const worn = view.glassesWorn;
@@ -769,26 +917,29 @@ function guide(now: number) {
 function report(now: number) {
   const fps = (win.frames * 1000) / (now - win.t);
   if (now - liveSince > 10_000) minFps = Math.min(minFps, fps); // skip warm-up
-  // Quality levels follow our own per-frame work, not the camera's frame rate: in dim light phones slow the
-  // camera to 15–20 fps, and lowering quality then would cost detail for nothing. Drop a level when a 2 s
-  // window is over budget; climb back after 10 s well under it, but never retry a level that failed twice.
+  // Quality levels follow our own work, not the camera's frame rate: in dim light phones slow the camera to 15–20 fps,
+  // and lowering quality then would cost detail for nothing. Two signs, each over a 2 s window: this thread's work per
+  // frame over budget, or (tracking in the worker) under 20 fps shown because over a third of the camera's frames were
+  // skipped while one was still being tracked (a dim camera's own 15 fps skips none). Drop a level after two such
+  // windows in a row; climb back after 10 s well under both, but never retry a level that failed twice.
   const workMs = win.workMs / Math.max(win.frames, 1);
+  const skipped = win.skipped / Math.max(win.arrived, 1);
   if (mode === 'live' && now - liveSince > 5000) {
-    slowWindows = workMs > BUDGET_MS ? slowWindows + 1 : 0;
-    // Reading the picture's move goes first where it costs a real share of the frame (a phone that copies the whole
-    // camera picture for each cut): the glasses then follow the points alone, as they did before it. At level 3 too:
-    // a session that began on lenses (no move read) reaches it with the move still to come.
+    slowWindows = workMs > BUDGET_MS || (fps < 20 && skipped > 1 / 3) ? slowWindows + 1 : 0;
+    // Reading the picture's move goes last, after every quality level, and only where this thread reads it (no worker)
+    // and it costs a real share of the frame: it is what keeps the glasses still on a hand-held phone. Dropped first,
+    // as it was, the owner's iPhone lost it within seconds (15 fps on this thread): the glasses then hopped 0.45 px a
+    // picture against the face, 0.10 with it (19 Dec 2026, measured on their screen recording and replayed).
     // ponytail: off for the session; give it the levels' climb-back if phones turn out to drop it for a passing stall
-    const shedMove = !moveOff && win.moveMs / Math.max(win.frames, 1) > 2;
+    const shedMove = !moveOff && !worker && level >= 3 && workMs > BUDGET_MS && win.moveMs / Math.max(win.frames, 1) > 2;
     if (slowWindows >= 2 && (level < 3 || shedMove)) { // two slow windows in a row: one-off stalls (a shader compiling) don't count
       slowWindows = 0;
-      if (shedMove) moveOff = true;
-      else {
+      if (level < 3) {
         drops[level] = (drops[level] ?? 0) + 1;
         level++;
-      }
+      } else moveOff = true;
       goodSince = 0;
-    } else if (level > 0 && workMs < 0.6 * BUDGET_MS && (drops[level - 1] ?? 0) < 2) {
+    } else if (level > 0 && workMs < 0.6 * BUDGET_MS && skipped < 0.05 && (drops[level - 1] ?? 0) < 2) {
       goodSince ||= now;
       if (now - goodSince > 10_000) {
         level--;
@@ -801,8 +952,9 @@ function report(now: number) {
     $('stats').hidden = false;
     const per = (ms: number) => (ms / Math.max(win.frames, 1)).toFixed(1); // ms per frame
     $('stats').textContent = [
-      `${fps.toFixed(1)} fps · min ${minFps === Infinity ? '–' : minFps.toFixed(1)} · tracking ${(win.trackMs / Math.max(win.tracked, 1)).toFixed(1)} ms · work ${workMs.toFixed(1)} ms (camera ${per(win.copyMs)} · draw ${per(win.renderMs)} · move ${per(win.moveMs)} · hair ${per(win.hairMs)})`,
-      `face ${Math.round((100 * win.found) / Math.max(win.tracked, 1))}% · moved ${moveOff ? 'off' : `${Math.round((100 * win.moved) / Math.max(win.found, 1))}%`} · ${video.videoWidth}×${video.videoHeight}${camFrame.width !== video.videoWidth ? ` → ${camFrame.width}×${camFrame.height}` : ''} (asked ${asked}) · ${delegate} · level ${level} · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`,
+      // tracking: MediaPipe's own time per frame (in the worker, off this thread). work: this thread's, per frame shown.
+      `${fps.toFixed(1)} fps · min ${minFps === Infinity ? '–' : minFps.toFixed(1)} · tracking ${(win.trackMs / Math.max(win.tracked, 1)).toFixed(1)} ms · work ${workMs.toFixed(1)} ms (camera ${per(win.copyMs)} · draw ${per(win.renderMs)} · move ${per(win.moveMs)} · hair ${per(win.hairMs)}) · latency ${(win.latency / Math.max(win.frames, 1)).toFixed(0)} ms · skipped ${Math.round(100 * skipped)}% of ${((win.arrived * 1000) / (now - win.t)).toFixed(0)} camera fps`,
+      `face ${Math.round((100 * win.found) / Math.max(win.tracked, 1))}% · moved ${moveOff ? 'off' : `${Math.round((100 * win.moved) / Math.max(win.found, 1))}%`} · ${video.videoWidth}×${video.videoHeight}${camFrame.width !== video.videoWidth ? ` → ${camFrame.width}×${camFrame.height}` : ''} (asked ${asked}) · ${trackDelegate} · ${worker ? 'worker' : 'main'} · level ${level} · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`,
       pd
         ? `PD ${pd.toFixed(1)} mm (near${givenPd ? `, from ${givenPd} given` : ''}) · face ${faceMm.toFixed(0)} mm · frame scale ${scale.toFixed(3)} · lenses ${view.lensGapMm.toFixed(0)} mm from the eyes · eyes ${lastM ? eyeDistanceCm(lastM, scale).toFixed(0) : '–'} cm away`
         : 'measuring size: look straight at the camera',
@@ -894,7 +1046,14 @@ canvas.onpointercancel = () => (drag = swipe = undefined);
 
 // ---------- photo mode ----------
 
+// A photo's face is being found: "Finding your face…" stays until it is. A frame's model arriving meanwhile used to
+// blank it, seconds before the face was found (a photo picked on a cold start; GitHub's WebKit run looked for the fit
+// note then, and failed on every first attempt).
+// It is the photo's number, and 0 once it is done with: a newer photo, or going back to the camera, takes over from one
+// still being found, which then stops. It used to finish anyway, over the live picture: a still photo, its glasses moving.
+let finding = 0, photos = 0;
 async function usePhoto(file: File) {
+  const mine = (finding = ++photos);
   stopCamera();
   view.forgetCoverings();
   closeTurn();
@@ -903,7 +1062,9 @@ async function usePhoto(file: File) {
   say('Finding your face…');
   try {
     await Promise.all([getTracker(), catalog]);
-    await tracker.setOptions({ runningMode: 'IMAGE' });
+    const masks = (await sellsGlasses()) && (await getHair().then(() => true, () => false)); // hair over the temples
+    if (finding !== mine) return;
+    await setRunning('IMAGE');
     let image = await createImageBitmap(file); // respects EXIF orientation
     const k = MAX_PHOTO_PX / Math.max(image.width, image.height);
     if (k < 1) {
@@ -911,7 +1072,16 @@ async function usePhoto(file: File) {
       image.close();
       image = small;
     }
-    const { points, m } = track(image, image.width, image.height);
+    let found: { points?: Point3[]; m?: number[] };
+    let result: Result | undefined; // from the worker, with the masks
+    if (worker) {
+      const { width: w, height: h } = image;
+      result = await ask<Result>({ type: 'frame', image, w, h, bar: barFor(w, h), t: 0, hair: masks, move: false }, [image]);
+      image = result.image;
+      found = unpack(result, w, h);
+    } else found = track(image, image.width, image.height);
+    if (finding !== mine) return image.close();
+    const { points, m } = found;
     if (!points || !m) return photoFailed('No face found in that photo. Try a clear, front-facing one.');
     const px = toPx(points, image.width, image.height);
     // Size comes from the iris: under ~40 px between the eyes' outer corners it is 5 px or less, and the same face
@@ -931,17 +1101,17 @@ async function usePhoto(file: File) {
     view.setSource(image);
     view.setHead(m, scale);
     view.setEyes(points);
-    const seg = (await sellsGlasses()) ? await getHair().catch(() => undefined) : undefined;
-    if (seg) {
-      await Promise.all([seg, person].map((s) => s?.setOptions({ runningMode: 'IMAGE' })));
-      segmentHair(image, image.width, image.height, points, m);
-    }
+    if (result) applyMasks(result, points, m);
+    else if (masks) segmentHair(image, image.width, image.height, points, m);
     view.render();
     image.close();
-    say(view.glassesWorn ? 'For the best fit, use a photo without glasses' : '');
+    say(view.glassesWorn ? 'For the best fit, use a photo without glasses' : loadError); // (a frame still loading says so)
   } catch (e) {
+    if (finding !== mine) return;
     console.warn('photo failed', e);
     photoFailed("That file couldn't be read as a photo. Try another one.");
+  } finally {
+    if (finding === mine) finding = 0;
   }
 }
 /** A photo that can't be used: say why, with both ways on (not a blank picture with "Save picture" under it). */
@@ -1046,6 +1216,8 @@ document.querySelector<HTMLAnchorElement>('#consent a')?.addEventListener('click
   bridge.send('vto:privacy');
 });
 $('close').onclick = () => {
+  finding = 0; // a photo still being found: not shown in a closed try-on
+  say();
   stopCamera();
   closeTurn();
   setMode('off');

@@ -101,12 +101,34 @@ test('a photo seen straight on stops both arms at the hinge, also when the frame
     await r.continue();
   });
   await page.goto('/?stats&delegate=CPU');
+  await page.waitForTimeout(400); // a shopper picks their photo after the 250 ms in which a frame may load unannounced
   await page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
-  await expect(page.locator('#prompt')).toBeHidden({ timeout: 30_000 }); // the photo is in, still without a frame
+  await expect(page.locator('#prompt')).toHaveText('Loading…', { timeout: 30_000 }); // the photo is in, still without a frame
   release(); // and the frame comes straight after it
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { vtoView: { coverInfo: string } }).vtoView.coverInfo), { timeout: 15_000 })
     .toBe('left straight on (the hinge only), right straight on (the hinge only)');
+});
+
+// Back to the camera while a photo's face is still being found (a cold start): the photo used to finish anyway, over the
+// live picture, a still photo with glasses moving on it until the camera was started again (review, Dec 2026).
+test('back to the camera while a photo is being found: the photo does not come up over it', async ({ page }) => {
+  let release!: () => void;
+  const held = new Promise<void>((done) => (release = done));
+  await page.route('**/hair_segmenter.tflite', async (r) => {
+    await held;
+    await r.continue();
+  });
+  await page.goto('/?stats&delegate=CPU');
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/portrait.jpg');
+  await expect(page.locator('#prompt')).toHaveText('Finding your face…'); // it waits for the hair model
+  await page.locator('#live').click();
+  await expect(page.locator('body')).toHaveAttribute('data-mode', 'live', { timeout: 60_000 });
+  const hair = page.waitForResponse('**/hair_segmenter.tflite');
+  release();
+  await hair;
+  await page.waitForTimeout(3000); // the photo would be up by now
+  await expect(page.locator('#canvas')).toHaveClass(/mirror/); // the camera's picture; a photo takes the mirror off
 });
 
 test('on a photo: swipe to the next frame, hold to compare, lens intensity', async ({ page }) => {

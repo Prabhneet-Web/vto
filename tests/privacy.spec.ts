@@ -39,7 +39,10 @@ test('quality drops when slow and recovers; closing releases every camera stream
     (window as unknown as { VTOAndroid: unknown }).VTOAndroid = { postMessage() {} }; // look like an app, so Close shows
   });
   const cdp = await context.newCDPSession(page);
-  await page.goto('/?stats&delegate=CPU');
+  // Tracking on the page's own thread (?track=main): with it in the worker, a page 20× slower still shows every frame
+  // the camera gives (its own work ~5 ms; the throttled fake camera 20 fps, none skipped), so nothing is there to drop.
+  // The worker path drops on skipped camera frames, read in ?stats on a slow phone.
+  await page.goto('/?stats&delegate=CPU&track=main');
   await page.getByRole('button', { name: 'Start camera' }).click();
   await expect(page.locator('#stats')).toContainText('fps', { timeout: 60_000 });
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 20 }); // a very slow phone

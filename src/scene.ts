@@ -1009,6 +1009,17 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       this.setTint(tint);
     },
 
+    /** Every shader compiled ahead (three.js compileAsync, in parallel where the GPU can), so the first frame with a
+     * face doesn't stall on them (1 fps at the start on an iPhone). The compile only visits what is visible: the head
+     * is hidden until a face is found, so it is shown for the synchronous part (which collects the materials). */
+    warm() {
+      const was = head.visible;
+      head.visible = true;
+      const done = renderer.compileAsync(scene, camera);
+      head.visible = was;
+      return done;
+    },
+
     /** Live seating change from the tuning panel: offset (cm) and pantoscopic tilt (degrees). */
     setFit(fit: { offsetCm: number[]; tiltDeg: number }) {
       tilt(fit.tiltDeg);
