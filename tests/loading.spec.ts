@@ -84,32 +84,25 @@ test('only the newest choice ends the loading; a lens says it too', async ({ pag
   await expect(prompt).toBeHidden();
 });
 
-// Nothing fires when a camera stops giving pictures: the last one stood there for good, with nothing said (19 Dec 2026).
-test('a camera that stops is opened again; one that stays silent is said, and Try again works', async ({ page }) => {
-  await page.addInitScript(() => {
-    const gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
-    navigator.mediaDevices.getUserMedia = async (c) => {
-      if (!document.body.dataset.silent) return gum(c);
-      const still = Object.assign(document.createElement('canvas'), { width: 720, height: 960 });
-      still.getContext('2d')!.fillRect(0, 0, 720, 960); // one picture, then none
-      return still.captureStream(0);
-    };
-  });
-  const stop = () => page.evaluate(() => {
-    ((document.getElementById('video') as HTMLVideoElement).srcObject as MediaStream).getTracks().forEach((t) => t.stop());
-    document.getElementById('stats')!.textContent = ''; // what is read next was drawn after it
-  });
-  const stats = page.locator('#stats'), drawn = /\d fps/, message = page.locator('#message');
+// A camera that stops giving pictures: the last one stood there for good, with nothing said (19 Dec 2026).
+test('a camera that stops is said, and Try again brings it back; closed by the shop, it stays off', async ({ page }) => {
   await page.goto('/c/demo/?stats&delegate=CPU');
   await page.getByRole('button', { name: 'Start camera' }).click();
-  await expect(stats).toContainText(drawn, { timeout: 60_000 });
-  await stop();
-  await expect(stats).toContainText(drawn, { timeout: 30_000 });
-  await expect(message).toBeHidden();
-  await page.evaluate(() => (document.body.dataset.silent = '1'));
-  await stop();
+  const stats = page.locator('#stats'), message = page.locator('#message');
+  await expect(stats).toContainText('fps', { timeout: 60_000 });
+  const tracks = () => page.evaluate(() => ((document.getElementById('video') as HTMLVideoElement).srcObject as MediaStream | null)?.getTracks().map((t) => t.readyState) ?? []);
+  await page.evaluate(() => ((document.getElementById('video') as HTMLVideoElement).srcObject as MediaStream).getTracks().forEach((t) => t.stop()));
   await expect(message).toContainText('The camera has stopped', { timeout: 30_000 });
-  await page.evaluate(() => delete document.body.dataset.silent);
+  expect(await tracks()).toEqual([]); // let go of, not left on behind the message
+  await stats.evaluate((e) => (e.textContent = '')); // what is read next was drawn after it
   await message.getByRole('button', { name: 'Try again' }).click();
-  await expect(stats).toContainText(drawn, { timeout: 30_000 });
+  await expect(stats).toContainText('fps', { timeout: 30_000 });
+  await page.waitForTimeout(6000); // a camera that gives pictures is left alone
+  await expect(message).toBeHidden();
+  expect(await tracks()).toEqual(['live']);
+  // The shop's message to close: once only the camera went off, and six seconds later the page missed it.
+  await page.evaluate(() => (window as unknown as { vto: { receive(m: object): void } }).vto.receive({ type: 'vto:close' })); // as an app sends it
+  await page.waitForTimeout(6000);
+  expect(await tracks()).toEqual([]);
+  await expect(message).toBeHidden();
 });
