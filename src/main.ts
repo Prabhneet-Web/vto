@@ -544,6 +544,7 @@ function showTab(kind: Kind) {
     $('zoom').hidden = !$('intensity').hidden; // one slider on the left…
     if ($('zoom').hidden) setZoom(1); // …and no picture left enlarged without it
     $('rx').hidden = !frame || kind !== 'frame';
+    showFit();
     $<HTMLButtonElement>('cart').disabled = (kind === 'lash' && !lash) || (kind === 'contact' && !contact);
     const worn = [(frame ?? contact)?.name, lash && (/lash/i.test(lash.name) ? lash.name : `${lash.name} lashes`)].filter(Boolean).join(' and ');
     canvas.setAttribute('aria-label', `Camera view, wearing ${worn || 'nothing'}`);
@@ -593,7 +594,8 @@ function setPd(mm: number) {
 
 function showFit() {
   // Only from a printed size: an assumed one can be a few mm off per lens, and the badge would say so with confidence.
-  const known = frame && !frame.size.assumed && measured?.frontal;
+  // And only beside the glasses' name: on the Lashes tab, glasses still worn, the lashes read "Wide for your face".
+  const known = tab === 'frame' && frame && !frame.size.assumed && measured?.frontal;
   $('fit').hidden = !(faceMm && known);
   if (faceMm && frame && known) {
     const band = fitBand(frame.size, faceMm);

@@ -27,9 +27,10 @@ test('the controls fit the screen, whatever it is', async ({ page, context }) =>
     await page.setViewportSize({ width, height });
     await page.evaluate((f) => document.querySelectorAll<HTMLElement>('#kinds button').forEach((b) => (b.style.fontFamily = f)), font);
     await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { left: notch, right: notch } });
-    for (const kind of ['Glasses', 'Contacts', 'Lashes']) {
+    for (const kind of ['Glasses', 'Lashes', 'Contacts']) { // (lashes while the glasses are still on)
       await page.getByRole('button', { name: kind, exact: true }).click();
       await expect(page.locator('#kinds [aria-pressed="true"]')).toHaveText(kind);
+      await expect(page.locator('#fit'), `the glasses' fit, ${name}, ${kind}`).toBeVisible({ visible: kind === 'Glasses' });
       const wrong = await page.evaluate(() => {
         const seen = [...document.querySelectorAll<HTMLElement>('#close, #kinds, #rail > *, #zoom, #intensity, #tints, #groups, #frames, #contacts, #lashes, #info, #actions > button')]
           .filter((e) => e.offsetParent)
