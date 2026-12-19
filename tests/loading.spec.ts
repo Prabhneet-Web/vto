@@ -60,3 +60,66 @@ test('a photo picked while the first frame loads keeps saying it is finding the 
   await expect(prompt).toBeHidden({ timeout: 60_000 });
   await expect(page.locator('#fit')).toBeVisible();
 });
+
+// Review, Dec 2026: any earlier choice arriving took "Loading…" off while the one chosen was still downloading; and
+// lenses had no message at all.
+test('only the newest choice ends the loading; a lens says it too', async ({ page }) => {
+  await page.goto('/c/demo/?delegate=CPU&sku=DEMO-OVAL-52');
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
+  const prompt = page.locator('#prompt');
+  await prompt.waitFor({ state: 'hidden', timeout: 60_000 });
+  const gold = await hold(page, '**/frames/round-gold/**'), lens = await hold(page, '**/contacts/**');
+  await page.getByRole('button', { name: 'Round gold' }).click();
+  await expect(prompt).toHaveText('Loading…');
+  await expect(page.locator('#ghost')).toBeVisible();
+  await page.getByRole('button', { name: 'Contacts', exact: true }).click();
+  await expect(page.locator('#ghost')).toBeHidden(); // no outline of glasses while a lens is on its way
+  await expect(prompt).toHaveText('Loading…');
+  const arrived = page.waitForResponse('**/frames/round-gold/**');
+  gold();
+  await arrived;
+  await page.waitForTimeout(500); // the frame passed over is in, and says nothing
+  await expect(prompt).toHaveText('Loading…');
+  lens();
+  await expect(prompt).toBeHidden();
+});
+
+// A camera that stops giving pictures: the last one stood there for good, with nothing said (19 Dec 2026).
+test('a camera that stops is said, and Try again brings it back; a page not drawn or a camera the shop took is not missed', async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.goto('/c/demo/?stats&delegate=CPU');
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  const stats = page.locator('#stats'), message = page.locator('#message');
+  await expect(stats).toContainText('fps', { timeout: 60_000 });
+  const tracks = () => page.evaluate(() => ((document.getElementById('video') as HTMLVideoElement).srcObject as MediaStream | null)?.getTracks().map((t) => t.readyState) ?? []);
+  // Scrolled out of sight in a shop's own frame: the browser holds back drawing and the camera's pictures alike, and
+  // gives them when it is back. Nothing has stopped.
+  await page.evaluate(() => {
+    const w = window as unknown as { back(): void }, V = HTMLVideoElement.prototype, [raf, rvfc] = [requestAnimationFrame, V.requestVideoFrameCallback];
+    const held: (() => void)[] = [];
+    window.requestAnimationFrame = (f) => held.push(() => raf(f));
+    V.requestVideoFrameCallback = function (f) { return held.push(() => rvfc.call(this, f)); };
+    w.back = () => (([window.requestAnimationFrame, V.requestVideoFrameCallback] = [raf, rvfc]), held.forEach((f) => f()));
+  });
+  await page.waitForTimeout(6500);
+  await expect(message).toBeHidden();
+  expect(await tracks()).toEqual(['live']);
+  await stats.evaluate((e) => (e.textContent = ''));
+  await page.evaluate(() => (window as unknown as { back(): void }).back());
+  await expect(stats).toContainText('fps', { timeout: 30_000 }); // and it goes on
+
+  await page.evaluate(() => ((document.getElementById('video') as HTMLVideoElement).srcObject as MediaStream).getTracks().forEach((t) => t.stop()));
+  await expect(message).toContainText('The camera has stopped', { timeout: 30_000 });
+  expect(await tracks()).toEqual([]); // let go of, not left on behind the message
+  await stats.evaluate((e) => (e.textContent = '')); // what is read next was drawn after it
+  await message.getByRole('button', { name: 'Try again' }).click();
+  await expect(stats).toContainText('fps', { timeout: 30_000 });
+  await page.waitForTimeout(6000); // a camera that gives pictures is left alone
+  await expect(message).toBeHidden();
+  expect(await tracks()).toEqual(['live']);
+  // The shop's app takes the camera away (vto:close): nothing is missing, so nothing is said, and nothing started.
+  await page.evaluate(() => (window as unknown as { vto: { receive(m: object): void } }).vto.receive({ type: 'vto:close' }));
+  await page.waitForTimeout(6000);
+  expect(await tracks()).toEqual([]);
+  await expect(message).toBeHidden();
+});

@@ -150,7 +150,7 @@ test('on a photo: swipe to the next frame, hold to compare, lens intensity', asy
   await swipe(0.2, 0.8);
   await expect(canvas).toHaveAttribute('aria-label', /wearing Oval tortoise/);
 
-  const picture = () => canvas.screenshot({ mask: [page.locator('#rail, #intensity, #dock')] }); // the picture, not the controls over it
+  const picture = () => canvas.screenshot({ mask: [page.locator('#kinds, #rail, #zoom, #intensity, #dock')] }); // the picture, not the controls over it
   // Pixels that clearly changed (a re-render isn't bit-exact: a few pixels of the glasses' edges move by a step or two).
   const changed = (a: Buffer, b: Buffer) =>
     page.evaluate(async ([a, b]) => {

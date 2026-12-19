@@ -28,7 +28,7 @@ test('phone held low: dark lenses show no bright reflection patch', async ({ pag
     for (const tint of ['Clear', 'Grey']) {
       await page.getByRole('button', { name: tint, exact: true }).click();
       await page.waitForTimeout(800);
-      const png = await canvas.screenshot({ path: `test-results/below-${frame.split(' ')[0]}-${tint}.png`, mask: [page.locator('button, select, #prompt')] }); // the selected button moves
+      const png = await canvas.screenshot({ path: `test-results/below-${frame.split(' ')[0]}-${tint}.png`, mask: [page.locator('button, select, #zoom, #prompt')] }); // the selected button moves
       shots[`${frame} ${tint}`] = png.toString('base64');
     }
   }
