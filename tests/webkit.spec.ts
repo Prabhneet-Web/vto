@@ -107,3 +107,26 @@ test('WebKit: the live camera, tracked in a worker, holds the glasses still, no 
   expect(text).toContain(' · worker');
   expect(errors).toEqual([]);
 });
+
+// The shop's page at rest behind the try-on (tests/embed.spec.ts), in the engine it was made for: the owner's
+// iPhone showed fewer pictures a second inside the shop's pop-up than on the try-on's own page.
+test('WebKit: the shop page behind the try-on is not drawn, and is back after', async ({ page, baseURL }) => {
+  const shop = readFileSync('demo/client-site.html', 'utf8');
+  await page.route('https://shop.example/**', (route) => route.fulfill({ contentType: 'text/html', body: shop }));
+  // Safari's engine won't load http://localhost into an https page: here the try-on comes as https://vto.test.
+  await page.route('https://vto.test/**', async (route) =>
+    route.fulfill({ response: await route.fetch({ url: route.request().url().replace('https://vto.test', baseURL!) }) }),
+  );
+  await page.goto('https://shop.example/client-site.html?vto=https://vto.test');
+  await expect(page.locator('[data-vto-sku="DEMO-OVAL-52"]')).toBeVisible();
+  const state = () => page.evaluate(() => [document.querySelector('h2')!.checkVisibility(), document.documentElement.scrollHeight]);
+  const before = await state();
+  expect(before[0]).toBe(true);
+
+  await page.evaluate(() => (window as unknown as { VTO: { open(sku: string): void } }).VTO.open('DEMO-OVAL-52'));
+  await expect(page.getByRole('dialog', { name: 'Virtual try-on' })).toHaveCount(1);
+  expect(await state()).toEqual([false, before[1]]);
+
+  await page.evaluate(() => (window as unknown as { VTO: { close(): Promise<void> } }).VTO.close());
+  expect(await state()).toEqual(before);
+});

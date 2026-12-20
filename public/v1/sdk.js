@@ -25,6 +25,10 @@
   /** @type {HTMLIFrameElement | undefined} */
   let frame;
   let overflow = '';
+  /** The shop page's own parts, at rest while the try-on covers them, each with its inline values from before. @type {[HTMLElement, string, string][]} */
+  let rested = [];
+  /** How far down the page was before its parts were put at rest, and after. */
+  let scrolled = [0, 0];
 
   /** @type {string[]} */
   let warm = [];
@@ -133,12 +137,53 @@
     // One history entry for the try-on (same address, the page's own state kept for its router): Back pops it and
     // closes the try-on, instead of leaving the page, or changing the page under a try-on that stays open.
     history.pushState({ ...history.state, vto: true }, '');
+    // The page behind is covered, yet its animations and carousels keep working on the one main thread it shares with
+    // the try-on's frame (a shop's home page, measured: a quarter of a phone's). content-visibility skips their
+    // styling and painting; with its size given, each part keeps its place, so the page keeps its length and scroll.
+    // (To a few px: a margin that ran through a part now stays inside it. At the foot of the page that moves the
+    // scroll, so close() puts it back; and this comes after the history entry, so that the place Back returns to
+    // is the one from before.) Browsers without it (Safari before 18) draw the page behind as before.
+    // ponytail: a dialog the shop opens over the try-on from one of these parts would come up empty; shops close the
+    // try-on first (VTO.close()). Put it back on the shop's own `toggle` if one needs both open.
+    scrolled = [scrollY, scrollY];
+    if (CSS.supports?.('content-visibility', 'hidden')) {
+      // The boxes right under <body>. A wrapper with no box of its own (`display: contents`, as some frameworks put
+      // there) can't be put at rest: its children are.
+      /** @param {Element} el @returns {HTMLElement[]} */
+      const parts = (el) =>
+        [...el.children].flatMap((part) => {
+          const { display } = getComputedStyle(part);
+          return part === overlay || !(part instanceof HTMLElement) || display === 'none' ? [] : display === 'contents' ? parts(part) : [part];
+        });
+      // Measured first, then changed: one layout of the shop's page, not one for each part.
+      const sizes = parts(document.body).map((part) => {
+        const { width, height } = part.getBoundingClientRect(), box = getComputedStyle(part);
+        // the size given is of what is inside its padding and border
+        const inside = (/** @type {number} */ size, /** @type {string[]} */ ...sides) =>
+          Math.max(0, sides.reduce((left, side) => left - parseFloat(box.getPropertyValue(`padding-${side}`)) - parseFloat(box.getPropertyValue(`border-${side}-width`)), size));
+        return /** @type {const} */ ([part, `${inside(width, 'left', 'right')}px ${inside(height, 'top', 'bottom')}px`]);
+      });
+      for (const [part, size] of sizes) {
+        rested.push([part, part.style.contentVisibility, part.style.containIntrinsicSize]);
+        part.style.containIntrinsicSize = size;
+        part.style.contentVisibility = 'hidden';
+      }
+      scrolled[1] = scrollY;
+    }
     frame.focus();
   }
 
   /** @returns {Promise<void>} once the try-on's history entry is gone */
   function close() {
     const wasOpen = !!overlay;
+    for (const [part, shown, size] of rested) {
+      part.style.contentVisibility = shown;
+      part.style.containIntrinsicSize = size;
+      if (!part.getAttribute('style')) part.removeAttribute('style'); // as it was: no empty attribute left behind
+    }
+    rested = []; // (before the dialog goes: focus returns to the "Try on" button, which must be drawn to take it)
+    if (scrolled[0] !== scrolled[1] && scrollY === scrolled[1]) scrollTo({ top: scrolled[0], behavior: 'instant' }); // (unless the shop has scrolled since)
+    scrolled = [0, 0];
     overlay?.close?.();
     overlay?.remove();
     overlay = frame = undefined;
