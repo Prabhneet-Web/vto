@@ -41,6 +41,86 @@ test('client shop: button appears, try-on opens, add to cart reaches the shop, c
   await expect(tryOn).toBeFocused(); // keyboard users land back where they were
 });
 
+// Owner's iPhone, Dec 2026: the try-on showed fewer pictures a second in the shop's pop-up than on its own page. The
+// shop's page went on animating behind it, on the main thread the two share (primzee.com: a quarter of it). While
+// the try-on is open the page behind is not styled or painted, keeps its length and scroll place, and is back as it
+// was after.
+test('the shop page behind the try-on is at rest, and back as it was after', async ({ page }) => {
+  await page.route('https://shop.example/**', (route) => route.fulfill({ contentType: 'text/html', body: shop }));
+  await page.goto(`https://shop.example/client-site.html?vto=${VTO}`);
+  const tryOn = page.locator('[data-vto-sku="DEMO-OVAL-52"]');
+  await expect(tryOn).toBeVisible();
+  // a long page with something that never stops moving, scrolled to its foot. (The paragraph's margin runs through
+  // the part it is in: at rest it does not, the page is 4 px shorter, and the scroll moves with it.)
+  await page.evaluate(async () => {
+    // (inside a wrapper with no box of its own, as some frameworks put under <body>)
+    document.body.insertAdjacentHTML('beforeend', '<div style="display: contents"><div id="tall" style="height: 3000px"><p id="spin">·</p></div></div>');
+    document.getElementById('spin')!.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, iterations: Infinity });
+    // Above it, a part drawn only on screen, its size once drawn remembered (web.dev's pattern): given a size of
+    // its own at rest without `auto`, it forgot that size, came back 500 px tall, and moved the shopper's place.
+    document.head.insertAdjacentHTML('beforeend', '<style>.lazy { content-visibility: auto; contain-intrinsic-size: auto 500px }</style>');
+    document.body.insertAdjacentHTML('afterbegin', '<section class="lazy">Free delivery</section>');
+    await new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)));
+    scrollTo(0, 1e6);
+  });
+  const state = () =>
+    page.evaluate(() => ({
+      scroll: scrollY,
+      length: document.documentElement.scrollHeight,
+      styles: [...document.querySelectorAll('body > *, #tall')].map((e) => [(e as HTMLElement).style.cssText, e.hasAttribute('style')]),
+      drawn: document.getElementById('spin')!.checkVisibility(), // false inside a part whose contents are skipped
+    }));
+  const before = await state();
+  expect(before.drawn).toBe(true);
+  expect(before.scroll).toBeGreaterThan(2000);
+
+  const dialog = page.getByRole('dialog', { name: 'Virtual try-on' });
+  const leave = [
+    () => page.evaluate(() => (window as unknown as { VTO: { close(): Promise<void> } }).VTO.close()),
+    () => page.goBack(),
+  ];
+  // Going back, the browser puts the scroll where it was when the try-on's entry was made (before the page was put
+  // at rest). A shop that sets the scroll itself (as single-page shops do) gets it from close().
+  for (const [close, restoration] of leave.flatMap((close) => (['auto', 'manual'] as const).map((r) => [close, r] as const))) {
+    await page.evaluate((r) => (history.scrollRestoration = r), restoration);
+    await page.evaluate(() => (window as unknown as { VTO: { open(sku: string): void } }).VTO.open('DEMO-OVAL-52'));
+    await expect(dialog).toHaveCount(1);
+    const open = await state();
+    expect(open.drawn).toBe(false);
+    expect(Math.abs(open.length - before.length)).toBeLessThan(20); // each part kept its size
+    expect(Math.abs(open.scroll - before.scroll)).toBeLessThan(20);
+
+    await close();
+    await expect(dialog).toHaveCount(0);
+    expect(await state()).toEqual(before);
+  }
+});
+
+// A shop that shows its cart in a <dialog> on vto:addtocart, over the try-on (review, Dec 2026): opened in a part of
+// the page at rest it was invisible, and in Chrome still modal, so the try-on took no taps, its X neither. The page
+// wakes for it.
+test('a cart dialog the shop opens on add to cart shows over the try-on, and both close', async ({ page }) => {
+  await page.route('https://shop.example/**', (route) => route.fulfill({ contentType: 'text/html', body: shop }));
+  await page.goto(`https://shop.example/client-site.html?vto=${VTO}`);
+  await page.evaluate(() => {
+    document.querySelector('.card')!.insertAdjacentHTML('beforeend', '<dialog id="added">Added <button>Continue</button></dialog>');
+    const added = document.getElementById('added') as HTMLDialogElement;
+    added.querySelector('button')!.onclick = () => added.close();
+    addEventListener('vto:addtocart', () => added.showModal());
+  });
+  await page.locator('[data-vto-sku="DEMO-OVAL-52"]').click();
+  const vto = page.frameLocator('iframe[title="Virtual try-on"]');
+  await vto.getByRole('button', { name: 'Start camera' }).click();
+  await vto.getByRole('button', { name: 'Add to cart' }).click();
+  const added = page.locator('#added');
+  await expect.poll(() => added.evaluate((d) => (d as HTMLDialogElement).open)).toBe(true);
+  expect(await added.evaluate((d) => d.checkVisibility())).toBe(true);
+  await added.getByRole('button', { name: 'Continue' }).click();
+  await expect(added).toBeHidden();
+  await vto.getByRole('button', { name: 'Close the try-on' }).click();
+  await expect(page.getByRole('dialog', { name: 'Virtual try-on' })).toHaveCount(0);
+});
+
 // Found by a client (Nov 2026): Back left the shop page, or (in a single-page shop) changed the page under a try-on
 // that stayed open with the camera on. Back now closes the try-on; closing it with X leaves no extra step behind.
 test('Back closes the try-on and stays on the page; after X, Back leaves the page as usual', async ({ page }) => {

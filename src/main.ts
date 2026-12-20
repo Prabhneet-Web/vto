@@ -4,7 +4,7 @@ import { type Contact, type Frame, type Lash, loadCatalog } from './catalog';
 import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceShape, nearPdMm, faceWidthMm, hairDown, steadyHead, type FitBand, fitBand, fitScale, median, type P, pdMm, project, TAN_HALF_FOV, tanHalfFov } from './fit';
 import { eyeMotion } from './flow';
 import { createScene, type Tint } from './scene';
-import type { Ask, Delegate, Result, Running } from './track.worker';
+import type { Ask, Delegate, Masks, Result, Running } from './track.worker';
 import './style.css';
 
 type Kind = 'frame' | 'contact' | 'lash'; // the product rows: Glasses, Contacts, Lashes
@@ -168,31 +168,39 @@ function button(text: string, onclick: () => void) {
 // never a queue). Where a worker can't run it (no OffscreenCanvas; `vite dev`; a crash), it runs here as before.
 let worker: Worker | undefined; // up, with the face model in
 let trackDelegate: Delegate = delegate; // as actually used: a worker without a GPU falls back to the CPU on its own
-const replies = new Map<number, [resolve: (r: unknown) => void, reject: (e: Error) => void]>();
+const replies = new Map<number, [resolve: (r: unknown) => void, reject: (e: Error) => void, asked: Worker]>();
 let askNo = 0;
 const askOf = <T extends object>(w: Worker, msg: Ask, transfer: Transferable[] = []) =>
   new Promise<T>((resolve, reject) => {
-    replies.set(++askNo, [resolve as (r: unknown) => void, reject]);
+    replies.set(++askNo, [resolve as (r: unknown) => void, reject, w]);
     w.postMessage({ id: askNo, ...msg }, transfer);
   });
 const ask = <T extends object>(msg: Ask, transfer?: Transferable[]) => askOf<T>(worker!, msg, transfer);
+const spawn = () => {
+  const w = new Worker(new URL('./track.worker.ts', import.meta.url)); // classic, not a module: see track.worker.ts
+  w.onmessage = ({ data }) => {
+    const reply = replies.get(data.id);
+    replies.delete(data.id);
+    if (reply) data.error ? reply[1](new Error(data.error)) : reply[0](data);
+  };
+  return w;
+};
+/** A worker stopped: whatever was asked of it fails. */
+const drop = (w: Worker, why: string) => {
+  w.terminate();
+  for (const [id, r] of replies) if (r[2] === w) (replies.delete(id), r[1](new Error(why)));
+};
 let workerOff = params.get('track') === 'main' || typeof OffscreenCanvas === 'undefined'; // …or it crashed: not started again
 const startWorker = () =>
   new Promise<Worker>((resolve, reject) => {
     if (workerOff) return reject(new Error('tracking on the main thread'));
-    const w = new Worker(new URL('./track.worker.ts', import.meta.url)); // classic, not a module: see track.worker.ts
-    w.onmessage = ({ data }) => {
-      const reply = replies.get(data.id);
-      replies.delete(data.id);
-      if (reply) data.error ? reply[1](new Error(data.error)) : reply[0](data);
-    };
+    const w = spawn();
     w.onerror = (e) => { // a crash: whatever was asked fails, and tracking comes back to this thread
       workerOff = true;
-      w.terminate();
-      for (const [, r] of replies) r[1](new Error(e.message));
-      replies.clear();
+      drop(w, e.message);
       if (worker !== w) return reject(new Error(e.message));
-      worker = trackerPromise = hairPromise = undefined;
+      if (masker) drop(masker, e.message); // (a second worker's models are made on this thread again, like the face model)
+      worker = masker = trackerPromise = hairPromise = undefined;
       workerHair = false;
       getTracker().then(() => frame && getHair()).catch(() => {});
     };
@@ -228,15 +236,19 @@ async function mainTracker() {
   }));
 }
 /** Live frames, or one photo: MediaPipe's running mode, for the face model and the hair and person models. */
-const setRunning = (running: Running) =>
-  worker ? ask({ type: 'mode', running }) : Promise.all([tracker, hair, person].map((t) => t?.setOptions({ runningMode: running })));
+const setRunning = (running: Running) => {
+  // A second worker (getHair) is told and not waited for: it takes what it is asked in turn, so masks asked after
+  // this are made in this mode, and one that can't start must not fail the camera's start with it.
+  if (masker && masker !== worker) askOf(masker, { type: 'mode', running }).catch(() => {});
+  return worker ? ask({ type: 'mode', running }) : Promise.all([tracker, hair, person].map((t) => t?.setOptions({ runningMode: running })));
+};
 
 // Hair over the temples (scene.ts setHair): MediaPipe's hair segmenter (781 KB), and who is the person and what is
 // background (scene.ts setPerson: selfie segmenter, 250 KB), run on every 12th frame at ≤256 px at full quality only,
 // and once on photos. Only glasses use them: a client without frames never loads them, and they run only while a frame
 // is worn (they ran for lenses too: ~20 ms every 12th frame on an iPhone, Dec 2026). Loaded during the consent screen
 // right after the face model when the try-on opens on a frame; otherwise when the first frame is chosen, so a shop
-// selling lenses and glasses costs its lens shoppers nothing. In the worker, like the face model, so starting them
+// selling lenses and glasses costs its lens shoppers nothing. In a worker, like the face model, so starting them
 // mid-session no longer pauses the page.
 const sellsGlasses = () => catalog.then((c) => c.frames.length > 0);
 /** It opens on a frame: one is named, or nothing known is and frames come first (selectProduct). */
@@ -249,10 +261,48 @@ const opensOnGlasses = () =>
 let hairPromise: Promise<unknown> | undefined;
 let hair: ImageSegmenter | undefined; // on this thread…
 let person: ImageSegmenter | undefined;
-let workerHair = false; // …or in the worker
+let workerHair = false; // …or in a worker: `masker`
+// A second worker of the same script, for these two models alone. In the tracking worker, which answers in turn, their
+// run held back the picture they were asked with: 70–100 ms on the owner's iPhone, where every 12th picture stood
+// 117–150 ms and the others 50 (their screen recording, Dec 2026: "still a little shaky"). If the second can't start,
+// crashes or fails on a picture, the tracking worker takes the models, as before.
+// ponytail: given up for the visit on its first crash or failed picture, or when its models fail to load twice running
+// (a connection lost for longer than that included); start it again if phones are seen to lose it that way
+let masker: Worker | undefined; // the worker asked for the models, and then for masks
+let secondOff = false;
+function noSecond(w: Worker, why: string) {
+  secondOff = true;
+  drop(w, why);
+  if (masker !== w || !workerHair) return; // (still starting: hairInto goes on to the tracking worker)
+  masker = hairPromise = undefined;
+  workerHair = false;
+  if (frame) getHair().catch(() => {});
+}
+const second = () => {
+  const w = spawn();
+  w.onerror = (e) => noSecond(w, e.message);
+  return w;
+};
+// In the second worker they run on the CPU. On the GPU beside the face model's, a mask run still kept the picture
+// tracked meanwhile (Chrome on a Mac, 20 Dec 2026: that picture back in 27–32 ms where the others took 14–15, and 35
+// with the masks in the tracking worker; with them on the CPU 15–20 beside 14–20). The masks themselves then take
+// 45–65 ms, not 30, which holds nothing.
+// ponytail: not measured on a phone, whose CPU may make them a few pictures late; the tracking worker's delegate there if
+// that is seen (hair in ?stats)
+const hairInto = (w: Worker, again = true): Promise<void> =>
+  askOf((masker = w), { type: 'hair', mp: MP, delegate: w === worker ? trackDelegate : 'CPU' }).then(
+    () => void (workerHair = true),
+    (e) => {
+      if (!worker || w === worker) throw e; // (the tracking worker: asked again later, as before)
+      // A download lost once on a weak connection is no worker that can't run them: asked once more (not if it crashed)
+      if (again && !secondOff) return hairInto(w, false);
+      noSecond(w, String(e));
+      return hairInto(worker);
+    },
+  );
 const getHair = () =>
   (hairPromise ??= getTracker()
-    .then(() => (worker ? ask({ type: 'hair', mp: MP }).then(() => void (workerHair = true)) : mainHair()))
+    .then(() => (worker ? hairInto(secondOff ? worker : second()) : mainHair()))
     .catch((e) => {
       hairPromise = undefined;
       throw e;
@@ -270,6 +320,30 @@ async function mainHair() {
   ));
 }
 const hasHair = () => (worker ? workerHair : Boolean(hair));
+let flips = 0; // the page hidden or shown, times (askMasks)
+document.addEventListener('visibilitychange', () => flips++);
+/** A picture's hair and person masks, from the worker that has the models: made of a copy of it at ≤256 px (hair edges
+ * need no more, and a mask is read back every time), taken before the picture itself goes to be tracked. */
+function askMasks(image: ImageBitmap) {
+  const k = 256 / Math.max(image.width, image.height);
+  return createImageBitmap(image, { resizeWidth: Math.round(image.width * k), resizeHeight: Math.round(image.height * k) }).then((small) => {
+    const w = masker; // (as it is now: one stopped while the copy was made would never answer)
+    if (!w) throw (small.close(), new Error('no worker has the hair model'));
+    // A second worker that never answers (hung) would hold the masks for good, and a photo on "Finding your face":
+    // after 5 s of the page shown without a break (so 5–10 s after it comes back) it is given up, as one that failed
+    // (its run takes 0.1 s). Not while hidden: a phone suspends a hidden page's workers, and the answer comes once it
+    // is back (given up for that, the masks went back to the tracking worker for the visit, a picture behind each run).
+    let hung = 0;
+    const wait = (since = flips) => (hung = window.setTimeout(() => (document.hidden || flips !== since ? wait() : noSecond(w, 'its masks never came')), 5000));
+    if (w !== worker) wait();
+    return askOf<Masks>(w, { type: 'masks', image: small }, [small])
+      .catch((e) => {
+        if (w !== worker) noSecond(w, String(e));
+        throw e;
+      })
+      .finally(() => clearTimeout(hung));
+  });
+}
 const hairIn = document.createElement('canvas');
 const hairCtx = hairIn.getContext('2d')!;
 function segmentHair(image: HTMLCanvasElement | ImageBitmap, w: number, h: number, points: Point3[], head: number[], now?: number) {
@@ -760,10 +834,30 @@ let turnShot = 0; // when the last 180° frame was kept
 // One frame loop at a time: after the camera restarts (tab shown again, back from a photo) a callback from the
 // previous loop can still be pending on the video element; its old generation number makes it stop.
 let loopGen = 0;
-let inFlight: false | 'frame' | 'masks' = false; // a frame in the worker (with the hair and person masks asked)
-let missed = false; // a camera frame came while one was in the worker: the newest goes as soon as it is back
+let inFlight = 0; // frames in the worker: one, or two where it is quick enough (room)
+let missed = false; // a camera frame came while there was no room: the newest goes as soon as one is back
+let behind = false; // the last frame sent waits in the tracking worker behind its own mask run (loop)
+// ponytail: decided at send, while `cutting` is set once the copy is made: in that fallback a frame sent just before
+// another asks for the masks can still wait behind their run, and one camera frame meanwhile counts as skipped (1 in
+// ~19 runs with copies made 0–20 ms late, review); decide it when the copy is posted if levels are seen to stick
+let busy = Infinity; // the worker's own time a frame, ms (tracking and the move), smoothed: unknown until one is back
+let gap = 1000 / 30; // between camera frames, ms, smoothed
+let lastArrived = 0;
+let sendNo = 0; // frames sent…
+let posted = 0; // …and the newest of them handed to the worker
+/** Room for the camera's newest frame: none in the worker, or one and the worker quicker than the camera. A picture
+ * spends more time going to the worker and back than in it (the owner's iPhone: 39 ms there and back, 23.5 in it,
+ * a camera frame every 33): waiting for each before sending the next showed 25 of the camera's 30 pictures a second.
+ * The next goes while the last is still out, and as the worker is done with one before the next comes, none waits
+ * there: no lag is added. A worker slower than the camera takes one at a time, as before (a queue is lag).
+ * ponytail: two at most, enough for a round trip under two camera frames; more if phones show longer trips */
+const room = () => inFlight === 0 || (inFlight === 1 && busy < 0.9 * gap && !(cutting && masker === worker)); // (not behind a mask run there)
 let failed = 0; // pictures in a row the worker could not track
-let sent = 0; // frames sent to it: every 12th asks for the hair and person masks
+let sent = 0; // frames sent to it since the hair and person masks were asked: asked again of the 12th…
+let cutting = false; // …or of the first after the last ones are back (one picture's at a time)
+/** A picture's masks and the face found in it come from two workers, either one first: it waits here for the other, so
+ * masks are placed with the points and head of the picture they were made of. */
+type Cut = { masks?: Masks; face?: [points: Point3[], head: number[]] };
 /** The camera's newest frame to the worker; back, it is shown (show), and if the camera gave one meanwhile, the newest
  * goes at once. Waiting for the camera's next frame instead halved the frame rate when a round trip was a little over
  * one frame (35 ms: 15 fps, where the page's own thread had shown 28) and walked the quality levels down. */
@@ -771,24 +865,52 @@ function send(gen: number) {
   const now = performance.now();
   const k = level >= 1 ? 0.5 : 1; // (as loop)
   const [w, h] = [Math.round(video.videoWidth * k), Math.round(video.videoHeight * k)];
-  const masks = Boolean(hasHair() && frame && level < 2 && ++sent % 12 === 0);
-  [inFlight, missed] = [masks ? 'masks' : 'frame', false];
+  let cut: Cut | undefined; // this picture's masks are asked as well
+  const no = ++sendNo;
+  [inFlight, missed, behind] = [inFlight + 1, false, cutting && masker === worker];
   createImageBitmap(video, k < 1 ? { resizeWidth: w, resizeHeight: h } : {})
-    .then((image) =>
-      ask<Result>({ type: 'frame', image, w, h, bar: barFor(w, h), t: now, hair: masks, move: Boolean(frame) && !moveOff }, [image]).catch((e) => {
+    .then((image) => {
+      // Two copies made at once may be ready in the other order: the worker tracks them in the order given, and the
+      // older, overtaken, would be shown after the newer. It is dropped, and leaves its room as one back does.
+      if (no < posted) return void image.close();
+      posted = no;
+      if (hasHair() && frame && level < 2 && ++sent >= 12 && !cutting && now - lastSeen < 1000) { // (a face seen: nothing to cut out without one)
+        const [t, worn, c] = [performance.now(), frame, (cut = {} as Cut)];
+        [cutting, sent] = [true, 0];
+        askMasks(image)
+          .then(
+            (m) => {
+              // Not for a camera stopped or started again since, or a frame changed or taken off (the lenses tab).
+              if (gen !== loopGen || (mode !== 'live' && mode !== 'turn') || frame !== worn) return;
+              // ponytail: masks later than their picture are a picture or two old when the scene checks the ears on
+              // the picture then shown (scene.ts coverTemples); give it their own picture's points if a turning
+              // head's ears are misread
+              c.face ? applyMasks(m, ...c.face) : (c.masks = m);
+            },
+            () => {}, // (no masks of this picture)
+          )
+          .finally(() => (cutting = false));
+        win.copyMs += performance.now() - t; // (the second copy is this thread's work)
+      }
+      return ask<Result>({ type: 'frame', image, w, h, bar: barFor(w, h), t: now, move: Boolean(frame) && !moveOff }, [image]).catch((e) => {
         // A worker that fails on every picture (its WebGL context lost) would leave the picture still for good: after
         // a second of it, tracking comes back to this thread, as after a crash.
         if (++failed === 30) worker?.onerror?.call(worker, new ErrorEvent('error', { message: String(e) }));
         throw e;
-      }),
-    )
+      });
+    })
     .then(
       (r) => {
-        [inFlight, failed] = [false, 0];
-        show(gen, now, r);
-        if (missed && worker && gen === loopGen && (mode === 'live' || mode === 'turn')) send(gen);
+        inFlight--;
+        if (r) {
+          failed = 0;
+          const b = r.trackMs + r.moveMs;
+          busy = busy === Infinity ? b : busy + 0.1 * (b - busy);
+          show(gen, now, r, cut);
+        }
+        if (missed && worker && gen === loopGen && (mode === 'live' || mode === 'turn') && room()) send(gen);
       },
-      () => (inFlight = false),
+      () => inFlight--,
     );
 }
 function loop(gen: number) {
@@ -805,12 +927,15 @@ function loop(gen: number) {
   // (Level 2 once tracked every other frame; in between, glasses and lenses sat where the face had been.)
   if (worker) {
     win.arrived++;
-    // One frame in the worker at a time, never a queue (a queue is lag): a camera frame arriving meanwhile waits to go
-    // the moment the worker is free (send), and is skipped only when a newer one comes first. (Not counted behind a
-    // frame with masks, which comes back a frame late by design: counted, a phone at level 1 never climbed back.)
-    if (!inFlight) send(gen);
+    if (now - lastArrived < 200) gap += 0.1 * (now - lastArrived - gap); // (not across a pause or a restart)
+    lastArrived = now;
+    // Never a queue (a queue is lag): a camera frame that finds no room waits to go the moment one is back (send), and
+    // is skipped only when a newer one comes first. (Not counted while the frame out was sent as the tracking worker
+    // made the masks itself, no second one having started: it waits behind their run by design, to its answer;
+    // counted, a phone at level 1 never climbed back.)
+    if (room()) send(gen);
     else {
-      if (missed && inFlight === 'frame') win.skipped++;
+      if (missed && !behind) win.skipped++;
       missed = true;
     }
   } else if (tracker) {
@@ -826,7 +951,7 @@ function loop(gen: number) {
 }
 
 /** A frame back from the worker: its picture into camFrame, and what was found in it drawn over it. */
-function show(gen: number, taken: number, r: Result) {
+function show(gen: number, taken: number, r: Result, cut?: Cut) {
   if (gen !== loopGen || (mode !== 'live' && mode !== 'turn')) return r.image.close();
   const now = performance.now();
   const { width: w, height: h } = r.image;
@@ -837,7 +962,7 @@ function show(gen: number, taken: number, r: Result) {
   win.trackMs += r.trackMs;
   win.tracked++;
   const { points, m, raw } = unpack(r, w, h);
-  draw(taken, now, points, m, raw, r);
+  draw(taken, now, points, m, raw, r, cut);
 }
 
 /** The worker's answer as track() gives it: the points as objects, the head anchored to the eyes (fit.ts). */
@@ -850,14 +975,17 @@ function unpack(r: Result, w: number, h: number) {
   return { points, m, raw: r.matrix! };
 }
 
-/** The hair and person masks the worker found in a frame, onto the scene (as segmentHair does on this thread). */
-function applyMasks({ person: p, hair: hm }: Result, points: Point3[], head: number[]) {
+/** The hair and person masks a worker made of a picture, onto the scene with the face found in that picture (as
+ * segmentHair does on this thread). ?stats' hair: their run in the worker, and this. */
+function applyMasks({ person: p, hair: hm, ms }: Masks, points: Point3[], head: number[]) {
+  const t = performance.now();
   if (p) view.setPerson(p.mask, p.w, p.h);
   if (hm) view.setHair(hm.mask, hm.w, hm.h, hairDown(hm.mask, hm.w, hm.h, points), head);
+  win.hairMs += ms + performance.now() - t;
 }
 
 /** Draws camFrame (the picture tracked) with the face found in it. taken: when the camera gave it; now: this frame's time. */
-function draw(taken: number, now: number, points: Point3[] | undefined, m: number[] | undefined, raw: Matrix | undefined, masks?: Result) {
+function draw(taken: number, now: number, points: Point3[] | undefined, m: number[] | undefined, raw: Matrix | undefined, tracked?: Result, cut?: Cut) {
   const { width: w, height: h } = camFrame;
   frameNo++;
   win.frames++;
@@ -866,9 +994,9 @@ function draw(taken: number, now: number, points: Point3[] | undefined, m: numbe
     // worker where it tracks (off this thread, so a slow phone never has to drop it), here otherwise. Only for
     // glasses: lenses and lashes sit on the eyes' own points (unread, its last patches are dropped).
     const sinceMove = performance.now();
-    const px = points && toPx(points, w, h), [mx, my, sd] = masks?.move ?? [];
-    const move = masks ? (sd === undefined ? undefined : { x: mx!, y: my!, sd }) : moved(camFrame, frame && !moveOff ? px : undefined);
-    win.moveMs += masks ? masks.moveMs : performance.now() - sinceMove;
+    const px = points && toPx(points, w, h), [mx, my, sd] = tracked?.move ?? [];
+    const move = tracked ? (sd === undefined ? undefined : { x: mx!, y: my!, sd }) : moved(camFrame, frame && !moveOff ? px : undefined);
+    win.moveMs += tracked ? tracked.moveMs : performance.now() - sinceMove;
     if (move) win.moved++;
     if (points && m) {
       if (mode === 'live' && now - lastSeen > NEW_PERSON_MS) (forgetSize(), view.forgetCoverings());
@@ -887,12 +1015,10 @@ function draw(taken: number, now: number, points: Point3[] | undefined, m: numbe
         recordTurn(lastM, points);
       }
       // Every 12th frame: one run costs about a frame (~30 ms), and the mask follows the head in between (scene.ts).
-      // The worker's come with the frame that asked for them (hairMs: its run and their drawing); here they run now.
-      if (masks?.hair) {
-        const t = performance.now();
-        applyMasks(masks, points, lastM);
-        win.hairMs += masks.hairMs + performance.now() - t;
-      } else if (!worker && hair && frame && level < 2 && frameNo % 12 === 0) {
+      // A worker's go on with this picture's own points and head: now if they are back already, when they come if
+      // not (send). Here they run now.
+      if (cut) cut.masks ? applyMasks(cut.masks, points, lastM) : (cut.face = [points, lastM]);
+      else if (!worker && hair && frame && level < 2 && frameNo % 12 === 0) {
         const t = performance.now();
         segmentHair(camFrame, w, h, points, lastM, now);
         win.hairMs += performance.now() - t;
@@ -1188,12 +1314,14 @@ async function usePhoto(file: File) {
       image = small;
     }
     let found: { points?: Point3[]; m?: number[] };
-    let result: Result | undefined; // from the worker, with the masks
+    let cut: Masks | undefined; // from the worker that has the hair and person models
     if (worker) {
       const { width: w, height: h } = image;
-      result = await ask<Result>({ type: 'frame', image, w, h, bar: barFor(w, h), t: 0, hair: masks, move: false }, [image]);
+      const asked = masks ? askMasks(image).catch(() => undefined) : undefined;
+      const result = await ask<Result>({ type: 'frame', image, w, h, bar: barFor(w, h), t: 0, move: false }, [image]);
       image = result.image;
       found = unpack(result, w, h);
+      cut = await asked;
     } else found = track(image, image.width, image.height);
     if (finding !== mine) return image.close();
     const { points, m } = found;
@@ -1217,8 +1345,8 @@ async function usePhoto(file: File) {
     view.setSource(image);
     view.setHead(m, scale);
     view.setEyes(points);
-    if (result) applyMasks(result, points, m);
-    else if (masks) segmentHair(image, image.width, image.height, points, m);
+    if (cut) applyMasks(cut, points, m);
+    else if (masks && hair) segmentHair(image, image.width, image.height, points, m);
     view.render();
     image.close();
     say(view.glassesWorn ? 'For the best fit, use a photo without glasses' : loadError); // (a frame still loading says so)

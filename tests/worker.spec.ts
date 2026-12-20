@@ -10,12 +10,18 @@ test.use({
   },
 });
 
-/** The worker's script with a line put before it: a slow phone's round trip, a worker that fails. */
-const patchWorker = (page: Page, js: string) =>
-  page.route(/track\.worker.*\.js/, async (route) => {
+/** The worker's script with a line put before it: a slow phone's round trip, a worker that fails. `second`: the line for
+ * the second one started (main.ts getHair, for the hair and person models), when it differs. */
+const patchWorker = (page: Page, js: string, second = js) => {
+  let n = 0;
+  return page.route(/track\.worker.*\.js/, async (route) => {
     const r = await route.fetch();
-    await route.fulfill({ response: r, body: `${js}\n${await r.text()}` });
+    await route.fulfill({ response: r, body: `${++n === 2 ? second : js}\n${await r.text()}` });
   });
+};
+
+/** The quality is down to where no masks are made (level 2 and 3: GitHub's machines draw in software at ~2 fps). */
+const noMasks = async (page: Page) => /level [23]/.test((await page.locator('#stats').textContent()) ?? '');
 
 async function fpsOn(page: Page, url: string) {
   await page.goto(url);
@@ -72,12 +78,14 @@ test('picking glasses after lenses: the picture goes on while the hair models lo
 // A phone whose round trip (picture out, points back) is a little over one camera frame. The next picture goes the
 // moment the worker is free: waiting for the camera's next frame showed every other one (15 fps at 46 ms, where 22 fit)
 // and walked the quality down to level 3, "your phone is struggling" (review, Dec 2026). Then a slow spell lowers the
-// quality, and it comes back once round trips are quick again, though every 12th (with the hair and person masks)
-// stays slow: frames passed over behind that one are no sign the phone can't keep up, and counted, kept it down.
+// quality, and it comes back once round trips are quick again, though the hair and person masks stay slow. Here the
+// second worker can't start, so the tracking worker makes them, and every 12th frame or so waits behind their run: frames
+// passed over behind it are no sign the phone can't keep up, and counted, kept it down.
 test('a slow round trip shows every picture the worker can take, and the quality comes back after a slow spell', async ({ page }) => {
   test.setTimeout(150_000);
-  // Replies held [each, one with masks] ms; the test changes them over a BroadcastChannel.
-  await patchWorker(page, `{let d=[20,20];new BroadcastChannel('late').onmessage=(e)=>(d=e.data);const p=self.postMessage.bind(self);self.postMessage=(m,o)=>setTimeout(()=>p(m,o),d[m.hair?1:0]);}`);
+  // Replies held [each, the masks' run] ms (the run keeps the worker busy, as a slow phone's does); the test changes them
+  // over a BroadcastChannel.
+  await patchWorker(page, `{let d=[20,20];new BroadcastChannel('late').onmessage=(e)=>(d=e.data);const p=self.postMessage.bind(self);self.postMessage=(m,o)=>{if(m.hair){const t=Date.now();while(Date.now()-t<d[1]);}d[0]&&!m.hair?setTimeout(()=>p(m,o),d[0]):p(m,o);};}`, `throw new Error('no second worker')`);
   const hold = (d: [number, number]) => page.evaluate((d) => new BroadcastChannel('late').postMessage(d), d);
   const [fps, text] = await fpsOn(page, '/?stats&delegate=CPU');
   const [trip, work, tracking] = [/latency (\d+) ms/, /work ([\d.]+) ms/, /tracking ([\d.]+) ms/].map((re) => Number(text.match(re)?.[1]));
@@ -89,10 +97,118 @@ test('a slow round trip shows every picture the worker can take, and the quality
   expect(fps).toBeGreaterThanOrEqual(0.85 * Math.min(30, 1000 / trip));
   expect(text).toContain('level 0');
   const stats = page.locator('#stats');
-  await hold([50, 50]); // a slow spell: under 20 fps, over a third of the camera's frames passed over
+  await hold([120, 120]); // a slow spell: under 20 fps even two at a time, over a third of the camera's frames passed over
   await expect(stats).toContainText('level 1', { timeout: 30_000 });
-  await hold([0, 70]); // quick again, but for the frames with masks (two camera frames pass behind each)
+  await hold([0, 70]); // quick again, but for the masks (two camera frames pass behind each run)
   await expect(stats).toContainText('level 0', { timeout: 60_000 }); // 10 good s for each level it went down
+});
+
+// The owner's iPhone: 23.5 ms a picture in the worker, 39 there and back, a camera frame every 33. One picture out at a
+// time showed 25 of the camera's 30 a second. Here the answers are held 40 ms after the worker's work (a busy page, a
+// slow hand-over): with two out at once, as many as the camera gives.
+test('a round trip longer than a camera frame: two pictures out at once, every one the camera gives', async ({ page }) => {
+  await patchWorker(page, `{const p=self.postMessage.bind(self);self.postMessage=(m,o)=>m.image?setTimeout(()=>p(m,o),40):p(m,o);}`);
+  const [fps, text] = await fpsOn(page, '/?stats&delegate=CPU');
+  const [trip, work, tracking, move, camera] = [/latency (\d+) ms/, /work ([\d.]+) ms/, /tracking ([\d.]+) ms/, /move ([\d.]+)/, /of (\d+) camera fps/].map((re) => Number(text.match(re)?.[1]));
+  console.log(`${fps} fps at a ${trip} ms round trip\n${text}`);
+  expect(text).toContain(' · worker');
+  // Two go out at once only where the worker is quicker than the camera (main.ts room); GitHub's machines track in
+  // software at ~330 ms a frame.
+  test.skip(work > 20 || tracking + move > 0.85 * (1000 / camera), `tracking ${tracking} + move ${move} ms, work ${work} ms a frame: the worker is not quicker than the camera here`);
+  expect(trip).toBeGreaterThan(40); // (the answers were held)
+  expect(fps).toBeGreaterThanOrEqual(0.85 * Math.min(camera, 2000 / trip)); // one at a time: 1000 / trip
+});
+
+// The hair and person masks are made in a second worker, so their run holds no tracked picture back. In the tracking
+// worker it did: 70–100 ms on the owner's iPhone, and every 12th picture stood 117–150 ms where the others stood 50
+// (their screen recording, Dec 2026: "still a little shaky"). Here whichever worker made the masks stays busy for
+// 300 ms before it answers with them, and says when: across a run no picture stands much longer than pictures do, and
+// the masks are still used. (Held behind the masks, one stood ~370 ms; with a fix that left one held 150 ms, ~190.)
+// The hair model's first download is lost, as on a weak connection: asked once more, it stays in the second worker.
+test('a slow hair and person run holds no picture back, and its masks are still used', async ({ page }) => {
+  let fetched = 0;
+  await page.route('**/hair_segmenter.tflite', (route) => (fetched++ ? route.continue() : route.abort()));
+  await patchWorker(page, `{const p=self.postMessage.bind(self),said=new BroadcastChannel('held');self.postMessage=(m,o)=>{if(m.hair){const from=Date.now();while(Date.now()-from<300);said.postMessage([from,Date.now()]);}p(m,o);};}`);
+  // When each picture is shown: the page draws the one its worker sends back (an ImageBitmap) into a canvas.
+  type Seen = { shown: number[]; held: [from: number, to: number][] };
+  await page.addInitScript(() => {
+    const seen: Seen = ((window as unknown as { seen: Seen }).seen = { shown: [], held: [] });
+    new BroadcastChannel('held').onmessage = (e) => seen.held.push(e.data);
+    const draw = CanvasRenderingContext2D.prototype.drawImage as (...a: unknown[]) => void;
+    CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, ...a: unknown[]) {
+      if (a[0] instanceof ImageBitmap) seen.shown.push(Date.now());
+      draw.apply(this, a);
+    };
+  });
+  const seen = () => page.evaluate(() => (window as unknown as { seen: Seen }).seen);
+  await page.goto('/?stats&delegate=CPU');
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  await expect.poll(async () => (await seen()).held.length > 0 || (await noMasks(page)), { timeout: 60_000 }).toBe(true); // the models are in: masks are made
+  // Two stats windows (ten runs or so on a phone), and at least three runs with a window that has masks in it (a run
+  // every 12th picture: 0.4 s on a phone, 3 s on CI's machine at 4 pictures a second)
+  const from = Date.now();
+  let text = '';
+  await expect.poll(async () => {
+    text = (await page.locator('#stats').textContent()) ?? '';
+    const runs = (await seen()).held.length > 2 && Date.now() - from > 4500;
+    return (runs && Number(text.match(/hair ([\d.]+)\)/)?.[1]) > 0) || /level [23]/.test(text);
+  }, { timeout: 30_000 }).toBe(true);
+  test.skip(/level [23]/.test(text), 'too slow a machine: the quality is down, and no masks are made');
+  const { shown, held } = await seen();
+  const since = shown.filter((t) => t > held[0][0]);
+  const pace = (since.length - 1) / (since.at(-1)! - since[0]); // pictures a ms, since the first run
+  const stood = shown.slice(1).map((t, i) => [shown[i], t]); // [shown, the next shown]
+  const longest = held.map(([from, to]) => Math.max(...stood.map(([a, b]) => (b > from && a < to ? b - a : 0)))); // across each run
+  const mid = (a: number[]) => [...a].sort((x, y) => x - y)[a.length >> 1];
+  const usual = mid(stood.map(([a, b]) => b - a));
+  console.log(`${(1000 * pace).toFixed(1)} pictures a second; a picture stood ${usual} ms (median); the longest across each of ${held.length} mask runs of 300 ms: ${longest.join(' ')} ms\n${text}`);
+  expect(text).toContain(' · worker');
+  expect(held.length).toBeGreaterThan(2);
+  expect(fetched).toBe(2); // (lost, then had)
+  expect(Number(text.match(/hair ([\d.]+)\)/)?.[1])).toBeGreaterThan(0); // (masks came in the window read, and went onto the scene)
+  // The median run, so one noisy run on a loaded machine is not the change's.
+  expect(mid(longest)).toBeLessThan(2.5 * usual);
+});
+
+// An iPhone shopper switches apps while a mask run is out: the phone suspends the page and its workers, and the run's
+// answer comes once the page is back, over 5 s after it was asked. Given up as a hung worker, the tracking worker made
+// the masks again, and a picture stood behind each run (review, Dec 2026). Here the second worker's first masks come
+// 6 s late, the page hidden for half a second meanwhile: it keeps making them.
+test('masks late across a hidden page: the second worker keeps making them', async ({ page }) => {
+  await patchWorker(page, '', `{let n=0;const p=self.postMessage.bind(self),said=new BroadcastChannel('masks');self.postMessage=(m,o)=>'ms' in m?(said.postMessage(++n),n===1?setTimeout(()=>p(m,o),6000):p(m,o)):p(m,o);}`);
+  await page.addInitScript(() => {
+    let hidden = false;
+    Object.defineProperty(Document.prototype, 'hidden', { get: () => hidden });
+    const hide = (h: boolean) => ((hidden = h), document.dispatchEvent(new Event('visibilitychange')));
+    const w = window as unknown as { masks: number };
+    w.masks = 0;
+    new BroadcastChannel('masks').onmessage = ({ data }) => {
+      w.masks = data;
+      if (data === 1) (hide(true), setTimeout(() => hide(false), 500));
+    };
+  });
+  const masks = () => page.evaluate(() => (window as unknown as { masks: number }).masks);
+  await page.goto('/?stats&delegate=CPU');
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  await expect.poll(async () => (await masks()) > 0 || (await noMasks(page)), { timeout: 60_000 }).toBe(true);
+  test.skip(await noMasks(page), 'too slow a machine: the quality is down, and no masks are made');
+  // (given up at 5 s, it made none again; on CI's machine, at 4 pictures a second, the quality can go down meanwhile)
+  await expect.poll(async () => (await masks()) > 1 || (await noMasks(page)), { timeout: 15_000 }).toBe(true);
+  test.skip((await masks()) === 1, 'too slow a machine: the quality went down, and no masks are made');
+});
+
+// The second worker can't start (here its script fails): the camera still starts, and the tracking worker makes the
+// masks, as it did before there was a second. (Told the mode while it was starting, its failure failed the camera's.)
+test('without the second worker the tracking worker makes the masks', async ({ page }) => {
+  let asked = 0;
+  await page.route(/track\.worker.*\.js/, (route) => (++asked === 2 ? route.fulfill({ contentType: 'text/javascript', body: `throw new Error('no second worker')` }) : route.continue()));
+  await page.goto('/?stats&delegate=CPU');
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  const stats = page.locator('#stats');
+  await expect.poll(async () => Number((await stats.textContent())?.match(/hair ([\d.]+)\)/)?.[1]) > 0 || (await noMasks(page)), { timeout: 60_000 }).toBe(true);
+  test.skip(await noMasks(page), 'too slow a machine: the quality is down, and no masks are made');
+  expect(await stats.textContent()).toContain(' · worker');
+  expect(asked).toBe(2);
 });
 
 // A worker that fails on every picture (its WebGL context lost while the page was in the background): after a second

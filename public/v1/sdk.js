@@ -25,6 +25,10 @@
   /** @type {HTMLIFrameElement | undefined} */
   let frame;
   let overflow = '';
+  /** The shop page's own parts, at rest while the try-on covers them, each with its inline values from before. @type {[HTMLElement, string, string][]} */
+  let rested = [];
+  /** How far down the page was before its parts were put at rest, and after. */
+  let scrolled = [0, 0];
 
   /** @type {string[]} */
   let warm = [];
@@ -133,12 +137,70 @@
     // One history entry for the try-on (same address, the page's own state kept for its router): Back pops it and
     // closes the try-on, instead of leaving the page, or changing the page under a try-on that stays open.
     history.pushState({ ...history.state, vto: true }, '');
+    // The page behind is covered, yet its animations and carousels keep working on the one main thread it shares with
+    // the try-on's frame (a shop's home page, measured: a quarter of a phone's). content-visibility skips their
+    // styling and painting; with its size given, each part keeps its place, so the page keeps its length and scroll.
+    // (To a few px: a margin that ran through a part now stays inside it. At the foot of the page that moves the
+    // scroll, so close() puts it back; and this comes after the history entry, so that the place Back returns to
+    // is the one from before.) Browsers without it (Safari before 18) draw the page behind as before.
+    // A dialog or popover the shop opens over the try-on (its cart, on vto:addtocart) wakes the page (wake).
+    // ponytail: a part the shop replaces by its clone while the try-on is open keeps the hidden style (close() wakes
+    // the parts it put at rest); keep the style in a stylesheet close() removes if a shop is seen to do that
+    scrolled = [scrollY, scrollY];
+    if (CSS.supports?.('content-visibility', 'hidden')) {
+      // The boxes right under <body>. A wrapper with no box of its own (`display: contents`, as some frameworks put
+      // there) can't be put at rest: its children are.
+      /** @param {Element} el @returns {HTMLElement[]} */
+      const parts = (el) =>
+        [...el.children].flatMap((part) => {
+          const { display } = getComputedStyle(part);
+          return part === overlay || !(part instanceof HTMLElement) || display === 'none' ? [] : display === 'contents' ? parts(part) : [part];
+        });
+      // Measured first, then changed: one layout of the shop's page, not one for each part.
+      const sizes = parts(document.body).map((part) => {
+        const { width, height } = part.getBoundingClientRect(), box = getComputedStyle(part);
+        // the size given is of what is inside its padding and border
+        const inside = (/** @type {number} */ size, /** @type {string[]} */ ...sides) =>
+          Math.max(0, sides.reduce((left, side) => left - parseFloat(box.getPropertyValue(`padding-${side}`)) - parseFloat(box.getPropertyValue(`border-${side}-width`)), size));
+        // (`auto`: a part that has a size remembered by its own `content-visibility: auto` keeps it)
+        return /** @type {const} */ ([part, `auto ${inside(width, 'left', 'right')}px auto ${inside(height, 'top', 'bottom')}px`]);
+      });
+      for (const [part, size] of sizes) {
+        rested.push([part, part.style.contentVisibility, part.style.containIntrinsicSize]);
+        part.style.containIntrinsicSize = size;
+        part.style.contentVisibility = 'hidden';
+      }
+      scrolled[1] = scrollY;
+    }
     frame.focus();
   }
+
+  /** The shop's page drawn again, at its place: on close, or when the shop opens something over the try-on. Once. */
+  function wake() {
+    const still = scrollY === scrolled[1]; // read first: Safari moves the scroll as the parts come back
+    // ponytail: a style attribute comes back as the browser writes it ("background: #000" as "…rgb(0, 0, 0);"); putting
+    // back the whole attribute would undo what the shop changed in it while the try-on was open
+    for (const [part, shown, size] of rested) {
+      part.style.contentVisibility = shown;
+      part.style.containIntrinsicSize = size;
+      if (!part.getAttribute('style')) part.removeAttribute('style'); // as it was: no empty attribute left behind
+    }
+    rested = [];
+    if (scrolled[0] !== scrolled[1] && still) scrollTo({ top: scrolled[0], behavior: 'instant' }); // (unless the shop has scrolled since)
+    scrolled = [0, 0];
+  }
+  // Something of the shop's going over the try-on (a cart dialog, a popover) would be invisible in a part at rest, and
+  // a modal one took every tap, the try-on's X too (Chrome).
+  addEventListener('beforetoggle', (e) => e.target !== overlay && /** @type {any} */ (e).newState === 'open' && wake(), true);
+  // A browser whose <dialog> has no beforetoggle (older Safari) wakes on add to cart instead, which the shop may answer
+  // with its cart. ponytail: once woken the page stays drawn till the try-on closes (rest it again when the shop's
+  // dialog closes, if shops show one on every add).
+  const told = (() => { let t = false; const d = document.createElement('dialog'); d.addEventListener('beforetoggle', () => (t = true)); d.show(); d.close(); return t; })();
 
   /** @returns {Promise<void>} once the try-on's history entry is gone */
   function close() {
     const wasOpen = !!overlay;
+    wake(); // (before the dialog goes: focus returns to the "Try on" button, which must be drawn to take it)
     overlay?.close?.();
     overlay?.remove();
     overlay = frame = undefined;
@@ -175,6 +237,7 @@
     if (e.origin !== base || !frame || e.source !== frame.contentWindow || e.data?.v !== 1) return;
     const { type, v, ...detail } = e.data;
     if (type === 'vto:close') close();
+    if (type === 'vto:addToCart' && !told) wake(); // the shop may show its cart: where <dialog> has no beforetoggle
     if (type === 'vto:ready') {
       ready = true;
       for (const m of queue.splice(0)) frame.contentWindow?.postMessage(m, base);
