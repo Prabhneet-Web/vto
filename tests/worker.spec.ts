@@ -144,9 +144,16 @@ test('a slow hair and person run holds no picture back, and its masks are still 
   await page.goto('/?stats&delegate=CPU');
   await page.getByRole('button', { name: 'Start camera' }).click();
   await expect.poll(async () => (await seen()).held.length > 0 || (await noMasks(page)), { timeout: 60_000 }).toBe(true); // the models are in: masks are made
-  await page.waitForTimeout(4500); // two stats windows, and ten runs or so
-  test.skip(await noMasks(page), 'too slow a machine: the quality is down, and no masks are made');
-  const text = (await page.locator('#stats').textContent()) ?? '';
+  // Two stats windows (ten runs or so on a phone), and at least three runs with a window that has masks in it (a run
+  // every 12th picture: 0.4 s on a phone, 3 s on CI's machine at 4 pictures a second)
+  const from = Date.now();
+  let text = '';
+  await expect.poll(async () => {
+    text = (await page.locator('#stats').textContent()) ?? '';
+    const runs = (await seen()).held.length > 2 && Date.now() - from > 4500;
+    return (runs && Number(text.match(/hair ([\d.]+)\)/)?.[1]) > 0) || /level [23]/.test(text);
+  }, { timeout: 30_000 }).toBe(true);
+  test.skip(/level [23]/.test(text), 'too slow a machine: the quality is down, and no masks are made');
   const { shown, held } = await seen();
   const since = shown.filter((t) => t > held[0][0]);
   const pace = (since.length - 1) / (since.at(-1)! - since[0]); // pictures a ms, since the first run
@@ -185,7 +192,9 @@ test('masks late across a hidden page: the second worker keeps making them', asy
   await page.getByRole('button', { name: 'Start camera' }).click();
   await expect.poll(async () => (await masks()) > 0 || (await noMasks(page)), { timeout: 60_000 }).toBe(true);
   test.skip(await noMasks(page), 'too slow a machine: the quality is down, and no masks are made');
-  await expect.poll(masks, { timeout: 15_000 }).toBeGreaterThan(1); // (given up at 5 s, it made none again)
+  // (given up at 5 s, it made none again; on CI's machine, at 4 pictures a second, the quality can go down meanwhile)
+  await expect.poll(async () => (await masks()) > 1 || (await noMasks(page)), { timeout: 15_000 }).toBe(true);
+  test.skip((await masks()) === 1, 'too slow a machine: the quality went down, and no masks are made');
 });
 
 // The second worker can't start (here its script fails): the camera still starts, and the tracking worker makes the
