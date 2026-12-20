@@ -127,8 +127,8 @@
     {
       "sku": "PRZ-G01-BLACK-SILVER",
       "name": "Black & Silver Browline",
-      "glb": "/frames/primzee/prz-g01-black-silver/v4.glb",
-      "poster": "/frames/primzee/prz-g01-black-silver/v4.png",
+      "glb": "/frames/primzee/prz-g01-black-silver/v5.glb",
+      "poster": "/frames/primzee/prz-g01-black-silver/v5.png",
       "size": {
         "lens": 52,
         "bridge": 20,
@@ -150,8 +150,8 @@
     {
       "sku": "PRZ-G42-GREEN",
       "name": "Bright Green Kids Sunglasses",
-      "glb": "/frames/primzee/prz-g42-green/v2.glb",
-      "poster": "/frames/primzee/prz-g42-green/v2.png",
+      "glb": "/frames/primzee/prz-g42-green/v3.glb",
+      "poster": "/frames/primzee/prz-g42-green/v3.png",
       "size": {
         "lens": 46,
         "bridge": 16,
@@ -173,8 +173,8 @@
     {
       "sku": "PRZ-G20-BLACK",
       "name": "Glossy Black Butterfly",
-      "glb": "/frames/primzee/prz-g20-black/v4.glb",
-      "poster": "/frames/primzee/prz-g20-black/v4.png",
+      "glb": "/frames/primzee/prz-g20-black/v5.glb",
+      "poster": "/frames/primzee/prz-g20-black/v5.png",
       "size": {
         "lens": 53,
         "bridge": 16,
@@ -199,8 +199,8 @@
     {
       "sku": "PRZ-G30-BLACK",
       "name": "Glossy Black Cat-Eye Sunglasses",
-      "glb": "/frames/primzee/prz-g30-black/v4.glb",
-      "poster": "/frames/primzee/prz-g30-black/v4.png",
+      "glb": "/frames/primzee/prz-g30-black/v5.glb",
+      "poster": "/frames/primzee/prz-g30-black/v5.png",
       "size": {
         "lens": 55,
         "bridge": 17,
@@ -223,8 +223,8 @@
     {
       "sku": "PRZ-G21-BLACK",
       "name": "Glossy Black Oversized",
-      "glb": "/frames/primzee/prz-g21-black/v4.glb",
-      "poster": "/frames/primzee/prz-g21-black/v4.png",
+      "glb": "/frames/primzee/prz-g21-black/v5.glb",
+      "poster": "/frames/primzee/prz-g21-black/v5.png",
       "size": {
         "lens": 55,
         "bridge": 17,
@@ -249,8 +249,8 @@
     {
       "sku": "PRZ-G14-BLACK",
       "name": "Glossy Black Rectangular Sunglasses",
-      "glb": "/frames/primzee/prz-g14-black/v5.glb",
-      "poster": "/frames/primzee/prz-g14-black/v5.png",
+      "glb": "/frames/primzee/prz-g14-black/v6.glb",
+      "poster": "/frames/primzee/prz-g14-black/v6.png",
       "size": {
         "lens": 56,
         "bridge": 17,
@@ -272,8 +272,8 @@
     {
       "sku": "PRZ-G04-BLACK",
       "name": "Glossy Black Rectangular",
-      "glb": "/frames/primzee/prz-g04-black/v5.glb",
-      "poster": "/frames/primzee/prz-g04-black/v5.png",
+      "glb": "/frames/primzee/prz-g04-black/v6.glb",
+      "poster": "/frames/primzee/prz-g04-black/v6.png",
       "size": {
         "lens": 55,
         "bridge": 17,
@@ -298,13 +298,13 @@
     {
       "sku": "PRZ-G03-BLACK-GOLD",
       "name": "Glossy Black Square with Gold Inlay",
-      "glb": "/frames/primzee/prz-g03-black-gold/v3.glb",
-      "poster": "/frames/primzee/prz-g03-black-gold/v3.png",
+      "glb": "/frames/primzee/prz-g03-black-gold/v4.glb",
+      "poster": "/frames/primzee/prz-g03-black-gold/v4.png",
       "size": {
         "lens": 54,
         "bridge": 18,
         "temple": 145,
-        "total": 144
+        "total": 143
       },
       "lenses": [
         "clear"
@@ -321,8 +321,8 @@
     {
       "sku": "PRZ-G22-BLACK",
       "name": "Glossy Black Square",
-      "glb": "/frames/primzee/prz-g22-black/v4.glb",
-      "poster": "/frames/primzee/prz-g22-black/v4.png",
+      "glb": "/frames/primzee/prz-g22-black/v5.glb",
+      "poster": "/frames/primzee/prz-g22-black/v5.png",
       "size": {
         "lens": 53,
         "bridge": 18,
@@ -347,8 +347,8 @@
     {
       "sku": "PRZ-G13-BLACK",
       "name": "Glossy Black Wayfarer Sunglasses",
-      "glb": "/frames/primzee/prz-g13-black/v5.glb",
-      "poster": "/frames/primzee/prz-g13-black/v5.png",
+      "glb": "/frames/primzee/prz-g13-black/v6.glb",
+      "poster": "/frames/primzee/prz-g13-black/v6.png",
       "size": {
         "lens": 54,
         "bridge": 18,
@@ -370,13 +370,13 @@
     {
       "sku": "PRZ-G05-GOLD",
       "name": "Gold Aviator Glasses",
-      "glb": "/frames/primzee/prz-g05-gold/v4.glb",
-      "poster": "/frames/primzee/prz-g05-gold/v4.png",
+      "glb": "/frames/primzee/prz-g05-gold/v5.glb",
+      "poster": "/frames/primzee/prz-g05-gold/v5.png",
       "size": {
         "lens": 58,
         "bridge": 14,
         "temple": 140,
-        "total": 138
+        "total": 137
       },
       "lenses": [
         "clear"
@@ -393,8 +393,8 @@
     {
       "sku": "PRZ-G23-GOLD",
       "name": "Gold Hexagonal Eyeglasses",
-      "glb": "/frames/primzee/prz-g23-gold/v3.glb",
-      "poster": "/frames/primzee/prz-g23-gold/v3.png",
+      "glb": "/frames/primzee/prz-g23-gold/v4.glb",
+      "poster": "/frames/primzee/prz-g23-gold/v4.png",
       "size": {
         "lens": 53,
         "bridge": 18,
@@ -416,8 +416,8 @@
     {
       "sku": "PRZ-G45-HOT-PINK",
       "name": "Hot Pink Kids Glasses",
-      "glb": "/frames/primzee/prz-g45-hot-pink/v3.glb",
-      "poster": "/frames/primzee/prz-g45-hot-pink/v3.png",
+      "glb": "/frames/primzee/prz-g45-hot-pink/v4.glb",
+      "poster": "/frames/primzee/prz-g45-hot-pink/v4.png",
       "size": {
         "lens": 44,
         "bridge": 17,
@@ -439,8 +439,8 @@
     {
       "sku": "PRZ-G06-NAVY",
       "name": "Minimalist Round Frame",
-      "glb": "/frames/primzee/prz-g06-navy/v3.glb",
-      "poster": "/frames/primzee/prz-g06-navy/v3.png",
+      "glb": "/frames/primzee/prz-g06-navy/v4.glb",
+      "poster": "/frames/primzee/prz-g06-navy/v4.png",
       "size": {
         "lens": 49,
         "bridge": 21,
@@ -462,8 +462,8 @@
     {
       "sku": "PRZ-G40-NEON-LIME",
       "name": "Neon Lime Kids Sunglasses",
-      "glb": "/frames/primzee/prz-g40-neon-lime/v2.glb",
-      "poster": "/frames/primzee/prz-g40-neon-lime/v2.png",
+      "glb": "/frames/primzee/prz-g40-neon-lime/v3.glb",
+      "poster": "/frames/primzee/prz-g40-neon-lime/v3.png",
       "size": {
         "lens": 46,
         "bridge": 16,
@@ -485,8 +485,8 @@
     {
       "sku": "PRZ-G10-GOLD",
       "name": "Gold Aviator Sunglasses",
-      "glb": "/frames/primzee/prz-g10-gold/v4.glb",
-      "poster": "/frames/primzee/prz-g10-gold/v4.png",
+      "glb": "/frames/primzee/prz-g10-gold/v5.glb",
+      "poster": "/frames/primzee/prz-g10-gold/v5.png",
       "size": {
         "lens": 58,
         "bridge": 14,
@@ -556,8 +556,8 @@
     {
       "sku": "PRZ-G26-ROSE-GOLD",
       "name": "Rose Gold Oval",
-      "glb": "/frames/primzee/prz-g26-rose-gold/v3.glb",
-      "poster": "/frames/primzee/prz-g26-rose-gold/v3.png",
+      "glb": "/frames/primzee/prz-g26-rose-gold/v4.glb",
+      "poster": "/frames/primzee/prz-g26-rose-gold/v4.png",
       "size": {
         "lens": 51,
         "bridge": 18,
@@ -602,8 +602,8 @@
     {
       "sku": "PRZ-G09-SILVER",
       "name": "Silver Geometric Eyeglasses",
-      "glb": "/frames/primzee/prz-g09-silver/v3.glb",
-      "poster": "/frames/primzee/prz-g09-silver/v3.png",
+      "glb": "/frames/primzee/prz-g09-silver/v4.glb",
+      "poster": "/frames/primzee/prz-g09-silver/v4.png",
       "size": {
         "lens": 53,
         "bridge": 19,
@@ -625,8 +625,8 @@
     {
       "sku": "PRZ-G17-SILVER",
       "name": "Sleek Silver Round Sunglasses",
-      "glb": "/frames/primzee/prz-g17-silver/v4.glb",
-      "poster": "/frames/primzee/prz-g17-silver/v4.png",
+      "glb": "/frames/primzee/prz-g17-silver/v5.glb",
+      "poster": "/frames/primzee/prz-g17-silver/v5.png",
       "size": {
         "lens": 50,
         "bridge": 21,
@@ -648,8 +648,8 @@
     {
       "sku": "PRZ-G32-BLACK",
       "name": "Slim Black Rectangular Sunglasses",
-      "glb": "/frames/primzee/prz-g32-black/v2.glb",
-      "poster": "/frames/primzee/prz-g32-black/v2.png",
+      "glb": "/frames/primzee/prz-g32-black/v3.glb",
+      "poster": "/frames/primzee/prz-g32-black/v3.png",
       "size": {
         "lens": 54,
         "bridge": 16,
@@ -671,8 +671,8 @@
     {
       "sku": "PRZ-G18-BLACK",
       "name": "Tom Ford Square Sunglasses",
-      "glb": "/frames/primzee/prz-g18-black/v4.glb",
-      "poster": "/frames/primzee/prz-g18-black/v4.png",
+      "glb": "/frames/primzee/prz-g18-black/v5.glb",
+      "poster": "/frames/primzee/prz-g18-black/v5.png",
       "size": {
         "lens": 52,
         "bridge": 20,
@@ -694,8 +694,8 @@
     {
       "sku": "PRZ-G27-TRANSLUCENT-RO",
       "name": "Translucent Rose Cat Eye",
-      "glb": "/frames/primzee/prz-g27-translucent-ro/v3.glb",
-      "poster": "/frames/primzee/prz-g27-translucent-ro/v3.png",
+      "glb": "/frames/primzee/prz-g27-translucent-ro/v4.glb",
+      "poster": "/frames/primzee/prz-g27-translucent-ro/v4.png",
       "size": {
         "lens": 51,
         "bridge": 18,
