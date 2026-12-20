@@ -28,7 +28,9 @@ export default defineConfig({
       },
     },
     // Safari's engine (what every iPhone browser and WKWebView uses). No fake camera there, so it drives photo mode.
-    { name: 'webkit', testMatch: /webkit\.spec/, use: { browserName: 'webkit' } },
+    // After Chrome's tests, not beside them: its live-camera test beside worker.spec's frame-rate tests made those fail
+    // on both the new and the old build (a deploy stopped, 21 Dec 2026; 3 in 4 failed when run together, none alone).
+    { name: 'webkit', testMatch: /webkit\.spec/, use: { browserName: 'webkit' }, dependencies: ['chrome'] },
   ],
   webServer: process.env.BASE_URL ? undefined : {
     command: 'WRANGLER_SEND_METRICS=false npx wrangler dev --port 8787',
