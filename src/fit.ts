@@ -334,6 +334,30 @@ export function coverStart(path: readonly boolean[]): number {
   return k;
 }
 
+/**
+ * One more look at a side's covering (coverTemples), folded into what is held: votes (±COVER.votes: from a settled
+ * decision it takes that many looks more one way than the other to change it), z, the head-space depth where the
+ * temple goes in (−100: it doesn't), and the last look's own. at: where this look says it goes in (undefined: an ear
+ * was seen, or skin all the way). Knobs: never within COVER.min cm of the hinge (a stub 1.3–1.4 cm long on 6 turbans,
+ * the path's first point beside the frame's own hinge read as the covering); the entry point moves only to a place two
+ * looks running agree on, more than COVER.step cm away (a kids' frame under a turban: 1.4, 2.1, 2.8, 3.5 cm from one
+ * look to the next, every 0.4 s); ±3 votes, not 2: a turban low over the ear, its lower part seen on about half the
+ * looks, flipped the arm between whole and cut 3 times in 10 s; and a look that changes the decision counts twice, so
+ * the next look alone doesn't change it back (a dark turban: covered, 0.5 s on the ear, covered, in the first 2 s).
+ */
+export const COVER = { min: 2, step: 0.7, votes: 3 };
+export type Cover = { votes: number; z: number; last: number };
+export function coverLook(c: Cover, at: number | undefined, hingeZ: number): Cover {
+  const d = at === undefined ? -1 : 1, flips = c.votes > 0 !== c.votes + d > 0;
+  const votes = Math.max(-COVER.votes, Math.min(COVER.votes, c.votes + (flips ? 2 * d : d)));
+  if (votes <= 0) return { votes, z: -100, last: -100 };
+  const floor = hingeZ - COVER.min; // also for a place held from before the frame was seated again
+  if (at === undefined) return { votes, z: Math.min(c.z, floor), last: -100 }; // outvoted once: it stays where it was
+  const seen = Math.min(at, floor);
+  const move = c.z < -50 || (Math.abs(seen - c.z) > COVER.step && Math.abs(seen - c.last) <= COVER.step);
+  return { votes, z: Math.min(move ? seen : c.z, floor), last: seen };
+}
+
 // MediaPipe's face outline from above the ear down to the earlobe (wearer's left: 389…361, right: 162…132), and its
 // length on the canonical face (cm): the picture's own scale at the ear, whatever the head pose.
 export const EAR_OUTLINE = { 1: [389, 356, 454, 323, 361], [-1]: [162, 127, 234, 93, 132] } as const;

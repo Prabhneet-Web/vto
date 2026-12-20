@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { anchorToEyes, cameraElevationDeg, eyeDistanceCm, faceShape, nearPdMm, glassesEdges, glassesOnFace, hairDown, steadyHead, skinTest, coverStart, earInPicture, region, ycc, faceWidthMm, fitBand, fitScale, median, pdMm, project, tanHalfFov, type P } from './fit';
+import { anchorToEyes, cameraElevationDeg, eyeDistanceCm, faceShape, nearPdMm, glassesEdges, glassesOnFace, hairDown, steadyHead, skinTest, coverStart, coverLook, earInPicture, region, ycc, faceWidthMm, fitBand, fitScale, median, pdMm, project, tanHalfFov, type P } from './fit';
 
 const W = 1280, H = 720;
 const AHEAD_60CM = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -60, 1]; // head 60 cm in front, facing the camera
@@ -245,6 +245,40 @@ test('skinTest and coverStart: a temple goes into a turban or cap, lies on a vis
   expect(coverStart([T, F, T, F, F, F])).toBe(3);
   // covering right from the hinge (cap pulled low)
   expect(coverStart([F, F, F, F])).toBe(0);
+});
+
+test('coverLook: an ear seen clears a covering, never within 2 cm of the hinge, and the entry point holds', () => {
+  let c = { votes: 0, z: -100, last: -100 };
+  const look = (at: number | undefined, hinge = 4) => (c = coverLook(c, at, hinge));
+  look(2.6); // one look says covered from 1.4 cm behind the hinge (z 4): it goes in, but no nearer than 2 cm
+  expect(c.z).toBe(2);
+  look(-1);
+  expect(c.z).toBe(2); // 5 cm back, once: it holds
+  look(-1);
+  expect(c.z).toBe(-1); // twice running: it moves
+  look(-1.4);
+  look(-1.4);
+  expect(c.z).toBe(-1); // within 0.7 cm, even twice running: no creeping
+  look(undefined); // the ear seen (a near-profile head's ear, skipped as too far from the outline, once kept this for good)
+  look(undefined);
+  expect(c.z).toBe(-1); // twice: still covered (a few looks agree before it changes)
+  look(undefined);
+  expect(c.z).toBe(-100); // three times: on the ear
+  look(undefined);
+  look(undefined);
+  look(1);
+  look(1);
+  expect(c.z).toBe(-100); // after a run of ears, two stray "covered" don't cut the arm
+  c = { votes: 0, z: -100, last: -100 };
+  look(1);
+  look(undefined);
+  expect(c.z).toBe(1); // a first decision isn't undone by the next look alone
+  look(undefined);
+  look(1);
+  expect(c.z).toBe(-100); // nor a change back to the ear
+  c = { votes: 3, z: 3, last: 3 };
+  look(undefined, 4.5);
+  expect(c.z).toBe(2.5); // a place held from before the frame was seated again
 });
 
 test('region: grows through connected pixels only', () => {
