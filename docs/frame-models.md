@@ -70,7 +70,7 @@ The checks below run automatically on every model. A model that fails any of the
 
 **Named parts**, so the try-on can fit and animate them:
 - `front`: the rims and bridge.
-- `lens_L` and `lens_R`: each lens as its own mesh. Their materials are replaced by our physically based lenses, so model only the shape.
+- `lens_L` and `lens_R`: each lens as its own mesh. Their materials are replaced by our physically based lenses, so model only the shape. Sunglasses may carry their own lens: its colour as vertex colours on both meshes (darker at the top for a graded lens), and the tint name it is sold under (`grey`, `brown`, `green`) as `extras.tint` on the lens material.
 - `temple_L` and `temple_R`: each arm, with its **origin at the hinge**. The try-on turns arms at the hinge so they rest against the head.
 - `pad_L` and `pad_R`: empty nodes where the frame touches the sides of the nose.
 - `ear_L` and `ear_R`: empty nodes where each arm rests on the ear, as **children of their arm**.
