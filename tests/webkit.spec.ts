@@ -120,6 +120,9 @@ const shopPage = async (page: Page, baseURL: string) => {
   await page.goto('https://shop.example/client-site.html?vto=https://vto.test');
   await expect(page.locator('[data-vto-sku="DEMO-OVAL-52"]')).toBeVisible();
 };
+// A test can end while the try-on is still loading through the route above: its fetch then failed outside any test
+// (and stopped a deploy, 20 Dec 2026).
+test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
 
 test('WebKit: the shop page behind the try-on is not drawn, and is back after', async ({ page, baseURL }) => {
   await shopPage(page, baseURL!);
