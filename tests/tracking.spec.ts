@@ -56,7 +56,7 @@ test('lower quality level: same measurements, picture fills the screen', async (
   const stats = page.locator('#stats');
   await expect(stats).toContainText('cm away', { timeout: 60_000 }); // the size line ('eyes' alone also matches the jitter line)
   const text = (await stats.textContent()) ?? '';
-  expect(text).toMatch(/level [123]/); // all 360p; a slow machine steps further down, as designed (GitHub's CI: 2 fps → level 2, 1.6 fps → 3)
+  expect(text).toMatch(/level [34]/); // both 360p; a slow machine steps further down, as designed (GitHub's CI: 1.6 fps → 4)
   expect(Number(text.match(/eyes (\d+) cm/)?.[1])).toBeGreaterThan(44); // 48 cm at 720p
   expect(Number(text.match(/eyes (\d+) cm/)?.[1])).toBeLessThan(53);
   expect(Number(text.match(/face (\d+) mm/)?.[1])).toBeGreaterThan(138); // 145 mm at 720p

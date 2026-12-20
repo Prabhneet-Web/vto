@@ -31,7 +31,7 @@ test('loads only from our origin, uploads nothing, no CSP violations', async ({ 
 // Every camera stream ever opened must be stopped when the shopper closes the try-on. A quality change opens none: a
 // slow phone tracks a half-size copy (re-opening the camera froze an iPhone's picture, then showed it without glasses).
 test('quality drops when slow and recovers; closing releases every camera stream', async ({ page, context }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
   await page.addInitScript(() => {
     const streams: MediaStream[] = ((window as unknown as { streams: MediaStream[] }).streams = []);
     const gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
@@ -46,10 +46,10 @@ test('quality drops when slow and recovers; closing releases every camera stream
   await page.getByRole('button', { name: 'Start camera' }).click();
   await expect(page.locator('#stats')).toContainText('fps', { timeout: 60_000 });
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 20 }); // a very slow phone
-  await expect(page.locator('#stats')).toContainText('level 1', { timeout: 60_000 });
+  await expect(page.locator('#stats')).toContainText('level 3', { timeout: 90_000 }); // (1 and 2 cost no pixels of the picture)
   await expect(page.locator('#stats')).toContainText(/\d+×\d+ → \d+×\d+/); // the same stream, tracked at half size
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-  await expect(page.locator('#stats')).toContainText('level 0', { timeout: 60_000 }); // climbs back after 10 good s
+  await expect(page.locator('#stats')).toContainText('level 0', { timeout: 90_000 }); // climbs back after 10 good s a level
   await page.getByRole('button', { name: 'Close the try-on' }).click();
 
   const states = await page.evaluate(() =>

@@ -18,9 +18,9 @@ test.use({
 const SEGMENTERS = /(hair|selfie)_segmenter\.tflite/;
 /** The hair model's time a frame, from ?stats. */
 const hairMs = async (page: Page) => Number((await page.locator('#stats').textContent())?.match(/hair ([\d.]+)\)/)?.[1] ?? NaN);
-/** It runs; or the machine is so slow (GitHub's, ~2 fps) that the quality is down at level 2, where it never does. */
+/** It runs; or the machine is so slow (GitHub's, ~2 fps) that the quality is down at level 2 or below, where it never does. */
 const hairRuns = (page: Page) =>
-  expect.poll(async () => (await hairMs(page)) > 0 || /level [23]/.test((await page.locator('#stats').textContent()) ?? ''), { timeout: 60_000 }).toBe(true);
+  expect.poll(async () => (await hairMs(page)) > 0 || /level [234]/.test((await page.locator('#stats').textContent()) ?? ''), { timeout: 60_000 }).toBe(true);
 
 test('a shop with lenses only: no hair or person models, and the real download size', async ({ page }) => {
   const asked: string[] = [];

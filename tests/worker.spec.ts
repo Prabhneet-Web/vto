@@ -20,8 +20,8 @@ const patchWorker = (page: Page, js: string, second = js) => {
   });
 };
 
-/** The quality is down to where no masks are made (level 2 and 3: GitHub's machines draw in software at ~2 fps). */
-const noMasks = async (page: Page) => /level [23]/.test((await page.locator('#stats').textContent()) ?? '');
+/** The quality is down to where no masks are made (levels 2 to 4: GitHub's machines draw in software at ~2 fps). */
+const noMasks = async (page: Page) => /level [234]/.test((await page.locator('#stats').textContent()) ?? '');
 
 async function fpsOn(page: Page, url: string) {
   await page.goto(url);
@@ -77,7 +77,7 @@ test('picking glasses after lenses: the picture goes on while the hair models lo
 
 // A phone whose round trip (picture out, points back) is a little over one camera frame. The next picture goes the
 // moment the worker is free: waiting for the camera's next frame showed every other one (15 fps at 46 ms, where 22 fit)
-// and walked the quality down to level 3, "your phone is struggling" (review, Dec 2026). Then a slow spell lowers the
+// and walked the quality down to "your phone is struggling" (then level 3) (review, Dec 2026). Then a slow spell lowers the
 // quality, and it comes back once round trips are quick again, though the hair and person masks stay slow. Here the
 // second worker can't start, so the tracking worker makes them, and every 12th frame or so waits behind their run: frames
 // passed over behind it are no sign the phone can't keep up, and counted, kept it down.
@@ -151,9 +151,9 @@ test('a slow hair and person run holds no picture back, and its masks are still 
   await expect.poll(async () => {
     text = (await page.locator('#stats').textContent()) ?? '';
     const runs = (await seen()).held.length > 2 && Date.now() - from > 4500;
-    return (runs && Number(text.match(/hair ([\d.]+)\)/)?.[1]) > 0) || /level [23]/.test(text);
+    return (runs && Number(text.match(/hair ([\d.]+)\)/)?.[1]) > 0) || /level [234]/.test(text);
   }, { timeout: 30_000 }).toBe(true);
-  test.skip(/level [23]/.test(text), 'too slow a machine: the quality is down, and no masks are made');
+  test.skip(/level [234]/.test(text), 'too slow a machine: the quality is down, and no masks are made');
   const { shown, held } = await seen();
   const since = shown.filter((t) => t > held[0][0]);
   const pace = (since.length - 1) / (since.at(-1)! - since[0]); // pictures a ms, since the first run
