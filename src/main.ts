@@ -287,10 +287,10 @@ const second = () => {
 // tracked meanwhile (Chrome on a Mac, 20 Dec 2026: that picture back in 27–32 ms where the others took 14–15, and 35
 // with the masks in the tracking worker; with them on the CPU 15–20 beside 14–20). The masks themselves then take
 // 45–65 ms, not 30, which holds nothing.
-// ponytail: not measured on a phone, whose CPU may make them a few pictures late: ?masks=GPU puts them on the tracking
-// worker's delegate to compare there (`tracking` and `skipped` in ?stats), and is the default to change if it wins
+// ponytail: not measured on a phone, whose CPU may make them a few pictures late; the tracking worker's delegate there if
+// that is seen (hair in ?stats)
 const hairInto = (w: Worker, again = true): Promise<void> =>
-  askOf((masker = w), { type: 'hair', mp: MP, delegate: w === worker || params.get('masks') === 'GPU' ? trackDelegate : 'CPU' }).then(
+  askOf((masker = w), { type: 'hair', mp: MP, delegate: w === worker ? trackDelegate : 'CPU' }).then(
     () => void (workerHair = true),
     (e) => {
       if (!worker || w === worker) throw e; // (the tracking worker: asked again later, as before)
@@ -327,10 +327,15 @@ function askMasks(image: ImageBitmap) {
   return createImageBitmap(image, { resizeWidth: Math.round(image.width * k), resizeHeight: Math.round(image.height * k) }).then((small) => {
     const w = masker; // (as it is now: one stopped while the copy was made would never answer)
     if (!w) throw (small.close(), new Error('no worker has the hair model'));
-    return askOf<Masks>(w, { type: 'masks', image: small }, [small]).catch((e) => {
-      if (w !== worker) noSecond(w, String(e));
-      throw e;
-    });
+    // A second worker that never answers (hung) would hold the masks for good, and a photo on "Finding your face":
+    // after 5 s it is given up, as one that failed (its run takes 0.1 s).
+    const hung = w !== worker && setTimeout(() => noSecond(w, 'its masks never came'), 5000);
+    return askOf<Masks>(w, { type: 'masks', image: small }, [small])
+      .catch((e) => {
+        if (w !== worker) noSecond(w, String(e));
+        throw e;
+      })
+      .finally(() => clearTimeout(hung || undefined));
   });
 }
 const hairIn = document.createElement('canvas');
@@ -823,8 +828,21 @@ let turnShot = 0; // when the last 180° frame was kept
 // One frame loop at a time: after the camera restarts (tab shown again, back from a photo) a callback from the
 // previous loop can still be pending on the video element; its old generation number makes it stop.
 let loopGen = 0;
-let inFlight: false | 'frame' | 'behind' = false; // a frame in the worker (queued there behind a mask run: loop)
-let missed = false; // a camera frame came while one was in the worker: the newest goes as soon as it is back
+let inFlight = 0; // frames in the worker: one, or two where it is quick enough (room)
+let missed = false; // a camera frame came while there was no room: the newest goes as soon as one is back
+let behind = false; // the last frame sent waits in the tracking worker behind its own mask run (loop)
+let busy = Infinity; // the worker's own time a frame, ms (tracking and the move), smoothed: unknown until one is back
+let gap = 1000 / 30; // between camera frames, ms, smoothed
+let lastArrived = 0;
+let sendNo = 0; // frames sent…
+let posted = 0; // …and the newest of them handed to the worker
+/** Room for the camera's newest frame: none in the worker, or one and the worker quicker than the camera. A picture
+ * spends more time going to the worker and back than in it (the owner's iPhone: 39 ms there and back, 23.5 in it,
+ * a camera frame every 33): waiting for each before sending the next showed 25 of the camera's 30 pictures a second.
+ * The next goes while the last is still out, and as the worker is done with one before the next comes, none waits
+ * there: no lag is added. A worker slower than the camera takes one at a time, as before (a queue is lag).
+ * ponytail: two at most, enough for a round trip under two camera frames; more if phones show longer trips */
+const room = () => inFlight === 0 || (inFlight === 1 && busy < 0.9 * gap && !(cutting && masker === worker)); // (not behind a mask run there)
 let failed = 0; // pictures in a row the worker could not track
 let sent = 0; // frames sent to it since the hair and person masks were asked: asked again of the 12th…
 let cutting = false; // …or of the first after the last ones are back (one picture's at a time)
@@ -839,10 +857,15 @@ function send(gen: number) {
   const k = level >= 1 ? 0.5 : 1; // (as loop)
   const [w, h] = [Math.round(video.videoWidth * k), Math.round(video.videoHeight * k)];
   let cut: Cut | undefined; // this picture's masks are asked as well
-  [inFlight, missed] = [cutting && masker === worker ? 'behind' : 'frame', false];
+  const no = ++sendNo;
+  [inFlight, missed, behind] = [inFlight + 1, false, cutting && masker === worker];
   createImageBitmap(video, k < 1 ? { resizeWidth: w, resizeHeight: h } : {})
     .then((image) => {
-      if (hasHair() && frame && level < 2 && ++sent >= 12 && !cutting) {
+      // Two copies made at once may be ready in the other order: the worker tracks them in the order given, and the
+      // older, overtaken, would be shown after the newer. It is dropped.
+      if (no < posted) throw (image.close(), new Error('overtaken'));
+      posted = no;
+      if (hasHair() && frame && level < 2 && ++sent >= 12 && !cutting && now - lastSeen < 1000) { // (a face seen: nothing to cut out without one)
         const [t, worn, c] = [performance.now(), frame, (cut = {} as Cut)];
         [cutting, sent] = [true, 0];
         askMasks(image)
@@ -869,11 +892,13 @@ function send(gen: number) {
     })
     .then(
       (r) => {
-        [inFlight, failed] = [false, 0];
+        [inFlight, failed] = [inFlight - 1, 0];
+        const b = r.trackMs + r.moveMs;
+        busy = busy === Infinity ? b : busy + 0.1 * (b - busy);
         show(gen, now, r, cut);
-        if (missed && worker && gen === loopGen && (mode === 'live' || mode === 'turn')) send(gen);
+        if (missed && worker && gen === loopGen && (mode === 'live' || mode === 'turn') && room()) send(gen);
       },
-      () => (inFlight = false),
+      () => inFlight--,
     );
 }
 function loop(gen: number) {
@@ -890,13 +915,15 @@ function loop(gen: number) {
   // (Level 2 once tracked every other frame; in between, glasses and lenses sat where the face had been.)
   if (worker) {
     win.arrived++;
-    // One frame in the worker at a time, never a queue (a queue is lag): a camera frame arriving meanwhile waits to go
-    // the moment the worker is free (send), and is skipped only when a newer one comes first. (Not counted behind a
-    // frame sent while the tracking worker makes the masks itself, no second one having started: that frame waits
-    // behind their run by design, to its answer; counted, a phone at level 1 never climbed back.)
-    if (!inFlight) send(gen);
+    if (now - lastArrived < 200) gap += 0.1 * (now - lastArrived - gap); // (not across a pause or a restart)
+    lastArrived = now;
+    // Never a queue (a queue is lag): a camera frame that finds no room waits to go the moment one is back (send), and
+    // is skipped only when a newer one comes first. (Not counted while the frame out was sent as the tracking worker
+    // made the masks itself, no second one having started: it waits behind their run by design, to its answer;
+    // counted, a phone at level 1 never climbed back.)
+    if (room()) send(gen);
     else {
-      if (missed && inFlight !== 'behind') win.skipped++;
+      if (missed && !behind) win.skipped++;
       missed = true;
     }
   } else if (tracker) {

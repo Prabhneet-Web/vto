@@ -45,7 +45,7 @@ npm run test:e2e      # browser tests (headless Chrome, fake camera playing real
 - `?stats`: performance overlay with fps, tracking time, size, distance to the camera and jitter.
 - `node tools/eval-eyes.mjs`: how closely the tracked eyelids follow real blinks (downloads an openly licensed clip; needs a connection).
 - `?tune`: seating panel.
-- `?delegate=CPU`, `?masks=GPU` and `?res=480`: phone-test variants (`masks=GPU`: the hair and person models on the GPU in their own worker, where they run on the CPU; `res=480` starts at the lower quality level, 360×640).
+- `?delegate=CPU` and `?res=480`: phone-test variants (`res=480` starts at the lower quality level, 360×640).
 
 ## Adding a client
 1. Create `data/clients/<id>.json` with these fields:

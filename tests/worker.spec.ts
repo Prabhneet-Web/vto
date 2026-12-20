@@ -97,10 +97,26 @@ test('a slow round trip shows every picture the worker can take, and the quality
   expect(fps).toBeGreaterThanOrEqual(0.85 * Math.min(30, 1000 / trip));
   expect(text).toContain('level 0');
   const stats = page.locator('#stats');
-  await hold([50, 50]); // a slow spell: under 20 fps, over a third of the camera's frames passed over
+  await hold([120, 120]); // a slow spell: under 20 fps even two at a time, over a third of the camera's frames passed over
   await expect(stats).toContainText('level 1', { timeout: 30_000 });
   await hold([0, 70]); // quick again, but for the masks (two camera frames pass behind each run)
   await expect(stats).toContainText('level 0', { timeout: 60_000 }); // 10 good s for each level it went down
+});
+
+// The owner's iPhone: 23.5 ms a picture in the worker, 39 there and back, a camera frame every 33. One picture out at a
+// time showed 25 of the camera's 30 a second. Here the answers are held 40 ms after the worker's work (a busy page, a
+// slow hand-over): with two out at once, as many as the camera gives.
+test('a round trip longer than a camera frame: two pictures out at once, every one the camera gives', async ({ page }) => {
+  await patchWorker(page, `{const p=self.postMessage.bind(self);self.postMessage=(m,o)=>m.image?setTimeout(()=>p(m,o),40):p(m,o);}`);
+  const [fps, text] = await fpsOn(page, '/?stats&delegate=CPU');
+  const [trip, work, tracking, move, camera] = [/latency (\d+) ms/, /work ([\d.]+) ms/, /tracking ([\d.]+) ms/, /move ([\d.]+)/, /of (\d+) camera fps/].map((re) => Number(text.match(re)?.[1]));
+  console.log(`${fps} fps at a ${trip} ms round trip\n${text}`);
+  expect(text).toContain(' · worker');
+  // Two go out at once only where the worker is quicker than the camera (main.ts room); GitHub's machines track in
+  // software at ~330 ms a frame.
+  test.skip(work > 20 || tracking + move > 0.85 * (1000 / camera), `tracking ${tracking} + move ${move} ms, work ${work} ms a frame: the worker is not quicker than the camera here`);
+  expect(trip).toBeGreaterThan(40); // (the answers were held)
+  expect(fps).toBeGreaterThanOrEqual(0.85 * Math.min(camera, 2000 / trip)); // one at a time: 1000 / trip
 });
 
 // The hair and person masks are made in a second worker, so their run holds no tracked picture back. In the tracking
