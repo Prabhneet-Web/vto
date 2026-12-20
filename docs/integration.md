@@ -39,6 +39,10 @@ Other events on `window`:
 - `vto:close`: the shopper closed it.
 - `vto:unsupported`: the browser can't run it, so keep showing your product photos.
 
+While the try-on is open, your page behind it is not drawn: scripts that watch it (an IntersectionObserver,
+impression analytics, a sticky bar) see it leave, and come back when the try-on closes. A cart dialog or popover you
+open from `vto:addtocart` does show over the try-on (your page is drawn again for it).
+
 Optional API:
 - `VTO.open('SKU123')` opens the try-on; `VTO.open('SKU123', 'SKU123 SKU456')` opens it showing only those.
 - `VTO.setFrame('SKU456')` switches the frame while it's open.

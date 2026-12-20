@@ -163,6 +163,31 @@ test('a slow hair and person run holds no picture back, and its masks are still 
   expect(mid(longest)).toBeLessThan(2.5 * usual);
 });
 
+// An iPhone shopper switches apps while a mask run is out: the phone suspends the page and its workers, and the run's
+// answer comes once the page is back, over 5 s after it was asked. Given up as a hung worker, the tracking worker made
+// the masks again, and a picture stood behind each run (review, Dec 2026). Here the second worker's first masks come
+// 6 s late, the page hidden for half a second meanwhile: it keeps making them.
+test('masks late across a hidden page: the second worker keeps making them', async ({ page }) => {
+  await patchWorker(page, '', `{let n=0;const p=self.postMessage.bind(self),said=new BroadcastChannel('masks');self.postMessage=(m,o)=>'ms' in m?(said.postMessage(++n),n===1?setTimeout(()=>p(m,o),6000):p(m,o)):p(m,o);}`);
+  await page.addInitScript(() => {
+    let hidden = false;
+    Object.defineProperty(Document.prototype, 'hidden', { get: () => hidden });
+    const hide = (h: boolean) => ((hidden = h), document.dispatchEvent(new Event('visibilitychange')));
+    const w = window as unknown as { masks: number };
+    w.masks = 0;
+    new BroadcastChannel('masks').onmessage = ({ data }) => {
+      w.masks = data;
+      if (data === 1) (hide(true), setTimeout(() => hide(false), 500));
+    };
+  });
+  const masks = () => page.evaluate(() => (window as unknown as { masks: number }).masks);
+  await page.goto('/?stats&delegate=CPU');
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  await expect.poll(async () => (await masks()) > 0 || (await noMasks(page)), { timeout: 60_000 }).toBe(true);
+  test.skip(await noMasks(page), 'too slow a machine: the quality is down, and no masks are made');
+  await expect.poll(masks, { timeout: 15_000 }).toBeGreaterThan(1); // (given up at 5 s, it made none again)
+});
+
 // The second worker can't start (here its script fails): the camera still starts, and the tracking worker makes the
 // masks, as it did before there was a second. (Told the mode while it was starting, its failure failed the camera's.)
 test('without the second worker the tracking worker makes the masks', async ({ page }) => {

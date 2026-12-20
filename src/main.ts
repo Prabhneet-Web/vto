@@ -320,6 +320,8 @@ async function mainHair() {
   ));
 }
 const hasHair = () => (worker ? workerHair : Boolean(hair));
+let flips = 0; // the page hidden or shown, times (askMasks)
+document.addEventListener('visibilitychange', () => flips++);
 /** A picture's hair and person masks, from the worker that has the models: made of a copy of it at ≤256 px (hair edges
  * need no more, and a mask is read back every time), taken before the picture itself goes to be tracked. */
 function askMasks(image: ImageBitmap) {
@@ -328,14 +330,18 @@ function askMasks(image: ImageBitmap) {
     const w = masker; // (as it is now: one stopped while the copy was made would never answer)
     if (!w) throw (small.close(), new Error('no worker has the hair model'));
     // A second worker that never answers (hung) would hold the masks for good, and a photo on "Finding your face":
-    // after 5 s it is given up, as one that failed (its run takes 0.1 s).
-    const hung = w !== worker && setTimeout(() => noSecond(w, 'its masks never came'), 5000);
+    // after 5 s of the page shown without a break (so 5–10 s after it comes back) it is given up, as one that failed
+    // (its run takes 0.1 s). Not while hidden: a phone suspends a hidden page's workers, and the answer comes once it
+    // is back (given up for that, the masks went back to the tracking worker for the visit, a picture behind each run).
+    let hung = 0;
+    const wait = (since = flips) => (hung = window.setTimeout(() => (document.hidden || flips !== since ? wait() : noSecond(w, 'its masks never came')), 5000));
+    if (w !== worker) wait();
     return askOf<Masks>(w, { type: 'masks', image: small }, [small])
       .catch((e) => {
         if (w !== worker) noSecond(w, String(e));
         throw e;
       })
-      .finally(() => clearTimeout(hung || undefined));
+      .finally(() => clearTimeout(hung));
   });
 }
 const hairIn = document.createElement('canvas');
@@ -831,6 +837,9 @@ let loopGen = 0;
 let inFlight = 0; // frames in the worker: one, or two where it is quick enough (room)
 let missed = false; // a camera frame came while there was no room: the newest goes as soon as one is back
 let behind = false; // the last frame sent waits in the tracking worker behind its own mask run (loop)
+// ponytail: decided at send, while `cutting` is set once the copy is made: in that fallback a frame sent just before
+// another asks for the masks can still wait behind their run, and one camera frame meanwhile counts as skipped (1 in
+// ~19 runs with copies made 0–20 ms late, review); decide it when the copy is posted if levels are seen to stick
 let busy = Infinity; // the worker's own time a frame, ms (tracking and the move), smoothed: unknown until one is back
 let gap = 1000 / 30; // between camera frames, ms, smoothed
 let lastArrived = 0;
@@ -862,8 +871,8 @@ function send(gen: number) {
   createImageBitmap(video, k < 1 ? { resizeWidth: w, resizeHeight: h } : {})
     .then((image) => {
       // Two copies made at once may be ready in the other order: the worker tracks them in the order given, and the
-      // older, overtaken, would be shown after the newer. It is dropped.
-      if (no < posted) throw (image.close(), new Error('overtaken'));
+      // older, overtaken, would be shown after the newer. It is dropped, and leaves its room as one back does.
+      if (no < posted) return void image.close();
       posted = no;
       if (hasHair() && frame && level < 2 && ++sent >= 12 && !cutting && now - lastSeen < 1000) { // (a face seen: nothing to cut out without one)
         const [t, worn, c] = [performance.now(), frame, (cut = {} as Cut)];
@@ -892,10 +901,13 @@ function send(gen: number) {
     })
     .then(
       (r) => {
-        [inFlight, failed] = [inFlight - 1, 0];
-        const b = r.trackMs + r.moveMs;
-        busy = busy === Infinity ? b : busy + 0.1 * (b - busy);
-        show(gen, now, r, cut);
+        inFlight--;
+        if (r) {
+          failed = 0;
+          const b = r.trackMs + r.moveMs;
+          busy = busy === Infinity ? b : busy + 0.1 * (b - busy);
+          show(gen, now, r, cut);
+        }
         if (missed && worker && gen === loopGen && (mode === 'live' || mode === 'turn') && room()) send(gen);
       },
       () => inFlight--,

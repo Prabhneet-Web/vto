@@ -52,10 +52,15 @@ test('the shop page behind the try-on is at rest, and back as it was after', asy
   await expect(tryOn).toBeVisible();
   // a long page with something that never stops moving, scrolled to its foot. (The paragraph's margin runs through
   // the part it is in: at rest it does not, the page is 4 px shorter, and the scroll moves with it.)
-  await page.evaluate(() => {
+  await page.evaluate(async () => {
     // (inside a wrapper with no box of its own, as some frameworks put under <body>)
     document.body.insertAdjacentHTML('beforeend', '<div style="display: contents"><div id="tall" style="height: 3000px"><p id="spin">·</p></div></div>');
     document.getElementById('spin')!.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, iterations: Infinity });
+    // Above it, a part drawn only on screen, its size once drawn remembered (web.dev's pattern): given a size of
+    // its own at rest without `auto`, it forgot that size, came back 500 px tall, and moved the shopper's place.
+    document.head.insertAdjacentHTML('beforeend', '<style>.lazy { content-visibility: auto; contain-intrinsic-size: auto 500px }</style>');
+    document.body.insertAdjacentHTML('afterbegin', '<section class="lazy">Free delivery</section>');
+    await new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)));
     scrollTo(0, 1e6);
   });
   const state = () =>
@@ -89,6 +94,31 @@ test('the shop page behind the try-on is at rest, and back as it was after', asy
     await expect(dialog).toHaveCount(0);
     expect(await state()).toEqual(before);
   }
+});
+
+// A shop that shows its cart in a <dialog> on vto:addtocart, over the try-on (review, Dec 2026): opened in a part of
+// the page at rest it was invisible, and in Chrome still modal, so the try-on took no taps, its X neither. The page
+// wakes for it.
+test('a cart dialog the shop opens on add to cart shows over the try-on, and both close', async ({ page }) => {
+  await page.route('https://shop.example/**', (route) => route.fulfill({ contentType: 'text/html', body: shop }));
+  await page.goto(`https://shop.example/client-site.html?vto=${VTO}`);
+  await page.evaluate(() => {
+    document.querySelector('.card')!.insertAdjacentHTML('beforeend', '<dialog id="added">Added <button>Continue</button></dialog>');
+    const added = document.getElementById('added') as HTMLDialogElement;
+    added.querySelector('button')!.onclick = () => added.close();
+    addEventListener('vto:addtocart', () => added.showModal());
+  });
+  await page.locator('[data-vto-sku="DEMO-OVAL-52"]').click();
+  const vto = page.frameLocator('iframe[title="Virtual try-on"]');
+  await vto.getByRole('button', { name: 'Start camera' }).click();
+  await vto.getByRole('button', { name: 'Add to cart' }).click();
+  const added = page.locator('#added');
+  await expect.poll(() => added.evaluate((d) => (d as HTMLDialogElement).open)).toBe(true);
+  expect(await added.evaluate((d) => d.checkVisibility())).toBe(true);
+  await added.getByRole('button', { name: 'Continue' }).click();
+  await expect(added).toBeHidden();
+  await vto.getByRole('button', { name: 'Close the try-on' }).click();
+  await expect(page.getByRole('dialog', { name: 'Virtual try-on' })).toHaveCount(0);
 });
 
 // Found by a client (Nov 2026): Back left the shop page, or (in a single-page shop) changed the page under a try-on

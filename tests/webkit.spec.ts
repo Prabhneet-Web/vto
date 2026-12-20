@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 // Safari's engine (WebKit): MediaPipe, WebGL drawing, the security policy, the catalogue and the contact-lens
 // shader run as on an iPhone. Playwright's WebKit has no fake camera: the photo path here, live video in the last test.
@@ -110,15 +110,19 @@ test('WebKit: the live camera, tracked in a worker, holds the glasses still, no 
 
 // The shop's page at rest behind the try-on (tests/embed.spec.ts), in the engine it was made for: the owner's
 // iPhone showed fewer pictures a second inside the shop's pop-up than on the try-on's own page.
-test('WebKit: the shop page behind the try-on is not drawn, and is back after', async ({ page, baseURL }) => {
+const shopPage = async (page: Page, baseURL: string) => {
   const shop = readFileSync('demo/client-site.html', 'utf8');
   await page.route('https://shop.example/**', (route) => route.fulfill({ contentType: 'text/html', body: shop }));
   // Safari's engine won't load http://localhost into an https page: here the try-on comes as https://vto.test.
   await page.route('https://vto.test/**', async (route) =>
-    route.fulfill({ response: await route.fetch({ url: route.request().url().replace('https://vto.test', baseURL!) }) }),
+    route.fulfill({ response: await route.fetch({ url: route.request().url().replace('https://vto.test', baseURL) }) }),
   );
   await page.goto('https://shop.example/client-site.html?vto=https://vto.test');
   await expect(page.locator('[data-vto-sku="DEMO-OVAL-52"]')).toBeVisible();
+};
+
+test('WebKit: the shop page behind the try-on is not drawn, and is back after', async ({ page, baseURL }) => {
+  await shopPage(page, baseURL!);
   const state = () => page.evaluate(() => [document.querySelector('h2')!.checkVisibility(), document.documentElement.scrollHeight]);
   const before = await state();
   expect(before[0]).toBe(true);
@@ -129,4 +133,27 @@ test('WebKit: the shop page behind the try-on is not drawn, and is back after', 
 
   await page.evaluate(() => (window as unknown as { VTO: { close(): Promise<void> } }).VTO.close());
   expect(await state()).toEqual(before);
+});
+
+// A page shorter at rest, scrolled to its foot (a heading's margins collapse out of its section, a scaled box is
+// measured at half its height): Safari moves the scroll as the parts come back, so the SDK reads it first (it came
+// back 40 px short).
+test('WebKit: back at the same place at the foot of a page that is shorter at rest', async ({ page, baseURL }) => {
+  await shopPage(page, baseURL!);
+  const at = await page.evaluate(() => {
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<section><h2 style="margin: 40px 0">A</h2></section><div style="transform: scale(0.5)"><div style="height: 400px">' +
+        '</div></div><div style="height: 3000px"></div><footer><p style="margin-bottom: 24px">.</p></footer>',
+    );
+    history.scrollRestoration = 'manual'; // as Next.js sets it
+    scrollTo(0, document.documentElement.scrollHeight);
+    return scrollY;
+  });
+  expect(at).toBeGreaterThan(300);
+  await page.evaluate(() => (window as unknown as { VTO: { open(sku: string): void } }).VTO.open('DEMO-OVAL-52'));
+  await expect(page.getByRole('dialog', { name: 'Virtual try-on' })).toHaveCount(1);
+  expect(await page.evaluate(() => scrollY)).toBeLessThan(at); // shorter at rest: the scroll was clamped
+  await page.evaluate(() => (window as unknown as { VTO: { close(): Promise<void> } }).VTO.close());
+  expect(await page.evaluate(() => scrollY)).toBe(at);
 });
