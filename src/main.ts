@@ -32,6 +32,10 @@ const LOST_MS = 300; // hide the glasses after this long without a face
 // crossed the middle of the new shopper's ear, aimed where the first one's ear had been.
 const NEW_PERSON_MS = 2000;
 const BUDGET_MS = 1000 / 24; // per-frame work (tracking + drawing) that still sustains 24 fps
+// The hair and person masks, every this many frames. Every 12th, on the CPU in their own worker, they cost the owner's
+// iPhone 11.2 ms of every picture (~300 ms a second; on the GPU beside tracking, the day before, 2.1) and an M1 131 ms
+// a second (20 Dec 2026); the mask follows the head in between (scene.ts), and they never move the glasses.
+const MASK_EVERY = 24;
 const TURN_MS = 3500; // 180° view: recording length
 const MAX_PHOTO_PX = 1600;
 const FIT_TEXT: Record<FitBand, string> = { good: 'Good fit for your face', narrow: 'Narrow for your face', wide: 'Wide for your face', small: "Kids' size: too small for you" };
@@ -76,7 +80,9 @@ let givenPd = 0;
 // 171 mm), so then the fit badge stays off; live sizing samples only frontal frames.
 let measured: { scale: number; pd: number; face: number; m: number[]; frontal: boolean } | undefined;
 let photoFace: { x: number; y: number; span: number; w: number; h: number } | undefined; // photo px: between the outer eye corners
-let level = params.get('res') === '480' ? 1 : 0; // quality: 0 720p · 1 360p · 2 no hair mask · 3 suggest a photo
+// Quality, the dearest and least seen given up first: 0 full · 1 the canvas at the camera's own pixels, no contact
+// shadow · 2 no hair or person masks · 3 a half-size picture · 4 suggest a photo
+let level = params.get('res') === '480' ? 3 : 0;
 const samples = { scale: [] as number[], pd: [] as number[], face: [] as number[] };
 let shapeSum: Float32Array | undefined; // this person's face (fit.ts faceShape), summed over the measuring frames
 let shapeCount = 0;
@@ -96,6 +102,11 @@ let lastLash: Lash | undefined;
 let tint: Tint = 'clear';
 
 const view = createScene(canvas, video);
+/** The scene's share of the quality level: px per camera px (a half-size picture at 1.5×, as it always was) and the
+ * frame's contact shadow. On an M1 (Chrome, a 720×1280 camera) the scene took 5.88 ms of GPU a picture at 1.5×, 4.35 at
+ * 1.25×, 2.11 at 1× without the shadow; the glasses' hop the same (20 Dec 2026). */
+const detail = () => view.setDetail(level === 0 ? 1.25 : level < 3 ? 1 : 1.5, level === 0);
+detail();
 if (params.has('stats')) {
   Object.assign(window, { vtoView: view }); // for checks on a device and in tests
   Object.defineProperty(window, 'vtoFrame', { get: () => camFrame }); // the camera frame last tracked and drawn
@@ -244,7 +255,7 @@ const setRunning = (running: Running) => {
 };
 
 // Hair over the temples (scene.ts setHair): MediaPipe's hair segmenter (781 KB), and who is the person and what is
-// background (scene.ts setPerson: selfie segmenter, 250 KB), run on every 12th frame at ≤256 px at full quality only,
+// background (scene.ts setPerson: selfie segmenter, 250 KB), run on every 24th frame at ≤256 px at levels 0 and 1 only,
 // and once on photos. Only glasses use them: a client without frames never loads them, and they run only while a frame
 // is worn (they ran for lenses too: ~20 ms every 12th frame on an iPhone, Dec 2026). Loaded during the consent screen
 // right after the face model when the try-on opens on a frame; otherwise when the first frame is chosen, so a shop
@@ -853,7 +864,7 @@ let posted = 0; // …and the newest of them handed to the worker
  * ponytail: two at most, enough for a round trip under two camera frames; more if phones show longer trips */
 const room = () => inFlight === 0 || (inFlight === 1 && busy < 0.9 * gap && !(cutting && masker === worker)); // (not behind a mask run there)
 let failed = 0; // pictures in a row the worker could not track
-let sent = 0; // frames sent to it since the hair and person masks were asked: asked again of the 12th…
+let sent = 0; // frames sent to it since the hair and person masks were asked: asked again of the 24th…
 let cutting = false; // …or of the first after the last ones are back (one picture's at a time)
 /** A picture's masks and the face found in it come from two workers, either one first: it waits here for the other, so
  * masks are placed with the points and head of the picture they were made of. */
@@ -863,7 +874,7 @@ type Cut = { masks?: Masks; face?: [points: Point3[], head: number[]] };
  * one frame (35 ms: 15 fps, where the page's own thread had shown 28) and walked the quality levels down. */
 function send(gen: number) {
   const now = performance.now();
-  const k = level >= 1 ? 0.5 : 1; // (as loop)
+  const k = level >= 3 ? 0.5 : 1; // (as loop)
   const [w, h] = [Math.round(video.videoWidth * k), Math.round(video.videoHeight * k)];
   let cut: Cut | undefined; // this picture's masks are asked as well
   const no = ++sendNo;
@@ -874,7 +885,7 @@ function send(gen: number) {
       // older, overtaken, would be shown after the newer. It is dropped, and leaves its room as one back does.
       if (no < posted) return void image.close();
       posted = no;
-      if (hasHair() && frame && level < 2 && ++sent >= 12 && !cutting && now - lastSeen < 1000) { // (a face seen: nothing to cut out without one)
+      if (hasHair() && frame && level < 2 && ++sent >= MASK_EVERY && !cutting && now - lastSeen < 1000) { // (a face seen: nothing to cut out without one)
         const [t, worn, c] = [performance.now(), frame, (cut = {} as Cut)];
         [cutting, sent] = [true, 0];
         askMasks(image)
@@ -919,9 +930,9 @@ function loop(gen: number) {
   quiet = 0;
   if (!liveSince) liveSince = win.t = now;
 
-  // Slow phones (level ≥ 1) track and show a half-size copy of the same stream. Re-opening the camera at 640×480
+  // Slow phones (level ≥ 3) track and show a half-size copy of the same stream. Re-opening the camera at 640×480
   // instead froze the picture for ~1 s on a shopper's iPhone, then showed it zoomed out without glasses for another.
-  const k = level >= 1 ? 0.5 : 1;
+  const k = level >= 3 ? 0.5 : 1;
   const [w, h] = [Math.round(video.videoWidth * k), Math.round(video.videoHeight * k)];
   // Every frame shown is tracked, at every quality level: the picture and what's drawn on it always belong together.
   // (Level 2 once tracked every other frame; in between, glasses and lenses sat where the face had been.)
@@ -1014,11 +1025,11 @@ function draw(taken: number, now: number, points: Point3[] | undefined, m: numbe
         turnShot = now;
         recordTurn(lastM, points);
       }
-      // Every 12th frame: one run costs about a frame (~30 ms), and the mask follows the head in between (scene.ts).
+      // Every 24th frame (MASK_EVERY): one run costs about a frame (~30 ms), and the mask follows the head in between.
       // A worker's go on with this picture's own points and head: now if they are back already, when they come if
       // not (send). Here they run now.
       if (cut) cut.masks ? applyMasks(cut.masks, points, lastM) : (cut.face = [points, lastM]);
-      else if (!worker && hair && frame && level < 2 && frameNo % 12 === 0) {
+      else if (!worker && hair && frame && level < 2 && frameNo % MASK_EVERY === 0) {
         const t = performance.now();
         segmentHair(camFrame, w, h, points, lastM, now);
         win.hairMs += performance.now() - t;
@@ -1153,7 +1164,7 @@ function guide(now: number) {
   else if (frame && lastM && Math.abs(cameraElevationDeg(lastM)) > 25) say('Hold your phone level with your eyes');
   else if (frame && lastM && eyeDistanceCm(lastM, scale) < 25) say('Hold your phone a little further away');
   else if (!pd) say('Look straight at the camera');
-  else say(level >= 3 ? 'Your phone is struggling. A photo works better.' : '');
+  else say(level >= 4 ? 'Your phone is struggling. A photo works better.' : '');
 }
 
 function report(now: number) {
@@ -1164,27 +1175,37 @@ function report(now: number) {
   // frame over budget, or (tracking in the worker) under 20 fps shown because over a third of the camera's frames were
   // skipped while one was still being tracked (a dim camera's own 15 fps skips none). Drop a level after two such
   // windows in a row; climb back after 10 s well under both, but never retry a level that failed twice.
+  // A phone that heats slows by degrees (the owner's iPhone, 20 Dec 2026: tracking 22 → 34 ms a picture and drawing
+  // 8 → 14–22 within a minute, 26 → 15 fps). The first level, hardly seen and two thirds of the scene's GPU time, goes
+  // at the first sign: under 24 fps with a quarter of the camera's frames skipped. Each after it, which shows, goes
+  // after 10 s of the full sign, so the cooler phone has its chance to hold, except the masks (level 2), hardly seen
+  // either, which go after 4 s: at 10 s the recording's own slow windows never ran long enough to leave level 1.
+  // (They went 4 s apart, the first halving the picture, and that phone said it was struggling 68 s in.)
+  // ponytail: signs and waits from one phone's recording; tune them by ?stats on more phones
   const workMs = win.workMs / Math.max(win.frames, 1);
   const skipped = win.skipped / Math.max(win.arrived, 1);
   if (mode === 'live' && now - liveSince > 5000) {
-    slowWindows = workMs > BUDGET_MS || (fps < 20 && skipped > 1 / 3) ? slowWindows + 1 : 0;
+    const sign = level === 0 ? fps < 24 && skipped > 1 / 4 : fps < 20 && skipped > 1 / 3;
+    slowWindows = workMs > BUDGET_MS || sign ? slowWindows + 1 : 0;
     // Reading the picture's move goes last, after every quality level, and only where this thread reads it (no worker)
     // and it costs a real share of the frame: it is what keeps the glasses still on a hand-held phone. Dropped first,
     // as it was, the owner's iPhone lost it within seconds (15 fps on this thread): the glasses then hopped 0.45 px a
     // picture against the face, 0.10 with it (19 Dec 2026, measured on their screen recording and replayed).
     // ponytail: off for the session; give it the levels' climb-back if phones turn out to drop it for a passing stall
-    const shedMove = !moveOff && !worker && level >= 3 && workMs > BUDGET_MS && win.moveMs / Math.max(win.frames, 1) > 2;
-    if (slowWindows >= 2 && (level < 3 || shedMove)) { // two slow windows in a row: one-off stalls (a shader compiling) don't count
+    const shedMove = !moveOff && !worker && level >= 4 && workMs > BUDGET_MS && win.moveMs / Math.max(win.frames, 1) > 2;
+    if (slowWindows >= (level >= 2 ? 5 : 2) && (level < 4 || shedMove)) { // slow windows in a row: one-off stalls (a shader compiling) don't count
       slowWindows = 0;
-      if (level < 3) {
+      if (level < 4) {
         drops[level] = (drops[level] ?? 0) + 1;
         level++;
+        detail();
       } else moveOff = true;
       goodSince = 0;
     } else if (level > 0 && workMs < 0.6 * BUDGET_MS && skipped < 0.05 && (drops[level - 1] ?? 0) < 2) {
       goodSince ||= now;
       if (now - goodSince > 10_000) {
         level--;
+        detail();
         goodSince = 0;
       }
     } else goodSince = 0;

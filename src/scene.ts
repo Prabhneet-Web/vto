@@ -531,7 +531,7 @@ float templeFade() {
   fade *= smoothstep(coverZ - ${TIP_FADE.toFixed(2)}, coverZ, vHead.z);
   if ((uSide > 0.0 ? uHairOn.x : uHairOn.y) > 0.5 && vHead.z < uHairZ) {
     // Where this point of the temple was in the picture the hair mask came from: the mask follows the head between
-    // updates (it is taken every 12th frame; read in screen space, it lagged a turning head).
+    // updates (it is taken every 24th frame; read in screen space, it lagged a turning head).
     vec4 c = uHairClip * vec4(vHead, 1.0);
     vec2 s = c.xy / c.w * 0.5 + 0.5;
     fade *= 1.0 - smoothstep(0.35, 0.65, texture2D(uHair, vec2(s.x, 1.0 - s.y)).r);
@@ -939,7 +939,7 @@ float templeFade() {
     const isSkin = skinTest(COVER_SKIN.map((i) => pixel(eyes![i].x * (pw - 1), eyes![i].y * (ph - 1))));
     const age = personNow ? performance.now() - personNow.at : Infinity;
     const pm = personNow && (source === still || age < 150) ? personNow : undefined;
-    if (!pm && age < 1500) return; // masks are coming: wait for one that shows this picture
+    if (!pm && age < 2500) return; // masks are coming: wait for one that shows this picture (every 24th frame: 2 s apart at 12 fps)
     const isPerson = (x: number, y: number) => !pm || pm.data[Math.min(pm.h - 1, Math.round((y / (ph - 1)) * (pm.h - 1))) * pm.w + Math.min(pm.w - 1, Math.round((x / (pw - 1)) * (pm.w - 1)))] >= 0.5;
     head.updateMatrixWorld(true);
     const toHead = head.matrixWorld.clone().invert();
@@ -1020,14 +1020,22 @@ float templeFade() {
   };
 
   let renderedAt = 0;
+  let cap = 1.25; // live pictures' detail (main.ts quality levels, setDetail): the canvas's most px per camera px…
+  let shadows = true; // …and the frame's contact shadow on the face
   const render = (now = performance.now()) => {
     const [w, h] = sizeOf(source);
     if (!w || !h) return; // video between streams (quality change)
-    // Drawn at 1.5× the camera's pixels (720–960 wide, stretched to fill a phone's 1200-wide screen) when the screen
-    // has them: at 1× rims came out jagged. The video is only ever upscaled; the glasses get the detail.
-    // ponytail: one cap for every phone; lower it with the quality level if a slow one shows it in the frame rate.
+    // Drawn at more than the camera's pixels (720–960 wide, stretched to fill a phone's 1200-wide screen) when the
+    // screen has them: at 1× rims came out jagged. The video is only ever upscaled; the glasses get the detail. Live,
+    // 1.25× at full quality: 1.5× cost 5.88 ms of GPU a picture on an M1 (Chrome, 1080×1920), 1.25× 4.35, and a thin
+    // wire looks the same (20 Dec 2026); a photo is drawn once, at 1.5×.
+    // ponytail: one cap for every phone at full quality; by the GPU's speed if a fast one is seen to want 1.5×
+    const live = source !== still;
     const fill = Math.max(canvas.clientWidth / w, canvas.clientHeight / h) * Math.min(devicePixelRatio || 1, 3); // object-fit: cover
-    const k = Math.min(Math.max(1, fill), 1.5); // 1.5: past it the frame's 1 px edges sit sharp on the video's soft ones (pasted on), and a mid-range phone can't fill the pixels
+    const k = Math.min(Math.max(1, fill), live ? cap : 1.5); // 1.5: past it the frame's 1 px edges sit sharp on the video's soft ones (pasted on), and a mid-range phone can't fill the pixels
+    // The contact shadow off: its shadow-map pass and the catchers' draws skipped (~2.2 ms of 5.65), not the shadow map
+    // itself, which would compile every lit shader again (a stall like a frame's first draw).
+    skinShadow.visible = renderer.shadowMap.autoUpdate = !live || shadows;
     const [W, H] = [Math.round(w * k), Math.round(h * k)];
     if (canvas.width !== W || canvas.height !== H) {
       if (!(source instanceof HTMLVideoElement)) setBackground(); // fixed-size texture storage
@@ -1133,6 +1141,12 @@ float templeFade() {
       const done = renderer.compileAsync(scene, camera);
       head.visible = was;
       return done;
+    },
+
+    /** Live pictures' detail, by quality level (main.ts): the canvas at up to k× the camera's pixels, and the frame's
+     * contact shadow on the face or not. Photos keep both. */
+    setDetail(k: number, shadow: boolean) {
+      [cap, shadows] = [k, shadow];
     },
 
     /** Live seating change from the tuning panel: offset (cm) and pantoscopic tilt (degrees). */
