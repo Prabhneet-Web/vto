@@ -398,8 +398,10 @@ export function coverLook(c: Cover, at: number | undefined, hingeZ: number): Cov
 export const EAR_OUTLINE = { 1: [389, 356, 454, 323, 361], [-1]: [162, 127, 234, 93, 132] } as const;
 const EAR_OUTLINE_CM = 7.4;
 // How far outside the outline the ear is looked for: right beside it on a turned head, up to ~2.5 cm out past hair
-// on a frontal one (the ear stands out from the head).
-const BESIDE_CM = Array.from({ length: 11 }, (_, i) => 0.3 + 0.25 * i);
+// on a frontal one (the ear stands out from the head), and up to 3.8 cm past a thick sideburn: the owner, long hair
+// tied back, head turned ~60° to a laptop (21 Dec 2026), had the outline on the cheek's edge and the ear 2.6–4.5 cm
+// behind it; looked for only to 2.8 cm, the ear read as covered and the arm was cut 1 cm behind the hinge.
+const BESIDE_CM = Array.from({ length: 15 }, (_, i) => 0.3 + 0.25 * i);
 
 // Cheek points on each side: seeds for the face's own skin, which the ear is not part of.
 const CHEEK = { 1: [280, 330, 345, 346, 347, 352, 425], [-1]: [50, 101, 116, 117, 118, 123, 205] } as const;
@@ -466,7 +468,7 @@ export function earInPicture(
       const at = BESIDE_CM.map((d) => ({ x: c.x + nx * d * pxPerCm, y: c.y + ny * d * pxPerCm }));
       const seen = at.map((q) => skin(q.x, q.y));
       const ear = seen.map((v, j) => Boolean(v) && !face(at[j].x, at[j].y));
-      rows.push(seen.filter((v) => v === undefined).length > 5 ? undefined : {
+      rows.push(seen.filter((v) => v === undefined).length > 7 ? undefined : { // (off the picture or the person: under half)
         any: seen.filter(Boolean).length >= 3, ear: ear.filter(Boolean).length >= 3,
         outAny: BESIDE_CM[seen.indexOf(true)], outEar: BESIDE_CM[ear.indexOf(true)],
       });
