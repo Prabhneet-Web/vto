@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc && vite build && node tools/build-clients.mjs",
     "test": "true",
-    "test:e2e": "for v in cur nocorner r2; do cp tmp/lashes.$v.ts src/lashes.ts && npm run build >/dev/null && VARIANT=$v npx playwright test tests/lashes.spec.ts -g \"a tilted head\" --project=chrome --reporter=line --retries=0 || true; done; exit 1",
+    "test:e2e": "node tools/make-clips.mjs && for v in cur nocorner r2; do cp tmp/lashes.$v.ts src/lashes.ts && npm run build >/dev/null && VARIANT=$v npx playwright test tests/lashes.spec.ts -g \"a tilted head\" --project=chrome --reporter=line --retries=0 || true; done; mkdir -p test-results && cp tests/fixtures/angle_*.jpg tests/fixtures/angles.json test-results/; exit 1",
     "deploy": "export VTO_DEPLOY=1 && npm test && npm run test:e2e && wrangler deploy && npm run smoke",
     "smoke": "BASE_URL=https://vto.imailcode.workers.dev playwright test tests/tracking.spec.ts tests/embed.spec.ts tests/privacy.spec.ts --workers=1",
     "assets:demo": "node tools/make-demo-frames.mjs && node tools/make-posters.mjs public/frames/*/v7.glb && node tools/make-contact-textures.mjs && node tools/make-occluder.mjs"
