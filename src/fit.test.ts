@@ -1,3 +1,4 @@
+import { Euler, Matrix4 } from 'three';
 import { expect, test } from 'vitest';
 import { anchorToEyes, cameraElevationDeg, eyeDistanceCm, faceShape, nearPdMm, glassesEdges, glassesOnFace, hairDown, steadyHead, skinTest, coverStart, coverLook, earInPicture, region, ycc, faceWidthMm, fitBand, fitScale, median, pdMm, project, tanHalfFov, type P } from './fit';
 
@@ -227,6 +228,44 @@ test('steadyHead: tracking noise is averaged, a real turn follows within a few f
     wander = Math.max(wander, Math.abs(project(grainy(still, eyes(still), W, H, i * 33, move), MID, W, H).x - home));
   }
   expect(wander).toBeLessThan(0.1);
+});
+
+test("steadyHead: an iPhone's tracking noise hardly moves the glasses at rest; a pan or a nod missing moves is not trailed", () => {
+  // MediaPipe on the owner's iPhone as modelled for the steadiness harness (Dec 2026, "it keeps shaking"): the eye points
+  // 0.4% of the eye span a picture, the turn 0.36° (roll 0.18°), the distance 0.12 cm, each frame to frame anti-correlated
+  // (-0.7); the picture's own move exact but missing on every 8th picture (the iPhone: 11-15%). 30 fps, eyes 100 px apart.
+  const r = Math.PI / 180, MID = [0, 2.624618, 3.465663], BRIDGE = [0, 2.77, 5.58];
+  const head = (x: number, z = -40, [a, b, c] = [0, 0, 0]) => new Matrix4().makeRotationFromEuler(new Euler(b * r, a * r, c * r, 'YXZ')).setPosition(x, 0, z).toArray();
+  const rms = (v: number[]) => Math.sqrt(v.reduce((s, x) => s + x * x, 0) / v.length);
+  const run = (x: (i: number) => number, lost = (i: number) => i % 8 === 0) => {
+    let seed = 7;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5; // uniform, sd 0.29
+    const ar = (sd: number, v = 0) => () => (v = -0.7 * v + 0.714 * 3.46 * sd * rnd());
+    const [ex, ey, yaw, pitch, roll, dz] = [0.4, 0.4, 0.36, 0.36, 0.18, 0.12].map((sd) => ar(sd));
+    const steady = steadyHead(), off: P[] = [];
+    for (let i = 0; i < 150; i++) {
+      const [truth, before] = [head(x(i)), head(x(i - 1))], c = project(truth, MID, W, H);
+      const p = Array.from({ length: 468 }, () => ({ x: c.x, y: c.y })), [nx, ny] = [ex(), ey()];
+      [[33, -50], [133, -15], [362, 15], [263, 50]].forEach(([k, x]) => (p[k] = { x: c.x + x + nx, y: c.y + ny }));
+      const move = lost(i) ? undefined : { x: c.x - project(before, MID, W, H).x, y: 0, sd: 0.05 };
+      const g = project(steady(head(x(i), -40 + dz(), [yaw(), pitch(), roll()]), p, W, H, i * 33, move), BRIDGE, W, H);
+      const t = project(truth, BRIDGE, W, H);
+      if (i >= 30) off.push({ x: g.x - t.x, y: g.y - t.y });
+    }
+    const hop = rms(off.slice(1).map((o, i) => Math.hypot(o.x - off[i].x, o.y - off[i].y)));
+    return { hop, off: rms(off.map((o) => Math.hypot(o.x, o.y))), at: (i: number) => Math.hypot(off[i - 30].x, off[i - 30].y) };
+  };
+  // at rest the glasses move 0.05 px a picture against the face (no bands on the turn and distance: 0.06; 98e362f, no
+  // dead band on the pin either: 0.12). Over 30 seeds of the noise 0.040–0.057; 98e362f 0.098–0.143 on every one.
+  expect(run(() => 0).hop).toBeLessThan(0.07);
+  // a pan at a third of the eye span a second: 0.16 px off the face (98e362f: 0.33; a missing move not stood in for by
+  // the last one: 0.49)
+  expect(run((i) => 0.04 * i).off).toBeLessThan(0.26); // (at most 0.24 over 30 seeds)
+  // a talking head's nod (a Commons clip at 24 fps, shown at 30: a frame in 4 repeated): 0.7, 2.3, 3.4, 4 px a picture,
+  // a repeated frame (move 0), then a 6.3 px step whose move is lost (too fast for the flow): taken as by 98e362f, 2.8 px
+  // behind (98e362f: 2.9; the band kept on the repeated frame's zero: 6.1)
+  const nod = [0, 0.027, 0.115, 0.246, 0.4, 0.4, 0.64];
+  expect(run((i) => nod[Math.min(Math.max(i - 36, 0), 6)], (i) => i === 42).at(42)).toBeLessThan(3.5);
 });
 
 test('skinTest and coverStart: a temple goes into a turban or cap, lies on a visible ear', () => {

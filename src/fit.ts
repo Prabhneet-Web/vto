@@ -229,6 +229,8 @@ const GLASSES_RIM = 0.3, GLASSES_BRIDGE = 0.3; // 0.25 let a thick-browed face t
 const [mA, mB, qB, dq, vB, spin, one] = [new Matrix4(), new Matrix4(), new Quaternion(), new Quaternion(), new Vector3(), new Vector3(), new Vector3(1, 1, 1)];
 /** Share of the way to follow a new value, for a low-pass filter at this cutoff (Hz) over a dt-second step. */
 export const follow = (cutoffHz: number, dt: number) => 1 / (1 + 1 / (2 * Math.PI * cutoffHz * dt));
+/** x, or next to nothing while it is under band (x · x⁴ / (x⁴ + band⁴)): noise stays under it, a real move is soon past. */
+const past = (x: number, band: number) => (x * x ** 4) / (x ** 4 + band ** 4 || 1);
 // Calibration knobs (cutoffs, Hz; their rise per unit of speed; speedHz: how fast the speed itself is taken up), tuned
 // on the owner's iPhone (Nov 2026: "the specs are shivering"). On one real picture shown again and again, MediaPipe's
 // points wander, as each frame's crop follows the last frame's points: 2 px a frame at the eyes and a 3° range of turn
@@ -248,7 +250,27 @@ export const follow = (cutoffHz: number, dt: number) => 1 / (1 + 1 / (2 * Math.P
 // is wrong and sure of itself. A hand passing over the eyes is not one (a covered eye's match is refused, flow.ts
 // SHARED; the glasses then go where the tracker's own points go, 20–30% of the eye span off, as before): on that clip
 // the bound changes nothing. It is there for what the clips don't show.
-export const STEADY = { pinHz: 0.3, pinPerSpan: 40, turnHz: 0.3, turnPerDeg: 0.15, depthHz: 0.3, depthPerCm: 0.3, speedHz: 0.5, moveSds: 3, moveReach: 0.05 };
+// pinBand (eye spans off): Dec 2026, "it keeps shaking" on the owner's iPhone. The pin's speed-up rose from the first
+// 0.1% of the span off, so the iPhone's tracking noise (as modelled for the steadiness harness: 0.4% of the span a
+// picture, anti-correlated) went through it; now it rises past pinBand, the noise's size, and far off follows as before
+// (pinPerSpan now per span off, not per span/s: 40 at 30 fps = 1200). On the owner's clip with that noise (Chrome, Mac
+// GPU, 30/s, medians of 3 runs interleaved with 98e362f) the glasses move 0.24/0.33% of the span a picture against the
+// face (were 0.29/0.37%), 0.08/0.07% in its still first 3 s (0.18/0.16%), 0.26/0.34% with 13% of the moves lost
+// (0.39/0.41%); on a still photo 0.035/0.034% (0.094/0.10%); at 13/s on the quiet clip 0.10/0.14% (0.25/0.25%); in
+// WebKit 0.25/0.35% (0.28/0.40%). Without the noise (the Mac's own tracking) 0.20/0.31% (0.19/0.31%): a slow drift the
+// move under-takes is followed only at pinHz inside the band (the clip's 3-5.5 s drift: 0.19%, was 0.17%; at 13/s 0.42%,
+// was 0.35%). Moves and nods are taken as before (0.79 and 0.87 of the face's steps).
+// missBelow (eye spans a picture, the moves' own speed): a talking head at 24 fps shown at 30 had a nod's move lost
+// right after a repeated frame's zero, and the band, kept, held the glasses 10 px (5% of the span) behind, then let
+// them snap 18 px past; now as 98e362f.
+// ponytail: one fixed band, sized for the modelled noise (not measured on a real iPhone); scale it with the tracker's
+// own measured noise if a phone's turns out larger.
+// turnBand (°), depthBand (cm): the same for the turn and the distance, on how far the tracked one is off the steady
+// one (the speed-up per °/s and cm/s as before past them): the iPhone's turn noise, taken for speed, opened the
+// filter. With the noise, Chrome, 30/s, 3 runs each against the pin's band alone: a still photo 0.027/0.028% (were
+// 0.033/0.033%), its roll and turn half; the quiet clip 0.049/0.070% (0.056/0.073%); the owner's still first 3 s
+// 0.07/0.06% (0.08/0.07%). Turns, nods and hand-held clips as before (within the runs' spread).
+export const STEADY = { pinHz: 0.3, pinPerSpan: 1200, pinBand: 0.015, missBelow: 0.005, turnHz: 0.3, turnBand: 0.3, turnPerDeg: 0.15, depthHz: 0.3, depthBand: 0.1, depthPerCm: 0.3, speedHz: 0.5, moveSds: 3, moveReach: 0.05 };
 
 /**
  * The head, held steady: tracking noise is averaged out, real movement passes through. Pinned across the picture to
@@ -262,29 +284,34 @@ export const STEADY = { pinHz: 0.3, pinPerSpan: 40, turnHz: 0.3, turnPerDeg: 0.1
  * move's own small errors, which it takes up slowly. A hand-held phone's shake no longer trails ("they keep dancing").
  */
 export function steadyHead(k = STEADY) {
-  let last: { t: number; w: number; q: Quaternion; z: number; eyes: P; turn: Vector3; depth: number; drift: P } | undefined;
-  return (next: ArrayLike<number>, p: P[], w: number, h: number, t: number, moved?: P & { sd: number }): number[] => {
+  let last: { t: number; w: number; q: Quaternion; z: number; eyes: P; turn: Vector3; depth: number; drift: P; speed: number; moved?: P & { sd: number } } | undefined;
+  return (next: ArrayLike<number>, p: P[], w: number, h: number, t: number, move?: P & { sd: number }): number[] => {
     mB.fromArray(next).decompose(vB, qB, one);
     const seen = eyeMid(p);
     // (a picture of another size, a slow phone going to its half-size copy: the steady eyes are in the old one's px,
     // and the glasses slid in from twice as far out)
     if (!last || t - last.t > 300 || t <= last.t || w !== last.w) {
-      last = { t, w, q: qB.clone(), z: vB.z, eyes: seen, turn: new Vector3(), depth: 0, drift: { x: 0, y: 0 } };
+      last = { t, w, q: qB.clone(), z: vB.z, eyes: seen, turn: new Vector3(), depth: 0, drift: { x: 0, y: 0 }, speed: 0 };
       return pinTo(next, seen, w, h);
     }
     const dt = (t - last.t) / 1000, ks = follow(k.speedHz, dt);
     last.t = t;
-    // turn: the step from the steady pose as a rotation vector, °/s
+    // turn: the tracked turn from the steady one as a rotation vector, °
     dq.copy(last.q).invert().multiply(qB);
     if (dq.w < 0) dq.set(-dq.x, -dq.y, -dq.z, -dq.w);
-    const s = Math.hypot(dq.x, dq.y, dq.z), deg = s ? (2 * Math.atan2(s, dq.w) * (180 / Math.PI)) / s / dt : 0;
+    const s = Math.hypot(dq.x, dq.y, dq.z), deg = s ? (2 * Math.atan2(s, dq.w) * (180 / Math.PI)) / s : 0;
     last.turn.lerp(spin.set(dq.x * deg, dq.y * deg, dq.z * deg), ks);
-    last.q.slerp(qB, follow(k.turnHz + k.turnPerDeg * last.turn.length(), dt));
-    // distance, cm/s
-    last.depth += ks * ((vB.z - last.z) / dt - last.depth);
-    last.z += (vB.z - last.z) * follow(k.depthHz + k.depthPerCm * Math.abs(last.depth), dt);
-    // eyes, eye spans/s
+    last.q.slerp(qB, follow(k.turnHz + (k.turnPerDeg * past(last.turn.length(), k.turnBand)) / dt, dt));
+    // distance, cm
+    last.depth += ks * (vB.z - last.z - last.depth);
+    last.z += (vB.z - last.z) * follow(k.depthHz + (k.depthPerCm * past(Math.abs(last.depth), k.depthBand)) / dt, dt);
+    // eyes, eye spans off the tracked ones; a picture without a move (11-15% of them on the owner's iPhone) takes the
+    // last one's again, once; speed: the moves' own, eye spans a picture
     const span = Math.hypot(p[33].x - p[263].x, p[33].y - p[263].y) || 1;
+    const moved = move ?? last.moved;
+    last.moved = move;
+    if (move) last.speed += ks * (Math.hypot(move.x, move.y) / span - last.speed);
+    const from = last.eyes;
     if (moved) {
       // …as far as it can be told from its own error: all of a move well over moveSds times that, next to none of
       // one under it (a still face in a dim room: the picture's grain alone "moves" it a little every frame)
@@ -294,9 +321,17 @@ export function steadyHead(k = STEADY) {
       const off = (e: P) => Math.hypot(e.x - seen.x, e.y - seen.y);
       if (off(to) <= Math.max(k.moveReach * span, off(last.eyes))) last.eyes = to;
     }
-    last.drift.x += ks * ((seen.x - last.eyes.x) / span / dt - last.drift.x);
-    last.drift.y += ks * ((seen.y - last.eyes.y) / span / dt - last.drift.y);
-    const kp = follow(k.pinHz + k.pinPerSpan * Math.hypot(last.drift.x, last.drift.y), dt);
+    // (off by the step a stand-in guessed at, as with no move: the next picture's pull is not weakened by the guess)
+    const ref = move ? last.eyes : from;
+    last.drift.x += ks * ((seen.x - ref.x) / span - last.drift.x);
+    last.drift.y += ks * ((seen.y - ref.y) / span - last.drift.y);
+    // …faster the further off, but only past pinBand (half at it, next to none under it, as moveSds weighs a move):
+    // noise stays inside it. A picture without its own move keeps the band only if the moves of late were under
+    // missBelow (a still face's missed step is nothing; a moving one's, even after a repeated frame's zero, or a covered
+    // eye's, ?nomove: the points pull as before)
+    const banded = move || (moved && last.speed < k.missBelow);
+    const gap = Math.hypot(last.drift.x, last.drift.y), g4 = gap ** 4, b4 = (banded ? k.pinBand : 0) ** 4;
+    const kp = follow(k.pinHz + (k.pinPerSpan * gap * g4) / (g4 + b4 || 1), dt);
     last.eyes = { x: last.eyes.x + (seen.x - last.eyes.x) * kp, y: last.eyes.y + (seen.y - last.eyes.y) * kp };
     return pinTo(mA.compose(vB.setZ(last.z), last.q, one.set(1, 1, 1)).toArray(), last.eyes, w, h);
   };
