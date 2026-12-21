@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { STRIP, curlOffset, hairPath, hairPx, halfPlane, lashLine, ownOpen, tilts } from './lashes';
+import { STRIP, curlOffset, fadeTo, hairPath, hairPx, halfPlane, holdSeat, lashLine, ownOpen, seatOf, seated, tilts } from './lashes';
 import { strandsFrom } from './strands';
 
 const FRONT = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -50, 1]; // a head facing the camera (column-major)
@@ -9,12 +9,12 @@ test('lashLine: the band runs from just past the inner corner to the outer corne
   const { points, band, width } = lashLine(lid(), 32);
   const total = 1 + STRIP.inner + STRIP.outer;
   const start = points[Math.round((32 * STRIP.inner) / total)], end = points[Math.round((32 * (1 + STRIP.inner)) / total)];
-  expect(start[0]).toBeGreaterThan(102); // trimmed: not on the inner corner (100, 200)…
-  expect(start[0]).toBeLessThan(110); // …but close to it
+  expect(start[0]).toBeGreaterThan(101); // trimmed: not on the inner corner (100, 200)…
+  expect(start[0]).toBeLessThan(105); // …but close to it
   expect(Math.hypot(end[0] - 180, end[1] - 200)).toBeLessThan(0.5); // ends on the outer corner
   expect(points[0][0]).toBeLessThan(start[0]); // the strip's inner end, before the band
   expect(points[32][0]).toBeGreaterThan(180); // and its outer end, past the corner
-  expect(band).toBeCloseTo(width * 0.94, 5); // trimmed 6%; flat: as long as on screen
+  expect(band).toBeCloseTo(width * 0.97, 5); // trimmed 3%; flat: as long as on screen
 });
 
 // Review, Dec 2026: the flare went on down the lid's last slope (38–51° into the corner) and hung like a feather.
@@ -140,6 +140,208 @@ test('strandsFrom: what its hairs miss of the photo is kept (a fan lying flat), 
   const mean = (p: number[][]) => p.reduce((t, q) => t + missed(q), 0) / p.length;
   expect(mean(fan)).toBeGreaterThan(0.4);
   expect(mean(hairs)).toBeLessThan(0.2);
+});
+
+// The owner's screenshot, 20 Dec 2026: the strip floated a lash line's thickness above the eye, lid showing between.
+// MediaPipe's lid points sit on top of the wearer's lash line; the strip goes on its lower edge, the eye opening.
+test('seatOf: the lash line goes down onto the eye opening, past the iris and its catchlight', () => {
+  const arc = (k: number) => Array.from({ length: 9 }, (_, i) => [100 + i * 10, 200 + k * Math.sin((i / 8) * Math.PI)]);
+  const [lid, lower, iris] = [arc(-12), arc(12), { center: [140, 196], radius: 9 }];
+  const lidY = (x: number) => 200 - 12 * Math.sin(((x - 100) / 80) * Math.PI);
+  // skin above the points, then their lash line, the white of the eye from 3–5 px below them (a soft edge), a dark iris
+  // with a catchlight in its top; the opening's true place: 4 px straight down
+  const luma = (x: number, y: number) => {
+    if (Math.hypot(x - 142, y - 195) < 1.5) return 0.95;
+    if (Math.hypot(x - 140, y - 196) < 9 && y > lidY(x)) return 0.15;
+    const d = y - lidY(x);
+    return d < -1 ? 0.55 : 0.1 + 0.75 * Math.min(1, Math.max(0, (d - 3) / 2));
+  };
+  const seat = seatOf(luma, lid, lower, iris)!;
+  expect(seat[0]).toBe(0); // the corners stay
+  expect(seat[8]).toBe(0);
+  const line = seated(lid, lower, seat, 1);
+  for (let j = 1; j < 8; j++) expect(Math.abs(line[j][1] - (lid[j][1] + 4))).toBeLessThan(0.8); // on the opening, iris or not
+  expect(seated(lid, lower, seat, 0)).toEqual(lid); // a shut eye: on its points
+  expect(seatOf(() => 0.5, lid, lower, iris)).toBeUndefined(); // nothing to find: no seat
+  // The dim test clip: the eye as dark as its lash line. Its noise steps won by turns and the outer tip swung ~30 px.
+  expect(seatOf((x, y) => 0.15 * luma(x, y), lid, lower, iris)).toBeUndefined();
+  // Near the corners the lids meet: no point goes over SEAT_GAP (0.6) of the way to the lower lid, either way.
+  for (const s of [0.14, -0.05]) {
+    const near = seated(lid, lower, [0, s, s, s, s, s, s, s, 0], 1);
+    for (let j = 1; j < 8; j++) expect(Math.hypot(near[j][0] - lid[j][0], near[j][1] - lid[j][1])).toBeLessThanOrEqual(0.6 * Math.hypot(lower[j][0] - lid[j][0], lower[j][1] - lid[j][1]) + 1e-9);
+  }
+});
+
+// Hooded eyes (Dec 2026): over the iris MediaPipe's points sat on the opening already, beside it 6% of the width above
+// it; the band went down 6% all along, into the iris and over its catchlight (the verifier's fel54, PRIMZEE: 187–207
+// catchlight px darkened, none before).
+test('seatOf: over the iris no further than the stations beside it, and never onto a catchlight', () => {
+  const arc = (k: number) => Array.from({ length: 9 }, (_, i) => [100 + i * 10, 200 + k * Math.sin((i / 8) * Math.PI)]);
+  const [lid, lower, iris] = [arc(-12), arc(12), { center: [140, 197], radius: 9 }];
+  const lidY = (x: number) => 200 - 12 * Math.sin(((x - 100) / 80) * Math.PI);
+  const opening = (x: number) => lidY(x) + (x < 140 ? 4 : 6) * Math.min(1, Math.abs(x - 140) / 10); // over the iris on the points
+  const eye = (catchlight: boolean) => (x: number, y: number) => {
+    if (catchlight && Math.hypot(x - 140, y - (lidY(140) + 2.5)) < 1.2) return 0.95;
+    if (Math.hypot(x - 140, y - 197) < 9 && y > opening(x)) return 0.15;
+    const d = y - lidY(x);
+    return d < -1 ? 0.55 : 0.1 + 0.75 * Math.min(1, Math.max(0, (y - opening(x) + 1) / 2)); // the opening: a soft edge
+  };
+  const [hooded, bare] = [seatOf(eye(true), lid, lower, iris)!, seatOf(eye(false), lid, lower, iris)!];
+  expect(bare[4]).toBe(Math.min(bare[3], bare[5])); // the smaller beside it (3.5 px down; the median of all six: 4.5)
+  expect(bare[4]).toBeLessThan([1, 2, 3, 5, 6, 7].map((j) => bare[j]).sort((a, b) => a - b)[3]);
+  expect(seated(lid, lower, hooded, 1)[4][1]).toBeLessThan(lidY(140) + 2.5 - 1.2); // and above the catchlight
+  // beside it, as found, but no deeper than 3% of the width a station from the catchlight's (no notch)
+  for (const j of [1, 2, 3, 5, 6, 7]) expect(hooded[j]).toBeCloseTo(Math.min(bare[j], hooded[4] + 0.03 * Math.abs(j - 4)), 9);
+  expect(hooded[5]).toBeLessThan(bare[5]);
+});
+
+// A turned head's far eye (the verifier, Dec 2026): its lid's normals lean in towards the iris, and down one beside it
+// the steepest step was a catchlight's, brighter than the shaded white: the band went 10–14% down over the eye.
+test('seatOf: beside the iris, a step into it (a catchlight) is not the opening', () => {
+  const arc = (k: number) => Array.from({ length: 9 }, (_, i) => [100 + i * 10, 200 + k * Math.sin((i / 8) * Math.PI)]);
+  const lidY = (x: number) => 200 - 12 * Math.sin(((x - 100) / 80) * Math.PI);
+  const luma = (x: number, y: number) => {
+    if (Math.hypot(x - 123.5, y - 198.8) < 1.6) return 0.95;
+    if (Math.hypot(x - 127, y - 198) < 5 && y > lidY(x) + 1) return 0.15;
+    const d = y - lidY(x);
+    return d < -1 ? 0.55 : 0.1 + 0.4 * Math.min(1, Math.max(0, (d - 3) / 2)); // a shaded white
+  };
+  const seat = seatOf(luma, arc(-12), arc(12), { center: [127, 198], radius: 5 })!;
+  expect(seat[2] * 80).toBeCloseTo(4, 6); // on the opening, as beside it (the catchlight, down the lean: 7)
+});
+
+// The verifier, Dec 2026: on moving faces each read (then twice a second) moved the seat by up to 4.5–6.3% of the eye's
+// width from one frame to the next: a visible pop. And read to read the opening moves with the face: the median of the
+// last reads is worn, so a stray one changes nothing, of those read facing the way the head faces now.
+test('holdSeat: a new seat is glided to, never jumped to; a small change or a stray read is ignored', () => {
+  const at = (v: number) => [0, v, v, v, v, v, v, v, 0], ahead = [0, 0, 1];
+  const seat = holdSeat();
+  expect(seat.at(at(0.03), 1 / 30, ahead)).toEqual(at(0.03)); // a new face: on the guess (or the other eye's) at once
+  seat.read(at(0.06), ahead);
+  let [worn, frames] = [at(0.03), 0];
+  while (worn[4] < 0.06 - 1e-9) {
+    const next = seat.at(at(0.03), 1 / 30, ahead);
+    expect(next[4] - worn[4]).toBeLessThanOrEqual(0.1 / 30 + 1e-9); // a third of a percent of the width a frame at 30 fps
+    [worn, frames] = [next, frames + 1];
+  }
+  expect(frames).toBe(9); // 3% in 0.3 s
+  seat.read(at(0.07), ahead); // within 1.5% of where it goes: ignored, and counted calm
+  expect([seat.calm, seat.at(at(0), 1 / 30, ahead)[4]]).toEqual([1, 0.06]);
+  seat.read(undefined, ahead); // nothing found: nothing to change
+  expect(seat.calm).toBe(2);
+  seat.read(at(-0.05), ahead); // a stray read: the median of the three is where it goes still
+  expect([seat.calm, seat.goal![4]]).toEqual([3, 0.06]);
+  for (let i = 0; i < 3; i++) seat.read(at(0.1), ahead); // the opening has moved: once most of the last five say so
+  expect([seat.calm, seat.goal![4]]).toEqual([0, 0.1]);
+  expect(seat.at(at(0), 5, ahead)[4]).toBeCloseTo(0.07, 9); // a long pause between frames moves it 1% at most
+  // turned 17°, the near eye's opening reads nearer its points: that's where it goes facing that way, and back again
+  const aside = [Math.sin(0.3), 0, Math.cos(0.3)], posed = holdSeat();
+  posed.read(at(0.04), ahead);
+  posed.read(at(0.01), aside);
+  expect(posed.goal![4]).toBe(0.01);
+  posed.at(at(0), 1 / 30, ahead);
+  expect(posed.goal![4]).toBe(0.04);
+});
+
+// The verifier, Dec 2026: a tilted head's inner corner, its white in shadow, took a step 4–6% of the width below the
+// opening, which there sits on the points: the band dipped into the white with a corner in it.
+test('seatOf: by the corners no deeper than the nearest found towards the middle', () => {
+  const arc = (k: number) => Array.from({ length: 9 }, (_, i) => [100 + i * 10, 200 + k * Math.sin((i / 8) * Math.PI)]);
+  const lidY = (x: number) => 200 - 12 * Math.sin(((x - 100) / 80) * Math.PI);
+  const luma = (x: number, y: number) => { // the white 1.5 px under the points, by the inner corner 4.5 (3.75% deeper)
+    const d = y - lidY(x) - (x < 125 ? 4.5 : 1.5);
+    return y < lidY(x) - 1 ? 0.55 : 0.1 + 0.75 * Math.min(1, Math.max(0, (d + 1) / 2));
+  };
+  const seat = seatOf(luma, arc(-12), arc(12), { center: [300, 300], radius: 5 })!;
+  expect(seat[3] * 80).toBeCloseTo(1.5, 0);
+  for (const j of [1, 2]) expect(seat[j]).toBeLessThanOrEqual(seat[3]); // found 4.5 px down, kept (within 4% of the rest)
+});
+
+// The verifier's deep-set face (Dec 2026): the socket's shadow meeting the lid's skin above the points was the steepest
+// step, and the strip went up onto the lid, further from the eye than unseated.
+test('seatOf: never above the points', () => {
+  const arc = (k: number) => Array.from({ length: 9 }, (_, i) => [100 + i * 10, 200 + k * Math.sin((i / 8) * Math.PI)]);
+  const lidY = (x: number) => 200 - 12 * Math.sin(((x - 100) / 80) * Math.PI);
+  const luma = (x: number, y: number) => (y < lidY(x) - 3 ? 0.1 : y < lidY(x) ? 0.5 : 0.12); // shadow, lid, a dark eye
+  expect(seatOf(luma, arc(-12), arc(12), { center: [140, 197], radius: 9 })).toBeUndefined();
+});
+
+// The verifier, Dec 2026: a dim eye with no step of its own wore the other eye's seat over its iris too, down over its
+// catchlight (38 of 38 catchlight px darkened; 4 on the points).
+test('seatOf: an eye with no step of its own takes the guess beside its iris, never down onto its catchlight', () => {
+  const arc = (k: number) => Array.from({ length: 9 }, (_, i) => [100 + i * 10, 200 + k * Math.sin((i / 8) * Math.PI)]);
+  const [lid, lower, iris] = [arc(-12), arc(12), { center: [140, 197], radius: 9 }];
+  const lidY = (x: number) => 200 - 12 * Math.sin(((x - 100) / 80) * Math.PI);
+  const luma = (x: number, y: number) => (Math.hypot(x - 140, y - (lidY(140) + 2.5)) < 1.2 ? 0.95 : y < lidY(x) - 1 ? 0.55 : 0.05);
+  const guess = [0, 0.06, 0.06, 0.06, 0.06, 0.06, 0.06, 0.06, 0];
+  expect(seatOf(luma, lid, lower, iris)).toBeUndefined();
+  const seat = seatOf(luma, lid, lower, iris, guess)!;
+  for (const j of [1, 2, 6, 7]) expect(seat[j]).toBe(0.06);
+  expect(seated(lid, lower, seat, 1)[4][1]).toBeLessThan(lidY(140) + 2.5 - 1.2); // above the catchlight
+});
+
+// The third review (Dec 2026): with two steps found, the deeper was the median, and one deep step decided the whole lid:
+// a deep-set eye found 3% and 11% of its width under its points, and the band's inner end went 11% down across the white.
+test('seatOf: few steps found, the shallower decides', () => {
+  const arc = (k: number) => Array.from({ length: 9 }, (_, i) => [100 + i * 10, 200 + k * Math.sin((i / 8) * Math.PI)]);
+  const lidY = (x: number) => 200 - 12 * Math.sin(((x - 100) / 80) * Math.PI);
+  const white = (x: number, x0: number, from: number, d: number) => (Math.abs(x - x0) < 5 && d > from ? 0.6 : 0);
+  // the white shows under two points only, 2.4 px (3%) under one, 8.8 px (11%) under the other; a dark eye elsewhere
+  const luma = (x: number, y: number) => (y < lidY(x) - 1 ? 0.55 : Math.max(0.1, white(x, 120, 2.4, y - lidY(x)), white(x, 160, 8.8, y - lidY(x))));
+  const seat = seatOf(luma, arc(-12), arc(12), { center: [140, 197], radius: 9 })!;
+  expect(seat[2] * 80).toBeCloseTo(3, 0);
+  for (const s of seat) expect(s).toBeLessThanOrEqual(seat[2] + 0.03); // SEAT_BEND
+});
+
+// The third review (Dec 2026), a face in thick-rimmed glasses: a lens's reflection beside the iris gave a step 7.6% of
+// the eye's width below the opening; with the lid's shadow in the white under another point (8%), two deep steps of
+// three outvoted the one on the opening (3%), and the band went over the iris's top.
+test('seatOf: three steps found, the shallowest decides (glare on glasses)', () => {
+  const arc = (k: number) => Array.from({ length: 9 }, (_, i) => [100 + i * 10, 200 + k * Math.sin((i / 8) * Math.PI)]);
+  const lidY = (x: number) => 200 - 12 * Math.sin(((x - 100) / 80) * Math.PI);
+  const white = (x: number, x0: number, from: number, d: number, v: number) => (Math.abs(x - x0) < 5 && d > from ? v : 0);
+  const luma = (x: number, y: number) => {
+    const d = y - lidY(x);
+    return y < lidY(x) - 1 ? 0.55 : Math.max(0.1, white(x, 110, 2.4, d, 0.4), white(x, 120, 6.4, d, 0.45), white(x, 160, 6, d, 0.95));
+  };
+  const seat = seatOf(luma, arc(-12), arc(12), { center: [140, 197], radius: 9 })!;
+  expect(seat[1] * 80).toBeCloseTo(3, 0);
+  for (const s of seat) expect(s).toBeLessThanOrEqual(seat[1] + 0.03); // over the iris and all along: no deeper than SEAT_BEND below it
+});
+
+// The third verifier (Dec 2026): with four or more found the lower median decides, so one shallow stray (here 0.6%)
+// doesn't lift the band off an opening three stations agree on (8%).
+test('seatOf: four steps found, the lower median decides', () => {
+  const arc = (k: number) => Array.from({ length: 9 }, (_, i) => [100 + i * 10, 200 + k * Math.sin((i / 8) * Math.PI)]);
+  const lidY = (x: number) => 200 - 12 * Math.sin(((x - 100) / 80) * Math.PI);
+  const white = (x: number, x0: number, from: number, d: number) => (Math.abs(x - x0) < 5 && d > from ? 0.6 : 0);
+  const luma = (x: number, y: number) => {
+    const d = y - lidY(x);
+    return y < lidY(x) - 1 ? 0.55 : Math.max(0.1, white(x, 110, 0.5, d), white(x, 120, 6.4, d), white(x, 160, 6.4, d), white(x, 170, 6.4, d));
+  };
+  const seat = seatOf(luma, arc(-12), arc(12), { center: [140, 197], radius: 9 })!;
+  for (const j of [1, 2, 3, 5, 6, 7]) expect(seat[j] * 80).toBeGreaterThan(5);
+});
+
+// The verifier, Dec 2026: the far-eye fade followed the head's pose at once, and a pose that jumped (a frame the tracker
+// got wrong, a cut in the clip) moved the line 4–7% of the eye's width in one frame.
+// The second verifier, Dec 2026: the far-eye fade was worn as read, and a pose that jumped (a frame the tracker got
+// wrong, a cut) swung it 0 ↔ 1 in one frame: the line moved 4–7% of the eye's width.
+test('fadeTo: with the seat gliding in the same frame, one update moves the line 1.5% of the width at most', () => {
+  const at = (v: number) => [0, v, v, v, v, v, v, v, 0], ahead = [0, 0, 1];
+  for (const dt of [1 / 30, 0.1, 2])
+    for (const [from, goal] of [[0.03, 0.06], [0.06, 0]]) { // the seat gliding deeper, or shallower, as the head turns away and back
+      const seat = holdSeat();
+      let [worn, near, frames] = [seat.at(at(from), dt, ahead), 1, 0];
+      seat.read(at(goal), ahead);
+      for (const to of [0, 1])
+        for (frames = 0; near !== to; frames++) {
+          const s = seat.at(at(from), dt, ahead), n = fadeTo(near, to, Math.max(1e-3, ...s), dt);
+          expect(Math.max(...s.map((v, j) => Math.abs(v * n - worn[j] * near)))).toBeLessThanOrEqual(0.015 + 1e-12);
+          [worn, near] = [s, Math.abs(n - to) < 1e-9 ? to : n];
+        }
+      if (dt === 1 / 30 && goal) expect(frames).toBe(18); // seated again at 0.1 of the width a second: 0.6 s
+    }
 });
 
 test('halfPlane: positive on the side kept, by its distance in px', () => {

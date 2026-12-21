@@ -19,6 +19,11 @@ export const LIDS = [
   [133, 173, 157, 158, 159, 160, 161, 246, 33],
   [362, 398, 384, 385, 386, 387, 388, 466, 263],
 ];
+/** The lower lid under each of those points (the corners shared): how far down the eye opening can lie. */
+const LOWER = [
+  [133, 155, 154, 153, 145, 144, 163, 7, 33],
+  [362, 382, 381, 380, 374, 373, 390, 249, 263],
+];
 /** The face's outline beside each eye, top to bottom (MediaPipe's face oval): a turned head's far eye goes behind it. */
 const EDGES = [
   [21, 162, 127, 234, 93, 132],
@@ -27,7 +32,9 @@ const EDGES = [
 /** The strip texture's ends past its band, as shares of the band (tools/import-lashes.mjs STRIP). */
 export const STRIP = { inner: 0.15, outer: 0.45 };
 // Calibration knobs, by eye against the styles' close-ups and portraits:
-const TRIM = 0.06; // the strip starts this share of the lid from the inner corner, trimmed as a lash artist does
+// The strip starts this share of the lid from the inner corner, trimmed as a lash artist does. 0.06 (~1.8 mm) and the
+// texture's sparse inner hairs left the corner bare (the owner's screenshot, Dec 2026); a strip lies nearer.
+const TRIM = 0.03;
 // Each hair curls: it leaves the lid up and forward, as the eyeball's surface faces there, and bends up towards its tip
 // (degrees above straight ahead, at the root and at the tip, eye open; J curl is the flattest). Roots at 0–10° pointed
 // at the camera: from the front, hairs showed at a third of the height the styles' close-ups have.
@@ -60,6 +67,53 @@ const HIDING_DEG = 8; // an eye turned away further than this goes behind the no
 // tests/dim.spec.ts (stillness).
 export const LID_STEADY = 0.05;
 const SNAP = 5;
+// The strip is glued on the lid's edge, the eye opening. MediaPipe's upper-lid points run along the top of the wearer's
+// own lash line instead, 3–10% of the eye's width above the opening on real faces (Dec 2026: 8 faces, photo and live):
+// the strip floated above the eye with lid showing under it (the owner's screenshot, 20 Dec 2026). So each lid point
+// is moved down its normal onto the opening: the steepest dark → bright step (the lash line → the white of the eye),
+// searched from it to SEAT of the eye's width below it, and no further than SEAT_GAP of the way to the lower lid
+// (towards the corners the lids meet: a full shift there bent the line's end up or down by ±40°). Never above it: on
+// deep-set eyes and at the inner corner of a turned head the step found there was the socket's shadow or the crease
+// meeting the lid's skin, and the strip floated higher than on the points (Dec 2026).
+const SEAT = 0.14;
+const SEAT_GAP = 0.6;
+// The opening is a smooth curve that only rises to the corners: the two stations at the inner corner and the one at the
+// outer lie no deeper than the nearest one found towards the middle, and no station deeper than a neighbour by over
+// SEAT_BEND of the width. A tilted head's inner corner, its white in shadow, took a step 4–6% below the opening with a
+// corner in the line; kohl beside an iris tucked under the lid, a step 7% down beside a catchlight 0: a notch (Dec 2026).
+const SEAT_BEND = 0.03;
+const SEAT_RISE = 0.06; // the least step in luma (0–1) over ±SEAT_H of the width: blur, glare or a shut eye show none
+const SEAT_H = 0.012;
+// The white of the eye must show under the step (luma 0–1): 0.15–0.85 on 16 test pictures, 0.05–0.15 on the dim test
+// clip (tests/fixtures/dim.mjpeg), whose eye is as dark as its lash line. There noise steps 4% above or 7% below won
+// by turns, read to read, and the outer hair's tip swung ~30 px (?stats lashes 12–16 px, was 0.2–0.5).
+const SEAT_WHITE = 0.18;
+const SEAT_GUESS = 0.03; // no step on either eye: 3–7% measured (median per eye) on every face where one was found
+// A turned head's far eye (sine of the turn away, as the head's matrix reads it): its points sit on the opening
+// already, and the search found the iris's or a catchlight's step 10–14% below it (a 30° photo; 20–30° live).
+// Seated in full up to the first, not at all past the second. Live, the line follows that fade as it does a new seat
+// (SEAT_SPEED), but up off a turning-away eye by as much as SEAT_LIFT of the width a frame, the seat's glide included: a
+// pose that jumped (a frame the tracker got wrong, a cut) swung it 0 ↔ 1 in one frame and moved the line 4–7% of the width.
+const SEAT_AWAY_DEG = [8, 20];
+const SEAT_LIFT = 0.015;
+// Live, one eye's opening is read every SEAT_MS, by turns (a small cut of the picture each: 1–10 ms on a Mac), until
+// SEAT_CALM reads in a row have agreed with the seat it goes to: then not again until the head turns or nods
+// SEAT_TURN_DEG from where it was, or a face is seen again after SEAT_NEW_MS. A read differing from that seat by less
+// than SEAT_STILL (root mean square over the points, share of the width) is ignored; a larger one is glided to at
+// SEAT_SPEED (shares of the width a second: 3% in 0.3 s). Swapped at once, each read twice a second moved the line
+// by up to 4.5–6.3% of the width on moving faces: a visible pop; at 0.15 a glide still stepped 0.7 px a frame at rest.
+const SEAT_MS = 1000;
+const SEAT_CALM = 2;
+const SEAT_TURN_DEG = 8;
+const SEAT_STILL = 0.015;
+const SEAT_SPEED = 0.1;
+const SEAT_NEW_MS = 500;
+// Read to read, the opening under the points moves 1.5–5.6% of the width on a face that turns, nods and looks about (the
+// owner's clip: each read right for its own picture); chased, the strip lagged behind it, 4% into the eye one moment
+// and 9% above it the next. It goes to the median of the last SEAT_READS reads instead, which a stray read can't move,
+// of those read facing within SEAT_TURN_DEG of the way the head faces: a turned head's near eye reads ~1% where facing
+// the camera it reads 3–4.5% (turn.mjpeg), and the median of all left the frontal eye 4.5–5.9% of the width above it.
+const SEAT_READS = 5;
 // A curled strip photographed lying flat shows its hairs shorter than they are (they curl up out of the picture):
 // lengths in proportion to the band are this much longer. By eye, against the styles' close-ups.
 const CURLED = 1.3;
@@ -97,6 +151,130 @@ export function holdStill(snap = SNAP) {
   };
 }
 
+/** Upper-lid point j's normal towards the eye (unit, px). */
+const downAt = (lid: number[][], lower: number[][], j: number) => {
+  const [a, b] = [lid[Math.max(0, j - 1)], lid[Math.min(lid.length - 1, j + 1)]], t = [b[0] - a[0], b[1] - a[1]];
+  const l = Math.hypot(t[0], t[1]) || 1, n = [-t[1] / l, t[0] / l];
+  return n[0] * (lower[j][0] - lid[j][0]) + n[1] * (lower[j][1] - lid[j][1]) < 0 ? [-n[0], -n[1]] : n;
+};
+/** How far upper-lid point j may move either way, px. */
+const reach = (lid: number[][], lower: number[][], j: number, width: number) =>
+  Math.min(SEAT * width, SEAT_GAP * Math.hypot(lower[j][0] - lid[j][0], lower[j][1] - lid[j][1]));
+
+/**
+ * Where the eye opening lies under each upper-lid point (inner → outer corner), as a share of the eye's width down
+ * the lid's normal (− up), from the picture (luma(x, y): 0–1 at video px): the steepest dark → bright step there, with
+ * the white of the eye under it and neither side in the iris (centre and radius, px: its edge, or a catchlight, is no
+ * lid's).
+ * Over the iris (a dark one shows no step), where none is found, and over 4% of the width off the shallowest found (three
+ * or fewer) or their lower median: the smaller of the nearest found on either side, and over the iris never down onto a
+ * catchlight. Smoothed as SEAT_BEND says; the corners: 0. No step anywhere: `guess` beside the iris, the same rules over
+ * it (undefined without one).
+ */
+export function seatOf(luma: (x: number, y: number) => number, lid: number[][], lower: number[][], iris: { center: number[]; radius: number }, guess?: number[]) {
+  const n = lid.length, [a, b] = [lid[0], lid[n - 1]], width = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  const h = Math.max(1, SEAT_H * width), [c, r] = [iris.center, iris.radius];
+  const over = (p: number[]) => Math.abs((p[0] - c[0]) * (b[0] - a[0]) + (p[1] - c[1]) * (b[1] - a[1])) / width < 1.05 * r;
+  const inIris = (p: number[], d: number[], s: number) => Math.hypot(p[0] + d[0] * s - c[0], p[1] + d[1] * s - c[1]) < r;
+  const at = (p: number[], d: number[], s: number) => luma(p[0] + d[0] * s, p[1] + d[1] * s);
+  const stepAt = (p: number[], d: number[], s: number) => at(p, d, s + h) - at(p, d, s - h) >= SEAT_RISE && at(p, d, s + 2 * h) >= SEAT_WHITE;
+  let white = 0; // the brightest white of the eye found: a pixel in the iris as bright is a reflection (a catchlight)
+  const seat = lid.map((p, j) => {
+    if (!j || j === n - 1 || over(p)) return NaN;
+    const d = downAt(lid, lower, j), to = reach(lid, lower, j, width);
+    let [best, edge, lit] = [SEAT_RISE, NaN, 0];
+    for (let s = 0; s <= to; s += 0.5) {
+      const rise = at(p, d, s + h) - at(p, d, s - h);
+      if (rise >= best && stepAt(p, d, s) && !inIris(p, d, s - h) && !inIris(p, d, s + 2 * h)) [best, edge, lit] = [rise, s / width, at(p, d, s + 2 * h)];
+    }
+    white = Math.max(white, lit);
+    return edge;
+  });
+  // A dim or blurred eye borrowing the other's seat (or a guess) took it over its iris too, onto its catchlight (a dim
+  // face with glasses, Dec 2026: 38 of 38 catchlight px darkened, 4 on the points).
+  if (guess && !seat.some(Number.isFinite)) lid.forEach((p, j) => j && j < n - 1 && !over(p) && (seat[j] = guess[j]));
+  const found = seat.filter(Number.isFinite).sort((x, y) => x - y);
+  if (!found.length) return undefined;
+  // Few steps found, the shallowest decides (the third review, Dec 2026): off the median by 4%, one deep step decided the
+  // lid. Two found on a deep-set eye, 3% and 11%: the median was the deeper, the band's inner end 11% down across the
+  // white. Three under thick frames, 3%, the lid's shadow in the white 8% and a lens's glare 7.6% beside the iris: the
+  // band covered the iris's top (no brightness tells that glare from a white: WebKit reads it 0.81, Chrome 0.93, and
+  // a bright eye's white reads 0.98).
+  // ponytail: thin evidence biased shallow; a deep opening found at three points or fewer shows lid, as before the strip
+  // was seated (a frame of the owner's clip, 8.1% → 1.7), and one station more or less switches the rule, the seat moving
+  // up to ~7% (glided). Pooling the stations of the last SEAT_READS reads before choosing is the upgrade.
+  const kept = seat.map((s) => (Math.abs(s - found[found.length > 3 ? (found.length - 1) >> 1 : 0]) <= 0.04 ? s : NaN));
+  // Hooded eyes (Dec 2026): over the iris the points sat on the opening already, beside it 6% above it; the median
+  // took the band 6% into the iris, over its catchlights.
+  const out = kept.map((s, j) => {
+    if (!j || j === n - 1) return 0;
+    if (Number.isFinite(s)) return s;
+    const near = [kept.slice(0, j).reverse().find(Number.isFinite), kept.slice(j + 1).find(Number.isFinite)];
+    let fill = Math.min(...near.filter((v) => v !== undefined));
+    if (!over(lid[j])) return fill;
+    // the topmost step into a catchlight under this point, across the half way to its neighbours
+    const d = downAt(lid, lower, j), half = Math.min(Math.hypot(lid[j + 1][0] - lid[j][0], lid[j + 1][1] - lid[j][1]), Math.hypot(lid[j - 1][0] - lid[j][0], lid[j - 1][1] - lid[j][1])) / 2;
+    for (let u = -half; u <= half; u++) {
+      const p = [lid[j][0] - d[1] * u, lid[j][1] + d[0] * u];
+      for (let s = 0; s < fill * width; s += 0.5) if (inIris(p, d, s + 2 * h) && stepAt(p, d, s) && at(p, d, s + 2 * h) >= white) fill = Math.max(0, s - h) / width;
+    }
+    return fill;
+  });
+  const middle = (j: number, way: number) => { for (let i = j + way; i > 0 && i < n - 1; i += way) if (Number.isFinite(kept[i])) return kept[i]; return Infinity; };
+  [out[2], out[n - 2]] = [Math.min(out[2], middle(2, 1)), Math.min(out[n - 2], middle(n - 2, -1))];
+  out[1] = Math.min(out[1], out[2]);
+  for (let j = 2; j < n - 1; j++) out[j] = Math.min(out[j], out[j - 1] + SEAT_BEND);
+  for (let j = n - 3; j > 0; j--) out[j] = Math.min(out[j], out[j + 1] + SEAT_BEND);
+  return out;
+}
+
+/** A live eye's seat. Each read (seatOf) is kept with the head's forward axis (`way`) it was read at, the last
+ * SEAT_READS of them; the median, point by point, of those read within SEAT_TURN_DEG of the way the head faces now sets
+ * where it goes, unless within SEAT_STILL of it (a read that changes nothing, or an empty one, counts `calm`); what's
+ * worn (`at`, `dt` s since last) glides there at SEAT_SPEED, or starts on it (or `start`: the other eye's, a guess). */
+export function holdSeat() {
+  let goal: number[] | undefined, worn: number[] | undefined, calm = 0;
+  const reads: [number[], number[]][] = [];
+  const mid = (v: number[]) => (v.sort((a, b) => a - b), (v[(v.length - 1) >> 1] + v[v.length >> 1]) / 2);
+  const aim = (way: number[]) => {
+    const here = reads.filter(([, w]) => w.reduce((t, v, i) => t + v * way[i], 0) >= Math.cos(SEAT_TURN_DEG * rad)).map(([s]) => s);
+    const m = here.length ? here[0].map((_, j) => mid(here.map((r) => r[j]))) : undefined;
+    if (!m || (goal && Math.hypot(...m.map((v, j) => v - goal![j])) / Math.sqrt(m.length - 2) < SEAT_STILL)) return false;
+    goal = m;
+    return true;
+  };
+  return {
+    read(s: number[] | undefined, way: number[]) {
+      if (s && reads.push([s, way]) > SEAT_READS) reads.shift();
+      calm = s && aim(way) ? 0 : calm + 1;
+    },
+    at(start: number[], dt: number, way: number[]) {
+      aim(way);
+      const to = goal ?? start, most = SEAT_SPEED * Math.min(dt, 0.1);
+      return (worn = worn ? worn.map((v, j) => v + Math.min(most, Math.max(-most, to[j] - v))) : [...to]);
+    },
+    get goal() { return goal; },
+    get calm() { return calm; },
+  };
+}
+
+/** The far-eye fade (1 seated, 0 not) as worn live: towards `to`, moving the line (by `deep`, the deepest seat as a
+ * share of the width) as fast as a seat glides (SEAT_SPEED a second, `dt` s since the last) seating, faster lifting: with
+ * the seat's own glide in the same frame, SEAT_LIFT of the width at most either way. */
+export const fadeTo = (worn: number, to: number, deep: number, dt: number) => {
+  const glide = SEAT_SPEED * Math.min(dt, 0.1), most = SEAT_LIFT - glide;
+  return worn + Math.max(-most, Math.min(glide, most, (to - worn) * deep)) / deep;
+};
+
+/** The lid points moved down their normals by seat (shares of the eye's width, each within its reach) times `by`, z kept. */
+export const seated = (lid: number[][], lower: number[][], seat: number[], by: number) => {
+  const width = Math.hypot(lid[lid.length - 1][0] - lid[0][0], lid[lid.length - 1][1] - lid[0][1]);
+  return lid.map((p, j) => {
+    const r = reach(lid, lower, j, width), d = downAt(lid, lower, j), s = Math.min(r, Math.max(-r, seat[j] * width)) * by;
+    return [p[0] + d[0] * s, p[1] + d[1] * s, ...p.slice(2)];
+  });
+};
+
 /**
  * The lash line: the upper lid through its landmarks (px, a Catmull-Rom curve), as SEGMENTS + 1 evenly spaced points
  * spanning the strip, its band from the trimmed inner end to the outer corner, its ends past them along the lid's end
@@ -121,14 +299,15 @@ export function lashLine(lid: number[][], segments = SEGMENTS) {
   const L = s[s.length - 1], band = L * (1 - TRIM);
   // Past the outer corner the strip's flare goes on outwards along the eye (corner to corner), turned up by OUTER_UP_DEG:
   // the lid itself dives into the corner (38–51° down on the test faces), and flares hung down along it like a feather.
-  // It bends from the lid's way into that one over the first steps.
+  // It follows the lid's way for its first 2 steps (7.5% of the band), then bends into that one over 4: the eye's dark
+  // corner runs on ~8 px past landmark 33 (by eye, two faces), and a wing turning up at once left it bare under it.
   const [first, end, before] = [fine[0], fine[fine.length - 1], fine[fine.length - 2]];
   const axis = Math.atan2(end[1] - first[1], end[0] - first[0]), up = OUTER_UP_DEG * (Math.PI / 180);
   const out = Math.sin(axis - up) < Math.sin(axis + up) ? axis - up : axis + up; // screen y is down: the one higher up
   let a = Math.atan2(end[1] - before[1], end[0] - before[0]);
   const turn = Math.atan2(Math.sin(out - a), Math.cos(out - a)) / 4, step = (STRIP.outer * band) / 12;
   for (let k = 0, [x, y] = end; k < 12; k++) {
-    if (k < 4) a += turn;
+    if (k >= 2 && k < 6) a += turn;
     [x, y] = [x + Math.cos(a) * step, y + Math.sin(a) * step];
     fine.push([x, y]);
     s.push(s[s.length - 1] + step);
@@ -262,8 +441,11 @@ const picture = /* glsl */ `
   uniform vec3 uNose, uEdge; // the far eye: px with dot(uNose, (px, 1)) < 0 are behind the nose, the same with uEdge
                              // behind the face's far edge; else (0, 0, 1)
   uniform float uOpacity;
+  // At full size (it's only ever drawn larger): the ribbon reads it after a branch, where a pixel's mip level is
+  // undefined, and past the outer corner the GPU took a blurred one, the whole picture's grey: glare read there (behind)
+  // lifted the band into pale dots along the lid (the owner's screenshot, Dec 2026).
   vec3 picture(vec2 px) {
-    vec4 t = texture2D(uVideo, vec2(px.x / uVideoPx.x, 1.0 - px.y / uVideoPx.y));
+    vec4 t = textureLod(uVideo, vec2(px.x / uVideoPx.x, 1.0 - px.y / uVideoPx.y), 0.0);
     return uRaw ? t.rgb : sRGBTransferOETF(t).rgb;
   }
   float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
@@ -299,6 +481,13 @@ const picture = /* glsl */ `
       if (luma(p) < l) (l = luma(p), g = p);
     }
     return c + g * (max(0.0, min(m, l) - ${f(GLARE_BLACK)}) / max(l, 1e-4)) * (1.0 - c);
+  }
+  // Glued on the wearer's own lash line (from the lash line up uRoots px: the seat), the strip is never lighter than
+  // it: band, roots and line read as one dark line along the eye. Drawn as is, PRIMZEE's grey band and roots (0.15–0.2)
+  // lit a 0.05 line grey.
+  uniform float uRoots;
+  vec3 rooted(vec3 c, vec2 px, vec2 root) {
+    return mix(min(c, picture(px)), c, smoothstep(uRoots, uRoots + 1.0, dot(px - root, uUp.xy)));
   }`;
 
 // Under the hairs, along the lash line: the lashes' shadow on the eye below it (strip.y < 0: −1 at its edge); above
@@ -352,7 +541,7 @@ const ribbonFragment = /* glsl */ `
       (1.0 - smoothstep(0.7 * uOwnV, uOwnV, vStrip.y));
     missed.a = ink(missed.a);
     float a = 1.0 - (1.0 - own) * (1.0 - missed.a);
-    gl_FragColor = vec4((behind(missed.rgb * lit(), vRoot) * missed.a + fill * own * (1.0 - missed.a)) / max(a, 1e-4), a * seen(vPx));
+    gl_FragColor = vec4(rooted((behind(missed.rgb * lit(), vRoot) * missed.a + fill * own * (1.0 - missed.a)) / max(a, 1e-4), vPx, vRoot), a * seen(vPx));
   }`;
 
 // A hair from the photo (strandsFrom) on the face: its point (u, v) is the lash line's point u, plus v of the hair's
@@ -414,7 +603,7 @@ const strandFragment = /* glsl */ `
       d += abs(luma(picture(s + vec2(1.0, 0.0))) - c) + abs(luma(picture(s + vec2(0.0, 1.0))) - c);
     }
     float noise = fract(sin(dot(floor(vPx) + uSeed, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-    gl_FragColor = vec4(behind(vRgb * lit(), vRoot) + 2.0 * min(0.06, uGrain * d / 6.0) * noise, ink(cover) * seen(vPx));
+    gl_FragColor = vec4(rooted(behind(vRgb * lit(), vRoot) + 2.0 * min(0.06, uGrain * d / 6.0) * noise, vPx, vRoot), ink(cover) * seen(vPx));
   }`;
 
 /** A strip photo's hairs (strandsFrom), traced by a worker (trace.worker.ts): the live picture goes on meanwhile. Here
@@ -474,6 +663,7 @@ export function createLashes(scene: THREE.Scene, anisotropy = 1) {
       uLensScale: { value: 1 },
       uPupil: { value: new THREE.Vector3() },
       uUp: { value: new THREE.Vector3() },
+      uRoots: { value: 0 },
     };
     const geo = new THREE.BufferGeometry(); // column by column, each from the shadow's edge to the tips
     geo.setAttribute('px', new THREE.BufferAttribute(new Float32Array(cols * R * 2), 2));
@@ -521,6 +711,31 @@ export function createLashes(scene: THREE.Scene, anisotropy = 1) {
   const steady = LIDS.map((lid) => lid.map(() => holdStill()));
   const steadyLine = EYES.map(() => Array.from({ length: cols }, () => holdStill(Infinity))); // and again as drawn
   const steadyHair = EYES.map(() => holdStill());
+  // Each eye's seat (seatOf), read from the picture: a still's every time it's drawn; live as SEAT_MS says, while the
+  // eye is open (a blink has no opening to find) and seated (not a far eye), worn through blinks (holdSeat).
+  const seats = EYES.map(() => holdSeat()), turned: number[][] = [[], []]; // and the head's forward at the last read
+  const wants = [false, false], wornAt = [0, 0], nearAt = [NaN, NaN]; // and the far-eye fade as worn
+  let [seatAt, lastRead, seenAt] = [-Infinity, -1, -Infinity]; // when the last read was, and whose; the face last seen
+  const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+  const seatIn = (img: CanvasImageSource, lid: number[][], lower: number[][], iris: { center: number[]; radius: number }, w: number, h: number, guess: number[]) => {
+    const width = Math.hypot(lid[8][0] - lid[0][0], lid[8][1] - lid[0][1]), all = [...lid, ...lower];
+    const x0 = Math.max(0, Math.floor(Math.min(...all.map((p) => p[0])) - 0.1 * width));
+    const y0 = Math.max(0, Math.floor(Math.min(...all.map((p) => p[1])) - 0.1 * width));
+    const [cw, ch] = [Math.min(w, Math.ceil(Math.max(...all.map((p) => p[0])) + 0.1 * width)) - x0, Math.min(h, Math.ceil(Math.max(...all.map((p) => p[1])))) - y0];
+    if (cw < 4 || ch < 4) return undefined;
+    if (probe.canvas.width < cw || probe.canvas.height < ch) [probe.canvas.width, probe.canvas.height] = [Math.max(cw, probe.canvas.width), Math.max(ch, probe.canvas.height)];
+    probe.drawImage(img, x0, y0, cw, ch, 0, 0, cw, ch);
+    const d = probe.getImageData(0, 0, cw, ch).data;
+    const at = (x: number, y: number) => {
+      const i = 4 * (Math.min(ch - 1, Math.max(0, y)) * cw + Math.min(cw - 1, Math.max(0, x)));
+      return (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) / 255;
+    };
+    const luma = (x: number, y: number) => { // bilinear, pixel centres at + 0.5
+      const [u, v] = [x - x0 - 0.5, y - y0 - 0.5], [i, j] = [Math.floor(u), Math.floor(v)], [fx, fy] = [u - i, v - j];
+      return (at(i, j) * (1 - fx) + at(i + 1, j) * fx) * (1 - fy) + (at(i, j + 1) * (1 - fx) + at(i + 1, j + 1) * fx) * fy;
+    };
+    return seatOf(luma, lid, lower, iris, guess);
+  };
   const traced = new Map<string, Promise<Strands>>(); // each style's hairs, traced once
   let look: LashLook | undefined;
   let shown = true;
@@ -534,6 +749,11 @@ export function createLashes(scene: THREE.Scene, anisotropy = 1) {
   function update(points: P[] | undefined, head: ArrayLike<number>, video: THREE.Texture, w: number, h: number, live: boolean) {
     last = [points, head, video, w, h, live];
     frame = (frame + 1) % 97;
+    // A face seen again after SEAT_NEW_MS learns its own seat. One lost for a frame or two (the tracker drops one now
+    // and then) keeps it: started again on the guess, the line came back up to 5% of the eye's width off.
+    const now = performance.now();
+    if (points && now - seenAt > SEAT_NEW_MS) [seats[0], seats[1], turned[0], turned[1], seatAt, nearAt[0], nearAt[1]] = [holdSeat(), holdSeat(), [], [], -Infinity, NaN, NaN];
+    if (points) seenAt = now;
     eyes.forEach(({ ribbon, hairs, shared, ru, su }, k) => {
       ribbon.visible = hairs.visible = false;
       drawn[k] = 0;
@@ -544,10 +764,8 @@ export function createLashes(scene: THREE.Scene, anisotropy = 1) {
         const p = [points[i].x * w, points[i].y * h];
         return [...(live ? steady[k][j](p, dead) : p), (points[i].z ?? 0) * w];
       });
-      const line = lashLine(lid);
-      if (live) line.points = line.points.map((p, i) => steadyLine[k][i](p, dead));
       const [inner, outer] = [lid[0], lid[lid.length - 1]];
-      if (line.width < 10) return; // too small to see
+      if (Math.hypot(outer[0] - inner[0], outer[1] - inner[1]) < 10) return; // too small to see
       // Which way the eye's outer corner lies along the head's x, and whether this eye is turned away from the camera.
       const X = [head[0], head[1], head[2]], lx = Math.hypot(...X) || 1;
       const side = Math.sign((outer[0] - inner[0]) * X[0] - (outer[1] - inner[1]) * X[1]) || 1;
@@ -556,6 +774,29 @@ export function createLashes(scene: THREE.Scene, anisotropy = 1) {
       if (facing <= 0) return;
       wide[k] = live ? Math.max(iris.open, wide[k] * 0.999) : iris.open;
       const open = ownOpen(iris.open, wide[k]);
+      // Seated on the eye opening; as the lid shuts its edge meets the lower lid's, where the points already are.
+      const lower = LOWER[k].map((i) => [points[i].x * w, points[i].y * h]);
+      const guess = seats[1 - k].goal ?? lid.map((_, j) => (j && j < lid.length - 1 ? SEAT_GUESS : 0));
+      const read = () => seatIn(video.image as CanvasImageSource, lid, lower, { center: iris.center, radius: iris.radii[1] }, w, h, guess);
+      const near = 1 - smooth(Math.sin(SEAT_AWAY_DEG[0] * rad), Math.sin(SEAT_AWAY_DEG[1] * rad), away);
+      const forward = [head[8], head[9], head[10]].map((v, _, Z) => v / (Math.hypot(...Z) || 1));
+      if (!live) {
+        seats[k] = holdSeat();
+        if (open >= CLOSING[1] && near > 0) seats[k].read(read(), forward);
+      } else {
+        const turn = forward.reduce((t, v, i) => t + v * (turned[k][i] ?? 0), 0) < Math.cos(SEAT_TURN_DEG * rad);
+        wants[k] = open >= CLOSING[1] && near > 0 && (seats[k].calm < SEAT_CALM || turn);
+        if (wants[k] && now - seatAt >= SEAT_MS && (lastRead !== k || !wants[1 - k])) {
+          seats[k].read(read(), forward);
+          [seatAt, lastRead, turned[k]] = [now, k, forward];
+        }
+      }
+      const dt = live ? (now - wornAt[k]) / 1000 : 0, seat = seats[k].at(guess, dt, forward), deep = Math.max(1e-3, ...seat);
+      wornAt[k] = now;
+      nearAt[k] = live && nearAt[k] >= 0 ? fadeTo(nearAt[k], near, deep, dt) : near;
+      const by = smooth(CLOSING[0], CLOSING[1], open) * nearAt[k], line = lashLine(seated(lid, lower, seat, by));
+      shared.uRoots.value = Math.max(0, ...seat) * Math.hypot(outer[0] - inner[0], outer[1] - inner[1]) * by;
+      if (live) line.points = line.points.map((p, i) => steadyLine[k][i](p, dead));
       // A hair's length, the head's axes, its lift and curl, held together, each as far as it moves the tips (px).
       const raw = hairPx(look, line.band, iris.radii[1]);
       const held = [raw, ...axes(head).flat(), ...liftOf(open, look.curl)].map((v, i) => (i ? v * raw : v));
@@ -584,9 +825,11 @@ export function createLashes(scene: THREE.Scene, anisotropy = 1) {
       shared.uOpacity.value = facing;
       shared.uPupil.value.set(...(iris.center as [number, number]), iris.open > 0.1 ? 0.25 * iris.radii[0] : 0);
       shared.uUp.value.set(up[0] / upLen, up[1] / upLen, Math.max(1, 0.02 * line.width));
-      // The lid's skin, above the lash line: inner, middle and outer.
+      // The lid's skin, above the lash line: inner, middle and outer. Above its points, not the seat: as far above the
+      // seat, on a dim face with glasses it was a lens's highlight, and the strip came out grey and speckled.
+      const skin = lashLine(lid).points;
       [0.25, 0.5, 0.75].forEach((f, j) => {
-        const [x, y] = line.points[Math.round(f * SEGMENTS)];
+        const [x, y] = skin[Math.round(f * SEGMENTS)];
         shared.uSkin.value[j].set(x + (up[0] / upLen) * 0.4 * line.width, y + (up[1] / upLen) * 0.4 * line.width);
       });
       // The far eye goes behind the nose, whose edge is its ridge (the landmarks between the eyes and down the bridge),
