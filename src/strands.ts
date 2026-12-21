@@ -176,13 +176,20 @@ export function strandsFrom(rgba: ArrayLike<number>, w: number, h: number, seed 
   }
   const [Ab, Sb, Eb] = [A, keep.map((k) => 1 - k), keep.map((k, i) => k * A[i])].map((g) => blur(blur(g, MISSED, MISSED), MISSED, MISSED));
   // RGBA, rows from the band up as the strip's texture coordinates run. Its colour the photo's where it has hair (not
-  // its see-through pixels' colour: white, specks along the band's edge), the strip's elsewhere.
+  // its see-through pixels' colour: white, specks along the band's edge), the strip's elsewhere; no lighter than the
+  // traced hairs (their 90th percentile): the product photos keep a sheen on the hairs and a glint along the band
+  // (luma 0.17–0.93 against the hairs' 0.04–0.19, all 23 styles), drawn as pale flecks in the hairs and along the lid
+  // (Dec 2026).
+  const lumas = Array.from({ length: rgb.length / 3 }, (_, n) => 0.299 * rgb[3 * n] + 0.587 * rgb[3 * n + 1] + 0.114 * rgb[3 * n + 2]);
+  const light = 255 * (lumas.sort((a, b) => a - b)[Math.floor(0.9 * (lumas.length - 1))] ?? 1);
   const missed = new Uint8Array(W * H * 4);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = y * W + x, o = 4 * ((H - 1 - y) * W + x), t = [0, 0, 0, 0];
     for (const q of [0, 4, 4 * w, 4 * w + 4].map((d) => (2 * y * w + 2 * x) * 4 + d))
       for (let c = 0; c < 4; c++) t[c] += c < 3 ? rgba[q + c] * rgba[q + 3] : rgba[q + 3];
-    missed.set(t[3] ? t.slice(0, 3).map((v) => v / t[3]) : strip.map((v) => 255 * v), o);
+    const rgbHere = t[3] ? t.slice(0, 3).map((v) => v / t[3]) : strip.map((v) => 255 * v);
+    const l = 0.299 * rgbHere[0] + 0.587 * rgbHere[1] + 0.114 * rgbHere[2];
+    missed.set(l > light ? rgbHere.map((v) => (v * light) / l) : rgbHere, o);
     missed[o + 3] = Math.round(255 * A[i] * (Math.min(1, Math.max(0, (Ab[i] - Sb[i]) / Eb[i])) || 0));
   }
   return { count: width.length, pts: Float32Array.from(pts), width: Float32Array.from(width), rgb: Float32Array.from(rgb), missed, size: [W, H] };
