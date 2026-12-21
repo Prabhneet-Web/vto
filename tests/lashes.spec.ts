@@ -172,6 +172,7 @@ test('a tilted head: the inner end stays on the opening, over the iris no deeper
   const eyes = await onTheOpening(page, 'angle_0_15_0.jpg');
   const side = eyes.flatMap((e) => e.side.map((d) => d / e.E)), over = eyes.flatMap((e) => e.iris.map((d) => d / e.E));
   console.log('angle_0_15_0: eye opening to the lashes (share of the eye, − into it):', side, 'over the iris:', over);
+  console.log('PROBE', process.env.VARIANT, JSON.stringify({ side, over, eyes, seat: await page.evaluate(() => (globalThis as any).__seat?.slice(-4)) }));
   expect(side.length).toBeGreaterThan(9);
   expect(Math.min(...side)).toBeGreaterThan(-0.04);
   expect(over.length).toBeGreaterThan(5);
