@@ -71,6 +71,128 @@ test('a lash SKU: lashes along both upper lids, nowhere else; "No lashes" takes 
   expect(errors).toEqual([]);
 });
 
+/**
+ * A photo with Mega Volume on, then off, and per eye down the lid's normal at each half step between its points (as
+ * tools would): beside the iris, the eye opening in the bare picture (the white of the eye's half-way edge, up to 20% of
+ * the eye's width down) against the lowest pixel the lashes darken (`side`, px: + lid showing between, − drawn into the
+ * eye); over the iris, that pixel's depth under the lid's points against the shallower opening beside it (`iris`, px:
+ * + deeper, over the iris); and at each point that pixel's depth under it (`drop`, px).
+ */
+async function onTheOpening(page: Page, photo: string) {
+  await page.goto('/c/lashes/?stats&delegate=CPU&sku=LASH-11');
+  await page.evaluate(() => { // the landmarks, as the view gets them
+    const w = window as unknown as { vtoView: { setEyes(p?: unknown[]): void }; marks?: unknown[] };
+    const set = w.vtoView.setEyes.bind(w.vtoView);
+    w.vtoView.setEyes = (p) => { w.marks = p ?? w.marks; set(p); };
+  });
+  await page.locator('#photo-input').setInputFiles(`tests/fixtures/${photo}`);
+  await page.getByRole('button', { name: 'Back to camera' }).waitFor();
+  await page.locator('#prompt').waitFor({ state: 'hidden', timeout: 30_000 });
+  await snap(page, 'on');
+  await page.getByRole('button', { name: 'No lashes' }).click();
+  await expect(page.locator('canvas')).toHaveAttribute('aria-label', 'Camera view, wearing nothing');
+  await snap(page, 'off');
+  return page.evaluate(() => {
+    const w = window as unknown as { snaps: Record<string, ImageData>; marks: { x: number; y: number }[] };
+    const [on, off] = [w.snaps.on, w.snaps.off];
+    const L = (p: ImageData, x: number, y: number) => {
+      const i = (Math.round(y) * p.width + Math.round(x)) * 4;
+      return (0.299 * p.data[i] + 0.587 * p.data[i + 1] + 0.114 * p.data[i + 2]) / 255;
+    };
+    const P = (i: number) => [w.marks[i].x * on.width, w.marks[i].y * on.height];
+    return [
+      [[133, 173, 157, 158, 159, 160, 161, 246, 33], [133, 155, 154, 153, 145, 144, 163, 7, 33], [468, 469, 471]],
+      [[362, 398, 384, 385, 386, 387, 388, 466, 263], [362, 382, 381, 380, 374, 373, 390, 249, 263], [473, 474, 476]],
+    ].map(([up, down, iris]) => {
+      const lid = up.map(P), low = down.map(P), E = Math.hypot(lid[8][0] - lid[0][0], lid[8][1] - lid[0][1]);
+      const [c, r] = [P(iris[0]), Math.hypot(P(iris[1])[0] - P(iris[2])[0], P(iris[1])[1] - P(iris[2])[1]) / 2];
+      const st: { j: number; ink: number; open?: number }[] = [], drop: number[] = [];
+      for (let j = 1; j <= 7; j += 0.5) {
+        const mix = (q: number[][]) => [0, 1].map((k) => q[Math.floor(j)][k] * (1 - (j % 1)) + q[Math.ceil(j)][k] * (j % 1));
+        const [p, l, a, b] = [mix(lid), mix(low), lid[Math.floor(j) - 1], lid[Math.ceil(j) + 1]];
+        const t = [b[0] - a[0], b[1] - a[1]], tl = Math.hypot(t[0], t[1]);
+        let n = [-t[1] / tl, t[0] / tl];
+        if (n[0] * (l[0] - p[0]) + n[1] * (l[1] - p[1]) < 0) n = [-n[0], -n[1]];
+        const at = (img: ImageData, d: number) => L(img, p[0] + n[0] * d, p[1] + n[1] * d);
+        const drawn = (d: number) => at(on, d) < 0.8 * at(off, d) && at(off, d) - at(on, d) > 0.06; // the shadow is 12% at most
+        const ink = (from: number) => {
+          for (let d = from; d > -0.3 * E; d -= 0.5) if (drawn(d) && drawn(d - 0.5)) return d;
+          return NaN;
+        };
+        const deep = Math.min(0.2 * E, 0.8 * Math.hypot(l[0] - p[0], l[1] - p[1]));
+        if (j % 1 === 0 && !Number.isNaN(ink(deep))) drop.push(ink(deep));
+        if (Math.abs((p[0] - c[0]) * (lid[8][0] - lid[0][0]) + (p[1] - c[1]) * (lid[8][1] - lid[0][1])) / E < 1.05 * r) {
+          st.push({ j, ink: ink(deep) });
+          continue;
+        }
+        let [white, at0, dark] = [-1, 0, 2];
+        for (let d = 0; d <= deep; d += 0.5) if (at(off, d) > white) [white, at0] = [at(off, d), d];
+        for (let d = -0.1 * E; d <= at0; d += 0.5) dark = Math.min(dark, at(off, d));
+        if (white - dark < 0.12) continue; // no white of the eye here
+        let open = at0;
+        while (open > -0.1 * E && at(off, open) >= (white + dark) / 2) open -= 0.5;
+        st.push({ j, open, ink: ink(Math.min(deep, open + 0.15 * E)) });
+      }
+      const beside = st.filter((s) => s.open !== undefined);
+      const iris_ = st.filter((s) => s.open === undefined && !Number.isNaN(s.ink)).flatMap((s) => {
+        const opens = [beside.filter((v) => v.j < s.j).pop(), beside.find((v) => v.j > s.j)].flatMap((v) => (v ? [v.open!] : []));
+        return opens.length ? [s.ink - Math.min(...opens)] : [];
+      });
+      return { E, side: beside.filter((s) => !Number.isNaN(s.ink)).map((s) => s.open! - s.ink), iris: iris_, drop };
+    });
+  });
+}
+
+// The owner's screenshot, 20 Dec 2026: the strip floated a lash line's thickness above the eye, lid showing between its
+// roots and the eye. MediaPipe's lid points run along the top of the wearer's own lash line; the strip now goes down
+// onto the eye opening. Before: 2.1–2.6 px of lid between them (median); now 0.9–1.1 (0.0–0.4 until the corners were
+// kept off a tilted eye's, below: an inner corner that opens deeper than the lid's middle shows a little lid). And over
+// the iris no deeper than the opening beside it (the verifier, Dec 2026: the first cut took the median of the points
+// beside the iris there, and on hooded and tilted eyes went 5–6% of the eye's width into the iris and over its
+// catchlights; searched there, it went 2.5% into the portrait's): now 1.9% above it to 0.4% below.
+test('the strip sits on the eye opening: no lid showing between its roots and the eye, nor drawn over the iris', async ({ page }) => {
+  for (const photo of ['head-shot.jpg', 'portrait.jpg']) {
+    const eyes = await onTheOpening(page, photo);
+    const gaps = eyes.flatMap((e) => e.side).sort((a, b) => a - b), median = gaps[gaps.length >> 1];
+    const over = eyes.flatMap((e) => e.iris.map((d) => d / e.E));
+    console.log(`${photo}: eye opening to the lashes' lowest pixel (px, + lid showing between), median ${median}:`, gaps, 'over the iris, share of the eye below the opening beside it:', over);
+    expect(gaps.length).toBeGreaterThan(5);
+    expect(median).toBeLessThan(1.2);
+    expect(median).toBeGreaterThan(-2); // and not down on the eye
+    expect(over.length).toBeGreaterThan(1);
+    expect(Math.max(...over)).toBeLessThan(0.01);
+  }
+});
+
+// The second verifier, Dec 2026: a head tipped back 15° (its inner corner's white in shadow) seated the inner end 6.6% of
+// the eye's width down into the eye, with a corner in the line; with the first cut's rules over the iris taken out it
+// went into the iris too. Now the corners lie no deeper than the nearest step found towards the middle: −2.7%
+// at the inner end, 0.7% at most over the iris (2.2% with those rules out).
+test('a tilted head: the inner end stays on the opening, over the iris no deeper than beside it', async ({ page }) => {
+  const eyes = await onTheOpening(page, 'angle_0_15_0.jpg');
+  const side = eyes.flatMap((e) => e.side.map((d) => d / e.E)), over = eyes.flatMap((e) => e.iris.map((d) => d / e.E));
+  console.log('angle_0_15_0: eye opening to the lashes (share of the eye, − into it):', side, 'over the iris:', over);
+  expect(side.length).toBeGreaterThan(9);
+  expect(Math.min(...side)).toBeGreaterThan(-0.04);
+  expect(over.length).toBeGreaterThan(5);
+  expect(Math.max(...over)).toBeLessThan(0.01);
+});
+
+// The verifier, Dec 2026: on a turned head's far eye MediaPipe's points sit on the opening already, and the search found
+// the iris's or a catchlight's step under it: the band covered the top of the eye (with the Mac's GPU, angle_-30_0_0
+// 10–14% of the eye's width into it). Now seated less as the head turns from 8°, not at all past 20°. With the
+// tests' landmarks the first cut seated angle_30_0_0's far eye 4.8% of its width under its points (that one read
+// half shut, unseated); now −0.3 to −0.9. The third review: with that rule out, 3.2% (the limit was 2.5: thin).
+test("a turned head's far eye: the strip stays on its lid's points, not down over the eye", async ({ page }) => {
+  for (const photo of ['angle_30_0_0.jpg', 'angle_-30_0_0.jpg']) {
+    const eyes = await onTheOpening(page, photo);
+    const far = eyes[0].E < eyes[1].E ? eyes[0] : eyes[1], under = far.drop.map((d) => d / far.E);
+    console.log(`${photo}: the far eye's lashes, lowest pixel under its points (share of the eye):`, under);
+    expect(under.length).toBeGreaterThan(2);
+    expect(Math.max(...under)).toBeLessThan(0.015);
+  }
+});
+
 test('lashes and a lens together: choosing one keeps the other', async ({ page }) => {
   await openPhoto(page, 'LASH-06');
   await page.getByRole('button', { name: 'Contacts', exact: true }).click(); // the first lens goes on, lashes stay

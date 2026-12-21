@@ -747,6 +747,9 @@ float templeFade() {
     (scene.background as THREE.Texture | null)?.dispose();
     const tex = source instanceof HTMLVideoElement ? new THREE.VideoTexture(source) : new THREE.CanvasTexture(source);
     tex.colorSpace = THREE.SRGBColorSpace;
+    // Never shown smaller than it is (render: 1–1.5× the camera's pixels): no mipmaps, which three built again for each
+    // live frame (the copy main.ts tracks is a canvas).
+    [tex.generateMipmaps, tex.minFilter] = [false, THREE.LinearFilter];
     scene.background = tex;
   };
   setBackground();
