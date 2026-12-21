@@ -1521,10 +1521,27 @@ if (unsupported) fail("This browser can't run the try-on. Please update it, or t
 // It only loads code and the model; the camera still waits for the tap.
 else getTracker().then(opensOnGlasses).then((yes) => (yes ? getHair() : undefined)).catch(() => {}); // a failure here is retried, and reported, by Start
 addEventListener('keydown', (e) => e.key === 'Escape' && bridge?.hosted && $('close').click());
+// The browser can take the GPU back (memory, a GPU switch, its GPU process restarting: a shop's customer on a Mac's
+// Safari, 21 Dec 2026) and usually gives it back within a second; the try-on then goes on as it was (scene.ts draws
+// again what three.js can't). Only if it isn't given back, or is taken again within 10 s, ask for a restart.
+let lostAt = -Infinity, lostWait = 0;
 canvas.addEventListener('webglcontextlost', (e) => {
   e.preventDefault();
-  fail('The display was reset. Tap here to restart.');
-  $('message').onclick = () => location.reload();
+  const restart = () => {
+    fail('The display was reset. Tap here to restart.');
+    $('message').onclick = () => location.reload();
+  };
+  if (performance.now() - lostAt < 10_000) restart();
+  else {
+    say('One moment…');
+    lostWait = window.setTimeout(restart, 3000);
+  }
+  lostAt = performance.now();
+});
+canvas.addEventListener('webglcontextrestored', () => {
+  clearTimeout(lostWait);
+  say();
+  refresh(); // a photo isn't drawn again by itself
 });
 
 // Camera off whenever the page is hidden; back on when it returns.

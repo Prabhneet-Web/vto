@@ -158,6 +158,15 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   const softRoomMap = pmrem.fromScene(softRoom(), 0.04).texture; // the lenses' (lensGlare)
   scene.environment = pmrem.fromScene(studio(), 0.04).texture; // the frames'
   pmrem.dispose();
+  // A display reset (the browser took the GPU back; a shop's customer on a Mac's Safari, 21 Dec 2026): three.js builds
+  // all it holds again when it is given back, but these two rooms were drawn once and come back empty: black
+  // reflections. Drawn again here (three's own listener, added with the renderer, runs first).
+  canvas.addEventListener('webglcontextrestored', () => {
+    const again = new THREE.PMREMGenerator(renderer);
+    lensGlare.envMap = again.fromScene(softRoom(), 0.04).texture;
+    scene.environment = again.fromScene(studio(), 0.04).texture;
+    again.dispose();
+  });
 
   // MediaPipe's own virtual camera (face_geometry_from_landmarks_graph.cc): 63° vertical, 1 to 10,000 cm.
   // Landscape images get the narrower angle MediaPipe was letterboxed to (tanHalfFov, main.ts track()).
