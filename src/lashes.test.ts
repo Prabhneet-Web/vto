@@ -45,6 +45,8 @@ test('hairPath: hairs rise from an open eye, hang from a shut one, and curl upwa
   // photo (no widest but its own), they still hang; an eye that opens wider reads as it is.
   expect(hairPath(FRONT, 1, 0.5, ownOpen(0.15, 0.2))).toEqual(open);
   expect(hairPath(FRONT, 1, 0.5, ownOpen(0.04, 0.04)).at(-1)![1]).toBeGreaterThan(0.2);
+  // At the outer end too: FALL takes off the open lift only, never the tip down of a shut lid.
+  for (const curl of ['J', 'C', 'D'] as const) for (const b of [1, 1.1]) expect(hairPath(FRONT, 1, b, ownOpen(0.04, 0.04), curl).at(-1)![1]).toBeGreaterThan(0.2);
   expect(ownOpen(0.1, 0.4)).toBe(0.1);
 });
 
@@ -53,8 +55,25 @@ test('hairPath: the eyes mirror each other, and hairs fan out from the middle of
   right.forEach((p, i) => (expect(p[0]).toBeCloseTo(-left[i][0], 9), expect(p[1]).toBeCloseTo(left[i][1], 9)));
   expect(right[right.length - 1][0]).toBeGreaterThan(0.2); // outer end: leaning outwards
   expect(hairPath(FRONT, 1, 0.05, 0.3).at(-1)![0]).toBeLessThan(0); // inner end: inwards
-  expect(Math.abs(hairPath(FRONT, 1, 0.3, 0.3).at(-1)![0])).toBeLessThan(0.05); // facing the camera between
+  expect(Math.abs(hairPath(FRONT, 1, 0.47, 0.3).at(-1)![0])).toBeLessThan(0.05); // facing the camera between: mid-lid, the eyeball's front
 });
+
+// The owner's photo, 21 Dec 2026: eyes wide, their lashes radiate from the eye, the middle ones nearly straight up, the
+// outer ones swung out towards the temple, some almost flat. Ours stood up at the outer end like a crown (24–43° from up
+// at the corner, front view, whatever the openness).
+test('hairPath: a wide eye\'s outer hairs swing out nearly flat towards the temple, the middle ones stand up', () => {
+  const from = (p: number[]) => (Math.atan2(p[0], -p[1]) * 180) / Math.PI; // the tip's way from up, + towards side's temple
+  for (const curl of ['J', 'C', 'D'] as const) {
+    expect(from(hairPath(FRONT, 1, 1, 0.4, curl).at(-1)!)).toBeGreaterThan(65); // at the outer corner (69–77°, D–J)
+    expect(from(hairPath(FRONT, 1, 1.1, 0.4, curl).at(-1)!)).toBeGreaterThan(70); // the flare past it (73–79°)
+    expect(from(hairPath(FRONT, -1, 1, 0.4, curl).at(-1)!)).toBeLessThan(-65); // the other eye, mirrored
+    expect(Math.abs(from(hairPath(FRONT, 1, 0.47, 0.4, curl).at(-1)!))).toBeLessThan(8); // mid-lid: up
+    // and tipped up with the lid, high on the eyeball there: from the front they show 0.84–0.94 of their length (left at
+    // its equator, 0.60–0.81)
+    expect(-hairPath(FRONT, 1, 0.47, 0.4, curl).at(-1)![1]).toBeGreaterThan(0.83);
+  }
+});
+
 
 // Real faces, Dec 2026: every hair rose straight up the head, and a full strip's ends stood square, a block of hair.
 test('tilts: hairs leave the lid square to it, leaning out where it dives into the corners, the eyes mirrored', () => {

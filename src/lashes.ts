@@ -51,9 +51,21 @@ const OPEN_EYE = 0.3, NARROW_OPEN = 0.18;
 /** An eye's openness as an eye that opens OPEN_EYE wide would read it (wide: its own open; wider eyes unchanged). */
 export const ownOpen = (open: number, wide: number) => open * Math.max(1, OPEN_EYE / Math.max(NARROW_OPEN, wide));
 const OUTER_UP_DEG = 35; // the flare past the outer corner: up from the eye's corner-to-corner line (12 lay it flat along the lid, a winged liner; the brand's close-ups sweep up at ~35°)
-// The lid wraps round the eyeball: hairs leave it facing inwards at the inner corner and outwards at the outer one
-// (degrees from straight ahead, at the band's ends), so from the front they fan out like real lashes.
-const WRAP_DEG = [20, 45];
+// The lid wraps round the eyeball, its corners this far round it (degrees from straight ahead, inner and outer: the 3D fit
+// to 36 real and brand-photo eyes, Dec 2026): each hair leaves the eyeball where its root sits on it, so from the front
+// they fan out like real lashes, flat out at the outer corner. 20 → 45, straight along the strip, left the outer hairs
+// 15–50° short of the brand's photos and the middle ones leaning out 9–12° (the owner's photo, 21 Dec 2026).
+const CORNER_DEG = [-65, 75];
+// The lid's height on the eyeball at normal open (degrees up at its peak, the peak's azimuth, the arch's shape: the same
+// fit): hairs leave it tipped up as far, the middle most.
+const ARCH = { deg: 21, peak: -5, p: 0.7 };
+// Near the corners a hair leaves nearly straight out of the eyeball, sideways: an open eye's lift and curl there are
+// × (1 − FALL sin²(azimuth)). Curled up as in the middle, the outer hairs stood up like a crown. 0.7 put the most eyes
+// within 8° at the outer end and past it (20 brand-portrait and 11 real-lash eyes, 22 Dec 2026: 24 of 62, 0.8 too, 0.9
+// 23; ties go low); the owner's wide photo still reads 78–82° out from up at the corner.
+// ponytail: one FALL for every style: the brand's strips still fall short there by ~12° (0.9 suits them) and real lashes
+// overshoot by ~8°; a per-style FALL in the catalog if a style needs it.
+const FALL = 0.7;
 const SHADOW = 0.12; // darkening of the eye right under the lash line (0.22 drew the roots as a liner line)
 const SHADOW_EYE = 0.08; // its depth, as a share of the eye's width
 // An eye turned this far away (degrees, as the head's matrix reads the turn) starts to fade, and is gone. On the angle
@@ -326,8 +338,26 @@ const rad = Math.PI / 180;
 /** The head's axes from its matrix (MediaPipe's, column-major; camera space, y up), unit length. */
 const axes = (m: ArrayLike<number>) =>
   [0, 1, 2].map((k) => { const v = [m[4 * k], m[4 * k + 1], m[4 * k + 2]], l = Math.hypot(...v) || 1; return v.map((c) => c / l); });
-/** How far a hair at place b along the band (0 inner end, 1 outer) turns out from straight ahead, radians. */
-const wrapAt = (b: number) => { const t = Math.min(1.2, Math.max(0, b)); return (-WRAP_DEG[0] * (1 - t) + WRAP_DEG[1] * t) * rad; };
+const SIN = CORNER_DEG.map((d) => Math.sin(d * rad));
+/** How far round the eyeball a place along the lid sits (f: 0 its inner corner, 1 its outer; past it on to 90°), radians
+ * from straight ahead, + towards the temple. */
+const azimuth = (f: number) => Math.asin(Math.min(1, SIN[0] + (SIN[1] - SIN[0]) * Math.max(0, f)));
+/** A hair's azimuth at place b along the band (0 inner end, 1 outer) of a lid seen from the front. */
+const wrapAt = (b: number) => azimuth(TRIM + (1 - TRIM) * b);
+/** The lid's height on the eyeball at an azimuth (ARCH), radians. */
+const archAt = (psi: number) => {
+  const d = psi / rad, u = (d - ARCH.peak) / ((d < ARCH.peak ? CORNER_DEG[0] : CORNER_DEG[1]) - ARCH.peak);
+  return ARCH.deg * rad * Math.max(0, 1 - u * u) ** ARCH.p;
+};
+/** Each lash line point's azimuth round the eyeball and the lid's height there, by its place along the strip: where on
+ * the lid a hair is rooted, not where the tracker puts it (read from the tracked corners, the steep asin by the outer one
+ * swung it 70–81° a frame in a dim room). Constant: nothing in it can shake. */
+const WRAPS = Array.from({ length: SEGMENTS + 1 }, (_, i) => wrapAt((i / SEGMENTS) * (1 + STRIP.inner + STRIP.outer) - STRIP.inner)), ELEVS = WRAPS.map((w) => archAt(w));
+/** How open the lid sits on the eyeball by the hairs' held lift (a, from: liftOf's and the curl's own): 1 open, 0 shut. */
+const lidUp = (a: number, from: number) => Math.max(0, 1 - (from - a) / (CLOSED_DEG * rad));
+/** A hair's lift and curl (liftOf's a, b) at an azimuth: the open part falls off towards the corners (FALL); the tip down
+ * of a closing lid (from − a: from, the curl's own lift at the root) kept whole. */
+const fallen = (a: number, b: number, psi: number, from: number): [number, number] => { const f = FALL * Math.sin(psi) ** 2; return [a - f * from, (1 - f) * b]; };
 /** A hair's lift above straight ahead at its root and how much it grows to its tip (its curl), radians; tipped down as
  * the lid closes (open: lid gap / eye width, ~0.3 open). */
 const liftOf = (open: number, curl: Curl = 'C') => {
@@ -340,15 +370,17 @@ const liftOf = (open: number, curl: Curl = 'C') => {
  * a + b radians above straight ahead along it, turned out by wrap, in head space (axes X, Y, Z); side +1 when the outer
  * corner lies along the head's +x, else −1. The curl integrated exactly. The strand shader's hairAt is the same sum.
  */
-export function curlOffset([X, Y, Z]: number[][], side: number, wrap: number, a: number, b: number, v: number, tilt = 0) {
+export function curlOffset([X, Y, Z]: number[][], side: number, wrap: number, a: number, b: number, v: number, tilt = 0, elev = 0) {
   const l = a + b * v;
   const ic = Math.abs(b) < 1e-4 ? v * Math.cos(a) : (Math.sin(l) - Math.sin(a)) / b;
   const is = Math.abs(b) < 1e-4 ? v * Math.sin(a) : (Math.cos(a) - Math.cos(l)) / b;
   // Leaned along the lid (tilts), then turned round the eyeball (wrap): turned first, a hair leaving it forwards and out
   // at the outer corner was leaned down with the lid there, and Cat Eye's wing drooped.
-  const [s, cw, sw] = [Math.sin(tilt), Math.cos(wrap), Math.sin(wrap)];
-  const h = [side * (is * s * cw + ic * sw), is * Math.cos(tilt), ic * cw - is * s * sw];
-  return [X[0] * h[0] + Y[0] * h[1] + Z[0] * h[2], -(X[1] * h[0] + Y[1] * h[1] + Z[1] * h[2])];
+  // Out of the eyeball (F), tipped up by the lid's height there (elev); up (U) kept square to it.
+  const [s, cw, sw, ce, se] = [Math.sin(tilt), Math.cos(wrap), Math.sin(wrap), Math.cos(elev), Math.sin(elev)];
+  const F = [sw * ce, se, cw * ce], U = [s * cw, Math.cos(tilt), -s * sw], d = U[0] * F[0] + U[1] * F[1] + U[2] * F[2];
+  const u = U.map((c, i) => c - d * F[i]), n = Math.hypot(...u) || 1, h = F.map((c, i) => ic * c + (is * u[i]) / n);
+  return [side * X[0] * h[0] + Y[0] * h[1] + Z[0] * h[2], -(side * X[1] * h[0] + Y[1] * h[1] + Z[1] * h[2])];
 }
 
 /**
@@ -372,8 +404,8 @@ export function tilts(line: number[][], [X, Y]: number[][], side: number, band =
 /** Where a hair at place b along the band goes on screen: offsets (px per px of hair, y down) from its root to each of
  * ROWS' places along it, from the head's matrix, the eye's openness and the curl (curlOffset). */
 export function hairPath(m: ArrayLike<number>, side: number, b: number, open: number, curl: Curl = 'C') {
-  const B = axes(m), [a, bend] = liftOf(open, curl), w = wrapAt(b);
-  return ROWS.filter((r) => r > 0).map((r) => curlOffset(B, side, w, a, bend, r));
+  const B = axes(m), w = wrapAt(b), [a0, b0] = liftOf(open, curl), [a, bend] = fallen(a0, b0, w, CURL_DEG[curl][0] * rad);
+  return ROWS.filter((r) => r > 0).map((r) => curlOffset(B, side, w, a, bend, r, 0, archAt(w) * lidUp(a0, CURL_DEG[curl][0] * rad)));
 }
 
 /** A hair's length on this face, px: the product's own (mm, by the iris ruler: an iris is IRIS_MM across), or in
@@ -554,24 +586,29 @@ const strandVertex = /* glsl */ `
   attribute float aW; // its width here, a share of the strip
   uniform vec2 uLine[${SEGMENTS + 1}]; // the lash line, video px, along the strip
   uniform float uTilt[${SEGMENTS + 1}]; // and its slope there (tilts)
+  uniform float uWrap[${SEGMENTS + 1}], uElev[${SEGMENTS + 1}]; // and how far round the eyeball, and up it (WRAPS, ELEVS)
+  uniform float uFrom; // the curl's lift at the root, eye open (fallen)
   uniform vec3 uX, uY, uZ; // the head's axes
   uniform float uSide, uA, uBend, uHair, uStripLen, uMinW, uAA;
   varying vec2 vPx;
   varying vec2 vRoot; // its root on the lash line
   varying vec3 vRgb;
   varying float vAcross, vW;
+  // ponytail: repeats fallen/archAt in GLSL, checked against the JS only by hand (8.3e-7 over 400 poses, 22 Dec 2026).
   vec2 hairAt(vec2 p) {
     float f = clamp(p.x, 0.0, 1.0) * ${SEGMENTS}.0;
     int i = int(min(floor(f), ${SEGMENTS - 1}.0));
-    float t = clamp(aHair.x * ${f(TOTAL)} - ${f(STRIP.inner)}, 0.0, 1.2);
-    float w = (-${f(WRAP_DEG[0] * rad)} * (1.0 - t) + ${f(WRAP_DEG[1] * rad)} * t) + aHair.z;
-    float a = uA, b = uBend + aHair.y, v = p.y, l = a + b * v;
+    float r = clamp(aHair.x, 0.0, 1.0) * ${SEGMENTS}.0; // its root's place on the line
+    int j = int(min(floor(r), ${SEGMENTS - 1}.0));
+    float g = r - float(j), w = mix(uWrap[j], uWrap[j + 1], g) + aHair.z, e = mix(uElev[j], uElev[j + 1], g) * max(0.0, 1.0 - (uFrom - uA) / ${f(CLOSED_DEG * rad)});
+    float fall = ${f(FALL)} * sin(w) * sin(w); // as fallen
+    float a = uA - fall * uFrom, b = (1.0 - fall) * uBend + aHair.y, v = p.y, l = a + b * v;
     float ic = abs(b) < 1e-4 ? v * cos(a) : (sin(l) - sin(a)) / b;
     float is = abs(b) < 1e-4 ? v * sin(a) : (cos(a) - cos(l)) / b;
-    float r = clamp(aHair.x, 0.0, 1.0) * ${SEGMENTS}.0; // the slope at its root
-    int j = int(min(floor(r), ${SEGMENTS - 1}.0));
-    float tilt = mix(uTilt[j], uTilt[j + 1], r - float(j)), sn = sin(tilt); // as curlOffset: leaned, then turned
-    vec3 s = uX * (uSide * (is * sn * cos(w) + ic * sin(w))) + uY * (is * cos(tilt)) + uZ * (ic * cos(w) - is * sn * sin(w));
+    float tilt = mix(uTilt[j], uTilt[j + 1], g), sn = sin(tilt); // as curlOffset
+    vec3 F = vec3(sin(w) * cos(e), sin(e), cos(w) * cos(e)), U = vec3(sn * cos(w), cos(tilt), -sn * sin(w));
+    U = normalize(U - dot(U, F) * F);
+    vec3 h = ic * F + is * U, s = uX * (uSide * h.x) + uY * h.y + uZ * h.z;
     return mix(uLine[i], uLine[i + 1], f - float(i)) + vec2(s.x, -s.y) * uHair;
   }
   void main() {
@@ -689,6 +726,9 @@ export function createLashes(scene: THREE.Scene, anisotropy = 1) {
       ...shared,
       uLine: { value: Array.from({ length: cols }, () => new THREE.Vector2()) },
       uTilt: { value: new Array<number>(cols).fill(0) },
+      uWrap: { value: new Array<number>(cols).fill(0) },
+      uElev: { value: new Array<number>(cols).fill(0) },
+      uFrom: { value: 0 },
       uX: { value: new THREE.Vector3() },
       uY: { value: new THREE.Vector3() },
       uZ: { value: new THREE.Vector3() },
@@ -806,13 +846,15 @@ export function createLashes(scene: THREE.Scene, anisotropy = 1) {
       const [px, root] = (['px', 'root'] as const).map((k) => ribbon.geometry.getAttribute(k) as THREE.BufferAttribute);
       const tilt = tilts(line.points, basis, side, false);
       su.uTilt.value = tilts(line.points, basis, side);
+      const from = CURL_DEG[look.curl ?? 'C'][0] * rad, raised = lidUp(a, from);
+      [su.uWrap.value, su.uElev.value, su.uFrom.value] = [WRAPS, ELEVS, from];
       line.points.forEach(([x, y], i) => {
-        const wrap = wrapAt((i / SEGMENTS) * TOTAL - STRIP.inner);
+        const wrap = WRAPS[i], [ai, bi] = fallen(a, bend, wrap, from);
         px.setXY(i * R, x - (up[0] / upLen) * shade, y - (up[1] / upLen) * shade);
         px.setXY(i * R + 1, x, y);
         for (let r = 0; r < R; r++) root.setXY(i * R + r, x, y);
         ROWS.slice(2).forEach((r, j) => {
-          const [dx, dy] = curlOffset(basis, side, wrap, a, bend, r, tilt[i]);
+          const [dx, dy] = curlOffset(basis, side, wrap, ai, bi, r, tilt[i], ELEVS[i] * raised);
           px.setXY(i * R + 2 + j, x + dx * hair, y + dy * hair);
         });
         su.uLine.value[i].set(x, y);

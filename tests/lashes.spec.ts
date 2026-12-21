@@ -67,7 +67,10 @@ test('a lash SKU: lashes along both upper lids, nowhere else; "No lashes" takes 
     expect(d.above[k] / d.near[k]).toBeGreaterThan(0.8); // …above it: along the upper lid
   }
   expect(d.elsewhere).toBe(0);
-  expect(d.dark).toBeLessThan(0.15); // black: no glasses, no glare to lift them (src/lashes.ts behind)
+  // Black: no glasses, no glare to lift them (src/lashes.ts behind). Fanned out round the eyeball the hairs cover ~30% more
+  // pixels, so the darkest tenth reaches thinner hair: 0.120 → 0.143 on a Mac's GPU, 0.149 in software GL, 0.151 on CI;
+  // the darkest 263 as dark as before (0.120 → 0.128). Lifted as if behind glare (GLARE_BLACK 0): 0.198–0.201 (22 Dec 2026).
+  expect(d.dark).toBeLessThan(0.17);
   expect(errors).toEqual([]);
 });
 
