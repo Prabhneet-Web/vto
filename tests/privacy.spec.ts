@@ -49,7 +49,10 @@ test('quality drops when slow and recovers; closing releases every camera stream
   await expect(page.locator('#stats')).toContainText('level 3', { timeout: 90_000 }); // (1 and 2 cost no pixels of the picture)
   await expect(page.locator('#stats')).toContainText(/\d+×\d+ → \d+×\d+/); // the same stream, tracked at half size
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-  await expect(page.locator('#stats')).toContainText('level 0', { timeout: 90_000 }); // climbs back after 10 good s a level
+  // Climbs back after 10 good s a level, to the whole picture at least: level 1 costs no pixels of it, and a machine
+  // whose own work there is over the climb's bar stays there (GitHub's: 25–27 ms a frame with tracking on this thread).
+  await expect(page.locator('#stats')).toContainText(/ · level [01] · /, { timeout: 90_000 });
+  await expect(page.locator('#stats')).not.toContainText(/\d+×\d+ → \d+×\d+/);
   await page.getByRole('button', { name: 'Close the try-on' }).click();
 
   const states = await page.evaluate(() =>
