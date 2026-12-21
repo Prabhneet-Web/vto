@@ -339,6 +339,11 @@ test('earInPicture: the ear just outside the face outline, below a covering', ()
   expect(earInPicture(p, -1, () => false)).toBe('covered'); // turban, cap or hair over the ear
   expect(earInPicture(p, -1, (x, y) => x >= 70 && x < 100 && y >= 215)).toBe('covered'); // only the lobe, below 93
   expect(earInPicture(p, -1, () => true)).toBe('bare'); // shaved head
+  // past a thick sideburn (the owner, head turned to a laptop, Dec 2026): the ear 3–4.5 cm outside the outline, hair
+  // between; looked for only to 2.8 cm it read as covered
+  const far = earInPicture(p, -1, (x, y) => x >= 10 && x <= 40 && y >= 180 && y <= 260);
+  expect(far).not.toBe('covered');
+  expect(Math.abs((far as { y: number }).y - 180)).toBeLessThanOrEqual(5);
   expect(earInPicture(p, -1, () => undefined)).toBeUndefined(); // off the picture
   // under a beanie: bare temple skin joined to the cheek comes first; the ear, cut off by the beard, below it
   for (const i of [50, 101, 116, 117, 118, 123, 205]) p[i] = { x: 130, y: 160 };
