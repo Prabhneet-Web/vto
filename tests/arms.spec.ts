@@ -61,24 +61,28 @@ test('an ear seen brings the arm back from a covering, which takes it no nearer 
   await page.screenshot({ path: 'test-results/arms-covered.png' });
   await handMasks(page);
   await hairMask(page, 1, true); // and held in the hair by the hair mask as well (scene.ts setHair), with no mask after it
-  // the hair pushed back: the ear seen brings the whole arm back (before: "inside a covering" for good), out of the
-  // hair at once too
+  // the hair pushed back: the ear seen brings the whole arm back (before: "inside a covering" for good), and out of the
+  // hair once the masks say so too
   await page.evaluate(() => ((window as unknown as { earShown: boolean }).earShown = true));
   await expect.poll(info, { timeout: 120_000 }).toMatch(/right on the ear/);
-  await expect.poll(async () => (await page.evaluate(armDrawn()))[1].lastIndexOf(true) + 1, { timeout: 60_000, intervals: [1000] }).toBeGreaterThan(30); // the near arm, fortieths of the way (39; held in the hair, 23)
+  await expect.poll(async () => {
+    await hairMask(page, 0);
+    return (await page.evaluate(armDrawn()))[1].lastIndexOf(true) + 1; // the near arm, fortieths of the way (39; held in the hair, 13)
+  }, { timeout: 60_000, intervals: [1000] }).toBeGreaterThan(30);
   await page.screenshot({ path: 'test-results/arms-ear.png' });
 });
 
 // A head seen from below or from above (a phone held low, a laptop's camera over a head looking down at its screen):
 // both arms run back to the ear. MediaPipe's face mesh hid them too, and its rim at the temple lies on or outside
 // their path, so it cut them off in mid-air short of the ear, a different length each side (the owner's laptop, Dec
-// 2026: 4.6–5.7 cm of 9; here 6.5 and 7.9 cm of 9.1). The synthetic head seen 25° from below (tools/make-clips.mjs),
-// before a pale wall (its dark ground reads as hair beside the face to the hair model), as the camera; what is drawn of
-// each arm, the picture with the glasses against the one without, from its hinge to the point it rests on the ear.
-test('seen from below, both arms reach the ear', async ({ page }) => {
+// 2026: 4.6–5.7 cm of 9; here 6.5 and 7.9 cm of 9.1). The synthetic head seen 25° from below (tools/make-clips.mjs)
+// as the camera, before a pale wall or on its own dark ground (which the hair model reads as hair all round the head);
+// per arm, at fractions of the way from its hinge to the point it rests on the ear on the picture: is it drawn there
+// (the picture with the glasses against the one without).
+const belowDrawn = async (page: Page, wall: boolean, at: number[]) => {
   const clip = readFileSync('tests/fixtures/below.mjpeg');
   await page.route('**/camera/head.jpg', (r) => r.fulfill({ contentType: 'image/jpeg', body: clip.subarray(0, clip.indexOf(Buffer.from([0xff, 0xd9])) + 2) }));
-  await page.addInitScript(() => {
+  await page.addInitScript((wall) => {
     Object.defineProperty(MediaDevices.prototype, 'getUserMedia', { configurable: true, value: async () => {
       const img = new Image();
       img.src = '/camera/head.jpg';
@@ -87,21 +91,20 @@ test('seen from below, both arms reach the ear', async ({ page }) => {
       [canvas.width, canvas.height] = [img.width, img.height];
       pen.drawImage(img, 0, 0);
       const px = pen.getImageData(0, 0, img.width, img.height), d = px.data;
-      for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - 58) + Math.abs(d[i + 1] - 54) + Math.abs(d[i + 2] - 51) < 30) d.set([200, 206, 212], i);
+      if (wall) for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - 58) + Math.abs(d[i + 1] - 54) + Math.abs(d[i + 2] - 51) < 30) d.set([200, 206, 212], i);
       const draw = () => pen.putImageData(px, 0, 0);
       draw();
       setInterval(draw, 1000 / 30);
       return canvas.captureStream(30);
     } });
-  });
+  }, wall);
   await page.goto('/c/demo/?stats&delegate=CPU&sku=DEMO-RECT-54');
   await page.getByRole('button', { name: 'Start camera' }).click();
   type End = { hinge: number[]; bend: number[] | null };
   type View = { vtoView: { templeEnds: End[]; snapshot(m: boolean): Promise<Blob>; showGlasses(on: boolean): void; setDetail(k: number, shadow: boolean): void } };
   await expect.poll(() => page.evaluate(() => (window as unknown as View).vtoView?.templeEnds.filter((e) => e.bend).length), { timeout: 120_000 }).toBe(2);
   await looked(page, 2); // the hair and person masks in
-  // per arm, at 70, 80 and 90% of the way from the hinge to the ear on the picture: is the arm drawn there
-  const drawn = () => page.evaluate(async () => {
+  return () => page.evaluate(async (at) => {
     const v = (window as unknown as View).vtoView;
     v.setDetail(1.25, false); // no contact shadow: only the arm itself differs
     const grab = async () => {
@@ -113,7 +116,7 @@ test('seen from below, both arms reach the ear', async ({ page }) => {
     v.showGlasses(false);
     const off = await grab();
     v.showGlasses(true);
-    return v.templeEnds.map(({ hinge, bend }) => [0.7, 0.8, 0.9].map((f) => {
+    return v.templeEnds.map(({ hinge, bend }) => at.map((f) => {
       const x = Math.round((hinge[0] + (bend![0] - hinge[0]) * f) * on.width), y = Math.round((hinge[1] + (bend![1] - hinge[1]) * f) * on.height);
       let most = 0;
       for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
@@ -122,12 +125,16 @@ test('seen from below, both arms reach the ear', async ({ page }) => {
       }
       return most > 60;
     }));
-  });
+  }, at);
+};
+
+test('seen from below, both arms reach the ear', async ({ page }) => {
+  const drawn = await belowDrawn(page, true, [0.7, 0.8, 0.9]);
   await expect.poll(drawn, { timeout: 60_000 }).toEqual([[true, true, true], [true, true, true]]); // (gliding there under load)
   await page.screenshot({ path: 'test-results/arms-below.png' });
 });
 
-type Arms = { vtoView: { templeEnds: { hinge: number[]; bend: number[] | null; ear: number[] }[]; coverInfo: string; looks: number; snapshot(m: boolean): Promise<Blob>; showGlasses(on: boolean): void; setDetail(k: number, shadow: boolean): void; setRx(sph: number): void; expectMasks(on: boolean): void; setHair(mask?: Float32Array, w?: number, h?: number, down?: boolean[]): void; setPerson(): void; forgetCoverings(): void; render(now?: number): void } };
+type Arms = { vtoView: { templeEnds: { hinge: number[]; bend: number[] | null; ear: number[] }[]; coverInfo: string; looks: number; snapshot(m: boolean): Promise<Blob>; showGlasses(on: boolean): void; setDetail(k: number, shadow: boolean): void; setRx(sph: number): void; setHead(m: number[], fit: number): void; expectMasks(on: boolean): void; setHair(mask?: Float32Array, w?: number, h?: number, down?: boolean[]): void; setPerson(): void; forgetCoverings(): void; render(now?: number): void } };
 /** The same person from here on: a machine so slow that pictures come over 2 s apart takes each for a new one. */
 const onePerson = (page: Page) => page.evaluate(() => void ((window as unknown as Arms).vtoView.forgetCoverings = () => {}));
 /** The hair masks from the test, not the model (hairMask), and no person masks: as on GitHub's machine, so slow that the
@@ -138,12 +145,81 @@ const handMasks = (page: Page) => page.evaluate(() => {
   v.expectMasks(true); // they are coming
   v.setHair = v.setPerson = v.expectMasks = () => {};
 });
-/** Two masks, all hair (1) or none (0), hair falling past the ears or not; without p: none has come yet. */
+/** Three masks, all hair (1) or none (0), hair falling past the ears or not; without p: none has come yet. */
 const hairMask = (page: Page, p?: number, down = false) => page.evaluate(([p, down]) => {
   const v = (window as unknown as Arms).vtoView, give = (window as unknown as { giveHair?: Arms['vtoView']['setHair'] }).giveHair ?? v.setHair.bind(v), { videoWidth: w, videoHeight: h } = document.querySelector('video')!;
   if (p === undefined) return give();
-  for (let i = 0; i < 2; i++) give(new Float32Array((w >> 3) * (h >> 3)).fill(p as number), w >> 3, h >> 3, [down as boolean, down as boolean]);
+  for (let i = 0; i < 3; i++) give(new Float32Array((w >> 3) * (h >> 3)).fill(p as number), w >> 3, h >> 3, [down as boolean, down as boolean]);
 }, [p, down]);
+
+// Hair full at the temples, the head tilted down to a laptop (Dec 2026: the arms
+// standing up over it to the ear "like antennae"): real arms show 2–4 cm, then go into the hair, alike on both sides.
+// Here the dark ground is that hair: drawn halfway along the picture (the back of the arm runs away from the camera,
+// so a cut 2 cm behind the hinge lies at ~75% of the way on the picture), not at 90% (c482d23: drawn there too). Known
+// within ~1 s: a person's first masks come every 6th picture, not every 24th.
+test('hair at the temples: both arms go into it a few cm behind the hinge, alike', async ({ page }) => {
+  await page.addInitScript(() => {
+    const seen = ((window as unknown as { masksAt: number[] }).masksAt = []) as number[]; // each hair mask, by the pictures drawn before it
+    const wrap = setInterval(() => {
+      const v = (window as unknown as { vtoView?: Record<'render' | 'setHair', (...a: unknown[]) => unknown> }).vtoView;
+      if (!v) return;
+      clearInterval(wrap);
+      const { render, setHair } = v;
+      let drawn = 0;
+      v.render = (...a) => (drawn++, render(...a));
+      v.setHair = (...a) => (a[0] && seen.push(drawn), setHair.apply(v, a));
+    }, 5);
+  });
+  const drawn = await belowDrawn(page, false, [0.5, 0.9]);
+  const cut = async () => JSON.stringify(await drawn()) === '[[true,false],[true,false]]';
+  // Seen so once, it may be the arms gliding out at the start (65% of the way at 3 fps) before any mask: it holds after
+  // three more, or comes then. At quality level 2 no masks are made: not there by then, there is nothing to see.
+  for (const more of [0, 3]) {
+    if (more) await looked(page, more);
+    await expect.poll(async () => (await cut()) || (await slow(page)), { timeout: 120_000 }).toBe(true);
+    test.skip(!(await cut()), 'too slow a machine: the quality is down, and no hair masks are made');
+  }
+  const at = await page.evaluate(() => (window as unknown as { masksAt: number[] }).masksAt);
+  expect(at[2] - at[0]).toBeLessThan(32); // every 6th picture 12 (and what a mask itself takes); every 24th 48
+  await page.screenshot({ path: 'test-results/arms-below-hair.png' });
+});
+
+// A head seen from the side: short hair, a sideburn or hair tied back lies under the arm, which reaches the ear; only
+// hair hanging past the ear takes it in. By the path alone, as from the front, a turned head's near arm was cut to a stub
+// over short hair (22 Dec 2026). The synthetic head turned 45° as the camera, with the hair masks given here (hair all
+// over; the model's own are dropped, so this runs at any quality level).
+test('seen from the side, hair at the temple leaves the arm whole; hair hanging past the ear takes it in', async ({ page }) => {
+  await page.route('**/camera/head.jpg', (r) => r.fulfill({ contentType: 'image/jpeg', body: readFileSync('tests/fixtures/angle_45_0_0.jpg') }));
+  await page.addInitScript(() => {
+    Object.defineProperty(MediaDevices.prototype, 'getUserMedia', { configurable: true, value: async () => {
+      const img = Object.assign(new Image(), { src: '/camera/head.jpg' });
+      await img.decode();
+      const canvas = document.createElement('canvas'), pen = canvas.getContext('2d', { willReadFrequently: true })!;
+      [canvas.width, canvas.height] = [img.width, img.height];
+      pen.drawImage(img, 0, 0);
+      const px = pen.getImageData(0, 0, img.width, img.height), d = px.data; // a pale wall, to see a black arm against
+      for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - 58) + Math.abs(d[i + 1] - 54) + Math.abs(d[i + 2] - 51) < 30) d.set([200, 206, 212], i);
+      const draw = () => pen.putImageData(px, 0, 0);
+      draw();
+      setInterval(draw, 1000 / 30);
+      return canvas.captureStream(30);
+    } });
+  });
+  await page.goto('/c/demo/?stats&delegate=CPU&sku=DEMO-RECT-54');
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as Arms).vtoView?.templeEnds.filter((e) => e.bend).length), { timeout: 120_000 }).toBe(2);
+  await handMasks(page);
+  const end = async () => (await page.evaluate(armDrawn()))[1].lastIndexOf(true) + 1; // the near arm (the wearer's right), fortieths of the way
+  await expect.poll(end, { timeout: 120_000 }).toBeGreaterThanOrEqual(36); // (software GL draws nothing for its first pictures)
+  await hairMask(page, 1);
+  await page.waitForTimeout(1500); // (an arm going into hair is there in ~1 s)
+  expect(await end()).toBeGreaterThanOrEqual(36);
+  await page.screenshot({ path: 'test-results/arms-side-temple-hair.png' });
+  await hairMask(page, 1, true);
+  await expect.poll(end, { timeout: 60_000 }).toBeLessThanOrEqual(16); // 2 cm of 9.1, and the fade
+  await page.screenshot({ path: 'test-results/arms-side-long-hair.png' });
+});
+
 /** Per arm, at each 2.5% of the way from its hinge to where it rests on the ear on the picture: is it drawn there (the
  * picture with the glasses against the one without, anywhere within 3 px). */
 const armDrawn = () => async () => {
@@ -181,10 +257,11 @@ const frameOf = (clip: Buffer, n: number) => { // the nth picture of a Motion-JP
 
 // The owner's screenshot 9 (Dec 2026, looking down at a laptop): one arm cut 2 cm behind the hinge beside a whole one.
 // A covering read at one side of a turned head stayed on that side alone when the head faced front again. Here the 45°
-// head with long hair down over its ear (above) until that side reads covered, then turned the other way with its ear
-// in view (the other side reads its ear: voted together, that cancelled a turban's covering), then the head seen 25°
-// from below, before a pale wall (as above), as the camera: the two arms end as far along their way to the ear (within
-// 5%: under 1 cm; held on one side, 15% apart), both still inside the covering (34–35 of 40; cancelled, 40).
+// head with long hair down over its ear (above) until that side reads covered, then the head seen 25° from below, before
+// a pale wall (as above), as the camera: the two arms end as far along their way to the ear (within 5%: under 1 cm; held
+// on one side, 15% apart), both inside the covering (34–35 of 40). Then turned the other way with its ear in view, and
+// front again: an arm whose own ear was seen isn't cut (22 Dec 2026: it was, with the ear in plain view), and facing
+// front the other one runs as far (40; cut on, 34).
 test('a covering read at one side of a turned head is on both: facing front, the arms end alike', async ({ page }) => {
   await page.route('**/camera/head.jpg', (r) => r.fulfill({ contentType: 'image/jpeg', body: readFileSync('tests/fixtures/angle_45_0_0.jpg') }));
   await page.route('**/camera/front.jpg', (r) => r.fulfill({ contentType: 'image/jpeg', body: frameOf(readFileSync('tests/fixtures/below.mjpeg'), 0) }));
@@ -220,16 +297,69 @@ test('a covering read at one side of a turned head is on both: facing front, the
   const info = () => page.evaluate(() => (window as unknown as Arms).vtoView?.coverInfo ?? '');
   const show = (n: number) => page.evaluate((n) => ((window as unknown as { shown: number }).shown = n), n);
   await expect.poll(info, { timeout: 120_000 }).toMatch(/right inside a covering/);
+  await page.evaluate(() => { const v = (window as unknown as Arms).vtoView; Object.assign(window, { forget: v.forgetCoverings.bind(v) }); });
   await onePerson(page);
+  const ends = async () => (await page.evaluate(armDrawn())).map((d) => d.lastIndexOf(true) + 1); // fortieths of the way
+  // the next person starts with whole arms, not this one's covering (it takes two looks to be read again)
+  await expect.poll(async () => (await ends())[1], { timeout: 60_000 }).toBeLessThanOrEqual(33);
+  await page.evaluate(() => (window as unknown as { forget(): void }).forget());
+  expect((await ends())[1]).toBeGreaterThanOrEqual(36);
+  await expect.poll(info, { timeout: 120_000 }).toMatch(/right inside a covering/);
+  const alike = (from: number, to: number) => expect.poll(async () => { const [l, r] = await ends(); return Math.min(l, r) >= from && Math.max(l, r) <= to && Math.abs(l - r) <= 2 ? 'alike' : `${l}/${r}`; }, { timeout: 60_000, intervals: [2000] }).toBe('alike');
+  await show(1);
+  await looked(page, 3); // the hair down over that ear (held: off after 3 masks) gone
+  await alike(30, 37); // long (the covering starts 7 cm back here; both cut 2 cm behind the hinge, or one: under 30) and still in it
   await show(2);
   await expect.poll(info, { timeout: 120_000 }).toMatch(/left on the ear/);
-  await looked(page, 3); // 3 ear looks: as many as clear a covering held at its most (fit.ts COVER.votes)
+  await looked(page, 3); // (two ear looks make it known)
   await show(1);
-  const ends = async () => (await page.evaluate(armDrawn())).map((d) => d.lastIndexOf(true) + 1); // fortieths of the way
-  await looked(page, 3); // the hair down over that ear (held: off after 3 masks) gone
-  // alike, long (the covering starts 7 cm back here; both cut 2 cm behind the hinge, or one: under 30) and still in it
-  await expect.poll(async () => { const [l, r] = await ends(); return Math.min(l, r) >= 30 && Math.max(l, r) <= 37 && Math.abs(l - r) <= 2 ? 'alike' : `${l}/${r}`; }, { timeout: 60_000, intervals: [2000] }).toBe('alike');
+  await looked(page, 2);
+  await alike(38, 40);
   await page.screenshot({ path: 'test-results/arms-front-after-covering.png' });
+});
+
+// The owner's laptop (22 Dec 2026), window light from one side, head turned both ways: both cheeks and the nose together
+// gave the skin to look for, so the ear, in the shade its own cheek is half in, read as no skin and that as a turban: a
+// 2 cm stub with the ear in plain view. The 45° head with its ear painted in (above), the light falling off across the
+// cheek to a fifth at the ear, turned one way and then the other, as the camera: no covering at any look, and the near
+// arm runs to the ear.
+test('window light from one side: the near arm reaches the ear in its shade, turned either way', async ({ page }) => {
+  await page.route('**/camera/head.jpg', (r) => r.fulfill({ contentType: 'image/jpeg', body: readFileSync('tests/fixtures/angle_45_0_0.jpg') }));
+  await page.addInitScript(`window.paint = ${paint}`);
+  await page.addInitScript(() => {
+    const paint = (window as unknown as { paint: (img: HTMLImageElement, ear: boolean) => HTMLCanvasElement }).paint;
+    Object.defineProperty(MediaDevices.prototype, 'getUserMedia', { configurable: true, value: async () => {
+      const img = Object.assign(new Image(), { src: '/camera/head.jpg' });
+      await img.decode();
+      const lit = paint(img, true), g = lit.getContext('2d')!, light = g.createLinearGradient(140, 0, 420, 0);
+      for (const [at, v] of [[0, 50], [0.35, 120], [1, 255]]) light.addColorStop(at, `rgb(${v},${v},${v})`);
+      Object.assign(g, { globalCompositeOperation: 'multiply', fillStyle: light });
+      g.fillRect(0, 0, lit.width, lit.height);
+      const canvas = document.createElement('canvas'), pen = canvas.getContext('2d')!;
+      [canvas.width, canvas.height] = [img.width, img.height];
+      const draw = () => { // turned the other way: mirrored
+        const other = Boolean((window as unknown as { other?: boolean }).other);
+        pen.setTransform(other ? -1 : 1, 0, 0, 1, other ? canvas.width : 0, 0);
+        pen.drawImage(lit, 0, 0);
+      };
+      draw();
+      setInterval(draw, 1000 / 30);
+      return canvas.captureStream(30);
+    } });
+  });
+  await page.goto('/c/demo/?stats&delegate=CPU&sku=DEMO-RECT-54');
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as Arms).vtoView?.templeEnds.filter((e) => e.bend).length), { timeout: 120_000 }).toBe(2);
+  await onePerson(page);
+  for (const [other, arm] of [[false, 1], [true, 0]] as const) { // the near arm: the wearer's right, then the left
+    await page.evaluate((other) => Object.assign(window, { other }), other);
+    for (let n = 0; n < 4; n++) {
+      await looked(page, 1);
+      expect(await coverInfo(page)).not.toMatch(/inside a covering/);
+    }
+    await expect.poll(async () => (await page.evaluate(armDrawn()))[arm].lastIndexOf(true) + 1, { timeout: 60_000, intervals: [1000] }).toBeGreaterThanOrEqual(36); // fortieths of the way
+    await page.screenshot({ path: `test-results/arms-window-${arm}.png` });
+  }
 });
 
 // With a prescription the lens's own picture (its refraction) is drawn after the temples, over what is behind the lens:
@@ -273,6 +403,51 @@ test('a temple seen through a prescription lens stays drawn; the far one ends be
   await page.evaluate(() => Object.assign(window, { front: true }));
   await looked(page, 2);
   await expect.poll(async () => Math.max(...(await page.evaluate(armDrawn())).map((d) => d.lastIndexOf(true) + 1)), { timeout: 60_000, intervals: [1000] }).toBeLessThanOrEqual(38);
+});
+
+// Facing front, the face hides the ends of both arms of a level head; seen from above, where an arm rises over the lens,
+// only up to 15° (fit.ts FAR; from below up to 24°: the two swapped passed every other check here), then both run on to
+// the ear (without: 36 of 40). The head put in both poses by hand. And the arms come out over a few pictures, not in one
+// (a pop, QA 22 Dec 2026): two poses 2 ms apart, so next to nothing has moved yet.
+test('facing front 19° from above, both arms glide out from behind the face to the ear', async ({ page }) => {
+  await page.route('**/camera/head.jpg', (r) => r.fulfill({ contentType: 'image/jpeg', body: frameOf(readFileSync('tests/fixtures/turn.mjpeg'), 0) }));
+  await page.addInitScript(() => {
+    Object.defineProperty(MediaDevices.prototype, 'getUserMedia', { configurable: true, value: async () => {
+      const img = Object.assign(new Image(), { src: '/camera/head.jpg' });
+      await img.decode();
+      const canvas = document.createElement('canvas'), pen = canvas.getContext('2d')!;
+      [canvas.width, canvas.height] = [img.width, img.height];
+      const draw = () => pen.drawImage(img, 0, 0);
+      draw();
+      setInterval(draw, 1000 / 30);
+      return canvas.captureStream(30);
+    } });
+  });
+  await page.goto('/c/demo/?stats&delegate=CPU&sku=DEMO-RECT-54');
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as Arms).vtoView?.templeEnds.filter((e) => e.bend).length), { timeout: 120_000 }).toBe(2);
+  await looked(page, 2); // the page's own loop is running
+  await handMasks(page);
+  type Posed = Arms & { pose(...ups: number[]): void };
+  await page.evaluate(() => {
+    const v = (window as unknown as Arms).vtoView, set = v.setHead.bind(v);
+    let head: number[], fit = 1;
+    v.setHead = (_, f) => set(head, (fit = f));
+    (window as unknown as Posed).pose = (...ups) => ups.forEach((up) => { // seen this far from above, one 2 ms after the other
+      for (const t = performance.now(); performance.now() - t < 2; );
+      const [c, s] = [Math.cos((up * Math.PI) / 180), Math.sin((up * Math.PI) / 180)];
+      set((head = [1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, -45, 1]), fit);
+    });
+    (window as unknown as Posed).pose(10);
+  });
+  const shortest = (arms: boolean[][]) => Math.min(...arms.map((d) => d.lastIndexOf(true) + 1)); // fortieths of the way
+  await expect.poll(async () => {
+    await page.evaluate(() => (window as unknown as Posed).pose(10, 10));
+    await page.waitForTimeout(1000); // behind the face (11 cm at 25 cm/s)
+    return shortest(await page.evaluate(`(window.pose(10, 10, 19), (${armDrawn()})())`) as boolean[][]);
+  }, { timeout: 60_000 }).toBeLessThanOrEqual(37);
+  await expect.poll(async () => shortest(await page.evaluate(armDrawn())), { timeout: 60_000 }).toBeGreaterThanOrEqual(39);
+  await page.screenshot({ path: 'test-results/arms-above-front.png' });
 });
 
 // From well above (a laptop's camera over a head looking down at its screen) the side of the head is seen over the
@@ -323,20 +498,24 @@ test('seen from well above, an ear is not aimed at, and only what the hair mask 
   await page.evaluate(() => Object.assign(window, { around: 'cap' })); // the ears covered: by hair, the mask says
   await looked(page, 3);
   expect(await coverInfo(page)).not.toMatch(/inside a covering/);
-  await hairMask(page); // before a new person's first mask: waited for
-  await looked(page, 3);
-  expect(await coverInfo(page)).not.toMatch(/inside a covering/);
-  // Not hair, says the mask: a covering, at the first look after it (without its word: the second; the ears read before
-  // standing against it: the third).
-  await page.evaluate(() => {
-    const v = (window as unknown as Arms).vtoView, render = v.render.bind(v);
-    const from = v.looks;
-    v.render = (now) => (render(now), /inside a covering/.test(v.coverInfo) && ((window as unknown as { took?: number }).took ??= v.looks - from));
-    (window as unknown as { giveHair: Arms['vtoView']['setHair'] }).giveHair(new Float32Array(16 * 9), 16, 9);
-  });
-  const took = () => page.evaluate(() => (window as unknown as { took?: number }).took ?? 99);
-  await expect.poll(took, { timeout: 60_000 }).toBeLessThan(99);
-  if (!(await slow(page))) expect(await took()).toBe(1); // (a look at a half-size picture may read nothing at the ear)
+  // Not hair, says the mask: a covering, at the first look after it (without its word: the second).
+  const took = () => page.evaluate(() => (window as unknown as { took?: { looks: number; ms: number } }).took);
+  const watch = (mask: boolean) => page.evaluate((mask) => {
+    const w = window as unknown as Arms & { took?: { looks: number; ms: number }; giveHair: Arms['vtoView']['setHair']; draw?: Arms['vtoView']['render'] }, v = w.vtoView;
+    const render = (w.draw ??= v.render.bind(v)), from = v.looks, t0 = performance.now();
+    w.took = undefined;
+    v.forgetCoverings();
+    mask ? w.giveHair(new Float32Array(16 * 9), 16, 9) : w.giveHair();
+    v.render = (now) => (render(now), /inside a covering/.test(v.coverInfo) && (w.took ??= { looks: v.looks - from, ms: performance.now() - t0 }));
+  }, mask);
+  await watch(true);
+  await expect.poll(took, { timeout: 60_000 }).toBeTruthy();
+  if (!(await slow(page))) expect((await took())!.looks).toBe(1); // (a look at a half-size picture may read nothing at the ear)
+  // A new person, and no mask yet (a slow connection still loading the model, 12 s or for good): waited for ~3.5 s, then
+  // the covering is taken without its word.
+  await watch(false);
+  await expect.poll(took, { timeout: 60_000 }).toBeTruthy();
+  expect((await took())!.ms).toBeGreaterThan(3400);
 });
 
 test('seen from well above, hair is not taken for a covering', async ({ page }) => { // (by the hair model itself)

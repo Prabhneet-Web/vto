@@ -1,6 +1,6 @@
 import { Euler, Matrix4 } from 'three';
 import { expect, test } from 'vitest';
-import { anchorToEyes, armSeen, cameraElevationDeg, eyeDistanceCm, faceShape, nearPdMm, glassesEdges, glassesOnFace, hairDown, hairHold, steadyHead, skinTest, coverStart, coverEither, coverFresh, coverLook, earInPicture, region, ycc, faceWidthMm, fitBand, fitScale, median, pdMm, project, tanHalfFov, type P } from './fit';
+import { anchorToEyes, armSeen, cameraElevationDeg, cheekSkin, eyeDistanceCm, faceShape, nearPdMm, glassesEdges, glassesOnFace, hairAtTemple, hairDown, hairSeen, hairShown, hairSlot, noHairSide, steadyHead, sideOn, skinHue, skinTest, coverStart, coverEither, coverFresh, coverLook, earInPicture, earMoves, region, ycc, faceWidthMm, fitBand, fitScale, median, pdMm, project, tanHalfFov, type P } from './fit';
 
 const W = 1280, H = 720;
 const AHEAD_60CM = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -60, 1]; // head 60 cm in front, facing the camera
@@ -133,6 +133,49 @@ test('hairDown: only hair falling past the ear (beside the face, ear to jaw) may
   expect(hairDown(mask((x, y) => y < 0.47 && (x < 0.31 || x > 0.69)), mw, mh, p)).toEqual([false, false]); // sideburns at ear level
   expect(hairDown(mask((x) => x > 0.7), mw, mh, p)).toEqual([true, false]); // long hair down the image-right side (wearer's left)
   expect(hairDown(mask((x) => x < 0.3 || x > 0.7), mw, mh, p)).toEqual([true, true]);
+});
+
+test('hairAtTemple: hair met within 5 cm of the hinge and going on below the arm hides it; short hair, met further back or ending at the arm, does not', () => {
+  const path = (p: number[], under = p) => hairAtTemple(p, under, p.map((_, i) => i * 0.55)); // 0.5 cm of depth, 0.55 cm along the path
+  const full = [0, 0, 0, 0, 0, 0, 0.6, 0.9, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0]; // tied back, full at the temple
+  expect(path(full)).toBe(true);
+  expect(path(full, full.map(() => 0))).toBe(false); // a sideburn's top: no hair under the arm
+  expect(path([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0])).toBe(true); // hair from the hinge
+  expect(path([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.3, 0.9, 1, 1])).toBe(false); // short hair above the ear, 8 cm back
+  expect(path([0, 0, 0, 0, 0, 0, 0.9, 0.1, 0.9, 0.1, 0, 0, 0, 0])).toBe(false); // strands, never 1 cm in a row
+  expect(path([1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0.5, 0.5, 0.5, 0])).toBe(false); // a fringe at the hinge, then short hair 5.5 cm back
+  const at = (v: number) => path([0, 0, 0, 0, 0, v, v, v, 0, 0]);
+  expect([at(0.35), at(0.45)]).toEqual([false, true]); // the mask's threshold
+});
+
+test('hairSeen: on after 3 masks in a row, off after 2.4 s and 3 masks without, at any pace; a photo decides at once', () => {
+  let s = noHairSide();
+  const see = (hair: boolean, t: number, still = false) => (s = hairSeen(s, hair, t, still)).on;
+  expect([see(true, 0), see(true, 200), see(true, 400)]).toEqual([false, false, true]); // learning, every 6th picture
+  expect([see(false, 1200), see(true, 2000), see(false, 2800), see(false, 3600), see(false, 4400)]).toEqual([true, true, true, true, true]); // a strand, then 1.6 s
+  expect(see(false, 5200)).toBe(false); // 2.4 s without: off
+  s = noHairSide();
+  [0, 100, 200].forEach((t) => see(true, t));
+  expect([see(false, 300), see(false, 400), see(false, 500)]).toEqual([true, true, true]); // three quick masks are not 2.4 s
+  expect(see(false, 2700)).toBe(false);
+  s = noHairSide();
+  expect(see(true, 0, true)).toBe(true);
+  // slots: left and right from the front, then turned
+  const v = [noHairSide(), noHairSide(), noHairSide(), noHairSide()];
+  [0, 1, 2].forEach((t) => (v[0] = hairSeen(v[0], true, t * 800)));
+  expect([hairShown(v, 0, 0), hairShown(v, 1, 0)]).toEqual([true, true]); // the right not yet read: as the left
+  expect([hairShown(v, 0, 1), hairShown(v, 1, 1)]).toEqual([false, false]); // from the side only what was seen from there
+  v[1] = hairSeen(v[1], false, 2400);
+  expect([hairShown(v, 0, 0), hairShown(v, 1, 0)]).toEqual([true, true]); // …or read as none: facing front both alike
+  v[3] = hairSeen(v[3], true, 2400, true);
+  expect([hairShown(v, 0, 1), hairShown(v, 1, 1)]).toEqual([false, true]);
+});
+
+test('sideOn, hairSlot: the front answer hands over to the turned one a little with each degree; the far side is not read', () => {
+  expect([-0.6, 0, 0.05, 0.3, 0.8].map(sideOn)).toEqual([0, 0, 0, 1, 1]);
+  const side = Array.from({ length: 46 }, (_, deg) => sideOn(Math.sin((deg * Math.PI) / 180)));
+  side.slice(1).forEach((v, i) => (expect(v).toBeGreaterThanOrEqual(side[i]), expect(v - side[i]).toBeLessThan(0.13))); // a degree moves the arm's end ~1 cm at most: no step
+  expect([-0.5, -0.1, 0, 0.1, 0.3, 0.8].map(hairSlot)).toEqual([undefined, 0, 0, 0, 1, 1]);
 });
 
 test('glassesOnFace: frame edges under both eyes or across the nose; not brows, beard edges, creases or shading', () => {
@@ -277,6 +320,32 @@ test('skinTest and coverStart: a temple goes into a turban or cap, lies on a vis
   expect(isSkin(ycc(25, 25, 28))).toBe(false); // black fabric
   expect(isSkin(ycc(40, 60, 140))).toBe(false); // blue cap
   expect(isSkin(ycc(60, 45, 35))).toBe(false); // dark hair: too dark for this skin
+  // The same skin in another light than the cheek's, too dark or too coloured for skinTest: may be skin (skinHue: no
+  // proof of a covering); cloth is not, nor grey hair or a highlight.
+  const ears = [ycc(52, 34, 25), ycc(24, 14, 9), ycc(120, 66, 42)], cloth = [ycc(25, 25, 28), ycc(40, 60, 140), ycc(70, 10, 25), ycc(128, 128, 126), ycc(210, 205, 200)];
+  expect([ears.map(isSkin), ears.map(skinHue(skin))]).toEqual([[false, false, false], [true, true, true]]);
+  expect(cloth.map(skinHue(skin))).toEqual(cloth.map(() => false));
+  expect(ears.map(skinHue(skin, 0.25))).toEqual([true, false, true]); // no hair mask: dark hair is of the skin's hue too, so not so dark
+  const dark = skin.map(([y, cb, cr]) => [y / 10, 128 + (cb - 128) / 10, 128 + (cr - 128) / 10]);
+  expect([[0, 128, 128], ...dark].map(skinHue(dark, 0.25))).toEqual([true, true, true, true, true, true]); // a dark room: black is no proof of cloth
+  // a cheek half under a dark lens and a beard: its skin is the rest
+  const lens = [ycc(20, 20, 24), ycc(8, 8, 9), ycc(30, 24, 20), ycc(45, 34, 28)];
+  expect(cheekSkin([...lens, ...skin])).toEqual(skin);
+  // Cloth of skin's own hue, saffron, orange, rust (as photographed): no skin in another light, however bright or in the
+  // shade; so a saffron turban low over the temple, on 5 of the cheek's 9 points, is not its skin either (22 Dec 2026: the
+  // whole arm was drawn over such turbans).
+  const warm = [ycc(245, 135, 35), ycc(235, 100, 25), ycc(165, 75, 35), ycc(110, 50, 22)];
+  expect(warm.map(skinHue(skin))).toEqual(warm.map(() => false));
+  expect(skinHue(skin)(ycc(46, 18, 10))).toBe(true); // as strong, but deep in the shade: a red ear
+  const low = [...skin.slice(1), ...[[240, 150, 45], [225, 140, 40], [200, 120, 35], [235, 135, 40], [170, 100, 30]].map(([r, g, b]) => ycc(r, g, b))];
+  expect(cheekSkin(low)).toEqual(skin.slice(1));
+  const brown = [[120, 52, 20], [112, 50, 20], [126, 56, 22], [104, 46, 18]].map(([r, g, b]) => ycc(r, g, b)); // skin more coloured than most, half under a dark lens: kept
+  expect(cheekSkin([...lens.slice(0, 3), ...brown])).toEqual(brown);
+  // beside a cheek bleached by a window, grey hair is within the band of it, but under half as coloured; the ear is not
+  const bleached = skinTest([[250, 238, 226], [245, 232, 219], [252, 240, 229], [240, 226, 212]].map(([r, g, b]) => ycc(r, g, b)));
+  expect([ycc(150, 148, 146), ycc(120, 121, 122), ycc(235, 210, 198), ycc(205, 184, 174)].map(bleached)).toEqual([false, false, true, true]);
+  const grey = skinTest([200, 180, 210].map((v) => ycc(v, v, v))); // a black-and-white picture has no colour to go by
+  expect([170, 60].map((v) => grey(ycc(v, v, v)))).toEqual([true, false]);
   // turban: skin at the temple, fabric from the 4th point back, ear covered → goes in at point 3
   const T = true, F = false;
   expect(coverStart([T, T, T, F, F, F, F, F])).toBe(3);
@@ -287,7 +356,7 @@ test('skinTest and coverStart: a temple goes into a turban or cap, lies on a vis
 });
 
 test('coverLook: an ear seen clears a covering, never within 2 cm of the hinge, and the entry point holds', () => {
-  let c = { votes: 0, z: -100, last: -100, seen: 0 };
+  let c = coverFresh(false);
   const look = (at: number | undefined, hinge = 4) => (c = coverLook(c, at, hinge));
   look(2.6); // one look says covered from 1.4 cm behind the hinge (z 4): it goes in, but no nearer than 2 cm
   expect(c.z).toBe(2);
@@ -299,23 +368,17 @@ test('coverLook: an ear seen clears a covering, never within 2 cm of the hinge, 
   look(-1.4);
   expect(c.z).toBe(-1); // within 0.7 cm, even twice running: no creeping
   look(undefined); // the ear seen (a near-profile head's ear, skipped as too far from the outline, once kept this for good)
+  look(-1);
   look(undefined);
-  expect(c.z).toBe(-1); // twice: still covered (a few looks agree before it changes)
+  expect(c.z).toBe(-1); // now and then: still covered (a turban low over the ear, a bit of it in view)
   look(undefined);
-  expect(c.z).toBe(-100); // three times: on the ear
-  look(undefined);
-  look(undefined);
+  expect(c.z).toBe(-100); // twice running: on the ear
   look(1);
   look(1);
-  expect(c.z).toBe(-100); // after a run of ears, two stray "covered" don't cut the arm
-  c = { votes: 0, z: -100, last: -100, seen: 0 };
+  expect(c.z).toBe(-100); // two stray "covered" don't cut the arm
   look(1);
-  look(undefined);
-  expect(c.z).toBe(1); // a first decision isn't undone by the next look alone
-  look(undefined);
-  look(1);
-  expect(c.z).toBe(-100); // nor a change back to the ear
-  c = { votes: 3, z: 3, last: 3, seen: 0 };
+  expect(c.z).toBe(1); // three do
+  c = { ...coverFresh(true), votes: 3, z: 3, last: 3 };
   look(undefined, 4.5);
   expect(c.z).toBe(2.5); // a place held from before the frame was seated again
 });
@@ -338,11 +401,27 @@ test('coverLook from well above: an ear lets a covering go, but does not stand a
   expect([true, false].map((sure) => coverLook(coverFresh(true), 2.6, 4, true, sure).z)).toEqual([2, -100]); // the hair mask says it isn't hair: one look
 });
 
-test('coverEither: live, a covering read at one side is on both arms, even while the other side reads its ear', () => {
-  let [l, r] = [coverFresh(true), coverFresh(true)];
-  for (let i = 0; i < 2; i++) (l = coverLook(l, 2.6, 4)), (r = coverLook(r, undefined, 4)); // turban: near side covered, far side 'ear'
-  expect(coverEither([l, r])).toBe(2);
-  expect(coverEither([coverLook(coverLook(l, undefined, 4), undefined, 4), r])).toBe(-100); // gone when that side reads its ear
+test('coverEither: live, a covering read at one side is on both arms, but never on one whose own ear is known', () => {
+  const looks = (...at: (number | undefined)[]) => at.reduce((c, a) => coverLook(c, a, 4), coverFresh(true));
+  const covered = looks(2.6, 2.6), ear = looks(undefined, undefined);
+  expect(coverEither(looks(), covered)).toBe(2); // turned one way, a turban read there: the other arm, not looked at yet, too
+  expect(coverEither(looks(undefined), covered)).toBe(2); // …or read 'ear' once
+  expect(coverEither(ear, covered)).toBe(-100); // its ear in plain view: whole, whatever the other side reads (the owner, 22 Dec 2026: cut)
+  expect(coverEither([2.6, 2.6, undefined].reduce((c, a) => coverLook(c, a, 4), ear), covered)).toBe(-100); // still known after two stray 'covered'
+  expect(coverEither(covered, ear)).toBe(2); // that side's own covering stays its own
+  expect(coverEither(coverLook(coverLook(covered, undefined, 4), undefined, 4), looks())).toBe(-100); // gone when that side reads its ear
+  expect(coverEither([2.6, 2.6, 2.6].reduce((c, a) => coverLook(c, a, 4), ear), looks())).toBe(2); // a cap put on after an ear was known
+  expect(coverLook(coverLook(covered, undefined, 4, true), undefined, 4, true).ear).toBe(false); // read from well above, an ear lets a covering go but is not known
+});
+
+test('earMoves: a placed ear moves to four looks elsewhere, or two agreeing ones with the ear in plain view', () => {
+  const at = { y: 3, z: -5 }, here = { y: 3.2, z: -5.3 }, low = { y: 1.4, z: -6 }, low2 = { y: 1.1, z: -7 }, stray = { y: 4.2, z: -5 };
+  expect(earMoves([here, here, low, low2], at, false)).toBeUndefined(); // a side barely turned: two are not enough
+  expect(earMoves([low, low2, low, low2], at, false)).toEqual([low, low2, low, low2]);
+  expect(earMoves([here, here, low, low2], at, true)).toEqual([low, low2]); // turned to the other ear: at the second look
+  expect(earMoves([here, here, low, stray], at, true)).toBeUndefined(); // not as high as each other
+  expect(earMoves([here, { y: 2.6, z: -5.9 }], at, true)).toBeUndefined(); // one of them over 8 mm off, once
+  expect(earMoves([low], at, true)).toBeUndefined();
 });
 
 test('armSeen: what the face hides of an arm, by how far its side is turned away and how the head is tilted, held', () => {
@@ -360,16 +439,6 @@ test('armSeen: what the face hides of an arm, by how far its side is turned away
   let a = { tilted: false, behind: false, gone: false };
   expect([10, 14, 16, 13, 11, 14].map((t) => (a = armSeen(a, 0, t)).tilted)).toEqual([false, false, true, true, false, false]);
   expect([-16, -23, -25, -22, -20, -23].map((t) => (a = armSeen(a, 0, t)).tilted)).toEqual([false, false, true, true, false, false]); // from below
-});
-
-test('hairHold: on after 2 masks, off after 3 without, or at once when the ear is seen', () => {
-  const masks = (s: ReturnType<typeof hairHold>, ...at: (number | undefined | 'ear')[]) => at.reduce((h, a) => hairHold(h, a), s);
-  const on = masks({ run: 0, on: false, at: [] }, 1.5, 1.4);
-  expect([hairHold({ run: 0, on: false, at: [] }, 1.5).on, on.on, on.at]).toEqual([false, true, [1.5, 1.4]]);
-  expect([masks(on, undefined).on, masks(on, undefined, undefined).on, masks(on, undefined, undefined, undefined).on]).toEqual([true, true, false]);
-  expect(hairHold(on, 'ear').on).toBe(false);
-  expect(hairHold(on, 'ear').run).toBeLessThanOrEqual(0); // and the next mask with hair doesn't put it back alone
-  expect(hairHold({ run: 0, on: false, at: [] }, 1.5, true).on).toBe(true); // a photo's one mask
 });
 
 test('region: grows through connected pixels only', () => {
@@ -390,6 +459,7 @@ test('earInPicture: the ear just outside the face outline, below a covering', ()
   expect(earInPicture(p, -1, (x, y) => ear(x, y) || (x === 99 && y === 120))).toEqual(top); // a stray skin pixel isn't the ear
   expect(earInPicture(p, -1, () => false)).toBe('covered'); // turban, cap or hair over the ear
   expect(earInPicture(p, -1, (x, y) => x >= 70 && x < 100 && y >= 215)).toBe('covered'); // only the lobe, below 93
+  expect(earInPicture(p, -1, (x, y) => x >= 70 && x < 100 && y >= 205)).toBeUndefined(); // from just above it: a lobe, or an ear under hair
   expect(earInPicture(p, -1, () => true)).toBe('bare'); // shaved head
   // past a thick sideburn (the owner, head turned to a laptop, Dec 2026): the ear 3–4.5 cm outside the outline, hair
   // between; looked for only to 2.8 cm it read as covered
