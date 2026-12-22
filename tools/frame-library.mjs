@@ -1,7 +1,18 @@
-// A shop's frame colours on its imported frames (frameModels, tools/import-catalog.mjs); used by tools/build-clients.mjs.
+// A shop's frame colours and lens shades on its imported files (tools/import-catalog.mjs, import-lenses.mjs); used by
+// tools/build-clients.mjs.
 
-/** A model's folder: /frames/<client>/<model>/v1.glb and …/v2.glb are the same frame. @param {unknown} glb */
-const folder = (glb) => String(glb).replace(/\/v\d+\.glb$/, '');
+/** A file's folder: /frames/<client>/<model>/v1.glb and …/v2.glb are the same frame. @param {unknown} file */
+export const folder = (file) => String(file).replace(/\/v\d+\.\w+$/, '');
+
+/**
+ * A lens shade on its texture's newest version, found by folder: one cut again (v3) takes over from the one the shop
+ * picked (v2, cached for a year) without a Publish. Any other texture stays as it is, and the build refuses it.
+ * @template {{ texture: string }} L
+ * @param {string[]} newest the newest texture of each of the client's own lenses
+ * @param {L} lens
+ * @returns {L}
+ */
+export const onNewest = (newest, lens) => ({ ...lens, texture: newest.find((t) => folder(t) === folder(lens.texture)) ?? lens.texture });
 
 /**
  * The frame a colour shows: its library model, found by folder, so a rebuilt model (v2) takes over from the one the

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { onModel } from '../tools/frame-library.mjs';
+import { onModel, onNewest } from '../tools/frame-library.mjs';
 
 // PRIMZEE's Admin picks each frame colour's model from its library; the build maps it (tools/build-clients.mjs).
 test('a published frame follows its library model: rebuilt versions, withdrawn models, unknown ones', () => {
@@ -12,4 +12,11 @@ test('a published frame follows its library model: rebuilt versions, withdrawn m
   expect(onModel(library, shop, '/frames/p/g04/v1.glb')).toEqual({ ...library[0], sku: 'SHOP-1', name: 'Black Rectangular' });
   expect(onModel(library, shop, '/frames/p/g39/v1.glb')).toBeUndefined(); // withdrawn: off the try-on
   expect(onModel(library, shop, '/frames/q/other/v1.glb')).toEqual({ glb: '/frames/q/other/v1.glb', ...shop }); // refused by the build
+});
+
+test('a published lens shade is worn in its texture\'s newest version; another client\'s texture stays, for the build to refuse', () => {
+  const newest = ['/contacts/p/pearl-gray/v3.webp', '/contacts/p/pearl/v1.webp'];
+  const shade = { sku: 'S1', name: 'Pearl Gray', opacity: 0.9 };
+  expect(onNewest(newest, { ...shade, texture: '/contacts/p/pearl-gray/v2.webp' })).toEqual({ ...shade, texture: '/contacts/p/pearl-gray/v3.webp' });
+  expect(onNewest(newest, { ...shade, texture: '/contacts/q/pearl-gray/v2.webp' }).texture).toBe('/contacts/q/pearl-gray/v2.webp');
 });

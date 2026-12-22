@@ -1,5 +1,6 @@
-import { expect, test } from 'vitest';
-import { EYES, irisShape, steadyIris } from './contacts';
+import { type Mesh, type ShaderMaterial, Scene, Texture } from 'three';
+import { expect, test, vi } from 'vitest';
+import { createContacts, EYES, irisShape, steadyIris } from './contacts';
 
 test('irisShape: an iris seen side-on is an ellipse along the ring; a closing eye reads as closing', () => {
   const p = Array.from({ length: 478 }, () => ({ x: 0, y: 0 }));
@@ -31,4 +32,25 @@ test('steadyIris: a still eye\'s wandering centre held to a fraction; a saccade 
   let p: number[] = [];
   for (let i = 0; i < 3; i++) p = steady([108, 50], 15, (90 + i) * 33); // the eye jumps 8 px and stays
   expect(Math.abs(p[0] - 108)).toBeLessThan(1);
+});
+
+test('the clip and the iris\'s size: still on a still eye, with the lids in a blink the same frame', () => {
+  const scene = new Scene(), contacts = createContacts(scene), mesh = scene.children[0] as Mesh, eye = EYES[0];
+  const u = (mesh.material as ShaderMaterial).uniforms, clock = vi.spyOn(performance, 'now');
+  let t = 0;
+  // An eye 90 px wide, its iris 32 px across, every point ±0.6 px off from frame to frame; `lid` = its half height.
+  const frame = (lid: number) => {
+    const p = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5 })), off = t % 2 ? 0.6 : -0.6;
+    const set = (i: number, x: number, y: number) => (p[i] = { x: (500 + x) / 1000, y: (500 + y + off) / 1000 });
+    eye.contour.forEach((i, j) => set(i, -45 * Math.cos((j * Math.PI) / 8), lid * Math.sin((j * Math.PI) / 8)));
+    set(eye.center, off, 0), set(469, -16 - off, 0), set(471, 16 + off, 0), set(470, 0, -16), set(472, 0, 16);
+    clock.mockReturnValue(33 * t++);
+    contacts.update(p, new Texture(), 1000, 1000);
+    const uv = mesh.geometry.getAttribute('videoUv');
+    return { top: uv.getY(13) * 1000, size: u.uRadii.value.y as number }; // contour point 12: the middle of the upper lid
+  };
+  const seen = Array.from({ length: 60 }, () => frame(15)).slice(30);
+  for (const k of ['top', 'size'] as const) expect(Math.max(...seen.map((s) => s[k])) - Math.min(...seen.map((s) => s[k]))).toBeLessThan(0.45); // of 1.2 px
+  expect(Math.abs(frame(2).top - 498)).toBeLessThan(0.7); // shut: there at once, the noise aside
+  clock.mockRestore();
 });

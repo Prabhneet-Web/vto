@@ -177,9 +177,10 @@ const html = `<!doctype html>
             <li><b>Plain white or light background.</b> No case, blister pack, fingers or eye.</li>
             <li><b>Sharp, even light</b>, no reflections on the lens.</li>
             <li><b>At least 600 px across the lens.</b></li>
-            <li><b>Not a photo of someone wearing it.</b> The try-on adds the eye itself.</li>
+            <li><b>A clear middle:</b> the shopper's own pupil shows there.</li>
+            <li><b>Also a close-up of an eye wearing it</b>, if there is one: the try-on takes its colours, not its picture.</li>
           </ul>
-          <span class="cap">Details: <code>sku</code>, <code>name</code>, <code>image</code>, optional <code>opacity</code> (0–1, changeable later in Admin).</span>
+          <span class="cap">Details: <code>sku</code>, <code>name</code>, <code>image</code>, optional <code>opacity</code> (0–1, changeable later in Admin) and <code>worn</code> (the close-up).</span>
         </div>
         <div>
           <div class="pair">

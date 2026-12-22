@@ -19,7 +19,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, write
 import { getBounds, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
-import { onModel } from './frame-library.mjs';
+import { folder, onModel, onNewest } from './frame-library.mjs';
 
 const TINTS = ['clear', 'grey', 'brown', 'green', 'mirror'];
 const CSP = (ancestors) =>
@@ -140,11 +140,16 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
   };
   // Each lash style on one of the shop's imported strips, which brings its shape and its button's picture. Found by
   // folder, as a frame's model is (frame-library.mjs): a strip rebuilt since the shop published (v2) takes over.
-  const folderOf = (t) => String(t).replace(/\/v\d+\.\w+$/, '');
   const onStrip = (l) => {
-    const strip = lashStrips.find((s) => folderOf(s.texture) === folderOf(l.texture));
+    const strip = lashStrips.find((s) => folder(s.texture) === folder(l.texture));
     return { ...strip, sku: l.sku, name: l.name, texture: strip?.texture ?? l.texture };
   };
+  // The client's own lens textures, the newest of each.
+  const own = `dist/contacts/${id}`;
+  const newest = (lens) =>
+    readdirSync(`${own}/${lens}`).filter((f) => /^v\d+\.(png|webp)$/.test(f)).sort((a, b) => parseInt(b.slice(1)) - parseInt(a.slice(1)))[0];
+  const lenses = (existsSync(own) ? readdirSync(own, { withFileTypes: true }) : []).filter((d) => d.isDirectory()).map((d) => d.name).sort()
+    .flatMap((l) => (newest(l) ? [`/contacts/${id}/${l}/${newest(l)}`] : []));
   if (fetched) {
     // Everything below is checked as strictly as a hand-written file, plus the shapes.
     try {
@@ -162,7 +167,7 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
       const listOf = (items) => Array.isArray(items) && items.every((l) => l && typeof l === 'object');
       const shaped = Number.isInteger(body?.version) && listOf(body.contacts) && listOf(body.lashes ?? []) && listOf(body.frames ?? []);
       if (!shaped) throw new Error('expected {version, contacts: [{sku, name, texture, opacity, group?}, …], lashes?: [{sku, name, texture}, …], frames?: [{sku, name, texture}, …]}');
-      c.contacts = body.contacts;
+      c.contacts = body.contacts.map((l) => onNewest(lenses, l));
       c.lashes = (body.lashes ?? []).map(onStrip);
       c.frames = (body.frames ?? []).map((f) => onLibrary(f, f.texture)).filter(Boolean); // texture: the frame's model
       c.contactsVersion = body.version; // the shop's admin compares it with what it published, to say "live"
@@ -173,7 +178,7 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
         // A shop outage mustn't block a release, or empty its try-on: keep the lenses live now (checked below).
         try {
           const live = await lensList(`${LIVE}/c/${id}/catalog.json`);
-          c.contacts = Array.isArray(live.contacts) ? live.contacts : [];
+          c.contacts = Array.isArray(live.contacts) ? live.contacts.map((l) => onNewest(lenses, l)) : [];
           c.lashes = Array.isArray(live.lashes) ? live.lashes.map(onStrip) : [];
           c.frames = Array.isArray(live.frames) ? live.frames.map((f) => onLibrary(f, f.glb)).filter(Boolean) : [];
           if (Number.isInteger(live.contactsVersion)) c.contactsVersion = live.contactsVersion;
@@ -268,11 +273,7 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
   writeFileSync(`dist/c/${id}/brand.css`, `:root { --brand: ${c.brandColor}; }\n`);
   writeFileSync(`dist/c/${id}/catalog.json`, JSON.stringify({ id, ...c, warm, ...(c.frames?.length && { warmFrames }) }));
   // What the shop's admin can pick from: each lens's newest texture, then its imported lash strips and frames.
-  const own = `dist/contacts/${id}`;
-  const newest = (lens) =>
-    readdirSync(`${own}/${lens}`).filter((f) => /^v\d+\.(png|webp)$/.test(f)).sort((a, b) => parseInt(b.slice(1)) - parseInt(a.slice(1)))[0];
-  const lenses = existsSync(own) ? readdirSync(own, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort() : [];
-  const textures = [...lenses.flatMap((l) => (newest(l) ? [`/contacts/${id}/${l}/${newest(l)}`] : [])), ...lashStrips.map((s) => s.texture), ...frameModels.filter((m) => !m.withdrawn).map((m) => m.glb)]; // withdrawn: not offered
+  const textures = [...lenses, ...lashStrips.map((s) => s.texture), ...frameModels.filter((m) => !m.withdrawn).map((m) => m.glb)]; // withdrawn: not offered
   if (textures.length) writeFileSync(`dist/c/${id}/textures.json`, JSON.stringify(textures));
   rules += `\n/c/${id}/*\n  Content-Security-Policy: ${CSP(["'self'", ...c.origins].join(' '))}\n  Access-Control-Allow-Origin: *\n`;
 }
