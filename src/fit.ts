@@ -381,18 +381,68 @@ export function coverStart(path: readonly boolean[]): number {
  * the next look alone doesn't change it back (a dark turban: covered, 0.5 s on the ear, covered, in the first 2 s).
  */
 export const COVER = { min: 2, step: 0.7, votes: 3 };
-export type Cover = { votes: number; z: number; last: number };
-export function coverLook(c: Cover, at: number | undefined, hingeZ: number): Cover {
-  const d = at === undefined ? -1 : 1, flips = c.votes > 0 !== c.votes + d > 0;
-  const votes = Math.max(-COVER.votes, Math.min(COVER.votes, c.votes + (flips ? 2 * d : d)));
-  if (votes <= 0) return { votes, z: -100, last: -100 };
+export type Cover = { votes: number; z: number; last: number; seen: number };
+/** Nothing looked at yet. Live, a covering takes two of a side's last three looks while undecided (votes 0 or −1;
+ * seen: a bit a look, 1 covered): one look at an uncovered head, turned just past the facing gate, read
+ * 'covered', counted twice and held it for good; two in a row instead, a turban's lower edge seen on every other look
+ * (an 'ear' between) was covered 7–9 s late (C, C2; the live build at once, 22 Dec 2026). A photo's one look decides. */
+export const coverFresh = (live: boolean): Cover => ({ votes: live ? -1 : 0, z: -100, last: -100, seen: 0 });
+export function coverLook(c: Cover, at: number | undefined, hingeZ: number, above = false, sure = false): Cover {
+  // From well above (scene.ts LOOK_ABOVE) an ear is read 1.6–4 cm low, or 'bare': it lets a covering go (a cap taken
+  // off), but doesn't stand against one being taken (skipped, one once taken there was never let go, 22 Dec 2026).
+  // sure: the hair mask has said that it is a covering, not hair: one look is enough to take it.
+  if (above && at === undefined && c.votes <= 0) return c;
+  const seen = ((c.seen << 1) | Number(at !== undefined)) & 7, two = (c.votes === 0 || c.votes === -1) && at !== undefined && (sure || (seen & 1) + ((seen >> 1) & 1) + (seen >> 2) >= 2);
+  const d = at === undefined ? -1 : 1, flips = two || c.votes > 0 !== c.votes + d > 0;
+  const votes = two ? 2 : Math.max(-COVER.votes, Math.min(COVER.votes, c.votes + (flips ? 2 * d : d)));
+  if (votes <= 0) return { votes, z: -100, last: -100, seen };
   const floor = hingeZ - COVER.min; // also for a place held from before the frame was seated again
-  if (at === undefined) return { votes, z: Math.min(c.z, floor), last: -100 }; // outvoted once: it stays where it was
-  const seen = Math.min(at, floor);
-  const move = c.z < -50 || (Math.abs(seen - c.z) > COVER.step && Math.abs(seen - c.last) <= COVER.step);
-  return { votes, z: Math.min(move ? seen : c.z, floor), last: seen };
+  if (at === undefined) return { votes, z: Math.min(c.z, floor), last: -100, seen }; // outvoted once: it stays where it was
+  const was = Math.min(at, floor);
+  const move = c.z < -50 || (Math.abs(was - c.z) > COVER.step && Math.abs(was - c.last) <= COVER.step);
+  return { votes, z: Math.min(move ? was : c.z, floor), last: was, seen };
+}
+/** Live, where both temples go in: each side's looks vote on that side's own covering, and one taken at either side is
+ * on both arms (a turban, a cap or a hijab covers both ears), the nearer the hinges; it goes when that side reads its
+ * ear. Voted together, a far or partly hidden side reading 'ear' cancelled the near side's 'covered': turbans were
+ * covered up to 10 s later, and a navy cap read level never (22 Dec 2026). */
+export const coverEither = (sides: readonly Cover[]) => Math.max(...sides.map((c) => c.z));
+
+/**
+ * One temple as the camera sees it (scene.ts setHead), held, as a head held near a threshold (±1° of noise) flickered
+ * its arm whole and gone (21 Dec 2026). away: degrees its side is turned from the camera; tilt: how far the camera is
+ * above (+) or below (−) the head's own level, seen from the hinges.
+ *  - behind: the face (MediaPipe's face mesh) hides it where it is in front, as it hides a real one. Hidden by the back
+ *    of the head alone, a far arm lay across the far lens (8.6 cm of it at 11–14° on the owner's clip, the live site
+ *    2.8), and on a level head facing front both arms ended in a dark stub over the skin inside the lenses (660/550 px
+ *    of arm, 232/167 with this, 22 Dec 2026). A level head's side is let out once turned well towards the camera, where
+ *    the face no longer covers its arm. Seen from well above or below (tilted) only the far one is hidden so: the mesh's
+ *    rim lies on or outside the arm's path there, and ended both in mid-air on a head tilted down to a laptop. Sooner
+ *    from above, where an arm rises over the lens; from below it hangs behind the lens, its end in it, until ~24°.
+ *  - gone: turned far, it fades out behind its hinge.
+ * ponytail: thresholds from the canonical head; a much narrower or wider one may want them moved
+ */
+export const FAR = { above: [15, 12], below: [24, 21], behind: [4, 2], level: [-4, -6], gone: [14, 8] } as const;
+export type Arm = { tilted: boolean; behind: boolean; gone: boolean };
+const held = (on: boolean, x: number, [up, down]: readonly number[]) => x > up || (on && x > down);
+export function armSeen(a: Arm, away: number, tilt: number): Arm {
+  const tilted = held(a.tilted, Math.abs(tilt), tilt > 0 ? FAR.above : FAR.below);
+  return { tilted, behind: held(a.behind, away, tilted ? FAR.behind : FAR.level), gone: held(a.gone, away, FAR.gone) };
 }
 
+/**
+ * A side's hair over its temple (scene.ts setHair), held: on after 2 masks in a row say the temple goes into hair (at:
+ * where, head-space depth), off after 3 that don't, and at once when its ear is seen ('ear', coverTemples: held, the
+ * next 3 masks kept the arm cut, ~2.4 s at 30 fps). Decided afresh on every mask, a strand swinging past the ear
+ * flipped an arm between whole and a 1 mm stub 45 times a minute (christine, long loose hair, 21 Dec 2026). A photo's
+ * one mask decides. run: masks in a row with (+) or without (−); at: the last 5 entries.
+ */
+export type HairHold = { run: number; on: boolean; at: number[] };
+export function hairHold(s: HairHold, at: number | undefined | 'ear', still = false): HairHold {
+  if (at === 'ear') return { ...s, on: false, run: Math.min(s.run, 0) };
+  const run = at === undefined ? Math.min(s.run, 0) - 1 : Math.max(s.run, 0) + 1;
+  return { run, on: still ? at !== undefined : run >= 2 || (s.on && run > -3), at: at === undefined ? s.at : [...s.at, at].slice(-5) };
+}
 // MediaPipe's face outline from above the ear down to the earlobe (wearer's left: 389…361, right: 162…132), and its
 // length on the canonical face (cm): the picture's own scale at the ear, whatever the head pose.
 export const EAR_OUTLINE = { 1: [389, 356, 454, 323, 361], [-1]: [162, 127, 234, 93, 132] } as const;

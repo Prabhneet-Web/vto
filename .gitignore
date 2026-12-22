@@ -12,6 +12,7 @@ tests/fixtures/still.mjpeg
 tests/fixtures/dim.mjpeg
 tests/fixtures/laptop.mjpeg
 tests/fixtures/below.mjpeg
+tests/fixtures/above.mjpeg
 tests/fixtures/steep.mjpeg
 tests/fixtures/steep-eyes.json
 tests/fixtures/turn-eyes.json
