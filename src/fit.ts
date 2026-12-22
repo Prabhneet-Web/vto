@@ -161,10 +161,10 @@ export function faceShape(p: readonly { x: number; y: number; z: number }[], m: 
 }
 
 /**
- * Which temples hair may cover: only where hair falls past the ear, i.e. hair beside the face from ear level down to
- * the jaw. A 2D hair mask can't tell hair over a temple from short hair under it, so sideburns and short cuts never
- * hide a temple. mask: hair confidence 0–1, row-major over the camera image; p: normalised landmarks.
- * Returns [wearer's left (image right), wearer's right].
+ * Hair hanging past the ear, i.e. beside the face from ear level down to the jaw: what a turned head's temple goes into
+ * (scene.ts setHair). A 2D hair mask can't tell hair over a temple from short hair under it, so from the side sideburns,
+ * short cuts and hair tied back never hide one. mask: hair confidence 0–1, row-major over the camera image; p:
+ * normalised landmarks. Returns [wearer's left (image right), wearer's right].
  */
 export function hairDown(mask: ArrayLike<number>, mw: number, mh: number, p: readonly { x: number; y: number }[]): [boolean, boolean] {
   const fw = Math.abs(p[454].x - p[234].x);
@@ -176,6 +176,64 @@ export function hairDown(mask: ArrayLike<number>, mw: number, mh: number, p: rea
   };
   return [side(p[454], p[397], 1), side(p[234], p[172], -1)];
 }
+
+/**
+ * Hair at a temple of a head facing the camera (scene.ts setHair), read along the temple's own path from the hinge back
+ * to the ear in each hair mask, and HAIR.under cm below it. Hair at the temples (loose, or tied back but full there)
+ * goes on under the arm's line, and a real arm goes into it 2–4 cm behind the hinge; short hair and a sideburn's top
+ * mostly end at that line. So a point is hair where both read it, and where it is first met decides: within HAIR.to cm of
+ * the hinge, the arm goes in at HAIR.from cm. p, under: the mask along the path and below it, every 0.5 cm of depth back
+ * from the hinge; cm: each point's distance along the path. Whether HAIR.run points in a row read HAIR.p or more, from
+ * HAIR.from cm of depth, starting within HAIR.to cm. Knobs flat over p .4–.5, 2–3 points, from 1.5–2.5, to 4.5–5, under
+ * 0.3–0.45 (at 0 short hair facing front is right on 39% of sides against 51%, from 0.6 the owner's screenshots go).
+ * ponytail: short curls, or hair pulled back but full, on a head facing front and tipped down read as hair at the
+ * temple too (3 of 5 such sides, 22 Dec 2026): a 256 px mask shows them alike. Needs the ear or a finer mask.
+ */
+export const HAIR = { p: 0.4, run: 2, from: 2, to: 5, under: 0.4, on: 3, offMs: 2400, far: 0.25, learn: 6 } as const;
+export function hairAtTemple(p: readonly number[], under: readonly number[], cm: readonly number[]): boolean {
+  for (let i = HAIR.from / 0.5, run = 0; i < p.length; i++) {
+    run = Math.min(p[i], under[i]) >= HAIR.p ? run + 1 : 0;
+    if (run === HAIR.run) return cm[i - run + 1] <= HAIR.to;
+  }
+  return false;
+}
+
+/**
+ * How far a side is seen from the side (facing: sine of its turn towards the camera), 0 facing front to 1 (~13°). The
+ * front's answer (hairAtTemple) hands over to the turned one (hairDown too) along it: from the front the arm, seen near
+ * end on, stands over hair at the temple like an antenna; from the side it lies along it to the ear, unless the hair
+ * hangs over that. By the held turn alone: no step while turning, none at rest. A covering on one side only, too, is on
+ * its arm along it (scene.ts render).
+ * 97 sides labelled by eye whose arm can be seen (clips and Commons portraits, turned up to 50°, tipped down as far as
+ * 35°, 22 Dec 2026): short, flat or tied-back hair keeps its arm on 51 of 54, hair at the temples takes it on 29 of 43.
+ * The front's answer in every view: 44 and 37 (a turned head's near arm cut to a stub over a sideburn); hanging hair
+ * alone, the rule before: 54 and 17. Missed: loose hair seen from the side with the ear showing under it (the arm runs
+ * to that ear). An ear found, or how far the hair stands out past the arm, told less.
+ */
+export const sideOn = (facing: number) => Math.min(1, Math.max(0, (facing - 0.06) / 0.16));
+/** Which of a side's two answers a mask feeds: 0 the front's, 1 the turned one, none for the far side of a turned head
+ * (its path lies over the face): held. */
+export const hairSlot = (facing: number) => (facing < -HAIR.far ? undefined : sideOn(facing) < 0.5 ? 0 : 1);
+
+/**
+ * One more hair mask for a side in one view (hairSlot): whether its temple goes into hair there, held. Hair after HAIR.on
+ * masks in a row say so (a dim bald head, a head wrap and a turban's edge read as hair on one or two stray masks); none
+ * once they have said not for HAIR.offMs and HAIR.on masks, so a strand, a hand or a mask late after a turn doesn't let
+ * the arm out, whatever the masks' pace (every 6th picture while learning, every 24th after). A photo's one mask decides.
+ * ponytail: one person handing over to the next in one picture keeps the first one's hair ~4 s (the masks say not, then
+ * it goes); reset it on a new face if that ever shows.
+ */
+export type HairSide = { on: boolean; saw: boolean; since: number; n: number };
+export const noHairSide = (): HairSide => ({ on: false, saw: false, since: 0, n: 0 });
+export function hairSeen(s: HairSide, hair: boolean, now: number, still = false): HairSide {
+  const n = hair === s.saw ? s.n + 1 : 1, since = hair === s.saw ? s.since : now;
+  const sure = still || (n >= HAIR.on && (hair || now - since >= HAIR.offMs));
+  return { on: sure ? hair : s.on, saw: hair, since, n };
+}
+/** Whether a side's temple goes into hair in a view (slots: [left, right] from the front, then [left, right] turned).
+ * From the front, hair at either temple is at both: read apart, the owner's screenshot 8 had one arm go in and one stand
+ * over it (51 of 68 clips read alike on both sides). */
+export const hairShown = (s: readonly HairSide[], k: number, view: 0 | 1) => (view ? s[2 + k].on : s[0].on || s[1].on);
 
 /**
  * The shopper is wearing their own glasses. A frame edge is a dark band with brighter skin on both sides, looked for
@@ -344,17 +402,48 @@ export const ycc = (r: number, g: number, b: number) => [0.299 * r + 0.587 * g +
  * This face's skin, from pixels known to be skin (cheeks, nose): a test for "is this pixel skin too?". Skin keeps its
  * hue in shadow and light, so colour is compared relative to brightness ((Cb−128)/Y, (Cr−128)/Y: unchanged when the
  * light dims), in a tight band (3 × the spread seen, at least 0.06), and brightness itself in a wide one (0.4–2.2×).
- * Fabric fails on colour; dark hair, though skin-hued, on brightness.
+ * Fabric fails on colour; dark hair, though skin-hued, on brightness; grey hair beside a cheek bleached by a window,
+ * within the band of it, on being under half as coloured (the ear was "found" in the hair above it, 22 Dec 2026).
  */
+const hue = ([y, cb, cr]: readonly number[]) => [(cb - 128) / Math.max(y, 20), (cr - 128) / Math.max(y, 20)];
 export function skinTest(samples: readonly (readonly number[])[]) {
-  const hue = ([y, cb, cr]: readonly number[]) => [(cb - 128) / Math.max(y, 20), (cr - 128) / Math.max(y, 20)];
   const h = samples.map(hue);
   const y0 = median(samples.map((s) => s[0]));
   const [hb, hr] = [0, 1].map((k) => median(h.map((v) => v[k])));
   const [tb, tr] = [[0, hb], [1, hr]].map(([k, c]) => Math.max(0.06, 3 * median(h.map((v) => Math.abs(v[k] - c)))));
+  const grey = hb * hb + hr * hr; // (under 0.04²: a black-and-white picture)
   return (p: readonly number[]) => {
     const [b, r] = hue(p);
-    return p[0] > 0.4 * y0 && p[0] < 2.2 * y0 && Math.abs(b - hb) < tb && Math.abs(r - hr) < tr;
+    return p[0] > 0.4 * y0 && p[0] < 2.2 * y0 && Math.abs(b - hb) < tb && Math.abs(r - hr) < tr && (grey < 0.0016 || b * hb + r * hr > grey / 2);
+  };
+}
+
+/** Cloth of skin's own hue (saffron, orange, rust: 1.6–2.8 times the cheek's colour, an ear in view mostly under that): far
+ * more coloured than skin of colour size0 and light y0, and not in deep shadow, where skin is too. */
+const loud = (p: readonly number[], y0: number, size0: number) => p[0] > 0.2 * y0 && Math.hypot(...hue(p)) > Math.max(0.5, 1.6 * size0);
+
+/** A side's cheek pixels (CHEEK) that can be its skin: not those with under 0.4 of the brighter ones' light (a dark lens, a
+ * beard), nor cloth by the colour of the paler ones (a saffron turban low over the temple held 5 of the 9, and was skin). */
+export function cheekSkin(samples: readonly (readonly number[])[]) {
+  const at = (q: number, a: number[]) => a.sort((p, r) => p - r)[Math.floor(a.length * q)];
+  const y0 = at(0.75, samples.map((s) => s[0])), lit = samples.filter((s) => s[0] >= 0.4 * y0), pale = at(0.25, lit.map((s) => Math.hypot(...hue(s))));
+  return lit.filter((s) => !loud(s, y0, pale));
+}
+
+/**
+ * Could this pixel be the same skin in another light: of its hue (its direction from grey within 20°), at least half as
+ * coloured, whatever its brightness above `dark` of the samples'. For proof of a covering (scene.ts coverTemples): cloth
+ * of another colour, far stronger in the same one (loud), grey and black fail it; an ear in deep shadow, too dark or too
+ * coloured for skinTest, passes. With the cheek itself near black (a dark room) everything does: an ear lost in the dark
+ * is no black turban.
+ */
+export function skinHue(samples: readonly (readonly number[])[], dark = 0) {
+  const h = samples.map(hue), [b0, r0] = [0, 1].map((k) => median(h.map((v) => v[k]))), least = Math.max(0.04, Math.hypot(b0, r0) / 2);
+  const y0 = median(samples.map((s) => s[0]));
+  if (y0 < 30) return () => true;
+  return (p: readonly number[]) => {
+    const [b, r] = hue(p), size = Math.hypot(b, r);
+    return !loud(p, y0, Math.hypot(b0, r0)) && p[0] >= dark * y0 && size > least && b * b0 + r * r0 > 0.94 * size * Math.hypot(b0, r0);
   };
 }
 
@@ -370,43 +459,58 @@ export function coverStart(path: readonly boolean[]): number {
 }
 
 /**
- * One more look at a side's covering (coverTemples), folded into what is held: votes (±COVER.votes: from a settled
- * decision it takes that many looks more one way than the other to change it), z, the head-space depth where the
+ * One more look at a side's covering (coverTemples), folded into what is held: votes, z, the head-space depth where the
  * temple goes in (−100: it doesn't), and the last look's own. at: where this look says it goes in (undefined: an ear
- * was seen, or skin all the way). Knobs: never within COVER.min cm of the hinge (a stub 1.3–1.4 cm long on 6 turbans,
+ * was seen, or skin all the way; a look that can't tell is not counted). An ear wins: two looks running (~1.5 s) let a
+ * held covering go and make this side's ear known (ear: an arm no covering read at the other side cuts, coverEither); it
+ * takes three covered looks to cut that arm again. One ear alone doesn't: on turbans low over the ear 1 look in 10–20
+ * reads the bit of ear under them. Knobs: never within COVER.min cm of the hinge (a stub 1.3–1.4 cm long on 6 turbans,
  * the path's first point beside the frame's own hinge read as the covering); the entry point moves only to a place two
  * looks running agree on, more than COVER.step cm away (a kids' frame under a turban: 1.4, 2.1, 2.8, 3.5 cm from one
- * look to the next, every 0.4 s); ±3 votes, not 2: a turban low over the ear, its lower part seen on about half the
- * looks, flipped the arm between whole and cut 3 times in 10 s; and a look that changes the decision counts twice, so
- * the next look alone doesn't change it back (a dark turban: covered, 0.5 s on the ear, covered, in the first 2 s).
+ * look to the next, every 0.4 s).
  */
 export const COVER = { min: 2, step: 0.7, votes: 3 };
-export type Cover = { votes: number; z: number; last: number; seen: number };
+export type Cover = { votes: number; z: number; last: number; seen: number; ear: boolean };
 /** Nothing looked at yet. Live, a covering takes two of a side's last three looks while undecided (votes 0 or −1;
  * seen: a bit a look, 1 covered): one look at an uncovered head, turned just past the facing gate, read
  * 'covered', counted twice and held it for good; two in a row instead, a turban's lower edge seen on every other look
  * (an 'ear' between) was covered 7–9 s late (C, C2; the live build at once, 22 Dec 2026). A photo's one look decides. */
-export const coverFresh = (live: boolean): Cover => ({ votes: live ? -1 : 0, z: -100, last: -100, seen: 0 });
+export const coverFresh = (live: boolean): Cover => ({ votes: live ? -1 : 0, z: -100, last: -100, seen: 0, ear: false });
 export function coverLook(c: Cover, at: number | undefined, hingeZ: number, above = false, sure = false): Cover {
   // From well above (scene.ts LOOK_ABOVE) an ear is read 1.6–4 cm low, or 'bare': it lets a covering go (a cap taken
   // off), but doesn't stand against one being taken (skipped, one once taken there was never let go, 22 Dec 2026).
   // sure: the hair mask has said that it is a covering, not hair: one look is enough to take it.
   if (above && at === undefined && c.votes <= 0) return c;
-  const seen = ((c.seen << 1) | Number(at !== undefined)) & 7, two = (c.votes === 0 || c.votes === -1) && at !== undefined && (sure || (seen & 1) + ((seen >> 1) & 1) + (seen >> 2) >= 2);
-  const d = at === undefined ? -1 : 1, flips = two || c.votes > 0 !== c.votes + d > 0;
-  const votes = two ? 2 : Math.max(-COVER.votes, Math.min(COVER.votes, c.votes + (flips ? 2 * d : d)));
-  if (votes <= 0) return { votes, z: -100, last: -100, seen };
-  const floor = hingeZ - COVER.min; // also for a place held from before the frame was seated again
-  if (at === undefined) return { votes, z: Math.min(c.z, floor), last: -100, seen }; // outvoted once: it stays where it was
+  const seen = ((c.seen << 1) | Number(at !== undefined)) & 7, floor = hingeZ - COVER.min; // floor: also for a place held from before the frame was seated again
+  if (at === undefined) {
+    if (c.votes > 1) return { ...c, votes: 1, z: Math.min(c.z, floor), last: -100, seen }; // outvoted once: it stays where it was
+    const votes = c.votes > 0 ? -COVER.votes : Math.max(-COVER.votes, c.votes - 1);
+    return { votes, z: -100, last: -100, seen, ear: c.ear || (!above && votes === -COVER.votes) };
+  }
+  const two = (c.votes === 0 || c.votes === -1) && (sure || (seen & 1) + ((seen >> 1) & 1) + (seen >> 2) >= 2);
+  const votes = two ? 2 : Math.min(COVER.votes, c.votes + (c.votes === 0 ? 2 : 1));
+  if (votes <= 0) return { ...c, votes, z: -100, last: -100, seen };
   const was = Math.min(at, floor);
   const move = c.z < -50 || (Math.abs(was - c.z) > COVER.step && Math.abs(was - c.last) <= COVER.step);
-  return { votes, z: Math.min(move ? was : c.z, floor), last: was, seen };
+  return { votes, z: Math.min(move ? was : c.z, floor), last: was, seen, ear: false };
 }
-/** Live, where both temples go in: each side's looks vote on that side's own covering, and one taken at either side is
- * on both arms (a turban, a cap or a hijab covers both ears), the nearer the hinges; it goes when that side reads its
- * ear. Voted together, a far or partly hidden side reading 'ear' cancelled the near side's 'covered': turbans were
- * covered up to 10 s later, and a navy cap read level never (22 Dec 2026). */
-export const coverEither = (sides: readonly Cover[]) => Math.max(...sides.map((c) => c.z));
+/** Live, where a side's temple goes into a covering: each side's looks vote on that side's own, and one taken at either
+ * side is on both arms (a turban, a cap or a hijab covers both ears), the nearer the hinges; but never on an arm whose
+ * own ear is known. Held on its side alone, one read at a turned side left one arm cut beside a whole one facing front;
+ * put on both whatever the other read, it cut an arm whose ear was in plain view (22 Dec 2026). Voted together, a far or
+ * partly hidden side reading 'ear' cancelled the near side's 'covered': turbans were covered up to 10 s later, and a
+ * navy cap read level never (22 Dec 2026). */
+export const coverEither = (own: Cover, other: Cover) => (own.ear ? -100 : Math.max(own.z, other.z));
+
+/** The looks a temple's ear, once placed, moves to (scene.ts seeEar; cm in head space), or none: it stays. 4 in a row over
+ * 8 mm away (a cap put on); or 2, as high as each other, with the ear in plain view (its side turned past ~30°): after a
+ * turn the arm ended in the hair 1–2.5 cm above the other ear for ~3 s (the pose draws a face off one way, then the other;
+ * the owner's sessions, 22 Dec 2026: over 8 mm high or 12 mm short on 51% of looks, 36% with this). */
+export function earMoves<E extends { y: number; z: number }>(seen: readonly E[], from: { y: number; z: number }, plain: boolean): E[] | undefined {
+  const last = seen.slice(-4), two = last.slice(-2), off = (e: E) => Math.hypot(e.y - from.y, e.z - from.z) > 0.8;
+  if (plain && two.length === 2 && two.every(off) && Math.abs(two[0].y - two[1].y) <= 0.8) return two;
+  return last.length === 4 && last.every(off) ? last : undefined;
+}
 
 /**
  * One temple as the camera sees it (scene.ts setHead), held, as a head held near a threshold (±1° of noise) flickered
@@ -430,19 +534,6 @@ export function armSeen(a: Arm, away: number, tilt: number): Arm {
   return { tilted, behind: held(a.behind, away, tilted ? FAR.behind : FAR.level), gone: held(a.gone, away, FAR.gone) };
 }
 
-/**
- * A side's hair over its temple (scene.ts setHair), held: on after 2 masks in a row say the temple goes into hair (at:
- * where, head-space depth), off after 3 that don't, and at once when its ear is seen ('ear', coverTemples: held, the
- * next 3 masks kept the arm cut, ~2.4 s at 30 fps). Decided afresh on every mask, a strand swinging past the ear
- * flipped an arm between whole and a 1 mm stub 45 times a minute (christine, long loose hair, 21 Dec 2026). A photo's
- * one mask decides. run: masks in a row with (+) or without (−); at: the last 5 entries.
- */
-export type HairHold = { run: number; on: boolean; at: number[] };
-export function hairHold(s: HairHold, at: number | undefined | 'ear', still = false): HairHold {
-  if (at === 'ear') return { ...s, on: false, run: Math.min(s.run, 0) };
-  const run = at === undefined ? Math.min(s.run, 0) - 1 : Math.max(s.run, 0) + 1;
-  return { run, on: still ? at !== undefined : run >= 2 || (s.on && run > -3), at: at === undefined ? s.at : [...s.at, at].slice(-5) };
-}
 // MediaPipe's face outline from above the ear down to the earlobe (wearer's left: 389…361, right: 162…132), and its
 // length on the canonical face (cm): the picture's own scale at the ear, whatever the head pose.
 export const EAR_OUTLINE = { 1: [389, 356, 454, 323, 361], [-1]: [162, 127, 234, 93, 132] } as const;
@@ -453,8 +544,9 @@ const EAR_OUTLINE_CM = 7.4;
 // behind it; looked for only to 2.8 cm, the ear read as covered and the arm was cut 1 cm behind the hinge.
 const BESIDE_CM = Array.from({ length: 15 }, (_, i) => 0.3 + 0.25 * i);
 
-// Cheek points on each side: seeds for the face's own skin, which the ear is not part of.
-const CHEEK = { 1: [280, 330, 345, 346, 347, 352, 425], [-1]: [50, 101, 116, 117, 118, 123, 205] } as const;
+// Cheek points on each side, and two by the temple: that side's own skin (cheekSkin), and seeds for the face's, which the
+// ear is not part of.
+export const CHEEK = { 1: [280, 330, 345, 346, 347, 352, 425, 372, 447], [-1]: [50, 101, 116, 117, 118, 123, 205, 143, 227] } as const;
 
 /** The pixels 4-connected to the seeds through `inside` pixels, within a box (px): a skin region grown from a few points. */
 export function region(seeds: readonly P[], inside: (x: number, y: number) => boolean | undefined, box: { x0: number; y0: number; x1: number; y1: number }) {
@@ -493,7 +585,8 @@ export function region(seeds: readonly P[], inside: (x: number, y: number) => bo
  * Returns the ear's top: px (5 mm outside the outline), where along the outline (segment, 0–1) and how far outside it
  * the ear starts (cm); 'covered': no ear skin beside the outline (turban, cap, long hair), or only from earlobe height
  * down (93/323 onwards: a lobe under a covering, a beard edge, the neck); 'bare': skin from the very top (a shaved or
- * bald head: the ear's top can't be told from the scalp); undefined: too little of it in the picture.
+ * bald head: the ear's top can't be told from the scalp); undefined: can't tell (too little of it in the picture, or only from
+ * just above the lobe down).
  */
 export function earInPicture(
   p: readonly P[], side: 1 | -1, skin: (x: number, y: number) => boolean | undefined, fill = skin,
@@ -527,9 +620,11 @@ export function earInPicture(
   });
   if (rows.filter((r) => r !== undefined).length * 2 < rows.length) return undefined;
   const first = (key: 'ear' | 'any') => rows.findIndex((r, i) => r?.[key] && rows.slice(i + 1, i + 4).filter((q) => q?.[key]).length >= 2);
-  const last = lens.length - 1; // a top only from earlobe height down is a lobe (or neck) below a covering
+  // A top only from earlobe height down is a lobe (or neck) below a covering; within a quarter of a segment above it, that
+  // or an ear with hair over its top, so it doesn't count (as an ear, it outvoted a turban: 14 of 40 looks at one photo).
+  const last = lens.length - 1, low = (q: { seg: number; t: number }) => q.seg + q.t >= last - 0.25;
   const ear = first('ear'); // with something else above it: not a skin-coloured wall filling the far band
-  if (ear >= 0 && tops[ear].seg < last && rows.slice(0, ear).some((r) => r && !r.ear)) return { ...tops[ear], out: rows[ear]!.outEar };
+  if (ear >= 0 && tops[ear].seg < last && rows.slice(0, ear).some((r) => r && !r.ear)) return low(tops[ear]) ? undefined : { ...tops[ear], out: rows[ear]!.outEar };
   const top = first('any');
   if (top < 0 || tops[top].seg === last) return 'covered';
   return rows.slice(0, top).some((r) => r && !r.any) ? { ...tops[top], out: rows[top]!.outAny } : 'bare';

@@ -9,7 +9,6 @@ Started 22 Dec 2026. New cases are added here as the work turns them up.
 | Mark | Meaning |
 |---|---|
 | Live | Live now |
-| Hair | After "arms going into the hair" is live |
 
 "Not tried yet" means there is no record of anyone testing that case, so look at it closely.
 
@@ -56,16 +55,23 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | A9 | Take the cap off during the try-on, then turn to show each ear | The arms reach the ears again | Live |
 | A10 | Wear hair down over the ears | The arms go behind the hair | Live |
 | A11 | Put hair over one ear only | Both arms end alike (on purpose) | Live |
-| A12 | Tie hair back, full at the temples, and look at a laptop below you | The arms go into the hair about 2 cm behind the hinge and don't stand up over it | Hair |
-| A13 | Short hair, a buzz cut or a bald head, facing front and turned | The arms run to the ear and are never cut to a stub | Hair |
-| A14 | Curly or loose hair, facing front and turned | The arms don't jump between short and long | Hair |
-| A15 | Dark hair in front of a dark wall; a bald head in front of a pale wall | The wall is not taken for hair | Hair |
+| A12 | Tie hair back, full at the temples, and look at a laptop below you | The arms go into the hair about 2 cm behind the hinge and don't stand up over it; turn to one side, and that arm runs to the ear | Live |
+| A13 | Short hair, a buzz cut or a bald head, facing front and turned | The arms run to the ear and are never cut to a stub | Live |
+| A14 | Curly or loose hair, facing front and turned | The arms don't jump between short and long | Live |
+| A15 | Dark hair in front of a dark wall; a bald head in front of a pale wall | The wall is not taken for hair | Live |
 | A16 | A thick beard or long sideburns, turned 60° | The near arm reaches the ear in one piece | Live |
 | A17 | Choose a strong prescription, for example −6, and turn | No stray piece of an arm inside the lens | Live |
 | A18 | Wear headphones, earbuds or a face mask | The arms stay whole and steady (not tried yet) | Live |
-| A19 | Record a 180° view and swipe through it | The arms end where they did live | Hair |
+| A19 | Record a 180° view and swipe through it | The arms end where they did live | Live |
 | A20 | First visit on slow internet, wearing a turban or cap, phone or laptop above you | The arms go in at its edge once loading ends; until then they may run over it | Live |
 | A21 | Phone held low, sway your head a few degrees from side to side | The far arm grows and shrinks smoothly, with no blinking | Live |
+| A22 | Sit with window light from one side; turn both ways, a few times | The near arm reaches the ear each time, on the bright side and on the dark side | Live |
+| A23 | The same in direct sun, and with the window behind you | Same as A22 | Live |
+| A24 | The same in a dim room, lit by a lamp or the screen alone | Same as A22; the arms don't switch between short and long while you hold still | Live |
+| A25 | Cap on, window light from one side | The arms still go in at its edge, on both sides | Live |
+| A26 | Look straight ahead and check the outer edge of each lens | A small piece of arm at the very outer edge, beside the face, is normal | Live |
+| A27 | Wear a saffron, orange, rust or maroon turban; turn both ways, live and in a photo | Same as A7: the arm is not drawn across the cloth | Live |
+| A28 | Turn to one side, wait 5 seconds, turn to the other side and hold | The near arm is on that ear within about 2 seconds, not above it in the hair | Live |
 
 ## C. Coloured lenses
 
@@ -192,13 +198,20 @@ These are known, so they don't need a report unless they look worse than describ
 
 **Arms**
 - Seen from above, a turban or cap can take a few seconds to be noticed, up to about 10 on a slow device. On a first visit
-  with weak internet it waits until loading ends.
+  with weak internet it can take about 4 seconds more.
 - A cap taken off while seen from above keeps the arms short until you turn and show each ear.
+- An ear showing under a turban or cap: the arm runs to that ear, over the edge of the cloth.
+- An ear in very deep shadow beside a bright cheek can still be missed, and its arm goes in short.
+- Big whiskers brushed back over the front of the ear count as hair hanging over it: the arm goes into them, short of the
+  ear.
+- Cloth of nearly the skin's own colour (beige, peach, light brown): the arm can be drawn over it.
+- On a phone that has lowered its quality, a wall of the skin's colour behind a turban, or the neck just under its edge,
+  can leave the whole arm drawn over the cloth.
 - After fast left and right turns, the two arms can differ for a moment.
 - On a tilted head, the far arm slides behind the face over a few pictures.
-- Until the hair fix is live, the arms stand up over full hair at the temples. After it, they can still stand over it for the first seconds, until the hair has been read. On a phone that
+- The arms can stand over full hair at the temples for the first seconds, until the hair has been read. On a phone that
   has lowered its quality, hair is not read at all.
-- Loose hair seen from the side: the arm can be drawn over the hair, down to the ear.
+- Loose hair seen from the side that doesn't hang past the ear: the arm is drawn over the hair, down to the ear.
 - Facing front and looking down, short curls can be taken for full hair, so those arms end early.
 
 **Lenses**

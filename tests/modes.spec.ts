@@ -33,6 +33,12 @@ test('180° view: record a head turn, swipe through it, save a picture', async (
   await expect(page.locator('#stats')).toContainText('PD ', { timeout: 180_000 }); // slow CI: few straight-on frames per loop of the clip
   await page.screenshot({ path: 'test-results/turn-live.png' });
 
+  // The recorded pictures carry no hair mask, and must not drop the hair learned live: the arms stood over it again here.
+  await page.evaluate(() => {
+    const w = window as unknown as { vtoView: { setHair(...a: unknown[]): void }; dropped: number }, { setHair } = w.vtoView;
+    w.dropped = 0;
+    w.vtoView.setHair = (...a) => ((w.dropped += Number(!a[0])), setHair.apply(w.vtoView, a));
+  });
   await page.getByRole('button', { name: '180° view' }).click();
   await expect(page.locator('#prompt')).toContainText('turn your head');
   const slider = page.getByRole('slider', { name: 'Turn the view' });
@@ -45,6 +51,7 @@ test('180° view: record a head turn, swipe through it, save a picture', async (
   await page.screenshot({ path: 'test-results/turn-left.png' });
   await slider.fill(String(max));
   await page.screenshot({ path: 'test-results/turn-right.png' });
+  expect(await page.evaluate(() => (window as unknown as { dropped: number }).dropped)).toBe(0);
 
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Save picture' }).click();
