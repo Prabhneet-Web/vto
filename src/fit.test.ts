@@ -1,6 +1,6 @@
 import { Euler, Matrix4 } from 'three';
 import { expect, test } from 'vitest';
-import { anchorToEyes, cameraElevationDeg, eyeDistanceCm, faceShape, nearPdMm, glassesEdges, glassesOnFace, hairDown, steadyHead, skinTest, coverStart, coverLook, earInPicture, region, ycc, faceWidthMm, fitBand, fitScale, median, pdMm, project, tanHalfFov, type P } from './fit';
+import { anchorToEyes, armSeen, cameraElevationDeg, eyeDistanceCm, faceShape, nearPdMm, glassesEdges, glassesOnFace, hairDown, hairHold, steadyHead, skinTest, coverStart, coverEither, coverFresh, coverLook, earInPicture, region, ycc, faceWidthMm, fitBand, fitScale, median, pdMm, project, tanHalfFov, type P } from './fit';
 
 const W = 1280, H = 720;
 const AHEAD_60CM = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -60, 1]; // head 60 cm in front, facing the camera
@@ -287,7 +287,7 @@ test('skinTest and coverStart: a temple goes into a turban or cap, lies on a vis
 });
 
 test('coverLook: an ear seen clears a covering, never within 2 cm of the hinge, and the entry point holds', () => {
-  let c = { votes: 0, z: -100, last: -100 };
+  let c = { votes: 0, z: -100, last: -100, seen: 0 };
   const look = (at: number | undefined, hinge = 4) => (c = coverLook(c, at, hinge));
   look(2.6); // one look says covered from 1.4 cm behind the hinge (z 4): it goes in, but no nearer than 2 cm
   expect(c.z).toBe(2);
@@ -308,16 +308,68 @@ test('coverLook: an ear seen clears a covering, never within 2 cm of the hinge, 
   look(1);
   look(1);
   expect(c.z).toBe(-100); // after a run of ears, two stray "covered" don't cut the arm
-  c = { votes: 0, z: -100, last: -100 };
+  c = { votes: 0, z: -100, last: -100, seen: 0 };
   look(1);
   look(undefined);
   expect(c.z).toBe(1); // a first decision isn't undone by the next look alone
   look(undefined);
   look(1);
   expect(c.z).toBe(-100); // nor a change back to the ear
-  c = { votes: 3, z: 3, last: 3 };
+  c = { votes: 3, z: 3, last: 3, seen: 0 };
   look(undefined, 4.5);
   expect(c.z).toBe(2.5); // a place held from before the frame was seated again
+});
+
+test('coverFresh: live, a covering takes two looks; a photo\'s one look decides', () => {
+  const once = coverLook(coverFresh(true), 2.6, 4);
+  expect(once.z).toBe(-100); // one look at a turned head said covered (a bare head, at the facing gate)
+  expect(coverLook(once, 2.6, 4).z).toBe(2); // two
+  expect(coverLook(coverFresh(false), 2.6, 4).z).toBe(2);
+  expect(coverLook(coverLook(coverFresh(true), undefined, 4), undefined, 4).z).toBe(-100);
+  const looks = (...at: (number | undefined)[]) => at.reduce((c, a) => coverLook(c, a, 4), coverFresh(true)).z;
+  expect(looks(2.6, undefined, 2.6)).toBe(2); // a turban's edge seen every other look: two of three
+  expect(looks(2.6, undefined, undefined, 2.6)).toBe(-100); // one of three
+});
+
+test('coverLook from well above: an ear lets a covering go, but does not stand against one', () => {
+  const looks = (c: ReturnType<typeof coverFresh>, ...at: (number | undefined)[]) => at.reduce((v, a) => coverLook(v, a, 4, true), c);
+  expect(looks(coverFresh(true), undefined, 2.6, undefined, 2.6).z).toBe(2); // covered and 'ear' by turns: taken
+  expect(looks(looks(coverFresh(true), 2.6, 2.6, 2.6), undefined, undefined, undefined).z).toBe(-100); // the cap taken off
+  expect([true, false].map((sure) => coverLook(coverFresh(true), 2.6, 4, true, sure).z)).toEqual([2, -100]); // the hair mask says it isn't hair: one look
+});
+
+test('coverEither: live, a covering read at one side is on both arms, even while the other side reads its ear', () => {
+  let [l, r] = [coverFresh(true), coverFresh(true)];
+  for (let i = 0; i < 2; i++) (l = coverLook(l, 2.6, 4)), (r = coverLook(r, undefined, 4)); // turban: near side covered, far side 'ear'
+  expect(coverEither([l, r])).toBe(2);
+  expect(coverEither([coverLook(coverLook(l, undefined, 4), undefined, 4), r])).toBe(-100); // gone when that side reads its ear
+});
+
+test('armSeen: what the face hides of an arm, by how far its side is turned away and how the head is tilted, held', () => {
+  const run = (tilt: number, key: 'behind' | 'gone', ...aways: number[]) => {
+    let a = { tilted: false, behind: false, gone: false };
+    return aways.map((x) => (a = armSeen(a, x, tilt))[key]);
+  };
+  // Level, facing front, the face hides both arms (without: a dark stub over the skin inside the far lens at 0–4°, QA
+  // 22 Dec 2026), and the near one's until its side is turned well towards the camera.
+  expect(run(0, 'behind', 0, 3, -3, -5, -7, -5, -3)).toEqual([true, true, true, true, false, false, true]);
+  // Tilted (a laptop's camera above, a phone held low) only the far one's, soon after the front: later (8°, held to 6°)
+  // it lay across the far lens.
+  expect(run(25, 'behind', 0, 3, 5, 3, 1, 3)).toEqual([false, false, true, true, false, false]);
+  expect(run(25, 'gone', 5, 11, 15, 9, 7, 9)).toEqual([false, false, true, true, false, false]);
+  let a = { tilted: false, behind: false, gone: false };
+  expect([10, 14, 16, 13, 11, 14].map((t) => (a = armSeen(a, 0, t)).tilted)).toEqual([false, false, true, true, false, false]);
+  expect([-16, -23, -25, -22, -20, -23].map((t) => (a = armSeen(a, 0, t)).tilted)).toEqual([false, false, true, true, false, false]); // from below
+});
+
+test('hairHold: on after 2 masks, off after 3 without, or at once when the ear is seen', () => {
+  const masks = (s: ReturnType<typeof hairHold>, ...at: (number | undefined | 'ear')[]) => at.reduce((h, a) => hairHold(h, a), s);
+  const on = masks({ run: 0, on: false, at: [] }, 1.5, 1.4);
+  expect([hairHold({ run: 0, on: false, at: [] }, 1.5).on, on.on, on.at]).toEqual([false, true, [1.5, 1.4]]);
+  expect([masks(on, undefined).on, masks(on, undefined, undefined).on, masks(on, undefined, undefined, undefined).on]).toEqual([true, true, false]);
+  expect(hairHold(on, 'ear').on).toBe(false);
+  expect(hairHold(on, 'ear').run).toBeLessThanOrEqual(0); // and the next mask with hair doesn't put it back alone
+  expect(hairHold({ run: 0, on: false, at: [] }, 1.5, true).on).toBe(true); // a photo's one mask
 });
 
 test('region: grows through connected pixels only', () => {

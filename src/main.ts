@@ -1051,6 +1051,7 @@ function draw(taken: number, now: number, points: Point3[] | undefined, m: numbe
     const lash = view.lashTipAt; // the lashes' outer hair tip, steadied, against the eyelid as tracked
     if (points && lash) (win.lash.push(lash), win.lid.push({ x: points[159].x * w, y: points[159].y * h }));
   }
+  view.expectMasks(Boolean(frame && hairPromise) && level < 2); // (its models still loading: they will come)
   if (lastM && now - lastSeen < LOST_MS && !params.has('bare')) view.setHead(lastM, scale);
   else view.hideHead();
   const t = performance.now();

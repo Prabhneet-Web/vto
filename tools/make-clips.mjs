@@ -14,6 +14,7 @@
 //  - tests/fixtures/laptop.mjpeg: laptop webcam, 1280×720 with a 75° diagonal view, 55 cm, still (3 s).
 //  - tests/fixtures/below.mjpeg: phone held low, 720×960 (4:3 sensor), 37 cm, the face seen 25° from below (1 s):
 //    lenses then mirror the room in front of and above the face, where a studio light once showed as a white square.
+//  - tests/fixtures/above.mjpeg: a laptop's camera well above a head looking down at the screen, turned 20° (1 s).
 //  - tests/fixtures/angle_<yaw>_<pitch>_<roll>.jpg + angles.json: stills at the angles shoppers turn to (phone selfie,
 //    40 cm), with the eyes' true image positions: placement must hold at each.
 import { createHash } from 'node:crypto';
@@ -27,6 +28,7 @@ const clips = [
   { out: 'tests/fixtures/turn.mjpeg', w: 720, h: 1280, fov: 63, pos: [0, 3, -42], yaws: turnYaws, truth: 'tests/fixtures/turn-eyes.json' }, // a little above centre
   { out: 'tests/fixtures/laptop.mjpeg', w: 1280, h: 720, fov: laptopFov, pos: [0, -2, -55], yaws: Array(FPS * 3).fill(0) }, // camera above the screen
   { out: 'tests/fixtures/below.mjpeg', w: 720, h: 960, fov: 63, pos: [0, 2, -37], pitch: -25, yaws: Array(FPS).fill(0) },
+  { out: 'tests/fixtures/above.mjpeg', w: 1280, h: 720, fov: laptopFov, pos: [0, 0, -55], pitch: 35, yaws: Array(FPS).fill(20) },
   // the hard case: phone held well below the face (35°) while the head turns ±40°; truth: the eyes' true image positions
   { out: 'tests/fixtures/steep.mjpeg', w: 720, h: 1280, fov: 63, pos: [0, 3, -37], pitch: -35, truth: 'tests/fixtures/steep-eyes.json',
     yaws: Array.from({ length: FPS * 5 }, (_, i) => (i < FPS ? 0 : 40 * Math.sin((2 * Math.PI * (i - FPS)) / (FPS * 3)))) },

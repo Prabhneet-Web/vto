@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createContacts } from './contacts';
 import { createLashes } from './lashes';
 import { fitLight, SKIN } from './light';
-import { coverLook, coverStart, EAR_OUTLINE, earInPicture, glassesEdges, glassesOnFace, skinTest, tanHalfFov, ycc } from './fit';
+import { type Arm, armSeen, cameraElevationDeg, coverEither, coverFresh, coverLook, coverStart, EAR_OUTLINE, earInPicture, glassesEdges, glassesOnFace, hairHold, type HairHold, skinTest, tanHalfFov, ycc } from './fit';
 
 const OCCLUDER = '/models/face-occluder-v1.glb';
 
@@ -142,7 +142,7 @@ function studio() {
 const sizeOf = (s: Source) => (s instanceof HTMLVideoElement ? [s.videoWidth, s.videoHeight] : [s.width, s.height]);
 
 export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true }); // (stencil: refractMaterial)
   // Product-accurate colours on the glasses; sRGB backgrounds (the camera image) are never tone-mapped.
   renderer.toneMapping = THREE.NeutralToneMapping;
   // Soft contact shadows of the frame on the face: a shadow map from the key light, caught by invisible copies of
@@ -177,12 +177,17 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   scene.add(head);
 
   // Occluders write depth only, so frame arms behind the head disappear: MediaPipe's canonical face mesh
-  // for the face (same cm space as the head matrix) plus an ellipsoid shell for the back of the head.
+  // for the face (same cm space as the head matrix) plus an ellipsoid shell for the back of the head. The temples are
+  // drawn between the two (render order −3, −2, −1), so the shell alone hides them: the face mesh's outer rim at the
+  // temple lies on or outside their path (canonical 389 at x 7.56, 356 at 7.74; the arm runs at 7.1–7.4), so on a head
+  // tilted down to a laptop it ended both arms in mid-air, 4.6–5.7 cm behind the hinge and at a different length each
+  // side (up to 3.4 cm apart), with fragments further on (the owner's screenshots, 21 Dec 2026). Where the face does
+  // hide an arm (fit.ts armSeen), a copy of it drawn before them (−2.5) does.
   const depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
   const shell = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), depthOnly);
   shell.scale.set(7.6, 10.5, 9); // ponytail: hand-fitted ellipsoid (incl. hair at the temples); tune on real phones
   shell.position.set(0, 2, -5.5); // stays behind the face surface everywhere (front at z 3.5, eyes at 3.2–4)
-  shell.renderOrder = -1;
+  shell.renderOrder = -3;
   head.add(shell);
   // Where the frame's shadow lands: darkens the camera image towards a warm skin-shadow tone (skin scatters red light).
   const skinShadow = new THREE.ShadowMaterial({ color: 0x2a0d04, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false });
@@ -208,15 +213,29 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   let faceMesh: THREE.Mesh | undefined;
   let canonical: Float32Array | undefined; // its original vertices: MediaPipe's canonical face, landmark order
   // The face hides what's behind it 6 mm further back than MediaPipe's mesh: beside the nose that coarse mesh spans the
-  // hollow where real rims sit (seat()), and would cut them off. Temples behind the head and the far rim behind the
-  // nose on a turned head are centimetres deep: still hidden.
-  const faceDepth = depthOnly.clone();
-  faceDepth.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader.replace(
-      '#include <project_vertex>',
-      '#include <project_vertex>\nmvPosition.xyz += normalize(mvPosition.xyz) * 0.6;\ngl_Position = projectionMatrix * mvPosition;',
-    );
+  // hollow where real rims sit (seat()), and would cut them off. The far rim behind the nose on a turned head is
+  // centimetres deep: still hidden.
+  const FACE_BACK = 0.6;
+  /** Depth only, `cm` (GLSL) further from the camera. */
+  const pushedBack = (cm: string, uniforms = {}) => {
+    const m = depthOnly.clone();
+    m.customProgramCacheKey = () => cm;
+    m.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, uniforms);
+      sh.vertexShader = `uniform vec2 uArmBack;\n${sh.vertexShader}`.replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>\nmvPosition.xyz += normalize(mvPosition.xyz) * (${cm});\ngl_Position = projectionMatrix * mvPosition;`,
+      );
+    };
+    return m;
   };
+  const faceDepth = pushedBack(FACE_BACK.toFixed(1));
+  // The copy of the face that hides the temples only, per side (wearer's left, right): as far back as the face itself
+  // where it hides that arm, else behind all of it. It goes from one to the other in ~0.4 s, sooner the faster the head
+  // turns (setHead): switched, the far arm went from 960 px to 27 in one picture on a slow turn (QA, 22 Dec 2026); as
+  // slowly on a fast one, the arm coming round was still short past the front.
+  const ARM_FREE = 11, ARM_SPEED = 25, ARM_TURN = 2; // cm: past the end of an arm; knobs, cm/s and cm per degree turned
+  const uArmBack = { value: new THREE.Vector2(ARM_FREE, ARM_FREE) };
   // Loaded now, and again by the next frame choice if it failed (once, a failed download left the whole session
   // without glasses, silently).
   let facePromise: Promise<void> | undefined;
@@ -228,7 +247,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
         faceMesh = o;
       }
     });
-    faceMesh?.parent?.add(catcher(faceMesh, skinShadow));
+    faceMesh?.parent?.add(catcher(faceMesh, skinShadow), Object.assign(faceMesh.clone(), { material: pushedBack('position.x > 0.0 ? uArmBack.x : uArmBack.y', { uArmBack }), renderOrder: -2.5 }));
     canonical = Float32Array.from(faceMesh!.geometry.getAttribute('position').array);
     head.add(face);
   }, (e) => {
@@ -267,11 +286,12 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   // sets the goal twice a second; every frame eases towards it, so the temple glides instead of stepping).
   const ears = [{ y: EAR_Y, z: EAR_Z }, { y: EAR_Y, z: EAR_Z }]; // wearer's left, right
   const earGoal = [{ y: EAR_Y, z: EAR_Z }, { y: EAR_Y, z: EAR_Z }];
-  // The ears found per side: the goal is the median of the last 7 looks, moving only by more than 2 mm, and once 5
-  // looks agree it's locked, as an ear doesn't move on the head. Each look differs by up to ~7 mm (a strand of hair, a
-  // beard edge, the angle) with the odd 1–2 cm outlier: a temple following every one travelled 21 cm up and down the
-  // head in 12 s on the owner's recording, and one following the median still drifted 8 mm at a time, which read as
-  // lag on a shopper's. Only a lasting change (4 looks in a row over 8 mm away: a cap put on) moves a locked ear.
+  // The ears found per side: the goal is the median of the last 7 looks at that side (live, at both sides together),
+  // moving only by more than 2 mm, and once 5 looks agree it's locked, as an ear doesn't move on the head. Each look
+  // differs by up to ~7 mm (a strand of hair, a beard edge, the angle) with the odd 1–2 cm outlier: a temple following
+  // every one travelled 21 cm up and down the head in 12 s on the owner's recording, and one following the median
+  // still drifted 8 mm at a time, which read as lag on a shopper's. Only a lasting change (4 looks in a row over 8 mm
+  // away: a cap put on) moves a locked ear.
   const earSeen: { y: number; z: number }[][] = [[], []];
   const earLocked = [false, false];
   const stubFrom = [-100, -100]; // a frontal photo's: head-space depth where each temple fades out early (levelWithOutline)
@@ -281,16 +301,20 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     const seen = earSeen[k], goal = earGoal[k];
     seen.push(ear);
     if (seen.length > 7) seen.shift();
-    const recent = seen.slice(-4);
-    if (source === still) Object.assign(goal, medianEar(seen));
+    // Live, both sides' looks place both ears: in head space they are level and as far back as each other. Placed by
+    // its own one or two looks, each side's ear lay up to 4.5 cm deeper than the other's, so with nothing else ending
+    // the arms a frontal head's two arms differed by 2–2.6 cm (the owner's clip, 21 Dec 2026).
+    const looks = source === still ? seen : [...earSeen[0], ...earSeen[1]], recent = seen.slice(-4);
+    if (source === still) Object.assign(goal, medianEar(looks));
     else if (!earLocked[k]) {
-      const m = medianEar(seen);
+      const m = medianEar(looks);
       if (Math.hypot(m.y - goal.y, m.z - goal.z) > 0.2) Object.assign(goal, m);
-      earLocked[k] = seen.length >= 5;
+      earLocked[k] = looks.length >= 5;
     } else if (recent.length === 4 && recent.every((e) => Math.hypot(e.y - goal.y, e.z - goal.z) > 0.8)) Object.assign(goal, medianEar(recent));
-    // The other ear, not seen yet (turned away, or bare skin around it, so where it starts can't be told): level with
-    // this one, as ears are. The usual place was ~1 cm down the ear on a shopper's phone held low.
-    if (!earSeen[1 - k].length) Object.assign(earGoal[1 - k], goal);
+    // The other ear (live; a photo's until it is seen itself: turned away, or bare skin around it, so where it starts
+    // can't be told): level with this one, as ears are. The usual place was ~1 cm down the ear on a shopper's phone
+    // held low.
+    if (source !== still || !earSeen[1 - k].length) Object.assign(earGoal[1 - k], goal), (earLocked[1 - k] = earLocked[k]);
   };
   // Knob: a temple runs over the top of the ear and bends down this far behind where it rests (cm), into the groove
   // behind the ear. Each frame's own bend (its ear point, from the GLB: where its top edge starts to leave the straight
@@ -343,6 +367,10 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   let lensMid = -100; // head-space height of the lenses' middle, cm
   const CORNEA_Z = 4.05; // canonical cm: the corneal apex, ~2 mm in front of the lids (159/145 at z 3.8–3.9)
   let lastHead: [ArrayLike<number>, number] | undefined; // re-seats a newly chosen frame without waiting for a new head
+  const FAR_TAU = 0.08; // knob, s: the far temple's fade eases in this (setHead)
+  const anyArm = (): Arm => ({ tilted: false, behind: false, gone: false });
+  const arms = [anyArm(), anyArm()]; // per temple (fit.ts armSeen)
+  let farAt = 0, lastTurn = 0;
   const seat = (offsetCm: number[]) => {
     glasses.position.copy(SEAT).add(new THREE.Vector3().fromArray(offsetCm));
     const frame = glasses.children[0];
@@ -369,7 +397,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     // How far the lenses sit in front of the eyes (opticians fit 12–14 mm), for ?stats and the tracking test.
     const lens = frame.getObjectByName('lens_L');
     if (lens) lensGapMm = (lens.getWorldPosition(v).applyMatrix4(toHead.copy(head.matrixWorld).invert()).z - CORNEA_Z) * 10;
-    templeUniforms.uHairZ.value = glasses.position.z - 1.2; // hair may fall over the temple behind the hinge area
+    templeUniforms.uHairZ.value = glasses.position.z - 1.2; // behind the hinge area: the far temple and the room's light fade there (templeFade)
     head.updateMatrixWorld(true);
     for (const t of frame.children) {
       if (!/^temple_[LR]$/.test(t.name)) continue;
@@ -395,21 +423,16 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   };
   // Temples get their own material copy that bends them to the ear (fitArm) and hides them:
   //  - behind the ear: from TIP_KEPT past the bend, it fades out over TIP_FADE;
-  //  - under long hair: on a side where hair falls past the ear (fit.ts hairDown), behind the hinge area, wherever the
-  //    hair mask says hair;
-  //  - inside a turban or cap (coverTemples), and the far temple of a turned head behind its hinge (uFar).
+  //  - inside a turban or cap (coverTemples), or under long hair where it falls past the ear (setHair): uCoverZ;
+  //  - the far temple of a turned head behind its hinge (uFar).
   // Each as a fade (templeFade), drawn as coverage; its shadow ends where it does.
-  const hairTex = new THREE.DataTexture(new Uint8Array(1), 1, 1, THREE.RedFormat);
   const templeUniforms = {
     uHeadInv: { value: new THREE.Matrix4() },
     uEarCut: { value: new THREE.Vector2(EAR_Z - TIP_KEPT, EAR_Z - TIP_KEPT) }, // head-space depth where a temple's tip fades out (fitArm)
     uFar: { value: new THREE.Vector2() }, // 1 for the temple on the far side of a turned head (setHead): it fades out behind its hinge, as the occluder head seldom matches a real cheek there (a bar through the far lens, cut flat in mid-air: QA, Dec 2026)
     uBend: { value: new THREE.Vector2() }, // how far each temple's bend moved towards its hinge (fitArm), temple units
-    uHair: { value: hairTex },
-    uHairOn: { value: new THREE.Vector2() }, // wearer's left, right
-    uCoverZ: { value: new THREE.Vector2(-100, -100) }, // head-space depth where each temple goes into a turban, cap or hair
-    uHairZ: { value: 4.0 }, // head-space depth behind which hair may cover a temple (set when seating)
-    uHairClip: { value: new THREE.Matrix4() }, // head space → the picture the hair mask was taken from (clip space)
+    uCoverZ: { value: new THREE.Vector2(-100, -100) }, // head-space depth where each temple goes into a turban, cap or hair (wearer's left, right)
+    uHairZ: { value: 4.0 }, // head-space depth 1.2 cm behind the hinges (set when seating)
   };
   // Camera grain on the frame: phone cameras add visible noise indoors, and a perfectly clean frame on a grainy face
   // reads as pasted on. The level is measured from the face (matchLight); the pattern changes every frame like a sensor.
@@ -515,6 +538,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   const templeMaterial = (m: THREE.Material, side: number, arm: { axis: THREE.Vector3; ear: number; mid: number }) => {
     const c = m.clone();
     c.alphaToCoverage = true; // the fade behind the ear (fragment shader: earFade)
+    Object.assign(c, { stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp }); // where it is drawn (refractMaterial)
     const own = { uSide: { value: side }, uArmAxis: { value: arm.axis }, uArmEarMid: { value: new THREE.Vector2(arm.ear, arm.mid) } };
     const bend = (sh: THREE.WebGLProgramParametersWithUniforms) => {
       Object.assign(sh.uniforms, templeUniforms, own);
@@ -522,9 +546,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
         '#include <common>',
         `#include <common>
 uniform float uHairZ, uSide;
-uniform sampler2D uHair;
-uniform vec2 uEarCut, uHairOn, uCoverZ, uFar;
-uniform mat4 uHairClip;
+uniform vec2 uEarCut, uCoverZ, uFar;
 varying vec3 vHead;
 // How much of the temple shows here, 0–1. Every way it is hidden is a fade, drawn as coverage (alpha to coverage,
 // over the antialiasing samples): dropped pixels at random left a torn end on a thick black arm (the owner's iPhone,
@@ -535,16 +557,9 @@ float templeFade() {
   float fade = smoothstep(earCut - ${TIP_FADE.toFixed(2)}, earCut, vHead.z);
   // the far temple of a turned head: gone from 0.3 cm to 2.7 cm behind the hinge (uHairZ is 1.2 cm behind it)
   fade *= 1.0 - (uSide > 0.0 ? uFar.x : uFar.y) * (1.0 - smoothstep(uHairZ - 1.5, uHairZ + 0.9, vHead.z));
-  // inside a turban or cap, from where it starts (coverTemples)
+  // inside a turban, cap or hair, from where it goes in (coverTemples, setHair)
   float coverZ = uSide > 0.0 ? uCoverZ.x : uCoverZ.y;
   fade *= smoothstep(coverZ - ${TIP_FADE.toFixed(2)}, coverZ, vHead.z);
-  if ((uSide > 0.0 ? uHairOn.x : uHairOn.y) > 0.5 && vHead.z < uHairZ) {
-    // Where this point of the temple was in the picture the hair mask came from: the mask follows the head between
-    // updates (it is taken every 24th frame; read in screen space, it lagged a turning head).
-    vec4 c = uHairClip * vec4(vHead, 1.0);
-    vec2 s = c.xy / c.w * 0.5 + 0.5;
-    fade *= 1.0 - smoothstep(0.35, 0.65, texture2D(uHair, vec2(s.x, 1.0 - s.y)).r);
-  }
   return fade;
 }`,
       );
@@ -690,6 +705,12 @@ float templeFade() {
         }`,
       depthWrite: false,
       toneMapped: false,
+      // Not over a temple: temples are drawn before it (templeMaterial), so with a prescription the lens's picture
+      // painted over a far temple seen through it (?rx=-4, the turn clip at 4–13°: none of 644 such points of the far
+      // temple showed; 206 of 611 with this, 22 Dec 2026).
+      stencilWrite: true,
+      stencilRef: 1,
+      stencilFunc: THREE.NotEqualStencilFunc,
     });
   const lensPoint = new THREE.Vector3();
   const toUv = (local: THREE.Vector3, o: THREE.Object3D) => {
@@ -878,15 +899,45 @@ float templeFade() {
   // outside the face outline at the ear, and along the temple's path back to it. Head space, so the entry point and the
   // ear move with the head between checks (twice a second).
   const COVER_SKIN = [50, 280, 101, 330, 117, 346, 118, 347, 123, 352, 205, 425, 4, 5, 195, 197];
-  const covers = [0, 1].map(() => ({ votes: 0, z: -100, last: -100 })); // wearer's left, right (fit.ts coverLook)
+  const covers = [0, 1].map(() => coverFresh(false)); // a photo's, wearer's left, right (fit.ts coverLook)
+  // Live, each side's own looks, and one covering for both arms (fit.ts coverEither): held for its side alone, a
+  // covering read at one turned side stayed when the head faced front again, one arm cut 2 cm behind the hinge beside
+  // a whole one (the owner's screenshot 9, played back: shot 12 turned, then 9: 2.1 against 11–12 cm, 22 Dec 2026).
+  const covering = [0, 1].map(() => coverFresh(true));
+  const coverOf = (k: number) => (source === still ? covers : covering)[k];
   // An ear seen in the picture can't have hair over it: that temple isn't hidden by the hair mask either (it marks a
   // black patka as hair, and hid temples over the patka and sideburns on the way to a visible ear).
   const earShown = [false, false];
+  // Hair over each temple (setHair), held (fit.ts hairHold) where hair falls past that ear (fit.ts hairDown, no ear
+  // seen) and the temple's path goes into it; in at the median of the last 5 entries.
+  const noHair = (): HairHold => ({ run: 0, on: false, at: [] });
+  const hair = [noHair(), noHair()];
+  const HAIR_FROM = 2.5; // knob, cm behind the hinge where hair may start to hide a temple: photos show 2–3 cm of arm
+  /** Head-space depth where a temple goes into hair (undefined: it doesn't): along its path from HAIR_FROM behind the
+   * hinge to the ear, the first of 3 points in a row (1.5 cm) that the mask calls hair, in the picture it came from.
+   * One cut, rigid with the head: the mask's strands left fragments. */
+  let hairMask: { mask: Float32Array; w: number; h: number; clip: THREE.Matrix4 } | undefined; // the last (setHair)
+  let masksComing = false; // (expectMasks)
+  /** Is it hair at this head-space point, in the picture the last hair mask came from. */
+  const isHair = (p: THREE.Vector3) => {
+    if (!hairMask) return false;
+    const { mask, w, h, clip } = hairMask, c = new THREE.Vector4(p.x, p.y, p.z, 1).applyMatrix4(clip);
+    const x = Math.round((c.x / c.w / 2 + 0.5) * (w - 1)), y = Math.round((0.5 - c.y / c.w / 2) * (h - 1));
+    return x >= 0 && y >= 0 && x < w && y < h && mask[y * w + x] >= 0.5;
+  };
+  const hairEntry = (hinge: THREE.Vector3, ear: { y: number; z: number }) => {
+    const end = new THREE.Vector3(Math.sign(hinge.x) * (shellX(ear.y, ear.z) + 0.2), ear.y, ear.z);
+    for (let z = hinge.z - HAIR_FROM, run = 0; z >= end.z; z -= 0.5) {
+      run = isHair(hinge.clone().lerp(end, (hinge.z - z) / (hinge.z - end.z))) ? run + 1 : 0;
+      if (run === 3) return z + 1;
+    }
+    return undefined;
+  };
   // Who is the person in the picture (setPerson): beside the face a wall behind the head is neither skin nor a
   // covering. Counted as a covering, it cut a short-haired shopper's temple 4 cm behind the hinge (the ear wasn't in
   // view at that angle). While masks come in, ears are checked only on a fresh one, which shows this same picture.
   let personNow: { data: Float32Array; w: number; h: number; at: number } | undefined;
-  let coverInfo = '';
+  let coverInfo = '', looked = 0;
   let coverDots: number[][] = []; // ?stats: where the check looked, normalised picture coordinates, and what it saw (kind 2: the ear found, 3: where the temple is aimed)
   /** Where a temple rests on the ear found in the picture (head space): the point on the side of the head that the
    * pose draws on the ear's top front, moved up CREASE.down and back CREASE.back (foreshortened by the turn). Aimed in
@@ -929,6 +980,7 @@ float templeFade() {
   const STUB = 0.4; // knob, cm behind the hinge that a frontal photo's temple shows (then it fades over TIP_FADE)
   const EAR_FROM_OUTLINE = 2; // knob, cm: how far an ear found may lie from the outline's ear height (coverTemples)
   const FAR_EAR_FACING = 0.65; // knob: live, turned further than this (sine of the turn, ~40°), an ear found farther is aimed at too
+  const LOOK_ABOVE = 25; // knob, degrees: live, with the camera further above the eyes only a covering is looked for (where main.ts asks to hold the phone level)
   const levelWithOutline = (px: readonly { x: number; y: number }[], side: 1 | -1, ph: number) => {
     const [lo, hi] = side > 0 ? [px[356], px[389]] : [px[127], px[162]];
     const goal = lo.y + (hi.y - lo.y) * ((EAR_Y - 2.36) / (4.11 - 2.36));
@@ -952,6 +1004,7 @@ float templeFade() {
     const age = personNow ? performance.now() - personNow.at : Infinity;
     const pm = personNow && (source === still || age < 150) ? personNow : undefined;
     if (!pm && age < 2500) return; // masks are coming: wait for one that shows this picture (every 24th frame: 2 s apart at 12 fps)
+    looked++;
     const isPerson = (x: number, y: number) => !pm || pm.data[Math.min(pm.h - 1, Math.round((y / (ph - 1)) * (pm.h - 1))) * pm.w + Math.min(pm.w - 1, Math.round((x / (pw - 1)) * (pm.w - 1)))] >= 0.5;
     head.updateMatrixWorld(true);
     const toHead = head.matrixWorld.clone().invert();
@@ -986,6 +1039,13 @@ float templeFade() {
         if (source === still) info.push(`${side > 0 ? 'left' : 'right'} straight on (the hinge only)`);
         continue;
       }
+      // Live from well above (a laptop's camera over a head looking down at its screen) the side of the head is seen
+      // over the temple: synthetic heads read their ear 1.6–4 cm low there, or 'bare' (30–40° above, 22 Dec 2026),
+      // and hair over the ear reads as covered. So from there an ear found is not aimed at (it may let a covering go:
+      // coverLook), and only a covering that the hair mask says is not hair (a turban, a hijab, a cap) is taken: at its
+      // first look, as the first mask comes 1–2 s in. With none coming (a slow phone, ?res=480, no hair model) one is
+      // taken without: waited for, it never was. From below, as far as 45°, the ear shows under a turban: those are kept.
+      const above = source !== still && cameraElevationDeg(head.matrix.elements) > LOOK_ABOVE;
       // The ear itself, found in the picture beside MediaPipe's face outline. Not where the head pose and an average
       // head put it: on the owner's iPhone (patka, beard, phone held low) that was 2.5 cm above the ear, and temples
       // aimed there ran into the patka.
@@ -1013,7 +1073,7 @@ float templeFade() {
       // it. Covered: it goes inside the covering. A seen ear skipped as not seen left a 'covered' from an earlier look
       // in place for good, and the arm cut 1.4 cm behind the hinge.
       const onEar = found !== 'covered';
-      if (ear) seeEar(k, ear);
+      if (ear && !above) seeEar(k, ear);
       // Where the covering starts along the temple: on its path from the hinge to where it rests (the ear found, else
       // the usual place). Checked up to the usual place instead, 2.5–4 cm above the ear on a phone held low, the path
       // ran up onto the turban while the arm stayed below it. ponytail: with no ear ever seen it is still the usual
@@ -1021,9 +1081,13 @@ float templeFade() {
       const goal = earGoal[k], end = new THREE.Vector3(side * (shellX(goal.y, goal.z) + 0.2), goal.y, goal.z);
       const path = Array.from({ length: 12 }, (_, i) => hinge.clone().lerp(end, 0.15 + (0.85 * i) / 11));
       const start = onEar ? -1 : coverStart(path.map((q) => at(q) ?? true));
-      const { z } = Object.assign(covers[k], coverLook(covers[k], start < 0 ? undefined : start < path.length ? path[start].z : end.z, hinge.z));
-      earShown[k] = onEar;
-      if (onEar) templeUniforms.uHairOn.value.setComponent(k, 0);
+      const inside = path.slice(Math.min(start, path.length - 1));
+      if (above && !onEar && (hairMask ? inside.filter(isHair).length * 2 > inside.length : masksComing)) continue; // hair: setHair's
+      const { z } = Object.assign(coverOf(k), coverLook(coverOf(k), start < 0 ? undefined : start < path.length ? path[start].z : end.z, hinge.z, above, above && Boolean(hairMask)));
+      if (!above || !onEar) {
+        earShown[k] = onEar;
+        if (onEar) hair[k] = hairHold(hair[k], 'ear');
+      }
       const mm = (v: number) => `${v >= 0 ? '+' : ''}${(v * 10).toFixed(0)}`;
       info.push(`${side > 0 ? 'left' : 'right'} ${z > -50 ? `inside a covering from ${(hinge.z - z).toFixed(1)} cm` : `on the ear (${mm(earGoal[k].y - EAR_Y)} mm up, ${mm(EAR_Z - earGoal[k].z)} mm back)`}`);
     }
@@ -1067,9 +1131,9 @@ float templeFade() {
       ears[k].y += (earGoal[k].y - ears[k].y) * glide;
       ears[k].z += (earGoal[k].z - ears[k].z) * glide;
       fitArm(t, ears[k]);
-      // and where it goes into a covering (coverLook): a kids' frame under a turban moved it 2.1 → 5 cm a few times in
-      // 20 s, stepping the arm's length; in or out of one is at once
-      const cover = templeUniforms.uCoverZ.value, cut = cover.getComponent(k), goal = covers[k].z;
+      // and where it goes into a covering (coverLook) or hair, whichever is first: a kids' frame under a turban moved it
+      // 2.1 → 5 cm a few times in 20 s, stepping the arm's length; in or out of one is at once
+      const cover = templeUniforms.uCoverZ.value, cut = cover.getComponent(k), goal = Math.max(source === still ? covers[k].z : coverEither(covering), hair[k].on ? median(hair[k].at) : -100);
       cover.setComponent(k, goal < -50 || cut < -50 ? goal : cut + (goal - cut) * glide);
     }
     templeUniforms.uHeadInv.value.copy(head.matrix).invert();
@@ -1128,6 +1192,7 @@ float templeFade() {
         const earZ = ear?.parent === t && ear.position.z < 0 ? ear.position.z : -1e6; // none: never bent
         const axis = new THREE.Vector3(0, 0, 1).applyMatrix3(new THREE.Matrix3().setFromMatrix4(rel.clone().invert()));
         [o.material, o.customDepthMaterial] = templeMaterial(o.material, t.name.endsWith('_L') ? 1 : -1, { axis, ear: earZ, mid: earZ * 0.45 });
+        o.renderOrder = -2; // after the shell and the copy of the face, before the face itself (the occluders, above)
       });
       glasses.clear();
       glasses.add(frame);
@@ -1186,30 +1251,31 @@ float templeFade() {
       lensGlare.specularIntensity = strength;
     },
 
-    /** Hair over the temples: a hair-confidence mask (0–1, row-major over the camera image), per side whether hair
-     * falls past the ear there (fit.ts hairDown), and the head matrix of the picture it came from. No mask: temples
-     * are never hidden by hair. */
     /** Who is the person in the picture just taken (MediaPipe's selfie segmenter: confidence 0–1, row-major). */
     setPerson(mask: Float32Array, w: number, h: number) {
       personNow = { data: Float32Array.from(mask), w, h, at: performance.now() };
       lightCheckedAt = -Infinity; // check the ears on the next frame, while this mask still shows the picture
     },
 
-    setHair(mask?: Float32Array, w = 1, h = 1, [left, right] = [false, false], headMatrix: ArrayLike<number> = head.matrix.elements) {
-      templeUniforms.uHairOn.value.set(mask && left && !earShown[0] ? 1 : 0, mask && right && !earShown[1] ? 1 : 0);
-      if (!mask) return;
+    /** Are hair masks being made (main.ts: with the model, at quality levels 0 and 1). None: the last one is stale. */
+    expectMasks(on: boolean) {
+      masksComing = on;
+      if (!on) hairMask = undefined;
+    },
+
+    /** Hair over the temples: a hair-confidence mask (0–1, row-major over the camera image), per side whether hair
+     * falls past the ear there (fit.ts hairDown), and the head matrix of the picture it came from. No mask: temples
+     * are never hidden by hair. A photo's one mask decides. */
+    setHair(mask?: Float32Array, w = 1, h = 1, down = [false, false], headMatrix: ArrayLike<number> = head.matrix.elements) {
+      if (!mask) return void (hair.fill(noHair()), (hairMask = undefined));
       // That picture's camera, as render() sets it up (a photo's hair comes before its first render).
       const shot = new THREE.PerspectiveCamera(THREE.MathUtils.radToDeg(2 * Math.atan(tanHalfFov(w, h))), w / h, camera.near, camera.far);
-      templeUniforms.uHairClip.value.multiplyMatrices(shot.projectionMatrix, new THREE.Matrix4().fromArray(headMatrix as number[]));
-      let tex = templeUniforms.uHair.value;
-      if (tex.image.width !== w || tex.image.height !== h) {
-        tex.dispose();
-        tex = templeUniforms.uHair.value = new THREE.DataTexture(new Uint8Array(w * h), w, h, THREE.RedFormat);
-        tex.magFilter = tex.minFilter = THREE.LinearFilter;
+      hairMask = { mask: Float32Array.from(mask), w, h, clip: new THREE.Matrix4().multiplyMatrices(shot.projectionMatrix, new THREE.Matrix4().fromArray(headMatrix as number[])) };
+      for (const t of glasses.children[0]?.children ?? []) {
+        if (!/^temple_[LR]$/.test(t.name)) continue;
+        const k = t.name.endsWith('_L') ? 0 : 1;
+        hair[k] = hairHold(hair[k], down[k] && !earShown[k] ? hairEntry(head.worldToLocal(t.getWorldPosition(new THREE.Vector3())), earGoal[k]) : undefined, source === still);
       }
-      const data = tex.image.data as Uint8Array;
-      for (let i = 0; i < data.length; i++) data[i] = mask[i] * 255;
-      tex.needsUpdate = true;
     },
 
     /** Prescription strength, dioptres (SPH: minus for short sight). 0 = plain lenses. */
@@ -1246,14 +1312,27 @@ float templeFade() {
       head.matrix.fromArray(matrix as number[]); // column-major, exactly as three.js's own MediaPipe example uses it
       head.matrixWorldNeedsUpdate = true;
       head.visible = true;
-      // The far temple of a turned head (uFar, templeMaterial): the hinge farther from the camera, which sits at the
-      // origin (the head matrix's own sign conventions picked the wrong side). By distance, not depth: a face off to
-      // one side, looking at the camera, is not turned (review, Dec 2026). Past 2.5 cm (a 10° turn) it starts to fade,
-      // fully by 5 cm (21°).
+      // The far temple of a turned head (uFar, templeMaterial): the one on the side away from the camera (at the origin;
+      // the head matrix's own sign conventions picked the wrong side), seen from between the hinges. By the camera's
+      // direction, not depth: a face off to one side, looking at the camera, is not turned (review, Dec 2026). And what
+      // the face hides of each (uArmBack). Held (fit.ts armSeen), and eased.
       head.updateMatrixWorld(true);
-      const [tL, tR] = ['temple_L', 'temple_R'].map((n) => glasses.getObjectByName(n)?.getWorldPosition(new THREE.Vector3()).length());
-      if (tL === undefined || tR === undefined) templeUniforms.uFar.value.set(0, 0);
-      else templeUniforms.uFar.value.set(THREE.MathUtils.smoothstep(tL - tR, 2.5, 5), THREE.MathUtils.smoothstep(tR - tL, 2.5, 5));
+      const [hL, hR] = ['temple_L', 'temple_R'].map((n) => glasses.getObjectByName(n)?.getWorldPosition(new THREE.Vector3()));
+      const far = templeUniforms.uFar.value, now = performance.now();
+      if (!hL || !hR) far.set(0, 0);
+      else {
+        const u = head.worldToLocal(new THREE.Vector3()).sub(head.worldToLocal(hL.add(hR).multiplyScalar(0.5)));
+        const [turn, tilt] = [u.x, u.y].map((c) => THREE.MathUtils.radToDeg(Math.asin(c / u.length()))); // +: the camera is on the wearer's left, above
+        const dt = source === still ? Infinity : (now - farAt) / 1000, ease = 1 - Math.exp(-dt / FAR_TAU);
+        for (const k of [0, 1]) {
+          const { behind, gone } = (arms[k] = armSeen(arms[k], k ? turn : -turn, tilt));
+          far.setComponent(k, far.getComponent(k) + (Number(gone) - far.getComponent(k)) * ease);
+          const back = uArmBack.value.getComponent(k), step = ARM_SPEED * dt + ARM_TURN * Math.abs(turn - lastTurn);
+          uArmBack.value.setComponent(k, back + THREE.MathUtils.clamp((behind ? FACE_BACK : ARM_FREE) - back, -step, step));
+        }
+        lastTurn = turn;
+      }
+      farAt = now;
     },
 
     /** The canonical face (468 points, cm) once loaded: what faceShape() aligns to. */
@@ -1287,7 +1366,8 @@ float templeFade() {
     /** A new person (a photo, the camera started again, a face back after a while): their head covering, ears and own
      * glasses are checked afresh. */
     forgetCoverings() {
-      for (const c of covers) Object.assign(c, { votes: 0, z: -100, last: -100 });
+      for (const c of covers) Object.assign(c, coverFresh(false));
+      for (const c of covering) Object.assign(c, coverFresh(true));
       glassesSeen = 0;
       earShown.fill(false);
       for (const e of [...ears, ...earGoal]) Object.assign(e, { y: EAR_Y, z: EAR_Z });
@@ -1295,6 +1375,9 @@ float templeFade() {
       earLocked.fill(false);
       stubFrom.fill(-100);
       templeUniforms.uCoverZ.value.set(-100, -100);
+      this.setHair();
+      for (const k of [0, 1]) arms[k] = anyArm();
+      templeUniforms.uFar.value.set(0, 0);
       coverInfo = '';
     },
 
@@ -1338,6 +1421,10 @@ float templeFade() {
     /** Where each temple goes: on the ear, or inside a turban, cap or hair (for ?stats). */
     get coverInfo() {
       return coverInfo;
+    },
+    /** How many times the ears were looked for (the tests wait on it: CI draws ~2 pictures a second, masks every 24th). */
+    get looks() {
+      return looked;
     },
     get coverDots() {
       return coverDots;

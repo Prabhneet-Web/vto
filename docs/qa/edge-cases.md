@@ -1,0 +1,215 @@
+# Edge cases to test by hand on the live try-on
+
+Started 22 Dec 2026. New cases are added here as the work turns them up.
+
+**Test on:** https://tryon.primzee.com/c/primzee/ and from a product page on https://primzee.com.
+
+**Ready** tells you when a case can be judged:
+
+| Mark | Meaning |
+|---|---|
+| Live | Live now |
+| Lenses | After the new lenses are live |
+| Hair | After "arms going into the hair" is live (it follows the lenses) |
+
+"Not tried yet" means there is no record of anyone testing that case, so look at it closely.
+
+**When something looks wrong, send:** the case number, the phone and browser, and a screenshot of the same thing with
+`?stats` on: https://tryon.primzee.com/c/primzee/?stats. A screenshot is better than a screen recording, because
+recording roughly halves the try-on's speed and makes shaking look worse.
+
+Check the [known limits](#known-limits) before you report something.
+
+## First pass, about 10 minutes
+
+Do these first, on your own iPhone: **G1, G2, A1, A2, A4, A5, C1, C3, L1, L2, W1, D1.**
+
+## G. Glasses stay still
+
+| # | Do this | You should see | Ready |
+|---|---|---|---|
+| G1 | Hold the phone still for 10 seconds | The glasses don't move on the face | Live |
+| G2 | Nod and turn slowly | The glasses stay on the nose, with no sliding | Live |
+| G3 | Turn quickly, then stop | They stop when you stop, with no drifting after | Live |
+| G4 | Hold the phone in one hand and walk | They move with the face, not against it | Live |
+| G5 | Use a dim room | No visible trembling | Live |
+| G6 | Keep it running for 5 minutes | The picture may get softer on a hot phone, but the glasses stay steady | Live |
+| G7 | Leave the picture, then come back | The glasses return to the same place within a second or two | Live |
+| G8 | Cover half your face with a hand, then uncover it | They return to the same place (not tried yet) | Live |
+| G9 | Hand the phone to someone else | The size is measured again for the new face | Live |
+| G10 | Have a second person lean into the picture | The glasses stay on one face and don't jump (not tried yet) | Live |
+| G11 | Move from arm's length to very close | The size follows the face, with a hint if you are too close | Live |
+
+## A. Arms of the glasses
+
+Try each with a clear-lens frame, a thick black frame and sunglasses.
+
+| # | Do this | You should see | Ready |
+|---|---|---|---|
+| A1 | Look straight at the camera, phone level | No dark stub or bar inside either lens | Live |
+| A2 | Turn very slowly, 0 to 15°, both ways | No bar through the far lens, and the arm doesn't blink on and off | Live |
+| A3 | Turn about 45°, both ways | The near arm reaches the ear; the far arm is behind the face | Live |
+| A4 | Come back to the front after each turn | Both arms end at the same place | Live |
+| A5 | Start the try-on with your head already turned or tilted down | The arms settle in a few seconds, then stay | Live |
+| A6 | Hold the phone low, then high | Both arms alike, not floating above the ear | Live |
+| A7 | Wear a turban, patka or cap | The arms go in at its edge and are not drawn over the cloth | Live |
+| A8 | Wear a hijab or a hood | Same as A7 | Live |
+| A9 | Take the cap off during the try-on, then turn to show each ear | The arms reach the ears again | Live |
+| A10 | Wear hair down over the ears | The arms go behind the hair | Live |
+| A11 | Put hair over one ear only | Both arms end alike (on purpose) | Live |
+| A12 | Tie hair back, full at the temples, and look at a laptop below you | The arms go into the hair about 2 cm behind the hinge and don't stand up over it | Hair |
+| A13 | Short hair, a buzz cut or a bald head, facing front and turned | The arms run to the ear and are never cut to a stub | Hair |
+| A14 | Curly or loose hair, facing front and turned | The arms don't jump between short and long | Hair |
+| A15 | Dark hair in front of a dark wall; a bald head in front of a pale wall | The wall is not taken for hair | Hair |
+| A16 | A thick beard or long sideburns, turned 60° | The near arm reaches the ear in one piece | Live |
+| A17 | Choose a strong prescription, for example −6, and turn | No stray piece of an arm inside the lens | Live |
+| A18 | Wear headphones, earbuds or a face mask | The arms stay whole and steady (not tried yet) | Live |
+| A19 | Record a 180° view and swipe through it | The arms end where they did live | Hair |
+| A20 | First visit on slow internet, wearing a turban or cap, phone or laptop above you | The arms go in at its edge once loading ends; until then they may run over it | Live |
+| A21 | Phone held low, sway your head a few degrees from side to side | The far arm grows and shrinks smoothly, with no blinking | Live |
+
+## C. Coloured lenses
+
+| # | Do this | You should see | Ready |
+|---|---|---|---|
+| C1 | Open your eyes wide | The lens stays a full circle on the iris. It doesn't grow or ride up with the lid | Lenses |
+| C2 | Squint, or half close the eyes | The lids cover the lens; no colour on the skin | Lenses |
+| C3 | Blink, wink, keep the eyes shut | No coloured sliver on the lid | Lenses |
+| C4 | Look left, right, up and down without moving the head | The lens moves with the iris, with no lag | Lenses |
+| C5 | Turn the head 30 to 45°, and tilt it | Both lenses stay on the iris | Lenses |
+| C6 | Hold still for 10 seconds, bright room and dim room | No trembling, no flicker in brightness | Lenses |
+| C7 | Light shades on dark eyes, dark shades on light eyes | Looks worn: your own iris shows through a little and the pupil stays clear | Lenses |
+| C8 | Compare each shade with its close-up photo in the shop | Same colour, a soft darker rim, no pale ring at the pupil | Lenses |
+| C9 | Start C8 with Pearl Gray, Chestnut Brown, Silver Ocean, Soft Mocha, Desert Pearl and Emerald Hazel | The clear middle is centred on the pupil (these six were off-centre) | Lenses |
+| C10 | Sit facing a window or a ring light | The light's reflection in the eye stays; the lens has no grey patches | Lenses |
+| C11 | Move the intensity slider from end to end | It changes smoothly | Lenses |
+| C12 | Zoom in, then come close to the camera | The lens stays sharp enough and in place | Lenses |
+| C13 | Keep your own clear glasses on | The lenses are still on the irises (not tried yet) | Lenses |
+| C14 | Wear lenses and lashes together | Both show, and neither hides the other | Lenses |
+
+## L. Lashes
+
+| # | Do this | You should see | Ready |
+|---|---|---|---|
+| L1 | Open your eyes wide | Outer lashes point out to the temple, middle ones up; no crown shape | Live |
+| L2 | Blink slowly, then keep the eyes shut | The lashes close with the lid and hang down | Live |
+| L3 | Look closely where the strip meets the eye | No strip of skin between the lashes and the eye | Live |
+| L4 | Turn 30 to 45°, and tilt the head | The far eye's lashes stay on its lid | Live |
+| L5 | Try hooded or narrow eyes | The strip follows the lid and doesn't cover the iris | Live |
+| L6 | Wear mascara, or have thick lashes of your own | Still one clean lash line | Live |
+| L7 | Go through all 12 styles | Each looks like its product photo | Live |
+| L8 | Wear glasses and lashes together | The glasses are in front of the lashes | Live |
+| L9 | Use a dim room | No trembling at the tips | Live |
+
+## W. Choosing and switching
+
+| # | Do this | You should see | Ready |
+|---|---|---|---|
+| W1 | Tap **No glasses** while wearing lashes | The glasses come off, the lashes stay | Live |
+| W2 | Tap a new frame, then **No glasses** straight away | The frame doesn't come back when its download ends | Live |
+| W3 | Tap **No lenses** | The lenses come off, and the shades stay in view to pick again | Live |
+| W4 | Tap **No lashes** while wearing glasses or lenses | Only the lashes come off | Live |
+| W5 | Tap ten frames quickly | The last one you tapped is worn and named | Live |
+| W6 | Go Glasses, Contacts, Lashes and back | Each tab comes back to what you last wore there | Live |
+| W7 | Swipe the picture left and right | The next or previous product is put on | Live |
+| W8 | Change lens colours: Clear, Brown, Grey, Green, Mirror | Only the colours that frame offers; the right one is worn | Live |
+| W9 | Press and hold to compare | Everything comes off while held, and returns | Live |
+| W10 | Tap **Add to cart** on each tab | The product in view goes in; with nothing worn, the button is off | Live |
+| W11 | Go through all 23 frames | Each matches its shop photo in colour and shape | Live |
+
+## F. Fit and size
+
+| # | Do this | You should see | Ready |
+|---|---|---|---|
+| F1 | An adult tries the three kids' frames | "Kids' size: too small for you" | Live |
+| F2 | A child tries adult frames | "Wide for your face" (not tried yet) | Live |
+| F3 | Try the same frame near and far from the camera | The same fit message | Live |
+| F4 | Start with your own glasses on | A message asks you to take them off | Live |
+| F5 | Hold one frame you own next to the screen while wearing it in the try-on | The same width against the face | Live |
+
+## S. Starting, and when things go wrong
+
+| # | Do this | You should see | Ready |
+|---|---|---|---|
+| S1 | Open it for the first time (or in a private tab) | A dotted oval, short instructions, then the glasses | Live |
+| S2 | Open it a second time | No instructions | Live |
+| S3 | Refuse the camera | A clear message, with a photo as the other way in | Live |
+| S4 | Allow the camera in settings, then come back | The try-on works after a reload | Live |
+| S5 | Switch to another app for a minute, then return | It carries on, with the same product | Live |
+| S6 | Lock the phone, take a call, or open another camera app, then return | It carries on, or offers "Try again" | Live |
+| S7 | Use slow internet | A moving progress bar, never a frozen screen | Live |
+| S8 | Turn the internet off, then pick a new frame | A message; the frame loads when you tap it again online | Live |
+| S9 | If you see "The display was reset", tap it | The try-on comes back with the same product | Live |
+| S10 | Leave it open for 15 minutes | No freeze and no very hot phone (not tried yet) | Live |
+
+## P. Photos and the 180° view
+
+| # | Do this | You should see | Ready |
+|---|---|---|---|
+| P1 | Use a clear, front-facing photo | The product sits right; nothing long sticks out at the sides | Live |
+| P2 | Use a photo with the head turned | The product turns with the face | Live |
+| P3 | Use a photo with no face, or a very small one | A message, and a way to pick another | Live |
+| P4 | Use a photo with two people | It picks one face and shows it large | Live |
+| P5 | Use a wide photo, and one taken sideways | The face is not cut off. On a sideways photo, the glasses turn with the face | Live |
+| P6 | Go back to the camera from a photo | The live picture fills its place as before | Live |
+| P7 | Tap **Save picture** with glasses, lenses and lashes | The saved picture shows what you wore | Live |
+| P8 | Record a 180° view | It asks you to turn, then you can swipe through it | Live |
+
+## D. Phones, computers and the shop
+
+Repeat G1, A2, C1, L1 and W10 on each. Fill in the last two columns.
+
+| # | Where | Recorded so far | Result | Date |
+|---|---|---|---|---|
+| D1 | iPhone, Safari, from a primzee.com product page | Tested on earlier versions | | |
+| D2 | iPhone, Safari private tab | Not yet | | |
+| D3 | iPhone, Chrome | Not yet | | |
+| D4 | An older iPhone | Not yet | | |
+| D5 | Android, mid-range, Chrome | **Not yet on a real phone** | | |
+| D6 | Android, low-cost, Chrome | **Not yet on a real phone** | | |
+| D7 | Samsung phone, Samsung Internet | Not yet | | |
+| D8 | Opened inside Instagram or WhatsApp | Not yet | | |
+| D9 | iPad | Not yet | | |
+| D10 | Mac, Chrome and Safari | Tested on earlier versions | | |
+| D11 | Windows laptop, Chrome or Edge | Not yet; worth checking how long the first lens takes to appear | | |
+
+Then, in the shop on one phone:
+
+| # | Do this | You should see | Ready |
+|---|---|---|---|
+| D12 | Open the try-on from three different products | Each opens on its own product | Live |
+| D13 | Close with X, and with the phone's Back | You are on the same shop page, at the same place | Live |
+| D14 | Close, then open another product at once | The new product opens | Live |
+| D15 | Rotate the phone while trying on | The picture and the buttons both fit | Live |
+| D16 | Use the shop in Arabic | The start screen is in Arabic, right to left | Live |
+
+## Known limits
+
+These are known, so they don't need a report unless they look worse than described.
+
+**Arms**
+- Seen from above, a turban or cap can take a few seconds to be noticed, up to about 10 on a slow device. On a first visit
+  with weak internet it waits until loading ends.
+- A cap taken off while seen from above keeps the arms short until you turn and show each ear.
+- After fast left and right turns, the two arms can differ for a moment.
+- On a tilted head, the far arm slides behind the face over a few pictures.
+- Until the hair fix is live, the arms stand up over full hair at the temples. After it, they can still stand over it for the first seconds, until the hair has been read. On a phone that
+  has lowered its quality, hair is not read at all.
+- Loose hair seen from the side: the arm can be drawn over the hair, down to the ear.
+- Facing front and looking down, short curls can be taken for full hair, so those arms end early.
+
+**Lenses** (from the first measurements; to be updated when the new lenses are checked)
+- A bright window reflected right beside the iris can pull the lens a little off centre.
+- Looking far to one side can leave a strip of your own iris showing.
+- Eyes looking down with long lashes can show a little lens colour on the lashes.
+
+**Lashes**
+- Opening the eyes wider doesn't swing the lashes out any further.
+- Eyes looking down in a photo still get lashes that point up.
+- On half-shut eyes, the inner lashes lean towards the nose.
+
+**Other**
+- The fit message can change between "Good" and "Wide" when a face is on the line between them.
+- In dim light, the try-on can think you are wearing your own glasses.
+- After you allow the camera in settings, you have to reload the page.
+- Slow phones get a softer picture, and a very slow one is offered a photo instead.
