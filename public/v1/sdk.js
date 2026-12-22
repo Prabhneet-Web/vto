@@ -37,7 +37,9 @@
   /** @type {Set<string>} */
   let frameSkus = new Set();
   /** @type {string[]} */
-  let languages = []; // the client's start screen's languages; the first is its address, the others /c/<id>/<lang>/
+  let languages = []; // the try-on's languages for this client; the first is its address, the others /c/<id>/<lang>/
+  /** @type {Record<string, string>} */
+  let labels = {}; // its name for a screen reader (and the browser's tooltip) in those other than English
   const update = () => {
     document.querySelectorAll('[data-vto-sku]').forEach((el) => {
       if (el instanceof HTMLElement) el.hidden = !skus.has(el.dataset.vtoSku ?? '');
@@ -78,7 +80,7 @@
 
   fetch(`${page}catalog.json`)
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`no client "${script.dataset.client}" at ${base} (${r.status})`))))
-    .then((/** @type {{origins: string[], frames: {sku: string}[], contacts?: {sku: string}[], lashes?: {sku: string}[], warm?: string[], warmFrames?: string[], languages?: string[]}} */ c) => {
+    .then((/** @type {{origins: string[], frames: {sku: string}[], contacts?: {sku: string}[], lashes?: {sku: string}[], warm?: string[], warmFrames?: string[], languages?: string[], labels?: Record<string, string>}} */ c) => {
       // A site the client hasn't listed can't show the try-on (its page refuses to be framed there): no buttons,
       // rather than a blank overlay. Tells the developer why.
       if (location.origin !== base && !c.origins.includes(location.origin)) throw new Error(`${location.origin} is not on this client's list of sites`);
@@ -87,6 +89,7 @@
       warmFrames = c.warmFrames ?? [];
       frameSkus = new Set(c.frames.map((f) => f.sku));
       languages = c.languages ?? [];
+      labels = c.labels ?? {};
       update();
       new MutationObserver(update).observe(document.body, { childList: true, subtree: true }); // single-page shops
     })
@@ -105,10 +108,12 @@
     if (closing) return void closing.then(() => open(sku, only)); // VTO.close(); VTO.open(sku) in one go: the entry is still going
     if (overlay) return send('vto:setFrame', { sku });
     opener = document.activeElement;
+    const lang = document.documentElement.lang.slice(0, 2).toLowerCase(); // the shop page's language
+    const label = labels[languages.includes(lang) ? lang : languages[0]] ?? 'Virtual try-on';
     // A modal <dialog> sits above everything on the page (top layer: no z-index fights with chat widgets),
     // keeps keyboard focus inside the try-on, and hides the page behind it from screen readers.
     overlay = document.createElement('dialog');
-    overlay.setAttribute('aria-label', 'Virtual try-on');
+    overlay.setAttribute('aria-label', label);
     overlay.style.cssText =
       'position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#000';
     overlay.addEventListener('cancel', (e) => {
@@ -117,11 +122,10 @@
       dispatchEvent(new CustomEvent('vto:close', { detail: {} }));
     });
     frame = document.createElement('iframe');
-    const lang = document.documentElement.lang.slice(0, 2).toLowerCase(); // the shop page's language
     const list = only?.trim().split(/\s+/).join(',');
     frame.src = `${page}${languages.indexOf(lang) > 0 ? `${lang}/` : ''}?sku=${encodeURIComponent(sku)}${list ? `&only=${encodeURIComponent(list)}` : ''}`;
     frame.allow = 'camera; fullscreen; web-share';
-    frame.title = 'Virtual try-on';
+    frame.title = label;
     frame.style.cssText = 'display:block;width:100%;height:100%;border:0';
     overlay.append(frame);
     document.body.append(overlay);

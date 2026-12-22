@@ -5,6 +5,7 @@ import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceSha
 import { eyeMotion } from './flow';
 import { createScene, type Tint } from './scene';
 import type { Ask, Delegate, Masks, Result, Running } from './track.worker';
+import { rtl, t, type Word } from './words';
 import './style.css';
 
 type Kind = 'frame' | 'contact' | 'lash'; // the product rows: Glasses, Contacts, Lashes
@@ -38,7 +39,7 @@ const BUDGET_MS = 1000 / 24; // per-frame work (tracking + drawing) that still s
 const MASK_EVERY = 24;
 const TURN_MS = 3500; // 180° view: recording length
 const MAX_PHOTO_PX = 1600;
-const FIT_TEXT: Record<FitBand, string> = { good: 'Good fit for your face', narrow: 'Narrow for your face', wide: 'Wide for your face', small: "Kids' size: too small for you" };
+const FIT_TEXT: Record<FitBand, Word> = { good: 'Good fit for your face', narrow: 'Narrow for your face', wide: 'Wide for your face', small: "Kids' size: too small for you" };
 
 type Matrix = ArrayLike<number>;
 type Point = P;
@@ -64,8 +65,8 @@ const yawOf = (m: Matrix) => Math.atan2(m[8], m[10]);
 const toPx = (pts: readonly Point[], w: number, h: number) => pts.map((p) => ({ x: p.x * w, y: p.y * h }));
 
 const sameSku = (a: string, b: string) => a.toLowerCase() === b.toLowerCase(); // shops type SKUs in either case (QA, Dec 2026)
-const say = (text = '') => {
-  $('prompt').textContent = text;
+const say = (text: Word | '' = '') => {
+  $('prompt').textContent = text && t(text);
   $('prompt').hidden = !text;
   $('prompt').toggleAttribute('data-busy', text.endsWith('…')); // waiting for something: a bar runs under it
 };
@@ -121,20 +122,20 @@ if (params.has('tune')) {
 const catalog = loadCatalog();
 let bridge: ReturnType<typeof createBridge> | undefined;
 
-function fail(text: string, offerPhoto = false, action?: [label: string, run: () => void]) {
+function fail(text: Word, offerPhoto = false, action?: [label: Word, run: () => void]) {
   stopCamera();
   setMode('off');
   $('consent').hidden = $('controls').hidden = true;
   say();
   const p = document.createElement('p');
-  p.textContent = text;
+  p.textContent = t(text);
   const actions: HTMLElement[] = [];
-  if (action) actions.push(button(...action));
+  if (action) actions.push(button(t(action[0]), action[1]));
   actions[0]?.classList.add('primary');
-  if (offerPhoto) actions.push(button('Use a photo', () => $('photo-input').click()));
+  if (offerPhoto) actions.push(button(t('Use a photo'), () => $('photo-input').click()));
   actions[0]?.classList.add('primary');
   // Inside a client's site, the site may not allow the camera in frames; a top-level tab can still ask.
-  if (offerPhoto && !action && bridge?.embedded) actions.push(button('Open in a new tab', () => open(location.href, '_blank')));
+  if (offerPhoto && !action && bridge?.embedded) actions.push(button(t('Open in a new tab'), () => open(location.href, '_blank')));
   $('message').replaceChildren(p, ...actions);
   $('message').hidden = false;
   actions[0]?.focus(); // the way on, for keyboard users; the text itself is announced (role="alert")
@@ -426,17 +427,17 @@ catalog.then(
     const contacts = c.contacts ?? [];
     const lashes = c.lashes ?? [];
     $('lashes').replaceChildren(
-      card('No lashes', undefined, 'swatch', () => wearLash(undefined)),
+      card(t('No lashes'), undefined, 'swatch', () => wearLash(undefined)),
       ...lashes.map((l) => card(l.name, l.thumb, 'swatch', () => selectProduct(l.sku))),
     );
     // With lashes, glasses or a lens are one layer of a look: "No glasses" and "No lenses" take them off and keep the
     // lashes. Elsewhere "Hold to compare" shows the bare face.
     $('frames').replaceChildren(
-      ...(lashes.length ? [card('No glasses', undefined, 'card', () => takeOff('frame'))] : []),
+      ...(lashes.length ? [card(t('No glasses'), undefined, 'card', () => takeOff('frame'))] : []),
       ...c.frames.map((f) => card(f.name, f.poster, 'card', () => selectProduct(f.sku))),
     );
     $('contacts').replaceChildren(
-      ...(lashes.length ? [card('No lenses', undefined, 'swatch', () => takeOff('contact'))] : []),
+      ...(lashes.length ? [card(t('No lenses'), undefined, 'swatch', () => takeOff('contact'))] : []),
       ...contacts.map((l) => card(l.name, l.texture, 'swatch', () => selectProduct(l.sku))),
     );
     // Lenses in collections (PRIMZEE: Blue & Aqua, …): pick a collection, then one of its shades. Its first shade goes on.
@@ -453,7 +454,7 @@ catalog.then(
     $('kinds').hidden = Object.values(kinds).filter(Boolean).length < 2;
     $('brand').textContent = c.name;
     $('tip-glasses').hidden = !c.frames.length;
-    if (!c.frames.length) $('size').textContent = 'The first try-on downloads about 7 MB.'; // no hair, person or frame models
+    if (!c.frames.length) $('size').textContent = t('The first try-on downloads about 7 MB.'); // no hair, person or frame models
     $('kinds').onclick = (e) => {
       const kind = (e.target as HTMLElement).closest('button')?.dataset.kind;
       if (kind === 'frame') frame ? showTab('frame') : selectProduct((lastFrame ?? c.frames[0]).sku);
@@ -541,7 +542,7 @@ async function wear(layer: 'worn' | 'lash', load: () => Promise<unknown>, off?: 
     if (mode !== 'off' && !finding) say(loadError);
     ghost();
   }, 250);
-  let error = '';
+  let error: Word | '' = '';
   try {
     await load();
   } catch {
@@ -561,7 +562,7 @@ async function wear(layer: 'worn' | 'lash', load: () => Promise<unknown>, off?: 
   return !error;
 }
 const LOADING = 'Loading…';
-let loadError = '';
+let loadError: Word | '' = '';
 
 /** The outline of glasses (index.html #ghost) on the face while a frame downloads: on the outer eye corners, as they are
  * in the picture shown. */
@@ -628,15 +629,15 @@ function showTab(kind: Kind) {
     $('groups').hidden = kind !== 'contact' || !grouped;
     $('lashes').hidden = kind !== 'lash';
     $('kinds').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === kind)));
-    $('name').textContent = { lash: lash?.name ?? 'No lashes', contact: contact?.name ?? 'No lenses', frame: frame?.name ?? 'No glasses' }[kind];
+    $('name').textContent = { lash: lash?.name ?? t('No lashes'), contact: contact?.name ?? t('No lenses'), frame: frame?.name ?? t('No glasses') }[kind];
     $('intensity').hidden = !contact || kind !== 'contact';
     $('zoom').hidden = !$('intensity').hidden; // one slider on the left…
     if ($('zoom').hidden) setZoom(1); // …and no picture left enlarged without it
     $('rx').hidden = !frame || kind !== 'frame';
     showFit();
     $<HTMLButtonElement>('cart').disabled = !{ lash, contact, frame }[kind];
-    const worn = [(frame ?? contact)?.name, lash && (/lash/i.test(lash.name) ? lash.name : `${lash.name} lashes`)].filter(Boolean).join(' and ');
-    canvas.setAttribute('aria-label', `Camera view, wearing ${worn || 'nothing'}`);
+    const worn = [(frame ?? contact)?.name, lash && (/lash|رموش/i.test(lash.name) ? lash.name : t('{name} lashes', lash.name))].filter(Boolean).join(t(' and '));
+    canvas.setAttribute('aria-label', worn ? t('Camera view, wearing {products}', worn) : t('Camera view, wearing nothing'));
     centreChosen(mode === 'off' ? 'instant' : 'smooth');
   });
 }
@@ -645,8 +646,8 @@ function showTab(kind: Kind) {
 const rxSelect = $<HTMLSelectElement>('rx');
 const steps = (from: number, to: number) => Array.from({ length: Math.abs(to - from) * 2 + 1 }, (_, i) => from + Math.sign(to - from) * i * 0.5);
 rxSelect.append(
-  new Option('No Rx', '0'), // a round button beside the picture: short labels (aria-label says what it is)
-  ...[...steps(-0.5, -8), ...steps(0.5, 6)].map((v) => new Option(`${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2)}`, String(v))),
+  new Option(t('No Rx'), '0'), // a round button beside the picture: short labels (aria-label says what it is)
+  ...[...steps(-0.5, -8), ...steps(0.5, 6)].map((v) => new Option(`${rtl ? '\u200e' : ''}${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2)}`, String(v))),
 );
 rxSelect.onchange = () => setRx(Number(rxSelect.value));
 function setRx(sph: number) {
@@ -688,7 +689,7 @@ function showFit() {
   $('fit').hidden = !(faceMm && known);
   if (faceMm && frame && known) {
     const band = fitBand(frame.size, faceMm);
-    $('fit').textContent = FIT_TEXT[band];
+    $('fit').textContent = t(FIT_TEXT[band]);
     $('fit').dataset.band = band;
   }
 }
@@ -1305,7 +1306,7 @@ canvas.onpointerup = (e) => {
   if (Math.abs(dx) < 50 || Math.abs(dx) < 2 * Math.abs(dy)) return;
   const items = [...$(tab === 'frame' ? 'frames' : tab === 'lash' ? 'lashes' : 'contacts').querySelectorAll('button')].filter((b) => !b.hidden);
   const i = items.findIndex((b) => b.getAttribute('aria-pressed') === 'true');
-  const to = items[i + (dx < 0 ? 1 : -1)]; // swipe left: the next one, as the strip below moves
+  const to = items[i + (dx < 0 !== rtl ? 1 : -1)]; // swipe left: the next one, as the strip below moves (right to left: swipe right)
   if (!to) return;
   to.click();
 };
@@ -1386,7 +1387,7 @@ async function usePhoto(file: File) {
   }
 }
 /** A photo that can't be used: say why, with both ways on (not a blank picture with "Save picture" under it). */
-const photoFailed = (text: string) => fail(text, true, ['Use the camera', () => startLive()]);
+const photoFailed = (text: Word) => fail(text, true, ['Use the camera', () => startLive()]);
 
 // ---------- controls ----------
 
@@ -1456,7 +1457,7 @@ let wornLabel = ''; // the picture's description, kept while holding
 const peek = (on: boolean) => {
   if (compare.getAttribute('aria-pressed') === String(on)) return;
   compare.setAttribute('aria-pressed', String(on));
-  if (on) (wornLabel = canvas.getAttribute('aria-label') ?? ''), canvas.setAttribute('aria-label', 'Camera view, wearing nothing');
+  if (on) (wornLabel = canvas.getAttribute('aria-label') ?? ''), canvas.setAttribute('aria-label', t('Camera view, wearing nothing'));
   else canvas.setAttribute('aria-label', wornLabel);
   view.showGlasses(!on && Boolean(frame));
   view.setContactOpacity(on ? 0 : lensOpacity());

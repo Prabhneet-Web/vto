@@ -184,7 +184,12 @@ Then, in the shop on one phone:
 | D13 | Close with X, and with the phone's Back | You are on the same shop page, at the same place | Live |
 | D14 | Close, then open another product at once | The new product opens | Live |
 | D15 | Rotate the phone while trying on | The picture and the buttons both fit | Live |
-| D16 | Use the shop in Arabic | The start screen is in Arabic, right to left | Live |
+| D16 | Use the shop in Arabic and open the try-on | Everything is in Arabic, right to left: start screen, tabs, product names, the fit message, tints, buttons, hints | Live |
+| D17 | In Arabic, swipe the picture to the right | The next product is put on, as its row runs right to left; the chosen one stays in the middle | Live |
+| D18 | In Arabic, pick a strength, then record a 180° view | The minus stays in front of the number (−2.50); the slider turns the face the way you drag it | Live |
+| D19 | In Arabic, wear glasses with a long name on a small phone | The name is cut with "…"; the fit message and every button stay on the screen | Live |
+| D20 | In Arabic, refuse the camera, then pick a photo with no face | The message and its buttons are in Arabic (the browser's own question is in the phone's language) | Live |
+| D21 | Switch the shop back to English and open the try-on | Everything is in English, left to right, as before | Live |
 
 ## Known limits
 
@@ -216,6 +221,8 @@ These are known, so they don't need a report unless they look worse than describ
 
 **Other**
 - The fit message can change between "Good" and "Wide" when a face is on the line between them.
+- In English on a narrow phone (360 px or less), a long glasses name beside the fit message pushes the buttons past the edge.
+- In Arabic, a product added to the shop since the last names refresh shows its English name (the build lists it).
 - In dim light, the try-on can think you are wearing your own glasses.
 - After you allow the camera in settings, you have to reload the page.
 - Slow phones get a softer picture, and a very slow one is offered a photo instead.

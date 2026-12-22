@@ -37,7 +37,7 @@ Removing a client: delete the file and deploy. Their pages then answer "not set 
 
 ### A shop that manages its own lenses (PRIMZEE)
 
-- **What we keep and what the shop keeps:** the client file keeps `origins`, `brandColor`, `frames` and the start screen's words (`consent`, English and Arabic). Instead of `contacts` it has `contactsFrom` (who manages them). The shop sends each lens's collection (`group`).
+- **What we keep and what the shop keeps:** the client file keeps `origins`, `brandColor`, `frames`, the start screen's words (`consent`, English and Arabic) and the shop's Arabic product names (`data/clients/names/<id>.ar.json`). Instead of `contacts` it has `contactsFrom` (who manages them). The shop sends each lens's collection (`group`).
 - **Who decides what's shown:** the shop's staff choose the texture, opacity and on/off for each shade in their admin. They pick from `/c/<id>/textures.json`.
 - **Publish:**
   - Pressing Publish starts `.github/workflows/publish.yml`, using a GitHub token limited to this repository with Actions read and write.
@@ -49,10 +49,28 @@ Removing a client: delete the file and deploy. Their pages then answer "not set 
 - **New textures:** run `node tools/import-lenses.mjs <id> lenses.csv`, commit and deploy. The shop's admin then lists them. A shade cut again (the next version in its folder) takes over from the one the shop picked, on the next deploy, without a Publish.
 - **Frames (glasses):** the shop's admin gives each frame colour one of the client's `frameModels`. A rebuilt model (`import-catalog.mjs` writes v2) takes over that colour on the next deploy, without a Publish. A model that doesn't look right: `"withdrawn": true` on its `frameModels` entry and deploy; its colours leave the try-on (and the shop's Try on buttons) until it is rebuilt and the flag removed.
   - Every build checks each model's shape: its front within 3 mm of its printed width, at most 6.5 mm above the lenses (a cat-eye: `"tall": true`), its lens tops 6 mm or more above where it rests on the nose. `photo-to-frame.mjs` refuses a photo that would fail them: a lost rim (rimless: needs a 3D model) or arms showing above the front (hide them in a copy of the photo, in `assets-src/photos/<id>/`, and import that).
+- **Arabic product names:** a Publish sends English names only, so the Arabic ones come from the repository, by SKU. After the shop adds or renames products, refresh them and deploy; until then a new product shows its English name on the Arabic page. Every build, a Publish run's too (a warning on its page on GitHub), lists the products without one:
+  ```sh
+  node tools/shop-names.mjs primzee ar https://primzee.com/sitemap.xml   # about 2 minutes: reads the shop's public product pages, one a second
+  ```
+  - It prints what is new or changed. It stops, with nothing written, if a page has no product it can read (the shop's pages were rebuilt: `namesOf` in `tools/frame-library.mjs`).
+  - A lens is named "collection · shade", both in the shop's own words.
+  - If the shop's admin starts sending Arabic names, they win and this step ends: each item in `contacts`, `lashes` and `frames` may carry `names: {"ar": {"name": "…", "group": "…"}}` (`group` for lenses). The build refuses any other shape, and text over 120 characters; a blank name counts as none.
 - **Testing against a shop on a laptop:**
   - Create `data/clients/<id>.local.json` (git-ignored), for example `{"origins": ["http://localhost:3000"], "contactsUrl": "http://127.0.0.1:8000/api/v1/store/vto/catalog"}`.
   - Then run `npm run build && npx wrangler dev` (Node 22 or newer).
   - Deploys ignore this file.
+
+## Adding a language
+
+The try-on is written in English; `src/words/<lang>.json` says every text in another language, the English text being the key. A client's page in that language is `/c/<id>/<lang>/`.
+
+1. Copy `src/words/ar.json` to `src/words/<lang>.json` and translate the right-hand side. Keep a final "…" (it starts the waiting bar) and the `{…}` places; `npm test` checks both, and that no text is missing.
+2. Add the start screen's words in that language to the client's file (`consent.<lang>`). Only the languages in `RTL` (`tools/build-clients.mjs`) run right to left.
+3. Product names: `node tools/shop-names.mjs <id> <lang> <the shop's sitemap>`, or the shop sends them (above).
+4. Look at every screen in it: tabs and buttons fit at 320 px, and the round strength button holds about 6 letters.
+
+A new text in the app needs its Arabic too: in `src/main.ts` it doesn't compile without (`say`, `fail`, `t`), in `index.html` the build stops, and put on the page any other way `npm test` fails.
 
 ## When something is wrong
 

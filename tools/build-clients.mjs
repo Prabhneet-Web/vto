@@ -1,7 +1,8 @@
 // After `vite build`: one page, catalogue and embedding rule per client, from data/clients/<id>.json.
 //   dist/c/<id>/index.html     the try-on (same app; it reads the client id from the path), its consent screen this client's
 //   dist/c/<id>/brand.css      the client's colour, there from the first paint
-//   dist/c/<id>/<lang>/        the same page with the client's start screen in another language ("consent")
+//   dist/c/<id>/<lang>/        the same page in another language: the client's start screen ("consent"), the try-on's own
+//                              words (src/words/<lang>.json) and the shop's product names (data/clients/names/<id>.<lang>.json)
 //   dist/c/<id>/catalog.json   public catalogue, fetched by the page and by sdk.js on the client's site
 //   dist/c/<id>/textures.json  the client's own lens textures (newest version of each), lash strips and frames, listed in
 //                              their shop's admin
@@ -19,7 +20,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, write
 import { getBounds, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
-import { folder, onModel, onNewest } from './frame-library.mjs';
+import { folder, onModel, onNewest, own as listed, unnamed } from './frame-library.mjs';
 
 const TINTS = ['clear', 'grey', 'brown', 'green', 'mirror'];
 const CSP = (ancestors) =>
@@ -27,7 +28,7 @@ const CSP = (ancestors) =>
   `media-src 'self' blob:; connect-src 'self' blob: data:; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; ` +
   `frame-ancestors ${ancestors}`;
 
-const problems = [];
+const problems = [], notes = []; // notes: said, but the build goes on
 const check = (ok, msg) => ok || problems.push(msg);
 const luminance = (hex) => // WCAG relative luminance of #rrggbb
   [1, 3, 5]
@@ -40,27 +41,45 @@ const RTL = ['ar', 'fa', 'he', 'ur'];
 // A client's own start screen in one language (its file's "consent"): title, lead, terms with a link to its privacy
 // policy, and Agree / Maybe Later (closes the try-on), in place of the camera tips, "Use a photo instead" and the
 // download size. Written into the page, so it is there from the first paint.
-function startScreen(html, lang, t, where) {
+function startScreen(html, lang, t, where, words = {}) {
   check(/^[a-z]{2}$/.test(lang), `${where}: languages are two-letter codes (en, ar)`);
   for (const k of ['title', 'lead', 'agree', 'later']) check(typeof t?.[k] === 'string' && t[k], `${where}: ${k} is required`);
   check(/^[^{}]*\{[^{}]+\}[^{}]*$/.test(t?.terms ?? ''), `${where}: terms must mark the privacy link once, as {Privacy Policy}`);
   check(/^https:\/\/\S+$/.test(t?.privacy ?? ''), `${where}: privacy must be an https:// address`);
   if (problems.length) return html;
   const terms = esc(t.terms).replace(/\{(.+)\}/, `<a href="${esc(t.privacy)}" target="_blank" rel="noopener">$1</a>`);
+  const w = (text) => esc(words[text] ?? text); // (as inLanguage left it)
   return [
     ['<section id="consent" class="screen">', `<section id="consent" class="screen" lang="${lang}" dir="${RTL.includes(lang) ? 'rtl' : 'ltr'}">`],
-    ['<h2>See it on you</h2>', `<h2>${esc(t.title)}</h2>\n        <p class="lead">${esc(t.lead)}</p>`],
+    [`<h2>${w('See it on you')}</h2>`, `<h2>${esc(t.title)}</h2>\n        <p class="lead">${esc(t.lead)}</p>`],
     ['<ul class="points">', '<ul class="points" hidden>'],
     ['</ul>', `</ul>\n        <p class="terms small">${terms}</p>`],
-    ['>Start camera</button>', `>${esc(t.agree)}</button>`],
+    [`>${w('Start camera')}</button>`, `>${esc(t.agree)}</button>`],
     ['<button id="photo-instead" class="ghost" disabled>', '<button id="photo-instead" class="ghost" disabled hidden>'],
-    ['<button id="later" class="ghost" disabled hidden>Maybe Later</button>', `<button id="later" class="ghost" disabled>${esc(t.later)}</button>`],
+    [`<button id="later" class="ghost" disabled hidden>${w('Maybe Later')}</button>`, `<button id="later" class="ghost" disabled>${esc(t.later)}</button>`],
     ['<p id="size" class="small">', '<p id="size" class="small" hidden>'],
   ].reduce((page, [from, to]) => {
     check(page.split(from).length === 2, `dist/index.html: "${from}" not found once (${where})`);
     return page.replace(from, to);
   }, html);
 }
+
+// The page in another language: its own texts and labels from src/words/<lang>.json, and those the app says (src/words.ts)
+// with the shop's product names as data beside it. A text of index.html without a translation fails the build.
+function inLanguage(html, lang, words, names, where) {
+  const said = (text) => {
+    check(words[text], `${where}: "${text}" has no translation in src/words/${lang}.json`);
+    return esc(words[text] ?? text);
+  };
+  return html
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/>([^<>]*[A-Za-z][^<>]*)</g, (_, text) => `>${text.replace(/\S(.*\S)?/s, said)}<`)
+    .replace(/ (aria-label|title|alt|placeholder)="([^"]+)"/g, (_, name, text) => ` ${name}="${said(text)}"`)
+    .replace('<p id="name">', '<p id="name" dir="auto">') // (a name left in English is cut at its own end)
+    .replace('<html lang="en">', `<html lang="${lang}" dir="${RTL.includes(lang) ? 'rtl' : 'ltr'}">`)
+    .replace('</head>', () => `  <script type="application/json" id="words">${JSON.stringify({ words, names }).replace(/</g, '\\u003c')}</script>\n  </head>`);
+}
+const readJson = (file) => existsSync(file) && JSON.parse(readFileSync(file, 'utf8'));
 
 // Which build a shopper or client is on (shown in ?stats, asked for in support): commit and build date.
 let version = 'dev';
@@ -142,7 +161,7 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
   // folder, as a frame's model is (frame-library.mjs): a strip rebuilt since the shop published (v2) takes over.
   const onStrip = (l) => {
     const strip = lashStrips.find((s) => folder(s.texture) === folder(l.texture));
-    return { ...strip, sku: l.sku, name: l.name, texture: strip?.texture ?? l.texture };
+    return { ...strip, ...listed(l), texture: strip?.texture ?? l.texture };
   };
   // The client's own lens textures, the newest of each.
   const own = `dist/contacts/${id}`;
@@ -166,7 +185,7 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
       else body = await lensList(contactsUrl);
       const listOf = (items) => Array.isArray(items) && items.every((l) => l && typeof l === 'object');
       const shaped = Number.isInteger(body?.version) && listOf(body.contacts) && listOf(body.lashes ?? []) && listOf(body.frames ?? []);
-      if (!shaped) throw new Error('expected {version, contacts: [{sku, name, texture, opacity, group?}, …], lashes?: [{sku, name, texture}, …], frames?: [{sku, name, texture}, …]}');
+      if (!shaped) throw new Error('expected {version, contacts: [{sku, name, texture, opacity, group?}, …], lashes?: [{sku, name, texture}, …], frames?: [{sku, name, texture}, …]}, each with names?: {ar: {name, group?}}');
       c.contacts = body.contacts.map((l) => onNewest(lenses, l));
       c.lashes = (body.lashes ?? []).map(onStrip);
       c.frames = (body.frames ?? []).map((f) => onLibrary(f, f.texture)).filter(Boolean); // texture: the frame's model
@@ -255,6 +274,10 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
     const where = `${at} lashStrips ${s.sku}`;
     check(new RegExp(`^/lashes/${id}/[a-z0-9-]+/v\\d+\\.(png|webp)$`).test(s.texture) && existsSync(`dist${s.texture}`), `${where}: texture must exist under /lashes/${id}/ and be versioned (…/v1.webp)`);
   }
+  // Names in other languages, where the shop's list sends them (a blank one shows the page's own, else the English: catalog.ts).
+  for (const p of [...(c.frames ?? []), ...(c.contacts ?? []), ...(c.lashes ?? [])])
+    for (const [lang, n] of Object.entries(p.names ?? {}))
+      check(n === null || typeof n === 'object' && [n.name ?? '', n.group ?? ''].every((s) => typeof s === 'string' && s.length <= 120), `${at} ${p.sku}: names.${lang} must be {name, group?}, text up to 120 characters`);
   check(skus.size || (fetched && !deploying), `${at}: at least one frame, contact lens or lash`);
   for (const f of [...(c.frames ?? []), ...frameModels.filter((m) => !m.withdrawn)]) await checkShape(f, `${at} frame ${f.sku}`);
 
@@ -266,8 +289,13 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
   if (!languages.length) writeFileSync(`dist/c/${id}/index.html`, html);
   languages.forEach((lang, i) => {
     const dir = `dist/c/${id}${i ? `/${lang}` : ''}`;
+    const words = readJson(`src/words/${lang}.json`), names = Object.fromEntries(Object.entries(readJson(`data/clients/names/${id}.${lang}.json`) || {}).map(([sku, n]) => [sku.toUpperCase(), n])); // (words.ts nameOf)
     mkdirSync(dir, { recursive: true });
-    writeFileSync(`${dir}/index.html`, startScreen(html, lang, consent[lang], `${at} consent.${lang}`));
+    const page = words ? inLanguage(html, lang, words, names, `${at} ${lang}`) : html; // (English; or only a start screen in that language)
+    writeFileSync(`${dir}/index.html`, startScreen(page, lang, consent[lang], `${at} consent.${lang}`, words || {}));
+    const english = words ? unnamed([...(c.frames ?? []), ...(c.contacts ?? []), ...(c.lashes ?? [])], names, lang) : [];
+    if (english.length) notes.push(`${at}: no ${lang} name, shown in English: ${english.join(', ')}. Run node tools/shop-names.mjs ${id} ${lang} <the shop's sitemap>, commit and deploy`);
+    if (words) c.labels = { ...c.labels, [lang]: words['Virtual try-on'] }; // sdk.js names its frame by it
   });
   if (languages.length) c.languages = languages;
   writeFileSync(`dist/c/${id}/brand.css`, `:root { --brand: ${c.brandColor}; }\n`);
@@ -281,5 +309,6 @@ if (problems.length) {
   console.error(problems.join('\n'));
   process.exit(1);
 }
+for (const n of notes) console.warn(`${process.env.GITHUB_ACTIONS ? '::warning::' : ''}${n}`); // on a Publish run's own page
 appendFileSync('dist/_headers', rules);
 console.log(`clients: ${readdirSync('dist/c').join(', ')}`);
