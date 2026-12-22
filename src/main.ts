@@ -36,6 +36,9 @@ const BUDGET_MS = 1000 / 24; // per-frame work (tracking + drawing) that still s
 // iPhone 11.2 ms of every picture (~300 ms a second; on the GPU beside tracking, the day before, 2.1) and an M1 131 ms
 // a second (20 Dec 2026); the mask follows the head in between (scene.ts), and they never move the glasses.
 const MASK_EVERY = 24;
+// …and every 6th while a person's hair at the temples is learned (scene.ts hairLearning: their first 6 masks, ~1 s):
+// the arms end where they will stay from the start, not 2–3 s in. In the worker only (on this thread one costs a frame).
+const MASK_LEARN = 6;
 const TURN_MS = 3500; // 180° view: recording length
 const MAX_PHOTO_PX = 1600;
 const FIT_TEXT: Record<FitBand, string> = { good: 'Good fit for your face', narrow: 'Narrow for your face', wide: 'Wide for your face', small: "Kids' size: too small for you" };
@@ -889,7 +892,7 @@ function send(gen: number) {
       // older, overtaken, would be shown after the newer. It is dropped, and leaves its room as one back does.
       if (no < posted) return void image.close();
       posted = no;
-      if (hasHair() && frame && level < 2 && ++sent >= MASK_EVERY && !cutting && now - lastSeen < 1000) { // (a face seen: nothing to cut out without one)
+      if (hasHair() && frame && level < 2 && ++sent >= (view.hairLearning ? MASK_LEARN : MASK_EVERY) && !cutting && now - lastSeen < 1000) { // (a face seen: nothing to cut out without one)
         const [t, worn, c] = [performance.now(), frame, (cut = {} as Cut)];
         [cutting, sent] = [true, 0];
         askMasks(image)
@@ -1270,7 +1273,6 @@ async function finishTurn() {
 
 function showTurn() {
   const f = turnFrames[Number(slider.value)];
-  view.setHair(); // recorded frames carry no hair mask
   view.setSource(f.image);
   view.setHead(f.m, scale);
   view.setEyes(f.points);
