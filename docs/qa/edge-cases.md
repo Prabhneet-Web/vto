@@ -9,8 +9,7 @@ Started 22 Dec 2026. New cases are added here as the work turns them up.
 | Mark | Meaning |
 |---|---|
 | Live | Live now |
-| Lenses | After the new lenses are live |
-| Hair | After "arms going into the hair" is live (it follows the lenses) |
+| Hair | After "arms going into the hair" is live |
 
 "Not tried yet" means there is no record of anyone testing that case, so look at it closely.
 
@@ -72,20 +71,24 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 
 | # | Do this | You should see | Ready |
 |---|---|---|---|
-| C1 | Open your eyes wide | The lens stays a full circle on the iris. It doesn't grow or ride up with the lid | Lenses |
-| C2 | Squint, or half close the eyes | The lids cover the lens; no colour on the skin | Lenses |
-| C3 | Blink, wink, keep the eyes shut | No coloured sliver on the lid | Lenses |
-| C4 | Look left, right, up and down without moving the head | The lens moves with the iris, with no lag | Lenses |
-| C5 | Turn the head 30 to 45°, and tilt it | Both lenses stay on the iris | Lenses |
-| C6 | Hold still for 10 seconds, bright room and dim room | No trembling, no flicker in brightness | Lenses |
-| C7 | Light shades on dark eyes, dark shades on light eyes | Looks worn: your own iris shows through a little and the pupil stays clear | Lenses |
-| C8 | Compare each shade with its close-up photo in the shop | Same colour, a soft darker rim, no pale ring at the pupil | Lenses |
-| C9 | Start C8 with Pearl Gray, Chestnut Brown, Silver Ocean, Soft Mocha, Desert Pearl and Emerald Hazel | The clear middle is centred on the pupil (these six were off-centre) | Lenses |
-| C10 | Sit facing a window or a ring light | The light's reflection in the eye stays; the lens has no grey patches | Lenses |
-| C11 | Move the intensity slider from end to end | It changes smoothly | Lenses |
-| C12 | Zoom in, then come close to the camera | The lens stays sharp enough and in place | Lenses |
-| C13 | Keep your own clear glasses on | The lenses are still on the irises (not tried yet) | Lenses |
-| C14 | Wear lenses and lashes together | Both show, and neither hides the other | Lenses |
+| C1 | Open your eyes wide | The lens stays a full circle on the iris. It doesn't grow or ride up with the lid | Live |
+| C2 | Squint, or half close the eyes | The lids cover the lens; no colour on the skin | Live |
+| C3 | Blink, wink, keep the eyes shut | No coloured sliver on the lid | Live |
+| C4 | Look left, right, up and down without moving the head | The lens moves with the iris, with no lag | Live |
+| C5 | Turn the head 30 to 45°, and tilt it | Both lenses stay on the iris | Live |
+| C6 | Hold still for 10 seconds, bright room and dim room | No trembling, no flicker in brightness | Live |
+| C7 | Light shades on dark eyes, dark shades on light eyes | Looks worn: your own iris shows through a little and the pupil stays clear | Live |
+| C8 | Compare each shade with its close-up photo in the shop | Same colour, a soft darker rim, no pale ring at the pupil | Live |
+| C9 | Start C8 with Pearl Gray, Chestnut Brown, Silver Ocean, Soft Mocha, Desert Pearl and Emerald Hazel | The clear middle is centred on the pupil (these six were off-centre) | Live |
+| C10 | Sit facing a window or a ring light | The light's reflection in the eye stays; the lens has no grey patches | Live |
+| C11 | Move the intensity slider from end to end | It changes smoothly | Live |
+| C12 | Zoom in, then come close to the camera | The lens stays sharp enough and in place | Live |
+| C13 | Keep your own clear glasses on | The lenses are still on the irises (not tried yet) | Live |
+| C14 | Wear lenses and lashes together | Both show, and neither hides the other | Live |
+| C15 | Sit under a warm yellow bulb, then in a dim room | The lens keeps its brightness, and the two eyes match | Live |
+| C16 | Try narrow or hooded eyes, and eyes with eyeliner | The lens ends at the lower lid, with none on the skin or the liner | Live |
+| C17 | Let a window or lamp reflect in the pupil | The pupil stays round and dark, with the reflection still on it | Live |
+| C18 | Wear a lens for 5 minutes on a phone, with `?stats` on | The phone gets no hotter and no slower than with glasses (**not yet on a real phone**) | Live |
 
 ## L. Lashes
 
@@ -198,10 +201,13 @@ These are known, so they don't need a report unless they look worse than describ
 - Loose hair seen from the side: the arm can be drawn over the hair, down to the ear.
 - Facing front and looking down, short curls can be taken for full hair, so those arms end early.
 
-**Lenses** (from the first measurements; to be updated when the new lenses are checked)
-- A bright window reflected right beside the iris can pull the lens a little off centre.
-- Looking far to one side can leave a strip of your own iris showing.
-- Eyes looking down with long lashes can show a little lens colour on the lashes.
+**Lenses**
+- A large reflection right beside the iris can pull the lens off centre, or make it jump now and then while you hold still.
+- In a dim, warm room the lens can still change brightness now and then, and the two eyes can differ a little.
+- A thin strip of your own iris can show under the upper lid.
+- Eyes looking down can show a little lens colour on the lashes.
+- On a very pale iris beside a shaded white, the lens can come out small and to one side.
+- Pearl Gray looks bright on a dark eye with a very white eyeball.
 
 **Lashes**
 - Opening the eyes wider doesn't swing the lashes out any further.

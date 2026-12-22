@@ -164,7 +164,7 @@ select:focus-visible {
 #hero.contact img {
   width: 128px;
   border-radius: 50%;
-  background: #6b4a3a; /* a brown eye under the lens pattern */
+  background: #1c110c; /* a dark eye's pupil, in the pattern's clear middle */
 }
 #hero.lash img {
   width: 100%; /* a square eye photo: fills the circle, cropped round */
@@ -724,7 +724,7 @@ select:focus-visible {
   width: 64px;
   height: 64px;
   border-radius: 50%;
-  background: #6b4a3a; /* a brown eye under the lens pattern */
+  background: #1c110c; /* a dark eye's pupil, in the pattern's clear middle */
 }
 /* "No glasses", "No lenses", "No lashes": the first of each row, in words. */
 :is(.card, .swatch):not(:has(img)) {

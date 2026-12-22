@@ -87,9 +87,10 @@ The try-on lays the lens's printed pattern over the shopper's iris. It keeps eac
 - **A plain white or light background.** No case, blister pack, fingers or eye.
 - **Sharp, with even light** and no reflections on the lens.
 - **At least 600 px across the lens.**
-- **Not a photo of someone wearing it.** The try-on adds the eye itself.
+- **A clear middle.** The shopper's own pupil shows there: a lens photographed with its middle filled in white or grey is refused, unless there is also a close-up of it worn.
+- **Also send a close-up of an eye wearing it**, if you have one. On white, a lens looks paler than it does on an eye, and its dark outer ring hardly shows. From the close-up the try-on takes the colours it has when worn; the pattern still comes from the first photo. One open eye looking at the camera, in even light, the coloured part a fifth to a third of the picture's width and near the middle.
 
-**Details:** `sku`, `name`, `image`, and optionally `opacity`. The opacity is how strong the colour is, from 0 to 1. It can be changed later in the Admin.
+**Details:** `sku`, `name`, `image`, and optionally `opacity` and `worn` (the close-up). The opacity is how strong the colour is, from 0 to 1. It can be changed later in the Admin.
 
 ### What the developer runs
 

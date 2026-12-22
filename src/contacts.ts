@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { follow } from './fit';
+import { holdStill, LID_STEADY } from './lashes';
 
 // Coloured contact lenses, drawn straight onto the camera image (screen space, no 3D needed).
 // Each eye is a fan of triangles over its 16 eyelid-contour landmarks, so the lens can never cover the
-// lids; the shader recolours the iris under it using the lens texture centred on MediaPipe's iris points.
+// lids; the shader recolours the iris under it using the lens texture, on the iris found in the picture (findIris).
 // ring: the iris's horizontal pair (the vertical pair follows each: 470/472, 475/477); lids: upper and lower lid
 // centres, corners: the eye's corners.
 export const EYES = [
@@ -29,7 +30,6 @@ export function irisShape(p: readonly { x: number; y: number }[], eye: (typeof E
     open: dist(eye.lids[0], eye.lids[1]) / (dist(eye.corners[0], eye.corners[1]) || 1),
   };
 }
-const LENS_OVER_IRIS = 1.04; // printed pattern spans slightly more than the visible iris (11.7 mm)
 
 // Calibration knobs: cutoff (Hz), its rise per iris radius a second of speed, and how fast that speed is taken up.
 // MediaPipe's iris centre wanders on a still eye on its own, apart from the eye corners (a dim room: 1.35 px a frame
@@ -51,78 +51,233 @@ export function steadyIris(k = IRIS_STEADY) {
   };
 }
 
-const vertexShader = /* glsl */ `
-  attribute vec2 videoUv; // MediaPipe normalised image coords (y down)
-  attribute float inside; // 1 at the fan's centre, 0 on the lid contour
-  varying vec2 vUv;
-  varying float vInside;
-  void main() {
-    vUv = videoUv;
-    vInside = inside;
-    gl_Position = vec4(videoUv.x * 2.0 - 1.0, 1.0 - videoUv.y * 2.0, 0.0, 1.0);
+// The camera image at a pixel, in both shaders.
+const picture = /* glsl */ `
+  uniform sampler2D uVideo;
+  uniform bool uRaw;
+  uniform vec2 uVideoPx, uCenterPx, uRadii, uAxis;
+  float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+  vec3 picture(vec2 px) { // as sRGB values
+    vec4 t = textureLod(uVideo, vec2(px.x / uVideoPx.x, 1.0 - px.y / uVideoPx.y), 0.0);
+    return uRaw ? t.rgb : sRGBTransferOETF(t).rgb;
   }`;
 
-// Blend: lens colour lit by the light on this eye and shaded by the iris under it, so lid shadows and gaze still read
-// naturally; transparent pupil and edge come from the texture; bright reflections are restored on top. Works on sRGB
-// values and writes them as they are: three keeps video textures sRGB-encoded, while stills decode to linear.
+// The iris as the picture shows it, found on the GPU each frame, nothing read back. MediaPipe's own circle rides up with
+// the lids as an eye widens (12-15% of the iris's diameter in 0.3 s) and is 1.1x the iris's size (wide open: 1.2x): the
+// lens slid up onto the white and was cut flat by the lids (the owner, 21 Dec 2026). On 77 hand-marked eyes its centre
+// was 9.7% of the diameter off on average, this one's 4.1%. It is only the start: slid along the eye to where a circle
+// has the most pale just outside it and dark just inside (looking sideways or beside a window's reflection MediaPipe is
+// a quarter of the iris off), then a least-squares circle through the dark -> pale steps out along the RAYS, six
+// times. What the lids cover is not looked at, and where little shows (a closing eye) it stays near the start.
+// ponytail: each of a fan's 17 corners works out the same circle and light: 0.1-0.2 ms of GPU a picture on an M1 (both
+// eyes, close up; 22 Dec 2026), no phone measured. The time is 500 readings one after another, so fewer of them is the way
+// down; worked out once an eye into a two-pixel target it took longer (a pass of its own, one thread doing it all).
+// ponytail: found afresh in every picture: beside a large reflection the circle can still jump on a face at rest (4 of 34
+// eyes); held over time (that target, kept from picture to picture) if it shows.
+const findIris = /* glsl */ `
+  #include <colorspace_pars_fragment>
+  ${picture}
+  uniform vec3 uLid[16]; // the edges of the clip: the way out of the eye, square to each, and how far out it lies
+  const int RAYS = 16, STEPS = 16;
+  // As picture(), its power made of square roots (0.4 of 255 off at most): it took half the time of the
+  // 500 readings here.
+  vec3 quick(vec2 px) {
+    vec3 a = textureLod(uVideo, vec2(px.x / uVideoPx.x, 1.0 - px.y / uVideoPx.y), 0.0).rgb, b = sqrt(a), c = sqrt(b);
+    return uRaw ? a : mix(0.585122 * b + 0.783140 * c - 0.368263 * sqrt(c), 12.92 * a, lessThan(a, vec3(0.0031)));
+  }
+  float luma(vec2 px) { return luma(quick(px)); }
+  float lidAlong(vec2 c, vec2 ray) { // how many rays' lengths from c the lids are
+    float lid = 1e3;
+    for (int i = 0; i < 16; i++) {
+      float to = dot(uLid[i].xy, ray);
+      if (to > 0.0) lid = min(lid, (uLid[i].z - dot(uLid[i].xy, c)) / to);
+    }
+    return lid;
+  }
+  void findIris(out vec2 c, out vec2 R) {
+    vec2 down = vec2(-uAxis.y, uAxis.x), slide = vec2(0.0);
+    R = uRadii * 0.91; // MediaPipe's is 1.1x too big
+    for (int x = -3; x <= 3; x++) {
+      float at = 0.2 * float(x), edge = 0.0;
+      c = uCenterPx + uAxis * at * R.x;
+      for (int i = 0; i < 8; i++) {
+        float a = float(i) * 0.785398;
+        vec2 ray = uAxis * cos(a) * R.x + down * sin(a) * R.y;
+        edge += max(0.0, luma(c + ray * 1.15) - luma(c + ray * 0.85)) * clamp((lidAlong(c, ray) - 0.95) / 0.2, 0.0, 1.0);
+      }
+      slide += vec2(at, 1.0) * exp(5.0 * edge - 6.0 * at * at); // a soft pick, pulled to the start: else it flips between two on a still eye
+    }
+    c = uCenterPx + uAxis * slide.x / slide.y * R.x;
+    // How much paler the picture gets along each ray, 0.68 to 1.34 of the start's radius out: read once, fitted six times.
+    float rise[RAYS * STEPS];
+    for (int i = 0; i < RAYS; i++) {
+      float a = float(i) * 6.2831853 / float(RAYS);
+      vec2 ray = uAxis * cos(a) * R.x + down * sin(a) * R.y;
+      float lid = lidAlong(c, ray);
+      vec3 last = vec3(0.0); // the three samples before this one
+      for (int j = 0; j < STEPS; j++) {
+        float s = 0.6 + 0.055 * float(j), v = luma(c + ray * s);
+        rise[i * STEPS + j] = j < 3 ? 0.0 : max(0.0, (v + last.x - last.y - last.z) / 2.0) * clamp((lid - s + 0.0825) / 0.2, 0.0, 1.0);
+        last = vec3(v, last.xy);
+      }
+    }
+    // The first fit takes every step alike: weighed from the start, an eye with a window's streaks in it had two circles
+    // to fall into, and the lens jumped between them on a face at rest.
+    vec3 fit = vec3(0.0); // the circle's size, its place across and down, in shares of the start's radius
+    float back = dot(uCenterPx - c, uAxis) / R.x;
+    for (int pass = 0; pass < 6; pass++) {
+      mat3 M = mat3(1.0, 0.0, 0.0, 0.0, 0.05, 0.0, 0.0, 0.0, 0.12); // the pull of the start: on the size, across, up
+      vec3 b = vec3(-fit.x, 0.05 * (back - fit.y), -0.12 * fit.z);
+      for (int i = 0; i < RAYS; i++) {
+        float a = float(i) * 6.2831853 / float(RAYS), sum = 1e-9, at = 0.0, most = 0.0;
+        vec3 row = vec3(1.0, cos(a), sin(a));
+        for (int j = 3; j < STEPS; j++) { // the steps within 0.25 of the circle so far
+          float off = 0.5175 + 0.055 * float(j) - 1.0 - dot(row, fit), g = rise[i * STEPS + j] * clamp((0.25 - abs(off)) / 0.05, 0.0, 1.0);
+          sum += g * g;
+          at += g * g * off;
+          most = max(most, g);
+        }
+        float off = at / sum, w = min(1.0, most / 0.15);
+        w *= w / (1.0 + (pass > 0 ? 100.0 : 0.0) * off * off); // far off the circle it is a lid's or a reflection's
+        M += w * outerProduct(row, row);
+        b += w * off * row;
+      }
+      fit += inverse(M) * b;
+    }
+    c += uAxis * fit.y * R.x + down * fit.z * R.y;
+    R *= 1.0 + fit.x;
+  }
+  // A lid contour point, for the clip. MediaPipe's lower lid runs 0.1 of the iris's radius above the real one (77 eyes),
+  // so each point there goes to the step from iris to lid along its ray, and one past the iris gets out of its way.
+  // ponytail: the upper lid's stay as they are (0.14 of the radius either way): lashes are as dark as a dark iris.
+  vec2 lidPoint(vec2 p, vec2 c, vec2 R) {
+    vec2 down = vec2(-uAxis.y, uAxis.x), ray = (p - c) / R.y;
+    float t = length(ray), low = smoothstep(0.2, 0.5, dot(ray, down) / t);
+    ray *= R.y / t;
+    // The first clear step from dark to pale along it, 0.1 above to 0.2 below: what comes once the picture has risen counts
+    // less and less. The strongest within 0.33 was often the one from eyeliner to skin: the lens lay on the lid (29 eyes,
+    // 90th percentile 13% of the iris's diameter; now 4).
+    vec3 last = vec3(1.0); // the three samples before this one
+    float sum = 1e-9, at = 0.0, most = 0.0, risen = 0.0;
+    for (int i = 0; i < 14; i++) {
+      float s = t - 0.15 + 0.03 * float(i), v = luma(c + ray * s), g = i < 3 ? 0.0 : max(0.0, (v + last.x - last.y - last.z) / 2.0), w = g * g * exp(-4.0 * risen);
+      sum += w;
+      at += w * (s - 0.045);
+      most = max(most, g);
+      risen += g;
+      last = vec3(v, last.xy);
+    }
+    t = mix(t, at / sum, low * smoothstep(0.03, 0.08, most));
+    return c + ray * (t + 0.25 * low * smoothstep(0.7, 1.15, t));
+  }`;
+// The light on the eye, read once per corner of the fan and not per pixel. Many small readings and no single brightest
+// one: the lens's brightness stepped with the camera's noise (five resting faces: 0.92 of 255 a picture, now 0.51).
+const vertexShader = /* glsl */ `
+  ${findIris}
+  attribute vec2 videoUv; // MediaPipe normalised image coords (y down)
+  attribute float inside; // 1 at the fan's centre, 0 on the lid contour
+  varying vec2 vUv, vCenter, vRadii;
+  varying float vInside, vIris, vPupil;
+  varying vec3 vWhite;
+  void readLight(vec2 center, vec2 radii) {
+    vec2 down = vec2(-uAxis.y, uAxis.x);
+    vec4 white = vec4(0.0);
+    float dark = 0.0;
+    for (int i = 0; i < 24; i++) {
+      // The white of the eye, 1.28 to 1.56 radii out: of 24 directions those light in every colour count most, so lids and
+      // lashes hardly do, by a power, which weighs them alike in any light. Weighed by how grey they are, a yellow bulb
+      // left the white no better than the lids: the lens drew 0.55-0.95 as bright as it should, each eye its own way.
+      vec3 c = vec3(0.0);
+      for (int k = 0; k < 3; k++) {
+        float a = float(i) * 0.2618 + (mod(float(k), 2.0) - 0.5) * 0.12;
+        c += quick(center + (uAxis * cos(a) * radii.x + down * sin(a) * radii.y) * (1.28 + 0.14 * float(k))) / 3.0;
+      }
+      white += vec4(c, 1.0) * pow(min(c.r, min(c.g, c.b)) + 0.004, 5.0);
+      // The iris's own brightness, on its lower half (the upper lies in the lid's shade): a harmonic mean, which neither a
+      // reflection nor a sliver of the white can lift. Eight points averaged plainly, a window in a black eye made the
+      // rest of the iris read as pupil, and the lens fell apart in patches.
+      float b = float(i) * 0.1366;
+      for (int k = i % 2; k < 5; k += 2) dark += 1.0 / (luma(center + (uAxis * cos(b) * radii.x + down * sin(b) * radii.y) * (0.6 + 0.05 * float(k))) + 0.05);
+    }
+    vWhite = max(white.rgb / white.a, 0.03);
+    vIris = 60.0 / dark - 0.05;
+    // The wearer's pupil: how many rings from the middle out are much darker than the iris, on the same lower half and in
+    // the same mean, so that one half under a window's reflection still counts. Pixel by pixel, that half was printed over
+    // and the pupil a box. A black iris shows no pupil: the print's own clear middle stands for it.
+    float inPupil = 1.0, least = 0.15 * luma(vWhite); // least: see under, below
+    vPupil = 0.1;
+    for (int k = 0; k < 6; k++) {
+      dark = 0.0;
+      for (int i = 0; i < 8; i++) {
+        float a = float(i) * 0.4488;
+        dark += 1.0 / (luma(center + (uAxis * cos(a) * radii.x + down * sin(a) * radii.y) * (0.15 + 0.1 * float(k))) + 0.05);
+      }
+      inPupil *= 1.0 - smoothstep(0.42, 0.6, (8.0 / dark - 0.05 + least) / (vIris + least));
+      vPupil += 0.1 * inPupil;
+    }
+  }
+  void main() {
+    findIris(vCenter, vRadii);
+    vUv = inside > 0.5 ? videoUv : lidPoint(videoUv * uVideoPx, vCenter, vRadii) / uVideoPx;
+    vInside = inside;
+    readLight(vCenter, vRadii);
+    gl_Position = vec4(vUv.x * 2.0 - 1.0, 1.0 - vUv.y * 2.0, 0.0, 1.0);
+  }`;
+
+// Blend: the lens's colours (its picture holds them as worn, dark ring and clear middle included) lit by the light on
+// this eye and shaded by the iris under them and by the upper lid; the wearer's pupil and catchlights show through.
+// Works on sRGB values and writes them as they are: three keeps video textures sRGB-encoded, while stills decode to linear.
 // The lens follows the iris as an ellipse (irisShape) and fades as the lids close, so a blink never leaves a
 // coloured sliver on the lash line; the fan over the lid contour keeps it off the lids at all times.
 const fragmentShader = /* glsl */ `
-  uniform sampler2D uVideo, uLens;
-  uniform bool uRaw;
-  uniform vec2 uVideoPx, uCenterPx, uRadii, uAxis;
+  ${picture}
+  uniform sampler2D uLens;
   uniform float uOpacity, uOpen;
-  varying vec2 vUv;
-  varying float vInside;
-  vec3 picture(vec2 px) { // the camera image at a pixel, as sRGB values
-    vec4 t = texture2D(uVideo, vec2(px.x / uVideoPx.x, 1.0 - px.y / uVideoPx.y));
-    return uRaw ? t.rgb : sRGBTransferOETF(t).rgb;
-  }
+  varying vec2 vUv, vCenter, vRadii;
+  varying float vInside, vIris, vPupil;
+  varying vec3 vWhite;
   void main() {
-    vec3 eye = picture(vUv * uVideoPx);
-    vec2 d = vUv * uVideoPx - uCenterPx;
-    vec2 lensUv = vec2(dot(d, uAxis), dot(d, vec2(-uAxis.y, uAxis.x))) / (2.0 * uRadii) + 0.5;
-    vec4 lens = texture2D(uLens, vec2(lensUv.x, 1.0 - lensUv.y));
-    lens.a *= step(0.0, lensUv.x) * step(lensUv.x, 1.0) * step(0.0, lensUv.y) * step(lensUv.y, 1.0);
-    float light = dot(eye, vec3(0.299, 0.587, 0.114));
-    // How well lit this eye is: the brightest of 8 points just outside the iris (white of the eye, lids), against
-    // 0.8 for an eye in good light. Printed pigment is only as bright as the light on it: a fixed floor here made
-    // lenses glow out of shadowed, squinting eyes on real photos.
-    float around = 0.0;
-    for (int i = 0; i < 8; i++) {
-      float a = float(i) * 0.785398;
-      vec2 p = uCenterPx + (uAxis * cos(a) * uRadii.x + vec2(-uAxis.y, uAxis.x) * sin(a) * uRadii.y) * 1.6;
-      around = max(around, dot(picture(p), vec3(0.299, 0.587, 0.114)));
-    }
-    float lit = clamp(around / 0.8, 0.1, 1.15);
-    // The iris's own brightness (8 points at 0.6 of its radius: inside it, outside the pupil). The lens's pigment is
-    // shaded by the eye under it relative to that: the pupil, the dark limbal rim and the crypts show through the
-    // print as they do through a real lens, and a dark iris no longer dims the whole lens by itself.
-    float irisL = 0.0;
-    for (int i = 0; i < 8; i++) {
-      float a = float(i) * 0.785398 + 0.3927;
-      vec2 p = uCenterPx + (uAxis * cos(a) * uRadii.x + vec2(-uAxis.y, uAxis.x) * sin(a) * uRadii.y) * 0.6;
-      irisL += dot(picture(p), vec3(0.299, 0.587, 0.114)) / 8.0;
-    }
-    float r = length(lensUv - 0.5) * 2.0;
-    float under = light / max(irisL, 0.02);
-    // The wearer's pupil: much darker than the iris, near the centre. It dilates past the print's clear middle in a
-    // dim room; drawn over, the lens read as a sticker.
-    lens.a *= 1.0 - (1.0 - smoothstep(0.45, 0.7, under)) * (1.0 - smoothstep(0.4, 0.55, r));
-    // The white of the eye: nearly as bright as the brightest point around the iris, and nearly colourless. The lens's
+    vec2 px = vUv * uVideoPx;
+    vec3 eye = picture(px);
+    vec2 d = px - vCenter;
+    vec2 lensUv = vec2(dot(d, uAxis), dot(d, vec2(-uAxis.y, uAxis.x))) / (2.0 * 1.04 * vRadii) + 0.5; // a lens's picture is 1.04 of the iris across
+    vec2 q = lensUv * 2.0 - 1.0; // on the lens: radius 1, y down the eye
+    float r = length(q), light = luma(eye), white = luma(vWhite);
+    // As soft as the camera's own picture of the eye (a crisp print on a soft eye is a sticker), and never finer than the
+    // screen shows: fibres would crawl.
+    float pixel = fwidth(px.y), soft = 0.7 + log2(float(textureSize(uLens, 0).x) / (2.0 * vRadii.y) * max(pixel, 1.0)); // pixel: camera pixels per screen pixel
+    vec4 lens = textureLod(uLens, vec2(lensUv.x, 1.0 - lensUv.y), soft);
+    // Its rim fades out from 0.93 to 1.04 of the iris, as tools/import-lenses.mjs cuts it (half gone at the iris's edge):
+    // a print with a hard rim read 1.07 of the iris across.
+    lens.a = min(lens.a, 1.0 - smoothstep(0.894, 1.0, r));
+    // The eye under the lens against the iris's own brightness: its fibres and shadows show through the print as they do
+    // through a real lens. Five pixels (camera grain made specks), and a floor of 0.15 of the white: on a black iris
+    // that grain is all there is.
+    vec2 e = 0.08 * vRadii;
+    float near = (light + luma(picture(px + e)) + luma(picture(px - e)) + luma(picture(px + vec2(e.x, -e.y))) + luma(picture(px + vec2(-e.x, e.y)))) / 5.0;
+    float under = (near + 0.15 * white) / (vIris + 0.15 * white);
+    // Catchlights, kept as they are below. Against this eye's white: a window's reflection is as real in a dim room.
+    float glint = smoothstep(0.25, 0.55, (light - vIris) / white);
+    // The wearer's pupil: it dilates past the print's clear middle in a dim room; drawn over, the lens read as a sticker.
+    // And a catchlight near it.
+    lens.a *= smoothstep(-0.06, 0.06, r - vPupil) * (1.0 - (1.0 - smoothstep(0.5, 0.65, r)) * glint);
+    // The white of the eye: nearly as bright as the brightest around the iris, and nearly colourless. The lens's
     // outer band stays off it: looking sideways, MediaPipe's iris circle reaches ~1 mm onto the white, and pale lens
     // dots there showed as a crescent beside the iris. The iris itself (even a light grey one) is far darker.
     float chroma = max(max(eye.r, eye.g), eye.b) - min(min(eye.r, eye.g), eye.b);
-    float white = smoothstep(0.72, 0.9, light / max(around, 0.05)) * (1.0 - smoothstep(0.1, 0.22, chroma));
-    lens.a *= 1.0 - white * smoothstep(0.7, 0.92, r);
+    lens.a *= 1.0 - smoothstep(0.72, 0.9, light / white) * (1.0 - smoothstep(0.1, 0.22, chroma)) * smoothstep(0.7, 0.92, r);
     // Under the lids: the lens fades out over the last 2 screen pixels before the lid margin (vInside is 0 on it and
     // linear within each triangle, so value / gradient = distance in pixels), not cut off along a jagged line.
-    lens.a *= smoothstep(0.0, 2.0, vInside / max(fwidth(vInside), 1e-5));
+    float lid = vInside / max(fwidth(vInside), 1e-5);
     // Shut eyes: the lid contour still leaves a 1–5 px slit along the lashes (0.01–0.05 of the eye's width on real
-    // blink footage; an open eye is 0.2–0.3, a half-shut or downcast one 0.09 and up, where the lens must still show).
-    vec3 color = mix(eye, lens.rgb * lit * (0.75 + 0.5 * irisL) * clamp(under, 0.5, 1.2), lens.a * uOpacity * smoothstep(0.05, 0.1, uOpen));
-    color = max(color, smoothstep(0.65, 0.92, light) * eye); // keep the catchlights (a window's reflection is often no brighter than 0.7)
-    gl_FragColor = vec4(color, 1.0);
+    // blink footage, a shut lid with long lashes up to 0.1; the narrowest eye held open, 0.14, still shows the lens).
+    lens.a *= smoothstep(0.0, 2.0, lid) * uOpacity * smoothstep(0.1, 0.15, uOpen);
+    // The upper lid's shade over the top of the iris, half a radius deep: without it the lens lay on the lid, not under it.
+    float shade = mix(1.0, mix(0.55, 1.2, smoothstep(0.0, 0.5 * vRadii.y, lid * pixel)), smoothstep(0.1, -0.2, q.y));
+    // Printed pigment is only as bright as the light on it (0.76: an eye's white in good light), and takes half its tint.
+    vec3 lit = mix(vec3(white), vWhite, 0.5) / white * clamp(white / 0.76, 0.1, 1.15);
+    vec3 color = mix(eye, lens.rgb * lit * min(mix(1.0, clamp(under, 0.5, 1.2), 0.5), shade), lens.a);
+    gl_FragColor = vec4(max(color, glint * eye), 1.0);
   }`;
 
 export function createContacts(scene: THREE.Scene) {
@@ -143,6 +298,7 @@ export function createContacts(scene: THREE.Scene) {
         uCenterPx: { value: new THREE.Vector2() },
         uRadii: { value: new THREE.Vector2(1, 1) },
         uAxis: { value: new THREE.Vector2(1, 0) },
+        uLid: { value: Array.from({ length: 16 }, () => new THREE.Vector3()) },
         uRaw: { value: false },
         uOpen: { value: 1 },
         uOpacity: { value: 0.85 },
@@ -160,6 +316,7 @@ export function createContacts(scene: THREE.Scene) {
   });
   const loader = new THREE.TextureLoader();
   const centres = EYES.map(() => steadyIris());
+  const lids = EYES.map((e) => e.contour.map(() => holdStill())); // the clip's points: smoothed, they trailed blinks
   let active = false;
   let hasEyes = false; // eye positions known (live: every frame; photo / 180° view: once per picture)
   let chosen: unknown; // the lens last asked for
@@ -193,22 +350,24 @@ export function createContacts(scene: THREE.Scene) {
         m.visible = active && hasEyes;
         if (!points) return; // keep positions current even while no lens is worn
         const uv = m.geometry.getAttribute('videoUv') as THREE.BufferAttribute;
-        let cx = 0, cy = 0;
-        eye.contour.forEach((i, j) => {
-          uv.setXY(j + 1, points[i].x, points[i].y);
-          cx += points[i].x / 16;
-          cy += points[i].y / 16;
-        });
-        uv.setXY(0, cx, cy);
-        uv.needsUpdate = true;
         const u = (m.material as THREE.ShaderMaterial).uniforms;
         const iris = irisShape(points, eye, w, h);
+        const lid = eye.contour.map((i, j) => lids[k][j]([points[i].x * w, points[i].y * h], iris.radii[1] * LID_STEADY));
+        const [cx, cy] = [0, 1].map((z) => lid.reduce((s, p) => s + p[z] / 16, 0));
+        lid.forEach(([x, y], j) => {
+          const [x2, y2] = lid[(j + 1) % 16], out = Math.sign((x2 - x) * (cy - y) - (y2 - y) * (cx - x)); // the two contours run opposite ways round
+          u.uLid.value[j].set(out * (y2 - y), out * (x - x2), out * ((y2 - y) * x + (x - x2) * y));
+          uv.setXY(j + 1, x / w, y / h);
+        });
+        uv.setXY(0, cx / w, cy / h);
+        uv.needsUpdate = true;
         u.uVideo.value = video;
         u.uRaw.value = video instanceof THREE.VideoTexture;
         u.uVideoPx.value.set(w, h);
-        u.uCenterPx.value.fromArray(centres[k](iris.center, iris.radii[1], performance.now()));
-        u.uAxis.value.fromArray(iris.axis);
-        u.uRadii.value.fromArray(iris.radii).multiplyScalar(LENS_OVER_IRIS);
+        const [x, y, size] = centres[k]([...iris.center, iris.radii[1]], iris.radii[1], performance.now()); // the size held too
+        u.uCenterPx.value.set(x, y);
+        u.uAxis.value.fromArray(iris.axis).multiplyScalar(Math.sign(iris.axis[0]) || 1); // left to right (one eye's ring runs the other way), so its normal points down the eye
+        u.uRadii.value.fromArray(iris.radii).multiplyScalar(size / iris.radii[1]);
         u.uOpen.value = iris.open;
       });
     },
