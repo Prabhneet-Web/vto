@@ -202,6 +202,7 @@ These are known, so they don't need a report unless they look worse than describ
 - A cap taken off while seen from above keeps the arms short until you turn and show each ear.
 - An ear showing under a turban or cap: the arm runs to that ear, over the edge of the cloth.
 - An ear in very deep shadow beside a bright cheek can still be missed, and its arm goes in short.
+- An ear glowing red with a strong light behind it, or lit alone by a warm lamp, can now and then be taken for cloth.
 - Big whiskers brushed back over the front of the ear count as hair hanging over it: the arm goes into them, short of the
   ear.
 - Cloth of nearly the skin's own colour (beige, peach, light brown): the arm can be drawn over it.
