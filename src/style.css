@@ -726,8 +726,8 @@ select:focus-visible {
   border-radius: 50%;
   background: #6b4a3a; /* a brown eye under the lens pattern */
 }
-/* "No lashes": the first lash swatch, in words. */
-.swatch:not(:has(img)) {
+/* "No glasses", "No lenses", "No lashes": the first of each row, in words. */
+:is(.card, .swatch):not(:has(img)) {
   font-size: 11px;
   font-weight: 600;
   line-height: 1.1;

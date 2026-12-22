@@ -236,6 +236,53 @@ test('lashes and a lens together: choosing one keeps the other', async ({ page }
   await expect(page.locator('canvas')).toHaveAttribute('aria-label', 'Camera view, wearing Sky Blue and Mega Volume lashes');
 });
 
+// Owner, 22 Dec 2026: "add no glasses button in VTO as same as lenses and lashes". A shop with all three (PRIMZEE).
+test('"No glasses": the glasses off, the lashes kept, a frame still downloading too; "No lenses" keeps its shades in view', async ({ page }) => {
+  await page.route('**/c/lashes/catalog.json', async (r) => {
+    const { frames } = await (await page.request.get('/c/demo/catalog.json')).json();
+    const c = await (await r.fetch()).json();
+    c.contacts.forEach((l: { group: string }, i: number) => (l.group = i < 2 ? 'Warm' : 'Cool'));
+    await r.fulfill({ json: { ...c, frames } });
+  });
+  await openPhoto(page, 'LASH-06');
+  const canvas = page.locator('canvas'), none = page.getByRole('button', { name: 'No glasses' });
+  await snap(page, 'bare');
+  const glasses = async () => (await snap(page, 'now'), (await changed(page, 'now', 'bare')).elsewhere); // pixels off the lashes
+  await page.getByRole('button', { name: 'Glasses', exact: true }).click(); // the first frame goes on, lashes stay
+  await expect(canvas).toHaveAttribute('aria-label', /wearing .+ and Cat Eye lashes/);
+  await expect(none).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#rx')).toBeVisible();
+  await expect.poll(glasses, { timeout: 30_000 }).toBeGreaterThan(1000);
+
+  await none.click();
+  await expect(canvas).toHaveAttribute('aria-label', 'Camera view, wearing Cat Eye lashes');
+  await expect(none).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#name')).toHaveText('No glasses');
+  for (const id of ['#rx', '#tints', '#fit']) await expect(page.locator(id)).toBeHidden(); // the glasses' own controls
+  await expect(page.locator('#cart')).toBeDisabled();
+  expect(await glasses()).toBe(0);
+  expect(await view(page)).toEqual([1, 1]);
+
+  // Taken off while the next frame downloads: it stays off when it arrives.
+  let arrive = () => {};
+  const held = new Promise<void>((r) => (arrive = r));
+  await page.route('**/*.glb', async (r) => (await held, r.continue()));
+  await page.locator('#frames button').last().click();
+  await none.click();
+  const came = page.waitForResponse('**/*.glb');
+  arrive();
+  await came;
+  await page.waitForTimeout(1500); // read and built
+  expect(await glasses()).toBe(0);
+  await expect(page.locator('#name')).toHaveText('No glasses');
+
+  // Lenses in collections: with "No lenses" on, the collection's shades stay to choose from (they all went).
+  await page.getByRole('button', { name: 'Contacts', exact: true }).click();
+  await page.getByRole('button', { name: 'No lenses' }).click();
+  await expect(page.locator('#contacts button').filter({ visible: true })).toHaveCount(3); // and "No lenses" itself
+  await expect(page.getByRole('button', { name: 'Warm' })).toHaveAttribute('aria-pressed', 'true');
+});
+
 // Review, Dec 2026: a style whose picture didn't download left the old lashes drawn while its name, button and cart
 // said the new one; and an unknown code on a lash shop opened a lens.
 test('a style that fails to download: the one worn stays, named, pressed and in the cart; unknown codes open the first lash', async ({ page }) => {
