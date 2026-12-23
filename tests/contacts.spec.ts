@@ -105,78 +105,103 @@ const IRIS = EYES.map(([ax, ay, bx, by]) => ({ x: (ax + bx) / 2, y: (ay + by) / 
 
 /** Photo mode with a solid lens on, both eyes painted, their lids `lids` iris radii above and below the iris's centre.
  * MediaPipe's own lid points can be moved: `open` = brought together to that share of the eye's width, `lift` = the lower
- * lid's raised by that many iris radii; `aside` = its iris moved right by as much. `liner`: a dull waterline and dark
- * liner under it. Returns what the lens changes at each eye, in iris radii from the iris's centre. */
-async function paintedEyes(page: Page, lids: number, { open, lift = 0, aside = 0, liner = false }: { open?: number; lift?: number; aside?: number; liner?: boolean } = {}) {
-  const jpg = readFileSync('tests/fixtures/head-shot.jpg').toString('base64');
-  const png = await page.evaluate(async ({ jpg, lids, liner, EYES, IRIS }) => {
-    const im = Object.assign(new Image(), { src: `data:image/jpeg;base64,${jpg}` });
-    await im.decode();
-    const c = Object.assign(document.createElement('canvas'), { width: im.width * 3, height: im.height * 3 }), g = c.getContext('2d')!;
-    g.drawImage(im, 0, 0, c.width, c.height);
-    g.filter = 'blur(0.8px)';
-    EYES.forEach(([ax, ay, bx, by], k) => {
-      const { x, y, r } = IRIS[k];
-      const almond = (h: number) => (g.beginPath(), g.moveTo(ax, ay), g.quadraticCurveTo(x, y - 2 * h * r, bx, by), g.quadraticCurveTo(x, y + 2 * h * r, ax, ay));
-      const fill = (colour: string) => ((g.fillStyle = colour), g.fill());
-      almond(1.9), fill('#c4977c'); // skin over the photo's own eye
-      if (liner) almond(lids + 0.3), fill('#2a1c18'), almond(lids + 0.15), fill('#94725f');
-      almond(lids), fill('#e4dcd8');
-      g.save(), g.clip();
-      for (const [size, colour] of [[1, '#3a281e'], [0.4, '#0c0a0a']] as const) g.beginPath(), g.arc(x, y, size * r, 0, 7), fill(colour);
-      g.restore();
-      g.beginPath(), g.moveTo(ax, ay), g.quadraticCurveTo(x, y - 2 * lids * r, bx, by), (g.strokeStyle = '#33211c'), (g.lineWidth = 0.25 * r), g.stroke(); // lashes
-    });
-    return c.toDataURL('image/png').split(',')[1];
-  }, { jpg, lids, liner, EYES, IRIS });
-
+ * lid's raised by that many iris radii; `aside` = its iris moved right by as much, in each picture of a run 33 ms apart.
+ * `look`: how far right the painted irises are in the last of them. `liner`: a dull waterline and dark liner under it;
+ * `iris`: its colour; `glint`: a square reflection on it (left, top, size); `dim`: how light the eyes are.
+ * Returns what the lens changes at each eye in each picture, in iris radii from the iris's centre. */
+async function paintedRun(page: Page, lids: number, { open, lift = 0, aside = [0], look = 0, liner = false, iris = '#3a281e', glint, dim = 1 }: { open?: number; lift?: number; aside?: number[]; look?: number; liner?: boolean; iris?: string; glint?: number[]; dim?: number } = {}) {
   type P = { x: number; y: number }[];
-  type W = { vtoView: { render(): void; setEyes(p?: P): void }; shots?: ImageData[] };
+  type W = { vtoView: { render(): void; setEyes(p?: P): void; setSource(b: ImageBitmap): void; setContactOpacity(a: number): void }; points?: P; aside: number; paint(look: number, grain?: number): HTMLCanvasElement };
   await page.setViewportSize({ width: 1280, height: 800 }); // an iris ~40 px across as drawn
   await page.goto('/c/lashes/?stats&delegate=CPU&sku=LS-CL-02');
   await page.waitForFunction(() => (window as unknown as Partial<W>).vtoView);
+  const jpg = readFileSync('tests/fixtures/head-shot.jpg').toString('base64');
+  const png = await page.evaluate(async ({ jpg, lids, liner, iris, glint, dim, EYES, IRIS }) => {
+    const im = Object.assign(new Image(), { src: `data:image/jpeg;base64,${jpg}` });
+    await im.decode();
+    const paint = ((window as unknown as W).paint = (look, grain) => {
+      const c = Object.assign(document.createElement('canvas'), { width: im.width * 3, height: im.height * 3 }), g = c.getContext('2d')!;
+      g.drawImage(im, 0, 0, c.width, c.height);
+      g.filter = 'blur(0.8px)';
+      EYES.forEach(([ax, ay, bx, by], k) => {
+        const { x, y, r } = IRIS[k];
+        const almond = (h: number) => (g.beginPath(), g.moveTo(ax, ay), g.quadraticCurveTo(x, y - 2 * h * r, bx, by), g.quadraticCurveTo(x, y + 2 * h * r, ax, ay));
+        const fill = (colour: string) => ((g.fillStyle = colour), g.fill());
+        almond(1.9), fill('#c4977c'); // skin over the photo's own eye
+        if (liner) almond(lids + 0.3), fill('#2a1c18'), almond(lids + 0.15), fill('#94725f');
+        almond(lids), fill('#e4dcd8');
+        g.save(), g.clip();
+        for (const [size, colour] of [[1, iris], [0.4, '#0c0a0a']] as const) g.beginPath(), g.arc(x + look * r, y, size * r, 0, 7), fill(colour);
+        if (glint) (g.fillStyle = '#fff'), g.fillRect(x + (look + glint[0]) * r, y + glint[1] * r, glint[2] * r, glint[2] * r);
+        g.restore();
+        g.beginPath(), g.moveTo(ax, ay), g.quadraticCurveTo(x, y - 2 * lids * r, bx, by), (g.strokeStyle = '#33211c'), (g.lineWidth = 0.25 * r), g.stroke(); // lashes
+      });
+      if (grain) {
+        const im = g.getImageData(650, 420, 400, 120), d = im.data; // the eyes
+        let seed = grain;
+        for (let i = 0; i < d.length; i += 4) {
+          seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+          for (const z of [0, 1, 2]) d[i + z] = dim * d[i + z] + 24 * (seed / 2 ** 32 - 0.5);
+        }
+        g.putImageData(im, 650, 420);
+      }
+      return c;
+    });
+    return paint(0).toDataURL('image/png').split(',')[1];
+  }, { jpg, lids, liner, iris, glint, dim, EYES, IRIS });
+
   await page.evaluate(({ open, lift, aside }) => {
-    const v = (window as unknown as W).vtoView, set = v.setEyes.bind(v);
+    const w = window as unknown as W, v = w.vtoView, set = v.setEyes.bind(v);
     const eyes = [[468, 33, 133, [7, 163, 144, 145, 153, 154, 155], [173, 157, 158, 159, 160, 161, 246]], [473, 263, 362, [249, 390, 373, 374, 380, 381, 382], [398, 384, 385, 386, 387, 388, 466]]] as const;
+    w.aside = aside;
     v.setEyes = (p) => {
-      const q = p?.map((v) => ({ ...v })); // in the photo's widths and heights: it is 3:2
+      const q = (w.points = p)?.map((v) => ({ ...v })); // in the photo's widths and heights: it is 3:2
       if (p) for (const [iris, a, b, low, up] of eyes) {
         const width = Math.hypot(p[a].x - p[b].x, (p[a].y - p[b].y) / 1.5) * 1.5, mid = (p[a].y + p[b].y) / 2, gap = p[low[3]].y - p[up[3]].y;
         for (const i of low) q![i].y -= lift * 0.18 * width;
-        for (let i = iris; i < iris + 5; i++) q![i].x += (aside * 0.18 * width) / 1.5;
+        for (let i = iris; i < iris + 5; i++) q![i].x += (w.aside * 0.18 * width) / 1.5;
         if (open !== undefined) for (const i of [...low, ...up]) q![i].y = mid + ((p[i].y - mid) * open * width) / gap;
       }
       set(q);
     };
-  }, { open, lift, aside });
+  }, { open, lift, aside: aside[0] });
   await page.locator('#photo-input').setInputFiles({ name: 'eyes.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
   await page.getByRole('button', { name: 'Back to camera' }).waitFor();
   await page.locator('#prompt').waitFor({ state: 'hidden', timeout: 60_000 }); // "Finding your face…" done: drawn
-  const shoot = () => page.evaluate(() => {
-    const w = window as unknown as W, c = document.querySelector('canvas')!;
-    const g = Object.assign(document.createElement('canvas'), { width: c.width, height: c.height }).getContext('2d')!;
-    w.vtoView.render(); // read straight after drawing (the canvas doesn't keep its picture)
-    g.drawImage(c, 0, 0);
-    (w.shots ??= []).push(g.getImageData(0, 0, c.width, c.height));
-  });
   await expect(page.getByRole('button', { name: 'Sky Blue' })).toHaveAttribute('aria-pressed', 'true');
-  await shoot();
-  await page.getByRole('button', { name: 'No lenses' }).click();
-  await shoot();
-  return page.evaluate((IRIS) => {
-    const [a, b] = (window as unknown as { shots: ImageData[] }).shots, k = a.width / 1620; // canvas px a photo px
-    return IRIS.map(({ x, y, r }) => {
-      let [left, right, top, bottom, n] = [9, -9, 9, -9, 0];
-      for (let j = Math.floor((y - 3 * r) * k); j < (y + 3 * r) * k; j++)
-        for (let i = Math.floor((x - 3 * r) * k); i < (x + 3 * r) * k; i++) {
-          const z = 4 * (j * a.width + i), u = ((i + 0.5) / k - x) / r, v = ((j + 0.5) / k - y) / r;
-          if ([0, 1, 2].reduce((t, c) => t + Math.abs(a.data[z + c] - b.data[z + c]), 0) < 40) continue;
-          [left, right, top, bottom, n] = [Math.min(left, u), Math.max(right, u), Math.min(top, v), Math.max(bottom, v), n + 1];
-        }
-      return { left, right, top, bottom, n };
-    });
-  }, IRIS);
+  return page.evaluate(async ({ IRIS, aside, look }) => {
+    const w = window as unknown as W, v = w.vtoView, c = document.querySelector('canvas')!, k = c.width / 1620; // canvas px a photo px
+    const g = Object.assign(document.createElement('canvas'), { width: c.width, height: c.height }).getContext('2d', { willReadFrequently: true })!;
+    const shoot = (opacity: number) => {
+      v.setContactOpacity(opacity);
+      v.render(); // read straight after drawing (the canvas doesn't keep its picture)
+      g.drawImage(c, 0, 0);
+      return g.getImageData(0, 0, c.width, c.height);
+    };
+    const run = [];
+    for (const [i, at] of aside.entries()) {
+      if (aside.length > 1) {
+        w.aside = at;
+        performance.now = () => 1e7 + 33 * i; // CI draws ~2 pictures a second
+        v.setSource(await createImageBitmap(w.paint(i === aside.length - 1 ? look : 0, i + 1)));
+        v.setEyes(w.points);
+      }
+      const a = shoot(0.9), b = shoot(0);
+      run.push(IRIS.map(({ x, y, r }) => {
+        let [left, right, top, bottom, n] = [9, -9, 9, -9, 0];
+        for (let j = Math.floor((y - 3 * r) * k); j < (y + 3 * r) * k; j++)
+          for (let i = Math.floor((x - 3 * r) * k); i < (x + 3 * r) * k; i++) {
+            const z = 4 * (j * a.width + i), u = ((i + 0.5) / k - x) / r, v = ((j + 0.5) / k - y) / r;
+            if ([0, 1, 2].reduce((t, c) => t + Math.abs(a.data[z + c] - b.data[z + c]), 0) < 40) continue;
+            [left, right, top, bottom, n] = [Math.min(left, u), Math.max(right, u), Math.min(top, v), Math.max(bottom, v), n + 1];
+          }
+        return { left, right, top, bottom, n };
+      }));
+    }
+    return run;
+  }, { IRIS, aside, look });
 }
+const paintedEyes = async (page: Page, lids: number, { aside = 0, ...o }: Omit<NonNullable<Parameters<typeof paintedRun>[2]>, 'aside'> & { aside?: number } = {}) => (await paintedRun(page, lids, { ...o, aside: [aside] }))[0];
 
 // aside: beside a window's reflection, or looking sideways, MediaPipe is up to 0.6 of the iris's radius off.
 for (const aside of [0, 0.7])
@@ -196,10 +221,56 @@ test('lids over the iris: the lens ends at the lids in the picture, the lower on
   }
 });
 
+// A phone held low and close: MediaPipe's lower lid is a third of the iris's radius and more too high.
+test('the lower lid far too high in MediaPipe: the lens still ends at the lid in the picture, none of the iris bare', async ({ page }) => {
+  for (const e of await paintedEyes(page, 0.95, { lift: 0.55 })) expect(Math.abs(e.bottom - 0.95)).toBeLessThan(0.2); // 0.06–0.14 (GitHub's software drawing); 0.47 without
+});
+
 test('eyeliner under the lower lid: the lens ends at the lid, not at the liner', async ({ page }) => {
   for (const e of await paintedEyes(page, 0.8, { lift: 0.1, liner: true })) expect(e.bottom).toBeLessThan(0.9); // 0.83 and 0.81; at the strongest step 0.91 and 0.97
 });
 
 test('eyes all but shut: no lens at all', async ({ page }) => {
   for (const e of await paintedEyes(page, 1.3, { open: 0.09 })) expect(e.n).toBe(0);
+});
+
+const still = Array.from({ length: 14 }, (_, i) => 0.25 + [0, 0.08, -0.06, 0.05, -0.08, 0.02][i % 6]);
+// MediaPipe a little off and wandering, as beside a reflection, and a camera's grain: the picture had two circles to fall into.
+test('a light eye at rest with a catchlight in it: the lens stays on one circle, and goes with the iris when that moves', async ({ page }) => {
+  test.setTimeout(240_000);
+  const run = await paintedRun(page, 0.85, { iris: '#9db39a', glint: [0.3, -0.35, 0.4], aside: [...still, 0.25], look: 0.5 }); // the iris moves, MediaPipe's doesn't: up to 0.13 of the radius on real clips
+  for (const k of [0, 1]) {
+    const middles = run.map((e) => (e[k].left + e[k].right) / 2), rest = middles.slice(6, 14), steps = rest.slice(1).map((m, i) => Math.abs(m - rest[i]));
+    console.log(middles.map((m) => m.toFixed(2)).join(' '));
+    expect(Math.max(...steps)).toBeLessThan(0.15); // 0.02; found afresh in every picture 0.64
+    expect(Math.abs(middles[14] - 0.5)).toBeLessThan(0.2); // 0.03; held whatever the picture shows 0.32
+  }
+});
+
+// Narrow and in shade, every edge as faint as the grain: a held circle is not let go for that.
+test('a light eye at rest in shade: the lens stays on one circle', async ({ page }) => {
+  test.setTimeout(240_000);
+  const run = (await paintedRun(page, 0.6, { iris: '#9db39a', dim: 0.45, aside: still })).slice(6);
+  for (const k of [0, 1]) {
+    const middles = run.map((e) => (e[k].left + e[k].right) / 2);
+    expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(0.25); // 0.08; let go for 40% less of an edge alone 0.60
+  }
+});
+
+// The shader that writes down an eye's circle (contacts.ts finders) is first needed ~5 pictures after a lens goes on:
+// compiled then, it froze the picture for 0.2–0.4 s (an M1, 23 Dec 2026). So it is compiled and drawn with the camera's
+// start, before any lens is worn.
+test('live: the shader that holds a circle is ready before any lens is worn', async ({ page }) => {
+  await page.addInitScript(() => {
+    const gl = WebGL2RenderingContext.prototype, { drawArrays, useProgram } = gl;
+    let now: WebGLProgram | null;
+    gl.useProgram = function (p) { return useProgram.call(this, (now = p)); };
+    gl.drawArrays = function (...a) {
+      if (now && this.getAttachedShaders(now)!.some((s) => this.getShaderSource(s)!.includes('vCircle = vec3('))) (window as unknown as { found: number }).found = 1;
+      return drawArrays.apply(this, a);
+    };
+  });
+  await page.goto('/c/demo/?stats&delegate=CPU&sku=DEMO-RECT-54');
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { found?: number }).found), { timeout: 60_000 }).toBe(1);
 });
