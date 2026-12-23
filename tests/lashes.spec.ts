@@ -201,6 +201,27 @@ test("a turned head's far eye: the strip stays on its lid's points, not down ove
   }
 });
 
+// The owner, 22 Dec 2026: "the volume & mega volume lashes looks like they are glued upwards, not looking like the real
+// one". The shop's cut-outs hold the studio's paper round and between the hairs; the importer took it for hair, and the
+// strips were a fog: half way up the hairs the cover changed by 0.06–0.105 from one pixel to the next along the band
+// (now 0.27–0.31: hairs and the gaps between them).
+test('the volume strips are hairs with gaps between them, not a fog', async ({ page }) => {
+  await page.goto('/c/lashes/?stats&sku=LASH-11');
+  const steps = await page.evaluate(async () => {
+    const { lashes } = await (await fetch('/c/lashes/catalog.json')).json() as { lashes: { name: string; texture: string }[] };
+    return Promise.all(lashes.filter((l) => l.name.includes('Volume')).map(async (l) => {
+      const bmp = await createImageBitmap(await (await fetch(l.texture)).blob()), [w, h] = [bmp.width, bmp.height];
+      const g = Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext('2d')!;
+      g.drawImage(bmp, 0, 0);
+      const row = g.getImageData(0, Math.round(0.45 * h), w, 1).data, along = Array.from({ length: Math.round(0.4 * w) }, (_, i) => row[4 * (i + Math.round(0.2 * w)) + 3] / 255);
+      return [l.name, along.reduce((t, a, i) => (i ? t + Math.abs(a - along[i - 1]) : 0), 0) / (along.length - 1)] as const;
+    }));
+  });
+  console.log('cover, step to step along the band half way up the hairs:', steps);
+  expect(steps.length).toBe(3); // Volume, Russian Volume, Mega Volume
+  for (const [name, step] of steps) expect(step, name).toBeGreaterThan(0.18);
+});
+
 test('lashes and a lens together: choosing one keeps the other', async ({ page }) => {
   await openPhoto(page, 'LASH-06');
   await page.getByRole('button', { name: 'Contacts', exact: true }).click(); // the first lens goes on, lashes stay

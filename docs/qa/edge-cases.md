@@ -9,6 +9,7 @@ Started 22 Dec 2026. New cases are added here as the work turns them up.
 | Mark | Meaning |
 |---|---|
 | Live | Live now |
+| Lash | After "lashes like the brand's pictures" is live |
 
 "Not tried yet" means there is no record of anyone testing that case, so look at it closely.
 
@@ -109,6 +110,15 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | L7 | Go through all 12 styles | Each looks like its product photo | Live |
 | L8 | Wear glasses and lashes together | The glasses are in front of the lashes | Live |
 | L9 | Use a dim room | No trembling at the tips | Live |
+| L10 | Wear Volume, then Mega Volume, beside their worn close-ups | Black at the lid; clusters with skin between them higher up; uneven tips; short at the nose, longest at the temple. No flat wall | Lash |
+| L11 | Look at the corner by the nose | The lashes start a little out from the corner, and none point past it to the nose | Lash |
+| L12 | Open your eyes wide, relax them, and do it again | The strip goes back onto the lid's edge within about a second, with no lid showing under it | Lash |
+| L13 | Look at the outer corner, with Cat Eye, Classic and Wispy too | The hairs sweep out and curl up; no flat line running on past the eye | Lash |
+| L14 | Wear Wispy, Fox Eye and Natural | Single hairs you can tell apart, lighter than the volume styles | Lash |
+| L15 | Wear Wet Look | Spiky clusters that stay clear of the brow | Lash |
+| L16 | Go from bright light to a dim room | Black in both, not grey-brown, and not darker than your pupils | Lash |
+| L17 | Compare the lashes of your two eyes, more so with light eyes or a lamp in front of you | Both equally black, with no glasses on | Lash |
+| L18 | Wear Mega Volume and look closely at the lid, in bright light | One black line into the roots, no thin light line above it | Lash |
 
 ## W. Choosing and switching
 
@@ -225,6 +235,11 @@ These are known, so they don't need a report unless they look worse than describ
 
 **Lashes**
 - Opening the eyes wider doesn't swing the lashes out any further.
+- The wings of Cat Eye, Classic and Wispy rise less than in the brand's close-ups.
+- Natural, Classic, Cat Eye and Wispy are a little fuller over the inner half than in theirs.
+- On heavy or hooded lids the strip can sit on the lid's skin, a little above the eye.
+- In a blurred picture, eyes looking up can turn the lashes grey.
+- Your own outer lashes can show under the strip's outer end.
 - Eyes looking down in a photo still get lashes that point up.
 - On half-shut eyes, the inner lashes lean towards the nose.
 
