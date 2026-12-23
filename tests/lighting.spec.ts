@@ -135,9 +135,9 @@ async function posing(page: Page) {
   await page.goto('/c/demo/?stats&delegate=CPU&sku=DEMO-RECT-54');
   await page.waitForFunction(() => (window as unknown as { vtoView?: object }).vtoView);
   await page.evaluate(() => {
-    type View = { setHead(m: number[], s: number): void; render(): void; showGlasses(on: boolean): void; setTint(t: string): void };
+    type View = { setHead(m: number[], s: number): void; render(now: number): void; showGlasses(on: boolean): void; setTint(t: string): void };
     const w = window as unknown as { vtoView: View; pose(yaw: number, pitch: number, tint?: string, near?: number): Float32Array }, v = w.vtoView, set = v.setHead;
-    let head: [number[], number];
+    let head: [number[], number], at = performance.now();
     v.setHead = (m, s) => ((head = [Array.from(m), s]), set.call(v, m, s));
     w.pose = (yaw, pitch, tint, near = 1) => { // the luma of every pixel, the head turned by so many degrees, at so many times its distance; no tint: without the glasses
       const [m0, s] = head, m = m0.slice(), [a, p] = [yaw, pitch].map((d) => (d * Math.PI) / 180);
@@ -147,7 +147,7 @@ async function posing(page: Page) {
       for (let k = 0; k < 40; k++) set.call(v, m, s); // the far arm's fade settles
       if (tint) v.setTint(tint);
       v.showGlasses(Boolean(tint));
-      v.render();
+      v.render((at += 1000)); // the light read afresh for each: it is read twice a second at most, so on a slow machine a frame's highlight and shadow changed between a clear and a grey one, and passed for a pale lens
       v.showGlasses(true);
       const c = document.querySelector('canvas')!, copy = Object.assign(document.createElement('canvas'), { width: c.width, height: c.height }).getContext('2d', { willReadFrequently: true })!;
       copy.drawImage(c, 0, 0);
