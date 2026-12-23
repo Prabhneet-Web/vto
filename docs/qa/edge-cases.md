@@ -129,6 +129,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | W13 | Glossy Black Rectangular Sunglasses: turn 25 to 45°, both ways | The silver arrow runs on from the front along the arm, unbroken; the arm is plain black, with nothing hanging from it | Live |
 | W14 | Any black frame: turn slowly, look down, look up | The arm starts right at the front, with no step or post above it, and ends softly, with no dots | Live |
 | W15 | Pick the **Mirror** lens on a black frame, turn and tip the head | A blue mirror with a soft bright sky at the top, no hard white disc or dot | Live |
+| W16 | Gold Aviator and Tom Ford Square Sunglasses: the start screen's picture and the card in the row, then live, turned both ways, zoomed, from a photo, in the 180° view and in a saved picture | The name on the lens reads the right way round, where the shop's photo has it (Ray-Ban at the picture's upper left, TOM FORD at the upper right), and stays still on the lens | Live |
 
 ## F. Fit and size
 

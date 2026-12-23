@@ -11,7 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { Document, NodeIO } from '@gltf-transform/core';
-import { KHRMaterialsClearcoat } from '@gltf-transform/extensions';
+import { KHRMaterialsClearcoat, KHRMaterialsUnlit } from '@gltf-transform/extensions';
 import { chromium } from '@playwright/test';
 import * as THREE from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -31,11 +31,11 @@ const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
 // 1. Pixels: the browser decodes any image format.
 const browser = await chromium.launch({ channel: 'chrome' });
 const page = await browser.newPage();
-const decode = (file) => page.evaluate(async (src) => {
+const decode = (file, wide = 1600, most = 2.5) => page.evaluate(async ([src, wide, most]) => {
   const img = new Image();
   img.src = src;
   await img.decode();
-  const k = Math.min(2.5, 1600 / img.naturalWidth); // small web images are enlarged (smoothly): outlines are traced per pixel
+  const k = Math.min(most, wide / img.naturalWidth); // small web images are enlarged (smoothly): outlines are traced per pixel
   const c = Object.assign(document.createElement('canvas'), { width: Math.round(img.naturalWidth * k), height: Math.round(img.naturalHeight * k) });
   const ctx = c.getContext('2d');
   ctx.drawImage(img, 0, 0, c.width, c.height);
@@ -52,9 +52,10 @@ const decode = (file) => page.evaluate(async (src) => {
   for (let i = 0; i < d.length; i += 0x8000) s += String.fromCharCode(...d.subarray(i, i + 0x8000));
   for (let i = 0; i < a.length; i += 0x8000) sa += String.fromCharCode(...a.subarray(i, i + 0x8000));
   return { w: c.width, h: c.height, b64: btoa(s), alpha: btoa(sa) };
-}, `data:image/${file.toLowerCase().endsWith('.png') ? 'png' : 'jpeg'};base64,${readFileSync(file).toString('base64')}`);
+}, [`data:image/${file.toLowerCase().endsWith('.png') ? 'png' : 'jpeg'};base64,${readFileSync(file).toString('base64')}`, wide, most]);
 const { w, h, b64, alpha } = await decode(photo);
 const side = sidePhoto && (await decode(sidePhoto)); // one arm seen from the outside, hinge on the left
+const full = await decode(photo, 4000, 1); // …and the front at the photo's own size, for the fine print on a lens (5b)
 await browser.close();
 const rgba = Buffer.from(b64, 'base64');
 // A cut-out (a PNG with transparency) says itself what is frame: its clear lenses come part-transparent, and shown on
@@ -564,6 +565,61 @@ console.log(`read: openings ${mm(holes[0].maxX - holes[0].minX + 1)} / ${mm(hole
   }
 }
 
+// 5b. The mark printed on a sunglass lens: a maker's name in thin pale strokes near the rim (G10's Ray-Ban, G18's TOM
+// FORD). The lens is drawn as its colour alone, which lost it (the client, Dec 2026). What stands out from the lens
+// within 1.2 mm across is ink; not what runs in from the rim (an arm's wire, a pad's mount, the rim's own light), nor
+// what the other lens has in the same place (arms and pads come in pairs). A name: 3 to 20 mm wide, under 8 mm tall,
+// three strokes or more side by side (a streak of light is one).
+// ponytail: one mark, pale on a darker lens, in one colour, on one lens. A dark print, a single-stroke sign, a print on
+// clear lenses (as often the demo lens's own, which nobody wears) or one on both lenses wants a maker GLB.
+let mark; // { x, y, wide, tall: metres from the origin, its middle and size; image }
+if (lensTint) {
+  const luma = Float32Array.from({ length: w * h }, (_, i) => 0.3 * rgba[i * 4] + 0.59 * rgba[i * 4 + 1] + 0.11 * rgba[i * 4 + 2]);
+  // The lens without its thin bright strokes: the darkest within 0.6 mm, then the brightest of those (a grey opening).
+  const within = (src, step, pick) => src.map((v, i) => { for (let k = -Math.round(0.6 * pxPerMm); k <= 0.6 * pxPerMm; k++) v = pick(v, src[i + k * step] ?? v); return v; });
+  const even = within(within(within(within(luma, 1, Math.min), w, Math.min), 1, Math.max), w, Math.max);
+  const lens = Uint8Array.from(bgLabel, (l) => (l === holes[0].id || l === holes[1].id ? 1 : 0)), clear = erode(lens, Math.round(0.4 * pxPerMm));
+  const strokes = lens.map((v, i) => (v && luma[i] - even[i] > 40 ? 1 : 0)); // of 255: G18's grey letters stand 110 out, a lens's own noise under 10
+  const piece = components(1, strokes).label, fromRim = new Set(piece.filter((_, i) => strokes[i] && !clear[i]));
+  const ink = strokes.map((v, i) => (v && !fromRim.has(piece[i]) ? 1 : 0));
+  const { label, sizes } = components(1, dilate(ink, Math.round(0.9 * pxPerMm))); // letters up to 1.8 mm apart are one name
+  const names = sizes.map(() => ({ x0: w, x1: 0, y0: h, y1: 0, n: 0 }));
+  for (let i = 0; i < w * h; i++) if (ink[i]) { const q = names[label[i]]; [q.x0, q.x1, q.y0, q.y1, q.n] = [Math.min(q.x0, i % w), Math.max(q.x1, i % w), Math.min(q.y0, (i / w) | 0), Math.max(q.y1, (i / w) | 0), q.n + 1]; }
+  const best = names.filter(({ x0, x1, y0, y1, n }) => {
+    if (x1 - x0 < 3 * pxPerMm || x1 - x0 > 20 * pxPerMm || y1 - y0 > 8 * pxPerMm) return false;
+    let [across, twin] = [0, 0];
+    for (let y = y0; y <= y1; y++) {
+      let row = 0;
+      for (let x = x0; x <= x1; x++) row += ink[y * w + x] && !ink[y * w + x - 1] ? 1 : 0;
+      across = Math.max(across, row);
+      for (let x = Math.round(2 * cx - x1); x <= 2 * cx - x0; x++) twin += strokes[y * w + x];
+    }
+    return across >= 3 && twin < 0.3 * n;
+  }).sort((a, b) => b.n - a.n)[0];
+  if (best) {
+    // Its picture, from the photo's own pixels: one colour, as see-through as each pixel lies between the lens's colour
+    // and the ink's. A clear border of 0.8 mm: drawn small, a stroke at its edge would smear along it.
+    const pad = Math.round(0.8 * pxPerMm), at = full.w / w, px = Buffer.from(full.b64, 'base64');
+    const [x0, y0, W, H] = [best.x0 - pad, best.y0 - pad, best.x1 - best.x0 + 1 + 2 * pad, best.y1 - best.y0 + 1 + 2 * pad];
+    const own = dilate(ink.map((v, i) => (v && names[label[i]] === best ? 1 : 0)), Math.round(0.4 * pxPerMm)); // the name and its soft edges
+    const [tw, th] = [Math.round(W * at), Math.round(H * at)];
+    const pixel = (u, v) => { const j = Math.min(full.h - 1, Math.floor((y0 + v * H) * at)) * full.w + Math.min(full.w - 1, Math.floor((x0 + u * W) * at)); return [px[j * 4], px[j * 4 + 1], px[j * 4 + 2]]; };
+    const isOwn = (u, v) => own[Math.floor(y0 + v * H) * w + Math.floor(x0 + u * W)];
+    const [on, off] = [[], []];
+    for (let y = 0.5; y < th; y++) for (let x = 0.5; x < tw; x++) (isOwn(x / tw, y / th) ? on : off).push(pixel(x / tw, y / th));
+    const glass = [0, 1, 2].map((k) => median(off.map((p) => p[k])));
+    const pale = on.sort((a, b) => b[0] + b[1] + b[2] - a[0] - a[1] - a[2]).slice(0, Math.ceil(on.length / 10)); // the strokes' middles
+    const colour = [0, 1, 2].map((k) => median(pale.map((p) => p[k])));
+    const d = colour.map((v, k) => v - glass[k]), dd = d.reduce((a, v) => a + v * v, 0);
+    const image = png(tw, th, 4, (u, v) => {
+      const a = isOwn(u, v) ? pixel(u, v).reduce((sum, p, k) => sum + (p - glass[k]) * d[k], 0) / dd : 0;
+      return [...colour, Math.round(255 * Math.min(1, Math.max(0, (a - 0.08) / 0.87)))]; // the lens's noise is not ink
+    });
+    mark = { x: (x0 + W / 2 - cx) * s, y: (cy - y0 - H / 2) * s, wide: W * s, tall: H * s, image };
+    console.log(`mark: ${mm(best.x1 - best.x0 + 1)} × ${mm(best.y1 - best.y0 + 1)} mm printed on the lens at the picture's ${mark.x < 0 ? 'left' : 'right'}, colour (${colour}): kept (the shop must have the right to show it)`);
+  }
+}
+
 // 6. The front: extruded silhouette with the openings and rounded edges, curved back around the face like a real
 // front (face-form.mjs: the photo can't show the curve, so every frame gets the usual 5°).
 const depth = metal ? 0.0016 : 0.0045;
@@ -900,6 +956,15 @@ openings.forEach((o, i) => {
   g.computeVertexNormals();
   scene.addChild(node(i === 1 ? 'lens_L' : 'lens_R', [c.x, c.y, formZ(k, c.x)], mesh('lens', lensColours(wrap(g, k, c.x)), lensMat))); // image right = wearer's left (+X)
 });
+// The mark lies on its lens, the photo's own way round (picture right = wearer's left); the try-on lays it on the other
+// lens, turned round, where it shows the wearer as in a mirror (src/scene.ts). Unlit: its light is the room's, set there.
+if (mark) {
+  const g = new THREE.PlaneGeometry(mark.wide, mark.tall).translate(mark.x, mark.y, 0), uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i)); // glTF: v runs down
+  const ink = doc.createMaterial('mark').setAlphaMode('BLEND').setBaseColorTexture(doc.createTexture('mark').setImage(mark.image).setMimeType('image/png'))
+    .setExtension('KHR_materials_unlit', doc.createExtension(KHRMaterialsUnlit).createUnlit());
+  scene.addChild(node('mark', [0, 0, 0]).addChild(node('print', [0, 0, 0], mesh('mark', wrap(g, k), ink)))); // (its own parent, at the front's middle: optimize.sh moves a mesh's node)
+}
 // Hinges where the front is widest, in its upper part; arms splay out 8° to clear the head.
 const armLen = (templeMm / 1000) * 0.72, armW = metal ? 0.0012 : 0.0032, armH = metal ? 0.0016 : 0.0045;
 const widest = [];
@@ -1178,6 +1243,6 @@ if (metal || browline) {
 const tmp = `assets-src/${out.replace(/[^a-z0-9]+/gi, '-')}.glb`;
 mkdirSync('assets-src', { recursive: true });
 mkdirSync(dirname(out), { recursive: true });
-await new NodeIO().registerExtensions([KHRMaterialsClearcoat]).write(tmp, doc);
+await new NodeIO().registerExtensions([KHRMaterialsClearcoat, KHRMaterialsUnlit]).write(tmp, doc);
 execFileSync('sh', ['tools/optimize.sh', tmp, out], { stdio: ['ignore', 'ignore', 'inherit'] });
 console.log(out);

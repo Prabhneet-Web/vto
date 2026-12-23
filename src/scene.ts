@@ -30,6 +30,7 @@ export type Tint = keyof typeof TINTS;
 // own, carried in the GLB beside the tint's name.
 const WORN = { backdrop: 0.7, leak: 0.2, veil: 0.012 }; // calibration knobs
 type Source = HTMLVideoElement | HTMLCanvasElement | ImageBitmap;
+type Print = THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; // the maker's name on a lens (loadFrame)
 
 // Contact-hardening shadow for the shadow catchers, like broad room light: crisp where the frame nearly touches the
 // skin (nose), wider and fainter with distance (cheeks), gone by ~3.5 cm. A basic shadow map holds raw depth, so each
@@ -821,6 +822,7 @@ float templeFade() {
     return new THREE.Color().setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace);
   };
   let lightCheckedAt = -Infinity;
+  let paint = 0.5; // (matchLight)
   let luma = 0.5;
   let eyes: { x: number; y: number }[] | undefined; // latest landmarks (the skin is sampled for the light)
   const skinProbe = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
@@ -905,6 +907,10 @@ float templeFade() {
       lumas.push(v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
       normals.push(skinNormals![j].clone().applyMatrix3(toCamera).normalize().toArray());
     });
+    // White paint in this light (the name on a lens): as light as the room's level, but at least 2.5 times as light as the
+    // skin beside it, as white paint is, nor over 4 times (a face in shadow before a window: the name would glow).
+    const skin = median(lumas) ?? level;
+    paint += (THREE.MathUtils.clamp(level, 2.5 * skin, 4 * skin) - paint) * ease;
     const fit = normals.length > 20 ? fitLight(normals, lumas) : undefined;
     if (!fit) return;
     // Held in front of the face (within ~55° of the camera) and not from below, so even a poor fit casts plausible shadows.
@@ -1197,6 +1203,13 @@ float templeFade() {
     grain.uSeed.value = Math.random() * 1000;
     grain.uUp.value.setFromMatrixColumn(head.matrix, 1).normalize(); // the camera never moves: the shader's view space is the world's
     grain.uFwd.value.set(0, 0, 1).applyQuaternion(glasses.quaternion).transformDirection(head.matrix); // tilted with the frame
+    const mark = glasses.children[0]?.getObjectByName('mark');
+    if (mark) {
+      // Read and placed on screen as in the shop's photo, whichever way the picture is shown: where the canvas is
+      // flipped (style.css .mirror: live, the 180° view and their saved pictures) it lies on the other lens, turned round.
+      mark.scale.x = canvas.classList.contains('mirror') ? -1 : 1;
+      (mark.children[0] as Print).material.color.setScalar(paint);
+    }
     if (rx && head.visible) aimLenses();
     else lashes.seenThrough(1, []);
     if (head.visible) {
@@ -1225,6 +1238,15 @@ float templeFade() {
         refract.renderOrder = -0.5; // opaque pass: after the occluders (−1), before the frame (0)
         lens.add(glare, refract);
         lens.userData.refract = refract;
+      }
+      // The maker's name printed on a lens (tools/photo-to-frame.mjs): paint on the front of the glass, so over its tint
+      // and its reflection. Drawn at a few px a letter: anisotropy keeps it even as the lens turns away.
+      const print = frame.getObjectByName('mark')?.children[0] as Print | undefined;
+      if (print) {
+        print.userData.glass = true; // no shadow on the face, no frame material
+        print.renderOrder = 3;
+        print.material.toneMapped = false;
+        print.material.map!.anisotropy = renderer.capabilities.getMaxAnisotropy();
       }
       frame.updateMatrixWorld(true);
       const metalNamed = METALS[Object.keys(METALS).sort((a, b) => b.length - a.length).find((k) => url.includes(`-${k}/`)) ?? ''];

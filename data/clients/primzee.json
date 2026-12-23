@@ -485,8 +485,8 @@
     {
       "sku": "PRZ-G10-GOLD",
       "name": "Gold Aviator Sunglasses",
-      "glb": "/frames/primzee/prz-g10-gold/v6.glb",
-      "poster": "/frames/primzee/prz-g10-gold/v6.png",
+      "glb": "/frames/primzee/prz-g10-gold/v7.glb",
+      "poster": "/frames/primzee/prz-g10-gold/v7.png",
       "size": {
         "lens": 58,
         "bridge": 14,
@@ -671,8 +671,8 @@
     {
       "sku": "PRZ-G18-BLACK",
       "name": "Tom Ford Square Sunglasses",
-      "glb": "/frames/primzee/prz-g18-black/v6.glb",
-      "poster": "/frames/primzee/prz-g18-black/v6.png",
+      "glb": "/frames/primzee/prz-g18-black/v7.glb",
+      "poster": "/frames/primzee/prz-g18-black/v7.png",
       "size": {
         "lens": 52,
         "bridge": 20,
