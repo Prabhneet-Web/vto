@@ -223,7 +223,7 @@ test('lids over the iris: the lens ends at the lids in the picture, the lower on
 
 // A phone held low and close: MediaPipe's lower lid is a third of the iris's radius and more too high.
 test('the lower lid far too high in MediaPipe: the lens still ends at the lid in the picture, none of the iris bare', async ({ page }) => {
-  for (const e of await paintedEyes(page, 0.95, { lift: 0.55 })) expect(Math.abs(e.bottom - 0.95)).toBeLessThan(0.13);
+  for (const e of await paintedEyes(page, 0.95, { lift: 0.55 })) expect(Math.abs(e.bottom - 0.95)).toBeLessThan(0.2); // 0.06–0.14 (GitHub's software drawing); 0.47 without
 });
 
 test('eyeliner under the lower lid: the lens ends at the lid, not at the liner', async ({ page }) => {
@@ -255,4 +255,22 @@ test('a light eye at rest in shade: the lens stays on one circle', async ({ page
     const middles = run.map((e) => (e[k].left + e[k].right) / 2);
     expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(0.25); // 0.08; let go for 40% less of an edge alone 0.60
   }
+});
+
+// The shader that writes down an eye's circle (contacts.ts finders) is first needed ~5 pictures after a lens goes on:
+// compiled then, it froze the picture for 0.2–0.4 s (an M1, 23 Dec 2026). So it is compiled and drawn with the camera's
+// start, before any lens is worn.
+test('live: the shader that holds a circle is ready before any lens is worn', async ({ page }) => {
+  await page.addInitScript(() => {
+    const gl = WebGL2RenderingContext.prototype, { drawArrays, useProgram } = gl;
+    let now: WebGLProgram | null;
+    gl.useProgram = function (p) { return useProgram.call(this, (now = p)); };
+    gl.drawArrays = function (...a) {
+      if (now && this.getAttachedShaders(now)!.some((s) => this.getShaderSource(s)!.includes('vCircle = vec3('))) (window as unknown as { found: number }).found = 1;
+      return drawArrays.apply(this, a);
+    };
+  });
+  await page.goto('/c/demo/?stats&delegate=CPU&sku=DEMO-RECT-54');
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { found?: number }).found), { timeout: 60_000 }).toBe(1);
 });

@@ -382,6 +382,21 @@ export function createContacts(scene: THREE.Scene) {
   let chosen: unknown; // the lens last asked for
 
   return {
+    /** The finder compiled, and drawn once, ahead (scene.ts warm): at the first eye held it froze the picture for 0.2–0.4 s
+     * (an M1, 23 Dec 2026), and compiled only for 0.1–0.2 s. Into a target of its own: the circles may be in use. */
+    async warm(renderer: THREE.WebGLRenderer) {
+      const spare = circles[0].clone(), into = <T>(f: () => T) => { // (a program is for its target's kind)
+        const to = renderer.getRenderTarget();
+        renderer.setRenderTarget(spare);
+        const r = f();
+        renderer.setRenderTarget(to);
+        return r;
+      };
+      await into(() => renderer.compileAsync(finders[0], flat));
+      into(() => renderer.render(finders[0], flat));
+      spare.dispose();
+    },
+
     /** Wear a lens (texture url + opacity) or none. */
     async set(product: { texture: string; opacity: number } | undefined) {
       [active, chosen] = [Boolean(product), product];
