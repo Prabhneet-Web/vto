@@ -1294,7 +1294,7 @@ float templeFade() {
       head.visible = true;
       const done = renderer.compileAsync(scene, camera);
       head.visible = was;
-      return done;
+      return Promise.all([done, contacts.warm(renderer)]);
     },
 
     /** Live pictures' detail, by quality level (main.ts): the canvas at up to k× the camera's pixels, and the frame's

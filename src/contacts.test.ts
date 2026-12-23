@@ -54,3 +54,50 @@ test('the clip and the iris\'s size: still on a still eye, with the lids in a bl
   expect(Math.abs(frame(2).top - 498)).toBeLessThan(0.7); // shut: there at once, the noise aside
   clock.mockRestore();
 });
+
+test('the circle is held only on an eye at rest: let go the frame it moves, its lids do, or after a gap', () => {
+  const scene = new Scene(), contacts = createContacts(scene), mesh = scene.children[0] as Mesh, eye = EYES[0];
+  const u = (mesh.material as ShaderMaterial).uniforms, clock = vi.spyOn(performance, 'now');
+  contacts.set({ texture: '', opacity: 1 }).catch(() => {}); // worn (its picture can't load here)
+  // The GPU, standing in: from which held circle each look at the eye started.
+  const from: unknown[] = [], gpu = { extensions: new Set(['EXT_color_buffer_float']), getRenderTarget: () => null, setRenderTarget: () => {}, render: (f: { material: ShaderMaterial }) => from.push(f.material.uniforms.uCircle.value) };
+  let t = 0;
+  // An eye 90 px wide, its iris 32 px across and `look` px right of the middle, `lid` = its half height; the head `head` px on.
+  const held = (look: number, lid = 15, head = 0) => {
+    const p = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5 }));
+    const set = (i: number, x: number, y: number) => (p[i] = { x: (500 + head + x) / 1000, y: (500 + y) / 1000 });
+    eye.contour.forEach((i, j) => set(i, -45 * Math.cos((j * Math.PI) / 8), lid * Math.sin((j * Math.PI) / 8)));
+    set(eye.center, look, 0), set(469, look - 16, 0), set(471, look + 16, 0), set(470, look, -16), set(472, look, 16);
+    clock.mockReturnValue((t += 33));
+    contacts.update(p, new Texture(), 1000, 1000);
+    (scene.onBeforeRender as (r: unknown) => void)(gpu);
+    return u.uCircle.value !== null;
+  };
+  const settle = (...a: Parameters<typeof held>) => Array.from({ length: 40 }, () => held(...a)).at(-1);
+  expect(held(0)).toBe(false);
+  expect(settle(0)).toBe(true);
+  expect(held(0, 15, 30)).toBe(true); // the head moves, not the eye in it
+  expect(held(4, 15, 30)).toBe(false); // the eye jumps a quarter of its iris's radius
+  expect(settle(4)).toBe(true);
+  expect(held(4, 10)).toBe(false); // half a blink
+  expect(settle(4)).toBe(true);
+  t += 2000;
+  expect(held(4)).toBe(false);
+
+  // Looked for again every few pictures of the rest, from what was held before, the lens gliding there in between; less
+  // often once it has settled. A new rest starts without it.
+  const run = (n: number) => Array.from({ length: n }, () => {
+    const last = u.uCircle.value, looks = from.length;
+    held(4);
+    if (from.length > looks) expect(u.uCircle.value).not.toBe(from.at(-1)), expect(u.uWas.value).toBe(from.at(-1)); // never read and written in one go
+    return { looked: from.length > looks, from: from.at(-1), last, glide: u.uGlide.value as number };
+  });
+  held(0);
+  const rest = run(120), at = rest.flatMap((r, i) => (r.looked ? [i] : []));
+  expect(rest[at[0]].from).toBe(null);
+  for (const i of at.slice(1)) expect(rest[i].from).toBe(rest[i].last);
+  expect(at.slice(1, 6).map((i, n) => i - at[n])).toEqual([6, 6, 6, 6, 6]);
+  expect(at.at(-1)! - at.at(-2)!).toBe(30);
+  expect(rest.slice(at[1], at[1] + 6).map((r) => Math.round(6 * r.glide))).toEqual([1, 2, 3, 4, 5, 6]);
+  clock.mockRestore();
+});
