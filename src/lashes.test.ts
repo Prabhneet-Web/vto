@@ -24,7 +24,9 @@ test('lashLine: past the outer corner the flare rises, whichever way the eye fac
     const eye = lid().map(([x, y]) => [flip > 0 ? x : 400 - x, y]);
     const { points } = lashLine(eye, 32);
     expect(points[32][1]).toBeLessThan(200 - 3); // above the outer corner (y down)
-    expect(flip * (points[32][0] - eye[8][0])).toBeGreaterThan(10); // and outwards
+    const past = flip * (points[32][0] - eye[8][0]);
+    expect(past).toBeGreaterThan(5); // and outwards…
+    expect(past).toBeLessThan(15); // …but not as far as the strip's photo flares (26): with the hairs' worn length on top, Cat Eye's tail was half the eye long
     const up = (i: number, j: number) => (Math.atan2(points[i][1] - points[j][1], flip * (points[j][0] - points[i][0])) * 180) / Math.PI;
     expect(Math.abs(up(29, 32) - 45)).toBeLessThan(3); // as the close-ups' wings rise (at 35 they ran flat)…
     expect(up(25, 26)).toBeGreaterThan(35); // …within 3 points past the corner, where the lid still falls (41; bending later, 8)
@@ -117,10 +119,11 @@ test('wornLengths: worn, the hairs grow towards the outer corner, whatever the p
   };
   for (const tall of [() => 0.75, (b: number) => 0.3 + 0.6 * b]) { // Volume's, Cat Eye's
     const worn = photo(tall), at = (b: number) => worn[place(b)] * tall(b); // a hair's worn length there
-    expect(at(1)).toBeGreaterThan(0.9);
-    expect(at(1)).toBeLessThan(1.15); // the longest: hairPx
-    expect(Math.abs(at(0.5) / at(1) - 0.58)).toBeLessThan(0.08); // the middle
-    expect(at(0) / at(1)).toBeLessThan(0.45);
+    expect(at(0.9)).toBeGreaterThan(0.85);
+    expect(at(0.9)).toBeLessThan(1.15); // the longest: hairPx
+    expect(Math.abs(at(0.5) / at(0.9) - 0.6)).toBeLessThan(0.08); // the middle
+    expect(at(0) / at(0.9)).toBeLessThan(0.45);
+    expect(at(1)).toBeLessThan(0.7); // the last ones lie flat past the corner: long, they were a tail (Cat Eye, Classic, Wispy)
   }
 });
 

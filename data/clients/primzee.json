@@ -30,7 +30,7 @@
       "sku": "natural",
       "name": "Natural",
       "texture": "/lashes/primzee/natural/v5.webp",
-      "ratio": 0.251,
+      "ratio": 0.19,
       "curl": "J",
       "thumb": "/lashes/primzee/natural/thumb-v2.webp",
       "density": 0.45
@@ -51,7 +51,7 @@
       "ratio": 0.292,
       "thumb": "/lashes/primzee/wispy/thumb-v1.webp",
       "curl": "C",
-      "density": 0.45
+      "density": 0.3
     },
     {
       "sku": "doll-eye",

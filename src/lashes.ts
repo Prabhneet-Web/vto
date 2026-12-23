@@ -42,6 +42,10 @@ const TRIM = 0.1;
 // its own unevenness, clusters and lean (wornLengths).
 // ponytail: one profile for every style; a per-style one, read off its close-up by the importer, if a brand's differ.
 const WORN = [0.35, 0.45, 0.48, 0.58, 0.77, 0.93, 1];
+// The very last hairs lie out along the eye, past its corner: from CORNER.from of the band on, none is worn longer than a
+// share falling to CORNER.end at its end, as Volume's own photo has them. Cat Eye's, Classic's and Wispy's longest hairs
+// are those last ones: a flat tail half the eye's width long, where the close-ups' wings rise (Dec 2026).
+const CORNER = { from: 0.94, end: 0.6 };
 // Each hair curls: it leaves the lid up and forward, as the eyeball's surface faces there, and bends up towards its tip
 // (degrees above straight ahead, at the root and at the tip, eye open; J curl is the flattest). Roots at 0–10° pointed
 // at the camera: from the front, hairs showed at a third of the height the styles' close-ups have.
@@ -58,6 +62,10 @@ const OPEN_EYE = 0.3, NARROW_OPEN = 0.18;
 /** An eye's openness as an eye that opens OPEN_EYE wide would read it (wide: its own open; wider eyes unchanged). */
 export const ownOpen = (open: number, wide: number) => open * Math.max(1, OPEN_EYE / Math.max(NARROW_OPEN, wide));
 const OUTER_UP_DEG = 45; // the flare past the outer corner: up from the eye's corner-to-corner line (12 lay it flat along the lid, a winged liner; at 35 the wings of Cat Eye, Classic and Wispy still ran flat, the close-ups' rise 40–50°)
+// And only this share as far as the strip's photo has it: worn, those hairs are already as long as any (WORN). Whole, Cat
+// Eye, Classic and Wispy (their photos flare 0.20–0.26 of the band past it) reached 0.50 of the eye's width up and out
+// from the outer corner, their close-ups 0.28–0.37 (Dec 2026).
+const FLARE = 0.3;
 // The lid wraps round the eyeball, its corners this far round it (degrees from straight ahead, inner and outer: the 3D fit
 // to 36 real and brand-photo eyes, Dec 2026): each hair leaves the eyeball where its root sits on it, so from the front
 // they fan out like real lashes, flat out at the outer corner. 20 → 45, straight along the strip, left the outer hairs
@@ -333,12 +341,12 @@ export function lashLine(lid: number[][], segments = SEGMENTS) {
   const L = s[s.length - 1], band = L * (1 - TRIM);
   // Past the outer corner the strip's flare goes on outwards along the eye (corner to corner), turned up by OUTER_UP_DEG:
   // the lid itself dives into the corner (38–51° down on the test faces), and flares hung down along it like a feather.
-  // It bends into that way over its first 4 steps (15% of the band), from the corner on.
+  // It bends into that way over its first 4 steps (a third of it), from the corner on.
   const [first, end, before] = [fine[0], fine[fine.length - 1], fine[fine.length - 2]];
   const axis = Math.atan2(end[1] - first[1], end[0] - first[0]), up = OUTER_UP_DEG * (Math.PI / 180);
   const out = Math.sin(axis - up) < Math.sin(axis + up) ? axis - up : axis + up; // screen y is down: the one higher up
   let a = Math.atan2(end[1] - before[1], end[0] - before[0]);
-  const turn = Math.atan2(Math.sin(out - a), Math.cos(out - a)) / 4, step = (STRIP.outer * band) / 12;
+  const turn = Math.atan2(Math.sin(out - a), Math.cos(out - a)) / 4, step = (FLARE * STRIP.outer * band) / 12;
   for (let k = 0, [x, y] = end; k < 12; k++) {
     if (k < 4) a += turn;
     [x, y] = [x + Math.cos(a) * step, y + Math.sin(a) * step];
@@ -351,7 +359,7 @@ export function lashLine(lid: number[][], segments = SEGMENTS) {
     return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
   };
   const from = TRIM * L - STRIP.inner * band, to = L + STRIP.outer * band;
-  const points = Array.from({ length: segments + 1 }, (_, i) => at(from + ((to - from) * i) / segments));
+  const points = Array.from({ length: segments + 1 }, (_, i) => { const d = from + ((to - from) * i) / segments; return at(d > L ? L + (d - L) * FLARE : d); });
   return { points, band: s3[s3.length - 1] * (1 - TRIM), width: L };
 }
 
@@ -381,8 +389,9 @@ export function wornLengths(s: Pick<Strands, 'count' | 'pts'>) {
   const hairs = Array.from({ length: s.count }, (_, h) => [s.pts[h * K * 2] * (1 + STRIP.inner + STRIP.outer) - STRIP.inner, s.pts[(h * K + K - 1) * 2 + 1]]);
   return PLACES.map((b) => {
     const at = Math.min(1, Math.max(0, b)), x = at * (WORN.length - 1), i = Math.min(WORN.length - 2, Math.floor(x));
-    const tall = hairs.filter(([r]) => Math.abs(r - at) < 0.12).map(([, v]) => v).sort((p, q) => p - q);
-    return (WORN[i] + (WORN[i + 1] - WORN[i]) * (x - i)) / Math.max(0.2, tall[Math.floor(0.9 * (tall.length - 1))] ?? 1);
+    const tall = (within: number) => { const v = hairs.filter(([r]) => Math.abs(r - at) < within).map(([, v]) => v).sort((p, q) => p - q); return Math.max(0.2, v[Math.floor(0.9 * (v.length - 1))] ?? 1); };
+    const last = 1 - ((1 - CORNER.end) * Math.max(0, at - CORNER.from)) / (1 - CORNER.from);
+    return Math.min((WORN[i] + (WORN[i + 1] - WORN[i]) * (x - i)) / tall(0.12), last / tall(0.04));
   });
 }
 /** How open the lid sits on the eyeball by the hairs' held lift (a, from: liftOf's and the curl's own): 1 open, 0 shut. */
