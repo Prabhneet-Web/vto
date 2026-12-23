@@ -42,6 +42,7 @@ svg {
 /* Kept in the DOM (not display:none) so every browser keeps decoding frames. */
 #video {
   position: absolute;
+  left: 0; /* (its place by itself, but on a page read right to left) */
   width: 1px;
   height: 1px;
   opacity: 0;
@@ -183,7 +184,7 @@ select:focus-visible {
   margin: 8px 0 12px;
   padding: 0;
   list-style: none;
-  text-align: left;
+  text-align: start;
   font-size: 15px;
   opacity: 0.9;
 }
@@ -572,7 +573,8 @@ select:focus-visible {
   align-items: center;
   gap: 8px;
   min-height: 36px;
-  padding: 0 14px 0 10px;
+  padding-block: 0;
+  padding-inline: 10px 14px;
   border-radius: 18px;
   background: var(--glass);
   color: #fff;
@@ -583,10 +585,10 @@ select:focus-visible {
 }
 /* Centred when they fit; auto margins collapse to 0 when they overflow, so scrolling still reaches the first. */
 .chips > :first-of-type {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .chips > :last-of-type {
-  margin-right: auto;
+  margin-inline-end: auto;
 }
 .chips button[aria-pressed='true'] {
   background: var(--brand);
@@ -657,7 +659,7 @@ select:focus-visible {
 @media (max-width: 389px) {
   #kinds:not(:has([hidden])) {
     justify-self: end;
-    margin-right: 12px;
+    margin-inline-end: 12px;
   }
   #kinds:not(:has([hidden])) button {
     padding: 0 8px;
@@ -800,6 +802,7 @@ body[data-mode='turn'] #actions {
   }
   #canvas {
     width: calc(100% - var(--side));
+    margin-right: auto; /* beside the column, read right to left too */
   }
   #controls {
     inset: 0 0 0 auto;
@@ -822,7 +825,7 @@ body[data-mode='turn'] #actions {
   }
   #rail {
     justify-self: end;
-    margin-right: 12px;
+    margin-inline-end: 12px;
   }
   :is(#intensity, #zoom) {
     grid-area: rail;
@@ -865,6 +868,26 @@ body[data-mode='turn'] #actions {
   }
   [data-scan='load'] #video {
     width: calc(100% - var(--side));
+  }
+}
+/* A page read right to left: all of it is mirrored but the picture and the sliders on it (the 180° one follows the head;
+   on a phone on its side, closer and stronger are to the right), and a prescription's sign stays before its number. */
+[dir='rtl'] :is(#turn-slider, #zoom, #intensity, #rx, #stats, #tune) {
+  direction: ltr;
+}
+[dir='rtl'] :is(#consent h2, #name) {
+  letter-spacing: normal; /* Arabic's letters are joined */
+}
+/* A long name is cut with "…" instead of pushing the controls off a narrow phone.
+   ponytail: here only, so that the English pages stay as they are; they have the same fault (320–360 px): drop the [dir] */
+[dir='rtl'] :is(#controls, #dock) {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 359px) {
+  [dir='rtl'] :is(#save, #cart) {
+    flex-basis: auto;
+    white-space: normal; /* two lines where the system's Arabic letters are wide (DejaVu, on Linux) */
+    line-height: 1.2;
   }
 }
 @media (prefers-reduced-motion: no-preference) {

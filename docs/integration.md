@@ -27,11 +27,19 @@ You will need:
    addEventListener('vto:addtocart', (e) => myCart.add(e.detail.sku, { lens: e.detail.lens }));
    ```
 
-**Your own start screen, in your languages.** Your client file can carry your start screen's words per language
+**The try-on in your languages.** Your client file can carry your start screen's words per language
 (`consent`: title, lead, terms with the privacy link marked `{like this}`, the privacy page's address, and the
 Agree / Maybe Later buttons). The first language is at your try-on address; each other one at `/c/your-id/<lang>/`
 (`ar` is right to left). The script opens the one matching your page's `<html lang>`; apps add `<lang>/` themselves.
-"Maybe Later" closes the try-on. Without `consent` you get the standard screen.
+"Maybe Later" closes the try-on. Without `consent` you get the standard screen, in English.
+
+In Arabic, everything after the start screen is in Arabic too, for a screen reader as well: tabs, buttons, tints, the
+fit, hints and errors. Your products show the Arabic names we hold for them, taken from your shop. If you send us your
+product list, each product can carry its own, which comes first (`group`: a lens's collection):
+```json
+{ "sku": "LENS-1", "name": "Blue & Aqua Sky Blue", "group": "Blue & Aqua", "names": { "ar": { "name": "أزرق سماوي", "group": "أزرق ومائي" } } }
+```
+A product with neither shows its English name. The events you receive are the same in every language.
 
 Other events on `window`:
 - `vto:ready`: the try-on loaded.

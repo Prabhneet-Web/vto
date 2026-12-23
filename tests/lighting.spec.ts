@@ -163,7 +163,7 @@ type Posing = { pose(yaw: number, pitch: number, tint?: string, near?: number): 
 
 // The room's window, a dark frame's one sign of glass on a clear lens, was a pale foggy strip down the middle of both
 // dark ones (a black sunglass on PRIMZEE, 22 Dec 2026). What a grey lens adds to the picture it darkens, the tenth of it
-// it adds most to: 1–2 of 255 at eight turns and tips of the head; 66 tipped up with the window in it. And the hundredth,
+// it adds most to: 1–2 of 255 at eight turns and tips of the head; 8 tipped up with the window in it. And the hundredth,
 // as a far lens's outer edge is narrow: 9–26, but 71–78 with the head turned 40° when the lens was not coated (TINTS
 // strength 1), a pale upright strip.
 test('a sunglass lens is dark all over, however the head is held: no pale strip', async ({ page }) => {
@@ -182,7 +182,7 @@ test('a sunglass lens is dark all over, however the head is held: no pale strip'
   console.log(lift);
   for (const [view, [px, most, edge]] of Object.entries(lift)) {
     expect(px, `lens pixels, head ${view}`).toBeGreaterThan(5000); // the lenses were read
-    expect.soft(most, `head ${view}`).toBeLessThan(20);
+    expect.soft(most, `head ${view}`).toBeLessThan(5);
     expect.soft(edge, `the outer edge, head ${view}`).toBeLessThan(45);
   }
 });
