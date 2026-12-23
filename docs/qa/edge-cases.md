@@ -202,6 +202,7 @@ Then, in the shop on one phone:
 | D19 | In Arabic, wear glasses with a long name on a small phone | The name is cut with "…"; the fit message and every button stay on the screen | Live |
 | D20 | In Arabic, refuse the camera, then pick a photo with no face | The message and its buttons are in Arabic (the browser's own question is in the phone's language) | Live |
 | D21 | Switch the shop back to English and open the try-on | Everything is in English, left to right, as before | Live |
+| D22 | On a phone, in English and in Arabic: use a photo, then drag the page sideways with a finger | The page stays put; every button is on the screen | Live |
 
 ## Known limits
 
