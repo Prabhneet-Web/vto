@@ -13,13 +13,13 @@ import { png } from '../tools/png.mjs';
 const EYES = [[692, 472, 788, 484], [910, 488, 1004, 480]];
 const IRIS = EYES.map(([ax, ay, bx, by], k) => ({ x: (ax + bx) / 2, y: (ay + by) / 2, r: 0.2 * Math.hypot(bx - ax, by - ay), colour: ['#1d1512', '#96744f'][k], pupil: [0.35, 0.5][k] }));
 
-/** Photo mode with the demo's blue lens on those eyes, in skin and light of these colours: what is worn against what was there. */
-async function windowEyes(page: Page, skin = '#c4977c', light = '#fff') {
+/** Photo mode with the demo's blue lens on those eyes, in skin and light of these colours: what is worn against what was there. `low`: the window in the iris's lower half. */
+async function windowEyes(page: Page, skin = '#c4977c', light = '#fff', low = false) {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/?stats&delegate=CPU&sku=DEMO-CL-BLUE');
   await page.waitForFunction(() => 'vtoView' in window);
   const jpg = readFileSync('tests/fixtures/head-shot.jpg').toString('base64');
-  const photo = await page.evaluate(async ({ jpg, skin, light, EYES, IRIS }) => {
+  const photo = await page.evaluate(async ({ jpg, skin, light, low, EYES, IRIS }) => {
     const im = Object.assign(new Image(), { src: `data:image/jpeg;base64,${jpg}` });
     await im.decode();
     const c = Object.assign(document.createElement('canvas'), { width: im.width * 3, height: im.height * 3 }), g = c.getContext('2d')!;
@@ -35,7 +35,7 @@ async function windowEyes(page: Page, skin = '#c4977c', light = '#fff') {
       almond(0.85, '#e4dcd8'), g.save(), g.clip();
       for (const [size, fill] of [[1, colour], [pupil, '#0a0808']] as const) g.beginPath(), g.arc(x, y, size * r, 0, 7), (g.fillStyle = fill), g.fill();
       g.fillStyle = colour, g.fillRect(x - 0.4 * r, y - 0.1 * r, 0.3 * r, 0.35 * r); // a soft reflection on the pupil, no brighter than the iris
-      g.fillStyle = '#fff', g.fillRect(x + 0.05 * r, y - 0.75 * r, 0.6 * r, 0.6 * r), g.restore(); // the window
+      g.fillStyle = '#fff', g.fillRect(x + 0.05 * r, y + (low ? 0.05 : -0.75) * r, (low ? 0.9 : 0.6) * r, (low ? 0.9 : 0.6) * r), g.restore(); // the window
     });
     g.filter = 'none', g.globalCompositeOperation = 'multiply', (g.fillStyle = light), g.fillRect(0, 0, c.width, c.height);
     const v = (window as unknown as { vtoView: { setEyes(p?: { x: number; y: number }[]): void } }).vtoView, set = v.setEyes.bind(v);
@@ -50,13 +50,13 @@ async function windowEyes(page: Page, skin = '#c4977c', light = '#fff') {
       set(q);
     };
     return c.toDataURL('image/png').split(',')[1];
-  }, { jpg, skin, light, EYES, IRIS });
+  }, { jpg, skin, light, low, EYES, IRIS });
   await page.locator('#photo-input').setInputFiles({ name: 'eyes.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64') });
   await page.getByRole('button', { name: 'Back to camera' }).waitFor();
   await page.locator('#prompt').waitFor({ state: 'hidden', timeout: 60_000 }); // "Finding your face…" done: drawn
   await expect(page.getByRole('button', { name: 'Blue' })).toHaveAttribute('aria-pressed', 'true');
 
-  return page.evaluate(async (IRIS) => {
+  return page.evaluate(async ({ IRIS, low }) => {
     const v = (window as unknown as { vtoView: { render(): void; setContacts(l?: undefined): Promise<void> } }).vtoView, c = document.querySelector('canvas')!;
     const shoot = () => {
       const g = Object.assign(document.createElement('canvas'), { width: c.width, height: c.height }).getContext('2d')!;
@@ -71,7 +71,7 @@ async function windowEyes(page: Page, skin = '#c4977c', light = '#fff') {
       const at = (im: ImageData, u: number, w: number) => [...im.data.slice(4 * (Math.floor((y + w * r) * k) * im.width + Math.floor((x + u * r) * k))).slice(0, 3)];
       const light = (im: ImageData, spots: number[][]) => spots.reduce((s, [u, w]) => s + at(im, u, w).reduce((a, b) => a + b, 0) / 3, 0) / spots.length;
       const box = (u: number, w: number) => [-0.08, 0, 0.08].flatMap((i) => [-0.08, 0, 0.08].map((j) => [u + i, w + j]));
-      const round = Array.from({ length: 48 }, (_, i) => (i / 48) * 2 * Math.PI).filter((a) => !(Math.cos(a) > -0.2 && Math.sin(a) < 0.3)); // not the window
+      const round = Array.from({ length: 48 }, (_, i) => (i / 48) * 2 * Math.PI).filter((a) => !(Math.cos(a) > -0.2 && (low ? -1 : 1) * Math.sin(a) < 0.3)); // not the window
       const ring = (d: number) => round.map((a) => [d * Math.cos(a), d * Math.sin(a)]);
       const print = [pupil + 0.15, 0.7].flatMap(ring), inPupil = ring(0.8 * pupil);
       const change = (d: number) => ring(d).filter(([u, w]) => u < 0 && Math.abs(w) < 0.4).reduce((s, [u, w]) => s + at(worn, u, w).reduce((t, c, z) => t + Math.abs(c - at(bare, u, w)[z]), 0), 0);
@@ -84,7 +84,7 @@ async function windowEyes(page: Page, skin = '#c4977c', light = '#fff') {
         print: light(worn, ring(0.75)),
       };
     });
-  }, IRIS);
+  }, { IRIS, low });
 }
 
 test('a lens on eyes with a window in them: whole on a black one, the pupil left dark, shaded by the upper lid, the reflection as it was', async ({ page }) => {
@@ -97,6 +97,13 @@ test('a lens on eyes with a window in them: whole on a black one, the pupil left
     expect(e.shade).toBeLessThan(0.95); // 0.90, without the shade 1.00; at the top of both eyes: MediaPipe's ring runs the other way on one of them
     expect(e.rim).toBeLessThan(0.15); // faded out: 0.37 on the light eye with this lens's own hard rim
   }
+});
+
+// The iris's own brightness is read on its lower half: a lamp or a screen from below lies right there.
+test('a window low on the iris: the lens is whole beside it', async ({ page }) => {
+  const eyes = await windowEyes(page, undefined, undefined, true);
+  console.log(JSON.stringify(eyes));
+  for (const e of eyes) expect(e.whole).toBeGreaterThan(0.9);
 });
 
 // Under a yellow bulb the white of the eye was no whiter than the lids to the shader, and the lens too dark.

@@ -9,6 +9,7 @@ Started 22 Dec 2026. New cases are added here as the work turns them up.
 | Mark | Meaning |
 |---|---|
 | Live | Live now |
+| Next | In the next release, not live yet |
 
 "Not tried yet" means there is no record of anyone testing that case, so look at it closely.
 
@@ -89,12 +90,13 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | C10 | Sit facing a window or a ring light | The light's reflection in the eye stays; the lens has no grey patches | Live |
 | C11 | Move the intensity slider from end to end | It changes smoothly | Live |
 | C12 | Zoom in, then come close to the camera | The lens stays sharp enough and in place | Live |
-| C13 | Keep your own clear glasses on | The lenses are still on the irises (not tried yet) | Live |
+| C13 | Keep your own clear glasses on | The lenses are still on the irises (on photos and recordings they are) | Live |
 | C14 | Wear lenses and lashes together | Both show, and neither hides the other | Live |
 | C15 | Sit under a warm yellow bulb, then in a dim room | The lens keeps its brightness, and the two eyes match | Live |
 | C16 | Try narrow or hooded eyes, and eyes with eyeliner | The lens ends at the lower lid, with none on the skin or the liner | Live |
 | C17 | Let a window or lamp reflect in the pupil | The pupil stays round and dark, with the reflection still on it | Live |
 | C18 | Wear a lens for 5 minutes on a phone, with `?stats` on | The phone gets no hotter and no slower than with glasses (**not yet on a real phone**) | Live |
+| C19 | Let a window or lamp reflect right beside the pupil and hold still for 10 seconds, then look aside and back | The lens stays on one circle while you hold still, and goes with the eye the moment it moves | Next |
 
 ## L. Lashes
 
@@ -216,7 +218,14 @@ These are known, so they don't need a report unless they look worse than describ
 - Facing front and looking down, short curls can be taken for full hair, so those arms end early.
 
 **Lenses**
-- A large reflection right beside the iris can pull the lens off centre, or make it jump now and then while you hold still.
+- A large reflection right beside the iris can pull the lens off centre. In the live version it can also make the lens jump
+  while you hold still; in the next release it stays put on nearly every open eye, and if it settled off centre it stays
+  there until you move your eyes or blink. In very dark shade it can still shift now and then.
+- In the next release, after a very small eye movement on a blurry picture the lens can be a moment late (a quarter of a
+  second at most in our recordings).
+- On a few eyes the lens comes out too small or to one side: a big brown iris on a strongly tilted head, orange light from
+  one side, or glasses in shade while looking aside.
+- With the head turned almost to a profile, the far eye's lens can show on the hair or skin beside the face.
 - In a dim, warm room the lens can still change brightness now and then, and the two eyes can differ a little.
 - A thin strip of your own iris can show under the upper lid.
 - Eyes looking down can show a little lens colour on the lashes.
