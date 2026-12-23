@@ -137,12 +137,12 @@ test('photo to frame: a heart lens keeps its notch, a black front its long gold 
   let area = 0; // mm², seen from the front
   for (let i = 0; i < q.length; i += 3) area += Math.abs((q[i + 1][0] - q[i][0]) * (q[i + 2][1] - q[i][1]) - (q[i + 2][0] - q[i][0]) * (q[i + 1][1] - q[i][1])) / 2;
   expect(area).toBeGreaterThan(1800); // 1856 as drawn, and what tucks under its rim
-  expect(area).toBeLessThan(2000); // (filled across the notch: 2090)
+  expect(area).toBeLessThan(2000); // (filled across the notch: 2086)
   const f = root.listNodes().find((n) => n.getName() === 'front')!, ys = f.getMesh()!.listPrimitives()[0].getAttribute('POSITION')!, [y0, y1] = [ys.getMinNormalized([])[1], ys.getMaxNormalized([])[1]];
-  expect((y1 - y0) * 1000 * f.getWorldMatrix()[5]).toBeGreaterThan(42.3); // 43 mm drawn, less a pixel each side: the rim under the lens is as wide as over it (41.8 with no rim found over the notch)
+  expect((y1 - y0) * 1000 * f.getWorldMatrix()[5]).toBeGreaterThan(42.3); // 43 mm drawn, less a pixel each side: the rim under the lens is as wide as over it (41.9 with no rim found over the notch)
   const front = (body: number[], strip: number[]) => (ax: number, y: number) =>
     !box(ax, y, 0, 68, -24, 24) || box(ax, y, 0, 6, -6, 24) ? [0, 0, 0, 0] : box(ax, y, 10, 60, -18, 18) ? [90, 85, 95, 255] : box(ax, y, 65, 68, -15, 15) ? strip : body;
   expect(run('gold-strip', 'acetate', front([18, 20, 25, 255], [205, 160, 70, 255]))).toContain('one colour and 2 small parts from the photo');
   const pale = front([238, 237, 230, 255], [225, 224, 216, 255]); // on grey-blue, as docs/upload-guide.md asks of a pale frame
-  expect(Number(run('white-front', 'acetate', (ax, y) => { const c = pale(ax, y); return c[3] ? c : [120, 135, 150, 255]; }).match(/middle ([\d.]+) .*→ one colour/)?.[1])).toBeGreaterThan(0.8); // its own 0.84; 0.17 with the sheen taken off
+  expect(Number(run('white-front', 'acetate', (ax, y) => { const c = pale(ax, y); return c[3] ? c : [120, 135, 150, 255]; }).match(/middle ([\d.]+) .*→ one colour/)?.[1])).toBeGreaterThan(0.8); // its own 0.85; 0.30 with the sheen taken off
 });
