@@ -146,3 +146,26 @@ test('photo to frame: a heart lens keeps its notch, a black front its long gold 
   const pale = front([238, 237, 230, 255], [225, 224, 216, 255]); // on grey-blue, as docs/upload-guide.md asks of a pale frame
   expect(Number(run('white-front', 'acetate', (ax, y) => { const c = pale(ax, y); return c[3] ? c : [120, 135, 150, 255]; }).match(/middle ([\d.]+) .*→ one colour/)?.[1])).toBeGreaterThan(0.8); // its own 0.85; 0.30 with the sheen taken off
 });
+
+// A rimless pair, drawn (10 px a mm): 52 × 36 mm grey lenses with 8 mm corners and a paler edge along the top, a gold bar
+// across the middle and a gold mount on each end, 11 mm tall (it left a bulge on its lens), both reaching over the glass. The
+// lenses are the lenses alone, pale edge and all; the front is the three metal pieces alone; each lens has its thin clear edge.
+test('photo to frame: a rimless pair is two whole lenses with a thin clear edge, a bridge and two mounts', async () => {
+  const box = (x: number, y: number, x0: number, x1: number, y0: number, y1: number) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
+  mkdirSync('test-results', { recursive: true });
+  writeFileSync('test-results/rimless.png', png(1600, 600, 4, (u: number, v: number) => {
+    const [x, y] = [Math.abs(u * 160 - 80), v * 60 - 30]; // mm from the middle
+    if (box(x, y, 0, 15, -8, -6) || box(x, y, 57, 65, -11, 0)) return [205, 160, 70, 255];
+    if (Math.hypot(Math.max(0, Math.abs(x - 35) - 18), Math.max(0, Math.abs(y) - 10)) <= 8) return y < -17 ? [150, 145, 155, 255] : [90, 85, 95, 255];
+    return [0, 0, 0, 0];
+  }));
+  console.log(execFileSync('node', ['tools/photo-to-frame.mjs', 'test-results/rimless.png', '52-18-140', 'rimless', 'test-results/rimless.glb'], { encoding: 'utf8' }).trim());
+  await MeshoptDecoder.ready;
+  const root = (await new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder }).read('test-results/rimless.glb')).getRoot();
+  const node = (name: string) => root.listNodes().find((n) => n.getName() === name)!;
+  const size = (name: string) => { const { min, max } = getBounds(node(name)); return [0, 1].map((k) => (max[k] - min[k]) * 1000); }; // mm
+  const [lens, front, edges] = ['lens_L', 'front', 'edges'].map(size);
+  console.log({ lens, front, edges });
+  for (const [got, want] of [[lens, [52, 36]], [front, [130, 11]], [edges, [122, 36]]]) for (const k of [0, 1]) expect(Math.abs(got[k] - want[k])).toBeLessThan(0.8);
+  expect(node('edges').getExtras().glass).toBe(true); // it casts no shadow (src/scene.ts)
+});

@@ -537,8 +537,8 @@
     {
       "sku": "PRZ-G25-ROSE-GOLD",
       "name": "Rose Gold Diamond-Set Rimless",
-      "glb": "/frames/primzee/prz-g25-rose-gold/v1.glb",
-      "poster": "/frames/primzee/prz-g25-rose-gold/v1.png",
+      "glb": "/frames/primzee/prz-g25-rose-gold/v2.glb",
+      "poster": "/frames/primzee/prz-g25-rose-gold/v2.png",
       "size": {
         "lens": 53,
         "bridge": 17,
@@ -555,8 +555,7 @@
           0
         ],
         "tiltDeg": 6
-      },
-      "withdrawn": true
+      }
     },
     {
       "sku": "PRZ-G26-ROSE-GOLD",
@@ -995,6 +994,75 @@
       },
       "lenses": [
         "clear"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "PRZ-G15-GOLD",
+      "name": "Luxury Gold Rimless Sunglasses",
+      "glb": "/frames/primzee/prz-g15-gold/v1.glb",
+      "poster": "/frames/primzee/prz-g15-gold/v1.png",
+      "size": {
+        "lens": 57,
+        "bridge": 17,
+        "temple": 140,
+        "total": 141
+      },
+      "lenses": [
+        "grey"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "PRZ-G07-SILVER-BLACK",
+      "name": "Rimless Silver & Black",
+      "glb": "/frames/primzee/prz-g07-silver-black/v1.glb",
+      "poster": "/frames/primzee/prz-g07-silver-black/v1.png",
+      "size": {
+        "lens": 54,
+        "bridge": 17,
+        "temple": 145,
+        "total": 138
+      },
+      "lenses": [
+        "clear"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "PRZ-G38-GOLD",
+      "name": "Rimless Gold Sunglasses",
+      "glb": "/frames/primzee/prz-g38-gold/v1.glb",
+      "poster": "/frames/primzee/prz-g38-gold/v1.png",
+      "size": {
+        "lens": 57,
+        "bridge": 18,
+        "temple": 140,
+        "total": 140
+      },
+      "lenses": [
+        "brown"
       ],
       "fit": {
         "offsetCm": [
