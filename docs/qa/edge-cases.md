@@ -96,7 +96,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | C16 | Try narrow or hooded eyes, and eyes with eyeliner | The lens ends at the lower lid, with none on the skin or the liner | Live |
 | C17 | Let a window or lamp reflect in the pupil | The pupil stays round and dark, with the reflection still on it | Live |
 | C18 | Wear a lens for 5 minutes on a phone, with `?stats` on | The phone gets no hotter and no slower than with glasses (**not yet on a real phone**) | Live |
-| C19 | Let a window or lamp reflect right beside the pupil and hold still for 10 seconds, then look aside and back | The lens stays on one circle while you hold still, and goes with the eye the moment it moves | Next lens release |
+| C19 | Let a window or lamp reflect right beside the pupil and hold still for 10 seconds, then look aside and back. Again smiling, with narrow eyes, near and at arm's length | The lens stays on one circle while you hold still, that circle is your iris, with no strip of it bare at one side, and it goes with the eye the moment it moves | Next lens release |
 | C20 | Hold the phone low and very close, tip the head back and to each side, in light from one side | The lens reaches the lower lid: no straight cut with your own iris bare below it, and no lens on the lid | Next lens release |
 
 ## L. Lashes
@@ -241,9 +241,17 @@ These are known, so they don't need a report unless they look worse than describ
 - Facing front and looking down, short curls can be taken for full hair, so those arms end early.
 
 **Lenses**
-- A large reflection right beside the iris can pull the lens off centre, or make it jump now and then while you hold still.
+- A large reflection right beside the iris can pull the lens off centre, or, on a few eyes, still make it jump while you
+  hold still. The next lens release makes it stay put on nearly every open eye; a lens a little to one side as you come to rest then
+  slides into place within about a second.
+- After a very small eye movement on a blurry picture the lens can be a moment late.
+- On a few eyes the lens comes out too small or to one side: a big brown iris on a strongly tilted head, orange light from
+  one side, or glasses in shade while looking aside.
+- With the head turned almost to a profile, the far eye's lens can show on the hair or skin beside the face.
 - In a dim, warm room the lens can still change brightness now and then, and the two eyes can differ a little.
 - A thin strip of your own iris can show under the upper lid.
+- With the phone held low and very close, a strip of your own iris can show above the lower lid. The next lens release
+  closes most of it; on a light or strongly patterned iris some can stay.
 - Eyes looking down can show a little lens colour on the lashes.
 - On a very pale iris beside a shaded white, the lens can come out small and to one side.
 - Pearl Gray looks bright on a dark eye with a very white eyeball.
