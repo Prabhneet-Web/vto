@@ -176,10 +176,19 @@ test('a sunglass lens is dark all over, however the head is held: no pale strip'
       for (let i = 0; i < bare.length; i++) if (bare[i] > 60 && clear[i] > 0.6 * bare[i] && clear[i] - grey[i] > 12) added.push(grey[i] - 0.436 * clear[i]);
       added.sort((a, b) => a - b);
       out[`${yaw},${pitch}`] = [added.length, ...[0.9, 0.99].map((q) => Math.round(added[Math.floor(added.length * q)]))];
+      { // debug: the pictures, and where the brightest hundredth is
+        const c = document.querySelector('canvas')!, cut = added[Math.floor(added.length * 0.99)];
+        const url = (f: (i: number) => number[]) => { const k = Object.assign(document.createElement('canvas'), { width: c.width, height: c.height }), g = k.getContext('2d')!, im = g.createImageData(c.width, c.height); for (let i = 0; i < bare.length; i++) im.data.set([...f(i), 255], i * 4); g.putImageData(im, 0, 0); return k.toDataURL(); };
+        const v = (window as any).vtoView;
+        ((window as any).dbg ??= []).push({ view: `${yaw},${pitch}`, q99: Math.round(cut), cover: v.coverInfo, clear: url((i) => [clear[i], clear[i], clear[i]]), grey: url((i) => [grey[i], grey[i], grey[i]]), mark: url((i) => bare[i] > 60 && clear[i] > 0.6 * bare[i] && clear[i] - grey[i] > 12 && grey[i] - 0.436 * clear[i] >= cut ? [255, 0, 0] : [grey[i], grey[i], grey[i]]), bare: url((i) => [bare[i], bare[i], bare[i]]) });
+      }
     }
     return out;
   });
   console.log(lift);
+  const { mkdirSync, writeFileSync } = await import('node:fs');
+  mkdirSync('test-results/dbg', { recursive: true });
+  for (const d of (await page.evaluate(() => (window as any).dbg)) as any[]) { console.log('DBG', test.info().repeatEachIndex, d.view, d.q99, d.cover); for (const k of ['bare', 'clear', 'grey', 'mark']) writeFileSync(`test-results/dbg/${test.info().repeatEachIndex}_${d.view}_${d.q99}_${k}.png`, Buffer.from(d[k].split(',')[1], 'base64')); }
   for (const [view, [px, most, edge]] of Object.entries(lift)) {
     expect(px, `lens pixels, head ${view}`).toBeGreaterThan(5000); // the lenses were read
     expect.soft(most, `head ${view}`).toBeLessThan(5);

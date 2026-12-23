@@ -22,10 +22,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps webkit chrome
-      - run: npm test
-      - run: npm run test:e2e
+      - run: npm run build && node tools/make-clips.mjs
+      - run: mkdir -p /tmp/k && npx playwright test --project=chrome --no-deps --output=/tmp/k/out tests/lighting.spec.ts -g 'dark all over' --repeat-each=5 --retries=0
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: always()
         with:
           name: test-results
           path: test-results
