@@ -9,7 +9,6 @@ Started 22 Dec 2026. New cases are added here as the work turns them up.
 | Mark | Meaning |
 |---|---|
 | Live | Live now |
-| Lash | After "lashes like the brand's pictures" is live |
 
 "Not tried yet" means there is no record of anyone testing that case, so look at it closely.
 
@@ -91,12 +90,14 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | C10 | Sit facing a window or a ring light | The light's reflection in the eye stays; the lens has no grey patches | Live |
 | C11 | Move the intensity slider from end to end | It changes smoothly | Live |
 | C12 | Zoom in, then come close to the camera | The lens stays sharp enough and in place | Live |
-| C13 | Keep your own clear glasses on | The lenses are still on the irises (not tried yet) | Live |
+| C13 | Keep your own clear glasses on | The lenses are still on the irises (on photos and recordings they are) | Live |
 | C14 | Wear lenses and lashes together | Both show, and neither hides the other | Live |
 | C15 | Sit under a warm yellow bulb, then in a dim room | The lens keeps its brightness, and the two eyes match | Live |
 | C16 | Try narrow or hooded eyes, and eyes with eyeliner | The lens ends at the lower lid, with none on the skin or the liner | Live |
 | C17 | Let a window or lamp reflect in the pupil | The pupil stays round and dark, with the reflection still on it | Live |
 | C18 | Wear a lens for 5 minutes on a phone, with `?stats` on | The phone gets no hotter and no slower than with glasses (**not yet on a real phone**) | Live |
+| C19 | Let a window or lamp reflect right beside the pupil and hold still for 10 seconds, then look aside and back | The lens stays on one circle while you hold still, and goes with the eye the moment it moves | Live |
+| C20 | Hold the phone low and very close, tip the head back and to each side, in light from one side | The lens reaches the lower lid: no straight cut with your own iris bare below it, and no lens on the lid | Live |
 
 ## L. Lashes
 
@@ -111,15 +112,15 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | L7 | Go through all 12 styles | Each looks like its product photo | Live |
 | L8 | Wear glasses and lashes together | The glasses are in front of the lashes | Live |
 | L9 | Use a dim room | No trembling at the tips | Live |
-| L10 | Wear Volume, then Mega Volume, beside their worn close-ups | Black at the lid; clusters with skin between them higher up; uneven tips; short at the nose, longest at the temple. No flat wall | Lash |
-| L11 | Look at the corner by the nose | The lashes start a little out from the corner, and none point past it to the nose | Lash |
-| L12 | Open your eyes wide, relax them, and do it again | The strip goes back onto the lid's edge within about a second, with no lid showing under it | Lash |
-| L13 | Look at the outer corner, with Cat Eye, Classic and Wispy too | The hairs sweep out and curl up; no flat line running on past the eye | Lash |
-| L14 | Wear Wispy, Fox Eye and Natural | Single hairs you can tell apart, lighter than the volume styles | Lash |
-| L15 | Wear Wet Look | Spiky clusters that stay clear of the brow | Lash |
-| L16 | Go from bright light to a dim room | Black in both, not grey-brown, and not darker than your pupils | Lash |
-| L17 | Compare the lashes of your two eyes, more so with light eyes or a lamp in front of you | Both equally black, with no glasses on | Lash |
-| L18 | Wear Mega Volume and look closely at the lid, in bright light | One black line into the roots, no thin light line above it | Lash |
+| L10 | Wear Volume, then Mega Volume, beside their worn close-ups | Black at the lid; clusters with skin between them higher up; uneven tips; short at the nose, longest at the temple. No flat wall | Live |
+| L11 | Look at the corner by the nose | The lashes start a little out from the corner, and none point past it to the nose | Live |
+| L12 | Open your eyes wide, relax them, and do it again | The strip goes back onto the lid's edge within about a second, with no lid showing under it | Live |
+| L13 | Look at the outer corner, with Cat Eye, Classic and Wispy too | The hairs sweep out and curl up; no flat line running on past the eye | Live |
+| L14 | Wear Wispy, Fox Eye and Natural | Single hairs you can tell apart, lighter than the volume styles | Live |
+| L15 | Wear Wet Look | Spiky clusters that stay clear of the brow | Live |
+| L16 | Go from bright light to a dim room | Black in both, not grey-brown, and not darker than your pupils | Live |
+| L17 | Compare the lashes of your two eyes, more so with light eyes or a lamp in front of you | Both equally black, with no glasses on | Live |
+| L18 | Wear Mega Volume and look closely at the lid, in bright light | One black line into the roots, no thin light line above it | Live |
 
 ## W. Choosing and switching
 
@@ -238,9 +239,17 @@ These are known, so they don't need a report unless they look worse than describ
 - Facing front and looking down, short curls can be taken for full hair, so those arms end early.
 
 **Lenses**
-- A large reflection right beside the iris can pull the lens off centre, or make it jump now and then while you hold still.
+- A large reflection right beside the iris can pull the lens off centre. While you hold still it stays put on
+  nearly every open eye, so if it settled off centre it stays there until you move your eyes or blink. In very dark shade it can still shift now and then.
+- After a very small eye movement on a blurry picture the lens can be a moment late (a quarter of a
+  second at most in our recordings).
+- On a few eyes the lens comes out too small or to one side: a big brown iris on a strongly tilted head, orange light from
+  one side, or glasses in shade while looking aside.
+- With the head turned almost to a profile, the far eye's lens can show on the hair or skin beside the face.
 - In a dim, warm room the lens can still change brightness now and then, and the two eyes can differ a little.
 - A thin strip of your own iris can show under the upper lid.
+- With the phone held low and very close, a strip of a light or strongly patterned iris can still
+  show above the lower lid.
 - Eyes looking down can show a little lens colour on the lashes.
 - On a very pale iris beside a shaded white, the lens can come out small and to one side.
 - Pearl Gray looks bright on a dark eye with a very white eyeball.

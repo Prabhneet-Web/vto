@@ -54,3 +54,42 @@ test('the clip and the iris\'s size: still on a still eye, with the lids in a bl
   expect(Math.abs(frame(2).top - 498)).toBeLessThan(0.7); // shut: there at once, the noise aside
   clock.mockRestore();
 });
+
+test('the circle is held only on an eye at rest: let go the frame it moves, its lids do, or after a gap', () => {
+  const scene = new Scene(), contacts = createContacts(scene), mesh = scene.children[0] as Mesh, eye = EYES[0];
+  const u = (mesh.material as ShaderMaterial).uniforms, clock = vi.spyOn(performance, 'now');
+  contacts.set({ texture: '', opacity: 1 }).catch(() => {}); // worn (its picture can't load here)
+  let t = 0;
+  // An eye 90 px wide, its iris 32 px across and `look` px right of the middle, `lid` = its half height; the head `head` px on.
+  const held = (look: number, lid = 15, head = 0) => {
+    const p = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5 }));
+    const set = (i: number, x: number, y: number) => (p[i] = { x: (500 + head + x) / 1000, y: (500 + y) / 1000 });
+    eye.contour.forEach((i, j) => set(i, -45 * Math.cos((j * Math.PI) / 8), lid * Math.sin((j * Math.PI) / 8)));
+    set(eye.center, look, 0), set(469, look - 16, 0), set(471, look + 16, 0), set(470, look, -16), set(472, look, 16);
+    clock.mockReturnValue((t += 33));
+    contacts.update(p, new Texture(), 1000, 1000);
+    return u.uCircle.value !== null;
+  };
+  const settle = (...a: Parameters<typeof held>) => Array.from({ length: 40 }, () => held(...a)).at(-1);
+  expect(held(0)).toBe(false);
+  expect(settle(0)).toBe(true);
+  expect(held(0, 15, 30)).toBe(true); // the head moves, not the eye in it
+  expect(held(4, 15, 30)).toBe(false); // the eye jumps a quarter of its iris's radius
+  expect(settle(4)).toBe(true);
+  expect(held(4, 10)).toBe(false); // half a blink
+  expect(settle(4)).toBe(true);
+  t += 2000;
+  expect(held(4)).toBe(false);
+
+  // Written once per rest, and again when the GPU was lost and its texel with it.
+  settle(4);
+  const drawn = vi.fn();
+  const gpu = { extensions: new Set(['EXT_color_buffer_float']), properties: new WeakSet(), getRenderTarget: () => null, setRenderTarget: (r: object | null) => r && gpu.properties.add(r), render: drawn };
+  const draw = () => (scene.onBeforeRender as (r: unknown) => void)(gpu);
+  draw(), drawn.mockClear(), held(4), draw();
+  expect(drawn).not.toHaveBeenCalled();
+  gpu.properties = new WeakSet();
+  draw();
+  expect(drawn).toHaveBeenCalledTimes(1);
+  clock.mockRestore();
+});
