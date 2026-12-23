@@ -1,6 +1,6 @@
 // Builds a try-on frame from what every eyewear shop already has: one straight-on product photo on a plain background
 // and the printed size. Clients never need 3D files or CAD.
-//   node tools/photo-to-frame.mjs <front-photo> <lens-bridge-temple, e.g. 52-18-140> <acetate|metal|browline|rimless> <out.glb>
+//   node tools/photo-to-frame.mjs <front-photo> <lens-bridge-temple, e.g. 52-18-140> <acetate|metal|browline|rimless|faceted> <out.glb>
 // The frame is cut out of the background and its two lens openings are found and traced; the printed lens width sets
 // the true size. The front is extruded to the material's thickness with rounded edges and a slight wrap and textured
 // with the photo itself (the real colour and pattern); arms, hinges and nose contact points complete our GLB contract.
@@ -21,12 +21,13 @@ import { png } from './png.mjs';
 
 const [photo, size, material = 'acetate', out, sidePhoto] = process.argv.slice(2);
 const [lensMm, bridgeMm, templeMm] = (size ?? '').split('-').map(Number);
-if (!photo || !out || !(lensMm > 0 && bridgeMm > 0 && templeMm > 0) || !['acetate', 'metal', 'browline', 'rimless'].includes(material)) {
-  console.error('usage: node tools/photo-to-frame.mjs <front-photo> <52-18-140> <acetate|metal|browline|rimless> <out.glb> [side-photo]');
+if (!photo || !out || !(lensMm > 0 && bridgeMm > 0 && templeMm > 0) || !['acetate', 'metal', 'browline', 'rimless', 'faceted'].includes(material)) {
+  console.error('usage: node tools/photo-to-frame.mjs <front-photo> <52-18-140> <acetate|metal|browline|rimless|faceted> <out.glb> [side-photo]');
   process.exit(1);
 }
 const rimless = material === 'rimless'; // a metal bridge and two metal mounts on bare lenses
 const metal = material === 'metal' || rimless;
+const faceted = material === 'faceted'; // acetate cut in flat planes: the photo's own light on each is its shape
 const browline = material === 'browline'; // an acetate brow over a metal wire rim: the bright texels are the metal
 const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
 
@@ -514,7 +515,7 @@ let rimMm = 3; // the rim's width beside the lens, measured below
 
 // 4. Outlines: Moore-neighbour tracing, then simplified (Douglas-Peucker) to sub-pixel accuracy.
 const DIRS = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]]; // clockwise, y down
-function trace(inside) {
+function trace(inside, R = 3, eps = 0.8) {
   let start = -1;
   for (let i = 0; i < w * h && start < 0; i++) if (inside(i % w, (i / w) | 0)) start = i;
   const [sx, sy] = [start % w, (start / w) | 0];
@@ -535,13 +536,13 @@ function trace(inside) {
   }
   // Smooth the pixel staircase (a closed moving average) before simplifying: rounded edges are offset from this
   // outline, and a jagged one would fold into itself.
-  const n = pts.length, R = 3;
+  const n = pts.length;
   const smooth = pts.map((_, i) => {
     let [sx2, sy2] = [0, 0];
     for (let k = -R; k <= R; k++) [sx2, sy2] = [sx2 + pts[(((i + k) % n) + n) % n][0], sy2 + pts[(((i + k) % n) + n) % n][1]];
     return [sx2 / (2 * R + 1), sy2 / (2 * R + 1)];
   });
-  return simplify(smooth, 0.8);
+  return simplify(smooth, eps);
 }
 function simplify(pts, eps) {
   if (pts.length < 3) return pts;
@@ -562,7 +563,8 @@ const wire = rimMm * pxPerMm < 8; // thin wire rims: one pixel in could break th
 const inFrame = (x, y) => x > 0 && y > 0 && x < w - 1 && y < h - 1 && fg[y * w + x] === 1 && (wire || fg[y * w + x - 1] + fg[y * w + x + 1] + fg[(y - 1) * w + x] + fg[(y + 1) * w + x] === 4);
 const part = rimless && components(1); // a rimless front is three pieces
 const outers = rimless ? part.sizes.map((_, id) => trace((x, y) => inFrame(x, y) && part.label[y * w + x] === id)) : [trace(inFrame)];
-const openings = holes.map((hole) => trace((x, y) => x >= 0 && y >= 0 && x < w && y < h && bgLabel[y * w + x] === hole.id));
+// (A bare lens's outline is the glasses' own edge, with no rim over it: rounder, or it shows straight pieces: G38.)
+const openings = holes.map((hole) => trace((x, y) => x >= 0 && y >= 0 && x < w && y < h && bgLabel[y * w + x] === hole.id, ...(rimless ? [8, 0.2] : [])));
 // Other gaps the frame encloses (between an aviator's two bridge bars, inside a keyhole bridge): see-through too.
 // They were filled in as solid frame, coloured like the background.
 const gaps = [];
@@ -849,7 +851,7 @@ if (!metal && !browline) {
   // read as a grey mottle (G20 measured L* 55 on the head shot, a mid-grey, for a black frame).
   const mid = [0, 1, 2].map((k) => lin(median(own.map((i) => tex[i * 4 + k]))));
   const midLum = 0.2126 * mid[0] + 0.7152 * mid[1] + 0.0722 * mid[2], chroma = (Math.max(...mid) - Math.min(...mid)) / Math.max(...mid, 1e-6);
-  if (white || spread < 0.06 || (midLum < 0.08 && chroma < 0.2)) flatColour = mid;
+  if (!faceted && (white || spread < 0.06 || (midLum < 0.08 && chroma < 0.2))) flatColour = mid;
   // …all but its small parts. A gold inlay, a metal logo, rivets are the product's own, and in one colour the front
   // lost them (G03's gold bars, G18's T, G14's arrows, G13's rivets, G22's gold hinges: Dec 2026). They are told
   // from the studio's reflections, which are white, lie along the rounded edges as thin lines, or spread wide. A
@@ -1116,10 +1118,11 @@ if (side) {
   // A side photo of the whole frame (PRIMZEE's cut-outs): the front seen edge-on stands at the hinge end, 35–50 mm
   // tall against an arm's 3–11, its end piece tapering into the arm. When the tallest column in the first 40% is over
   // 2.5× the typical height, the front is there: the arm starts after the last column over 1.5× that goes on from it, with
-  // no break of 5 mm (the far arm's tip under this one, further on, is as tall). An arm on its own is left alone.
+  // no break of 5 mm (the far arm's tip under this one, further on, is as tall). An arm on its own is left alone:
+  // its hinge can be as much taller than its wire, but never 15 mm (G07's is 12, G37's 9).
   const tall = ([, t, b]) => b - t, typical = median(run.map(tall));
   const tallest = run.slice(0, 0.4 * run.length).reduce((k, c, i) => (tall(c) > tall(run[k]) ? i : k), 0);
-  const wholeFrame = tall(run[tallest]) > 2.5 * typical;
+  const wholeFrame = tall(run[tallest]) > 2.5 * typical && (tall(run[tallest]) * templeMm) / run.length > 15;
   let end = tallest;
   run.forEach((c, i) => { if (i > end && i - end < run.length / 30 && tall(c) > 1.5 * typical) end = i; });
   if (wholeFrame) run.splice(0, end + 1);
