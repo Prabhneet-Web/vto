@@ -77,7 +77,7 @@ for (const row of rows) {
       size: { lens, bridge, temple, total: Math.round(front || lens * 2 + bridge + 10), ...(/assumed/i.test(col(row, 'note')) && { assumed: true }) },
       lenses: log.match(/lenses: (\w+)/) ? [log.match(/lenses: (\w+)/)[1]] : ['clear', 'grey', 'brown', 'mirror'], fit: { offsetCm: [0, 0, 0], tiltDeg: 6 },
     } });
-    console.log(`✓ ${sku}: ${glb} (${log.match(/read: .*/)?.[0] ?? ''})`);
+    console.log(`✓ ${sku}: ${glb} (${log.match(/read: .*/)?.[0] ?? ''})${log.match(/^mark: .*/m)?.[0].replace(/^/, '\n  ') ?? ''}`);
   } catch (e) {
     failed.push({ sku, reason: String(e.stderr || e.message).trim().split('\n').pop() });
   }

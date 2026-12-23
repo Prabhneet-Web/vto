@@ -11,7 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { Document, NodeIO } from '@gltf-transform/core';
-import { KHRMaterialsClearcoat } from '@gltf-transform/extensions';
+import { KHRMaterialsClearcoat, KHRMaterialsUnlit } from '@gltf-transform/extensions';
 import { chromium } from '@playwright/test';
 import * as THREE from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -31,11 +31,11 @@ const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
 // 1. Pixels: the browser decodes any image format.
 const browser = await chromium.launch({ channel: 'chrome' });
 const page = await browser.newPage();
-const decode = (file) => page.evaluate(async (src) => {
+const decode = (file, wide = 1600, most = 2.5) => page.evaluate(async ([src, wide, most]) => {
   const img = new Image();
   img.src = src;
   await img.decode();
-  const k = Math.min(2.5, 1600 / img.naturalWidth); // small web images are enlarged (smoothly): outlines are traced per pixel
+  const k = Math.min(most, wide / img.naturalWidth); // small web images are enlarged (smoothly): outlines are traced per pixel
   const c = Object.assign(document.createElement('canvas'), { width: Math.round(img.naturalWidth * k), height: Math.round(img.naturalHeight * k) });
   const ctx = c.getContext('2d');
   ctx.drawImage(img, 0, 0, c.width, c.height);
@@ -52,9 +52,10 @@ const decode = (file) => page.evaluate(async (src) => {
   for (let i = 0; i < d.length; i += 0x8000) s += String.fromCharCode(...d.subarray(i, i + 0x8000));
   for (let i = 0; i < a.length; i += 0x8000) sa += String.fromCharCode(...a.subarray(i, i + 0x8000));
   return { w: c.width, h: c.height, b64: btoa(s), alpha: btoa(sa) };
-}, `data:image/${file.toLowerCase().endsWith('.png') ? 'png' : 'jpeg'};base64,${readFileSync(file).toString('base64')}`);
+}, [`data:image/${file.toLowerCase().endsWith('.png') ? 'png' : 'jpeg'};base64,${readFileSync(file).toString('base64')}`, wide, most]);
 const { w, h, b64, alpha } = await decode(photo);
 const side = sidePhoto && (await decode(sidePhoto)); // one arm seen from the outside, hinge on the left
+const full = await decode(photo, 4000, 1); // …and the front at the photo's own size, for the fine print on a lens (5b)
 await browser.close();
 const rgba = Buffer.from(b64, 'base64');
 // A cut-out (a PNG with transparency) says itself what is frame: its clear lenses come part-transparent, and shown on
@@ -69,28 +70,28 @@ for (let x = 0; x < w; x++) border.push(x, (h - 1) * w + x);
 for (let y = 0; y < h; y++) border.push(y * w, y * w + w - 1);
 const bg = [0, 1, 2].map((k) => median(border.map((i) => rgba[i * 4 + k])));
 let fg = Uint8Array.from({ length: w * h }, (_, i) => (solidPx(i) && Math.hypot(rgba[i * 4] - bg[0], rgba[i * 4 + 1] - bg[1], rgba[i * 4 + 2] - bg[2]) > 40 ? 1 : 0));
-const erode = (mask, r) => {
-  for (let k = 0; k < r; k++) mask = Uint8Array.from(mask, (v, i) => (v && mask[i - 1] && mask[i + 1] && mask[i - w] && mask[i + w] ? 1 : 0));
+const erode = (mask, r, W = w) => {
+  for (let k = 0; k < r; k++) mask = Uint8Array.from(mask, (v, i) => (v && mask[i - 1] && mask[i + 1] && mask[i - W] && mask[i + W] ? 1 : 0));
   return mask;
 };
-const dilate = (mask, r) => {
-  for (let k = 0; k < r; k++) mask = Uint8Array.from(mask, (v, i) => (v || mask[i - 1] || mask[i + 1] || mask[i - w] || mask[i + w] ? 1 : 0));
+const dilate = (mask, r, W = w) => {
+  for (let k = 0; k < r; k++) mask = Uint8Array.from(mask, (v, i) => (v || mask[i - 1] || mask[i + 1] || mask[i - W] || mask[i + W] ? 1 : 0));
   return mask;
 };
-const components = (want, mask = fg) => {
-  const label = new Int32Array(w * h).fill(-1), sizes = [];
-  for (let s = 0; s < w * h; s++) {
+const components = (want, mask = fg, W = w, H = mask.length / W) => {
+  const label = new Int32Array(W * H).fill(-1), sizes = [];
+  for (let s = 0; s < W * H; s++) {
     if (mask[s] !== want || label[s] >= 0) continue;
     const id = sizes.length, stack = [s];
     label[s] = id;
     let n = 0;
     while (stack.length) {
-      const i = stack.pop(), x = i % w, y = (i / w) | 0;
+      const i = stack.pop(), x = i % W, y = (i / W) | 0;
       n++;
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const [nx, ny] = [x + dx, y + dy];
-        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
-        const j = ny * w + nx;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const j = ny * W + nx;
         if (mask[j] === want && label[j] < 0) (label[j] = id), stack.push(j);
       }
     }
@@ -564,6 +565,61 @@ console.log(`read: openings ${mm(holes[0].maxX - holes[0].minX + 1)} / ${mm(hole
   }
 }
 
+// 5b. The mark printed on a sunglass lens: a maker's name in thin pale strokes near the rim (G10's Ray-Ban, G18's TOM
+// FORD). The lens is drawn as its colour alone, which lost it (the client, Dec 2026). What stands out from the lens
+// within 1.2 mm across is ink; not what runs in from the rim (an arm's wire, a pad's mount, the rim's own light), nor
+// what the other lens has in the same place (arms and pads come in pairs). A name: 3 to 20 mm wide, under 8 mm tall,
+// three strokes or more side by side (a streak of light is one).
+// ponytail: one mark, pale on a darker lens, in one colour, on one lens. A dark print, a single-stroke sign, a print on
+// clear lenses (as often the demo lens's own, which nobody wears) or one on both lenses wants a maker GLB.
+let mark; // { x, y, wide, tall: metres from the origin, its middle and size; image }
+if (lensTint) {
+  const luma = Float32Array.from({ length: w * h }, (_, i) => 0.3 * rgba[i * 4] + 0.59 * rgba[i * 4 + 1] + 0.11 * rgba[i * 4 + 2]);
+  // The lens without its thin bright strokes: the darkest within 0.6 mm, then the brightest of those (a grey opening).
+  const within = (src, step, pick) => src.map((v, i) => { for (let k = -Math.round(0.6 * pxPerMm); k <= 0.6 * pxPerMm; k++) v = pick(v, src[i + k * step] ?? v); return v; });
+  const even = within(within(within(within(luma, 1, Math.min), w, Math.min), 1, Math.max), w, Math.max);
+  const lens = Uint8Array.from(bgLabel, (l) => (l === holes[0].id || l === holes[1].id ? 1 : 0)), clear = erode(lens, Math.round(0.4 * pxPerMm));
+  const strokes = lens.map((v, i) => (v && luma[i] - even[i] > 40 ? 1 : 0)); // of 255: G18's grey letters stand 110 out, a lens's own noise under 10
+  const piece = components(1, strokes).label, fromRim = new Set(piece.filter((_, i) => strokes[i] && !clear[i]));
+  const ink = strokes.map((v, i) => (v && !fromRim.has(piece[i]) ? 1 : 0));
+  const { label, sizes } = components(1, dilate(ink, Math.round(0.9 * pxPerMm))); // letters up to 1.8 mm apart are one name
+  const names = sizes.map(() => ({ x0: w, x1: 0, y0: h, y1: 0, n: 0 }));
+  for (let i = 0; i < w * h; i++) if (ink[i]) { const q = names[label[i]]; [q.x0, q.x1, q.y0, q.y1, q.n] = [Math.min(q.x0, i % w), Math.max(q.x1, i % w), Math.min(q.y0, (i / w) | 0), Math.max(q.y1, (i / w) | 0), q.n + 1]; }
+  const best = names.filter(({ x0, x1, y0, y1, n }) => {
+    if (x1 - x0 < 3 * pxPerMm || x1 - x0 > 20 * pxPerMm || y1 - y0 > 8 * pxPerMm) return false;
+    let [across, twin] = [0, 0];
+    for (let y = y0; y <= y1; y++) {
+      let row = 0;
+      for (let x = x0; x <= x1; x++) row += ink[y * w + x] && !ink[y * w + x - 1] ? 1 : 0;
+      across = Math.max(across, row);
+      for (let x = Math.round(2 * cx - x1); x <= 2 * cx - x0; x++) twin += strokes[y * w + x];
+    }
+    return across >= 3 && twin < 0.3 * n;
+  }).sort((a, b) => b.n - a.n)[0];
+  if (best) {
+    // Its picture, from the photo's own pixels: one colour, as see-through as each pixel lies between the lens's colour
+    // and the ink's. A clear border of 0.8 mm: drawn small, a stroke at its edge would smear along it.
+    const pad = Math.round(0.8 * pxPerMm), at = full.w / w, px = Buffer.from(full.b64, 'base64');
+    const [x0, y0, W, H] = [best.x0 - pad, best.y0 - pad, best.x1 - best.x0 + 1 + 2 * pad, best.y1 - best.y0 + 1 + 2 * pad];
+    const own = dilate(ink.map((v, i) => (v && names[label[i]] === best ? 1 : 0)), Math.round(0.4 * pxPerMm)); // the name and its soft edges
+    const [tw, th] = [Math.round(W * at), Math.round(H * at)];
+    const pixel = (u, v) => { const j = Math.min(full.h - 1, Math.floor((y0 + v * H) * at)) * full.w + Math.min(full.w - 1, Math.floor((x0 + u * W) * at)); return [px[j * 4], px[j * 4 + 1], px[j * 4 + 2]]; };
+    const isOwn = (u, v) => own[Math.floor(y0 + v * H) * w + Math.floor(x0 + u * W)];
+    const [on, off] = [[], []];
+    for (let y = 0.5; y < th; y++) for (let x = 0.5; x < tw; x++) (isOwn(x / tw, y / th) ? on : off).push(pixel(x / tw, y / th));
+    const glass = [0, 1, 2].map((k) => median(off.map((p) => p[k])));
+    const pale = on.sort((a, b) => b[0] + b[1] + b[2] - a[0] - a[1] - a[2]).slice(0, Math.ceil(on.length / 10)); // the strokes' middles
+    const colour = [0, 1, 2].map((k) => median(pale.map((p) => p[k])));
+    const d = colour.map((v, k) => v - glass[k]), dd = d.reduce((a, v) => a + v * v, 0);
+    const image = png(tw, th, 4, (u, v) => {
+      const a = isOwn(u, v) ? pixel(u, v).reduce((sum, p, k) => sum + (p - glass[k]) * d[k], 0) / dd : 0;
+      return [...colour, Math.round(255 * Math.min(1, Math.max(0, (a - 0.08) / 0.87)))]; // the lens's noise is not ink
+    });
+    mark = { x: (x0 + W / 2 - cx) * s, y: (cy - y0 - H / 2) * s, wide: W * s, tall: H * s, image };
+    console.log(`mark: ${mm(best.x1 - best.x0 + 1)} × ${mm(best.y1 - best.y0 + 1)} mm printed on the lens at the picture's ${mark.x < 0 ? 'left' : 'right'}, colour (${colour}): kept (the shop must have the right to show it)`);
+  }
+}
+
 // 6. The front: extruded silhouette with the openings and rounded edges, curved back around the face like a real
 // front (face-form.mjs: the photo can't show the curve, so every frame gets the usual 5°).
 const depth = metal ? 0.0016 : 0.0045;
@@ -669,7 +725,8 @@ for (let i = 0; i < w * h; i++) {
 // A plain-coloured acetate front (black, navy, neon) keeps no photo: what its texels still held was the studio's
 // leftover streaks, which read as dirt once the shading came from the rounded profile instead. Patterned fronts
 // (tortoiseshell) keep theirs. Plain: the corrected texels' 10th–90th percentile of brightness spans under 0.06.
-let flatColour = null, accents = 0, keptMm2 = 0;
+let flatColour = null, accents = 0, keptMm2 = 0, crossing = null;
+const texel = (c) => c.map((v) => Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055))); // sRGB as a texture is read: it draws as the one colour did
 if (!metal && !browline) {
   const own = [];
   for (let i = 0; i < w * h; i += 5) if (solid[i]) own.push(i);
@@ -718,8 +775,18 @@ if (!metal && !browline) {
     const whole = dilate(seed, reach).map((v, i) => (seed[i] || (v && stands[i] && (deep[i] || coloured(px(i)))) ? 1 : 0));
     const keep = erode(dilate(whole, gap + 2), gap);
     if (accents) keptMm2 = keep.reduce((n, v) => n + v, 0) * s * s * 1e6;
-    const flat = flatColour.map((v) => Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055))); // sRGB as a texture is read: it draws as the one colour did
+    const flat = texel(flatColour);
     if (accents) for (let i = 0; i < w * h; i++) for (let k = 0; k < 3; k++) tex[i * 4 + k] = keep[i] ? rgba[i * 4 + k] : flat[k]; // past the outline too: a pale texel there bled onto the rim when drawn small
+    // A part that runs off the front's end (G14's arrow, G18's T, G03's bar) goes on along the arm: its rows there.
+    if (accents) {
+      const rows = [];
+      for (let y = minY; y <= maxY; y++) for (const step of [1, -1]) {
+        let x = step > 0 ? minX : maxX;
+        while (x > minX - 1 && x < maxX + 1 && !fg[y * w + x]) x += step;
+        if (Math.min(x - minX, maxX - x) * s < 0.001 && whole[y * w + x + step * Math.round(0.0005 / s)]) rows.push(y);
+      }
+      if (rows.length) crossing = { y: median(rows), tall: (Math.max(...rows) - Math.min(...rows) + 1) * s };
+    }
   }
   console.log(`acetate: brightness spread ${spread.toFixed(3)}, middle ${midLum.toFixed(3)} chroma ${chroma.toFixed(2)} → ${flatColour ? `one colour${accents ? ` and ${accents} small parts from the photo (${keptMm2.toFixed(1)} mm²)` : ''}` : 'the photo'}`);
 }
@@ -889,6 +956,15 @@ openings.forEach((o, i) => {
   g.computeVertexNormals();
   scene.addChild(node(i === 1 ? 'lens_L' : 'lens_R', [c.x, c.y, formZ(k, c.x)], mesh('lens', lensColours(wrap(g, k, c.x)), lensMat))); // image right = wearer's left (+X)
 });
+// The mark lies on its lens, the photo's own way round (picture right = wearer's left); the try-on lays it on the other
+// lens, turned round, where it shows the wearer as in a mirror (src/scene.ts). Unlit: its light is the room's, set there.
+if (mark) {
+  const g = new THREE.PlaneGeometry(mark.wide, mark.tall).translate(mark.x, mark.y, 0), uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i)); // glTF: v runs down
+  const ink = doc.createMaterial('mark').setAlphaMode('BLEND').setBaseColorTexture(doc.createTexture('mark').setImage(mark.image).setMimeType('image/png'))
+    .setExtension('KHR_materials_unlit', doc.createExtension(KHRMaterialsUnlit).createUnlit());
+  scene.addChild(node('mark', [0, 0, 0]).addChild(node('print', [0, 0, 0], mesh('mark', wrap(g, k), ink)))); // (its own parent, at the front's middle: optimize.sh moves a mesh's node)
+}
 // Hinges where the front is widest, in its upper part; arms splay out 8° to clear the head.
 const armLen = (templeMm / 1000) * 0.72, armW = metal ? 0.0012 : 0.0032, armH = metal ? 0.0016 : 0.0045;
 const widest = [];
@@ -899,11 +975,11 @@ const [holeTop, holeH] = [Math.min(holes[0].minY, holes[1].minY), Math.max(holes
 const stub = widest.filter((y) => y < holeTop + 0.4 * holeH);
 const hingeRow = stub.length ? median(stub) : holeTop + 0.28 * holeH;
 const hingeY = toM([0, hingeRow]).y;
-const hingeX = half + toM([minX + (maxX - minX) / 2, 0]).x - 0.003; // just inside the front's end
+const hingeX = half + toM([minX + (maxX - minX) / 2, 0]).x - (metal || !side ? 0.003 : 0.0021); // just inside the front's end; an acetate arm's outer side level with it (3.5 mm thick)
 let arm = metal
   ? new THREE.CylinderGeometry(armW / 2, armW / 2, armLen, 10).rotateX(Math.PI / 2).translate(0, 0, -armLen / 2 - 0.002)
   : new THREE.BoxGeometry(armW, armH, armLen).translate(0, 0, -armLen / 2 - 0.002);
-let [earY, earZ, sideMat] = [-0.002, -armLen, armMat];
+let [earY, earZ, sideMat, armR] = [-0.002, -armLen, armMat, null]; // armR: the wearer's right arm where the two differ
 // The arm from its side photo, when there is one: its real outline (taper, bend, tip) and its colours (hinge, metal
 // core, tortoiseshell tip), at the printed arm length. Per column, the arm's top and bottom edge (an arm never folds
 // back on itself along its length), so prongs and gaps in a hinge just fill in.
@@ -914,7 +990,9 @@ if (side) {
   for (let y = 0; y < sh; y++) ring.push(y * sw, y * sw + sw - 1);
   const sbg = [0, 1, 2].map((k) => median(ring.map((i) => px[i * 4 + k])));
   const sideSolid = opaque(side.alpha);
-  const on = (x, y) => sideSolid(y * sw + x) && Math.hypot(px[(y * sw + x) * 4] - sbg[0], px[(y * sw + x) * 4 + 1] - sbg[1], px[(y * sw + x) * 4 + 2] - sbg[2]) > 40;
+  const ink = Uint8Array.from({ length: sw * sh }, (_, i) => (sideSolid(i) && Math.hypot(px[i * 4] - sbg[0], px[i * 4 + 1] - sbg[1], px[i * 4 + 2] - sbg[2]) > 40 ? 1 : 0));
+  const behind = components(0, ink, sw).label, open = new Set(ring.map((i) => behind[i])); // what is pale inside the arm (a lit plate) is arm
+  const on = (x, y) => ink[y * sw + x] || !open.has(behind[y * sw + x]);
   const cols = [];
   for (let x = 0; x < sw; x++) {
     let [t, b] = [-1, -1];
@@ -925,58 +1003,192 @@ if (side) {
   let [best, from] = [[0, 0], 0];
   for (let k = 1; k <= cols.length; k++) if (k === cols.length || cols[k][0] !== cols[k - 1][0] + 1) ([best, from] = [k - from > best[1] - best[0] ? [from, k] : best, k]);
   const run = cols.slice(...best);
+  // Its underside is the first piece's, where a column shows background below it, then more: the front's shadow and
+  // mirror image on the floor (counted in, G18's arm started 2 cm behind the hinge), or the far arm.
+  const own = ([x, t, b]) => {
+    for (let y = t, off = 0; y < b; y++) if ((off = on(x, y) ? 0 : off + 1) > run.length / 150) return y - off; // 1 mm
+    return b;
+  };
+  const more = new Set(run.filter((c) => own(c) < c[2]).map(([x]) => x));
+  for (const c of run) c[2] = own(c);
   // A side photo of the whole frame (PRIMZEE's cut-outs): the front seen edge-on stands at the hinge end, 35–50 mm
-  // tall against an arm's 3–11, its end piece tapering into the arm. When a column in the first 40% is over 2.5× the
-  // typical height, the front is there: the arm starts after the last column over 1.5×. An arm on its own is left alone.
-  const typical = median(run.map(([, t, b]) => b - t));
-  const over = (k) => run.findLastIndex(([, t, b], i) => i < run.length * 0.4 && b - t > k * typical);
-  if (over(2.5) >= 0) run.splice(0, over(1.5) + 1);
+  // tall against an arm's 3–11, its end piece tapering into the arm. When the tallest column in the first 40% is over
+  // 2.5× the typical height, the front is there: the arm starts after the last column over 1.5× that goes on from it, with
+  // no break of 5 mm (the far arm's tip under this one, further on, is as tall). An arm on its own is left alone.
+  const tall = ([, t, b]) => b - t, typical = median(run.map(tall));
+  const tallest = run.slice(0, 0.4 * run.length).reduce((k, c, i) => (tall(c) > tall(run[k]) ? i : k), 0);
+  const wholeFrame = tall(run[tallest]) > 2.5 * typical;
+  let end = tallest;
+  run.forEach((c, i) => { if (i > end && i - end < run.length / 30 && tall(c) > 1.5 * typical) end = i; });
+  if (wholeFrame) run.splice(0, end + 1);
+  const metresPerPx = () => templeMm / 1000 / (run.at(-1)[0] - run[0][0]); // the arm's length is its printed length
+  let m = metresPerPx();
+  // The far arm can show in such a photo too, above this one and below it, joined to it (G14: its tip hung from the arm
+  // as a leg, its top stood above the hinge as a post). Where the two touch, this one's underside is the line across. Its
+  // top edge runs straight from the hinge to the bend, as temples do: no higher than the line of its clear stretch,
+  // 20–60% along.
+  {
+    const n = run.length, straight = Math.floor(0.6 * n); // columns up to the bend, about
+    if (run.some(([x], i) => i < straight && more.has(x))) {
+      for (let k = straight; k > 0; k--) {
+        if ((run[k - 1][2] - run[k][2]) * m < 0.001) continue;
+        let j = k - 1;
+        while (j > 0 && (run[j][2] - run[k][2]) * m > 0.0002) j--;
+        for (let i = j + 1; i < k; i++) run[i][2] = Math.round(run[j][2] + ((run[k][2] - run[j][2]) * (i - j)) / (k - j));
+      }
+      const clear = run.slice(n / 5, straight), half = clear.length >> 1;
+      const slope = median(clear.slice(0, half).map(([x, t], i) => (clear[i + half][1] - t) / (clear[i + half][0] - x)));
+      const base = median(clear.map(([x, t]) => t - slope * x));
+      for (const c of run.slice(0, straight)) c[1] = Math.max(c[1], Math.round(base + slope * c[0] - 0.0002 / m));
+      // Evened out over 3 mm each way: a step left where the two arms met caught the light as a facet.
+      for (const e of [1, 2]) {
+        const was = run.map((c) => c[e]), r = Math.round(0.003 / m);
+        for (let i = 0; i < straight; i++) { const near = was.slice(Math.max(0, i - r), i + r + 1); run[i][e] = Math.round(near.reduce((a, v) => a + v, 0) / near.length); }
+      }
+    }
+  }
+  // An acetate front's end piece stands between its rim and the arm, a little taller than the arm: kept as the arm's
+  // first columns it was a post above the front, then a step (G01, G04, G13, G14: QA, Dec 2026). The arm starts after the
+  // last column of its first 12 mm that is over 1.08× the arm just past them.
+  // ponytail: a hinge that is itself that much taller than its arm goes too (G27's gold one: it keeps its v4).
+  if (wholeFrame && !metal) {
+    const past = median(run.filter((_, i) => i * m >= 0.012 && i * m < 0.02).map(tall));
+    run.splice(0, run.findLastIndex((c, i) => i * m < 0.012 && tall(c) > 1.08 * past) + 1);
+    m = metresPerPx();
+  }
   const [ax0, ax1] = [run[0][0], run.at(-1)[0]];
-  const m = templeMm / 1000 / (ax1 - ax0); // metres per pixel: the arm's length is its printed length
-  const hy = (run[0][1] + run[0][2]) / 2; // the hinge end's middle sits at the hinge
-  // The hinge end stays within the front's end piece: a cut-out's end-on front leaves its tapering end piece in the
-  // arm's first columns, taller than the rim, drawn as a black post above it (G01, G04, G13, G14: QA, Dec 2026).
-  // Over the first 12 mm, the arm's top and bottom edges are held to the front's top and bottom at the hinge (1.5 mm
-  // least), and never tighter than the arm just past them: a rounded end piece's tip is narrower than the arm, and held
-  // to it the arm had a thin neck, then a step (review, Dec 2026).
-  const ref = run.find(([x]) => (x - ax0) * m >= 0.012) ?? run.at(-1);
-  let [rise, drop] = [(hingeRow - Math.min(...widest)) * s, (Math.max(...widest) - hingeRow) * s].map((v) => Math.max(v, 0.0015) / m);
-  [rise, drop] = [Math.max(rise, hy - ref[1]), Math.max(drop, ref[2] - hy)];
-  for (const c of run) if ((c[0] - ax0) * m < 0.012) (c[1] = Math.max(c[1], hy - rise)), (c[2] = Math.min(c[2], hy + drop));
-  const P = ([x, y]) => [(x - ax0) * m, (hy - y) * m];
-  const outline = simplify([...run.map(([x, t]) => [x, t]), ...[...run].reverse().map(([x, , b]) => [x, b])], 0.6).map(P);
+  const edges = new Map(run.map(([x, t, b]) => [x, [t, b]]));
+  // The hinge end's middle sits at the hinge, and all of it behind the front's end: two photos seldom agree on a size to
+  // a millimetre, and an arm taller than the end piece stood above it as a post. Up to 30% less tall, then moved.
+  let hy = (run[0][1] + run[0][2]) / 2, mv = m; // mv: metres per pixel up and down
+  const inEnd = Math.round(hingeRow) * w + Math.round(maxX - 0.002 / s);
+  if (!metal && fg[inEnd]) {
+    let [rise, drop] = [0, 0];
+    while (fg[inEnd - (rise + 1) * w]) rise++;
+    while (fg[inEnd + (drop + 1) * w]) drop++;
+    [rise, drop] = [rise * s, drop * s];
+    mv = m * Math.min(1, Math.max(0.7, (rise + drop) / (tall(run[0]) * m)));
+    const half = (tall(run[0]) * mv) / 2, [low, high] = [half - drop, rise - half]; // how far up it may move: from, to
+    hy += (low <= high ? Math.min(high, Math.max(low, 0)) : (low + high) / 2) / mv;
+    console.log(`arm: ${(2000 * half).toFixed(1)} mm tall at the hinge (${(tall(run[0]) * m * 1000).toFixed(1)} in its photo) behind the front's end, ${((rise + drop) * 1000).toFixed(1)}`);
+  }
+  if (metal) { // a wire front's hinge is part of its arm, held over 12 mm to the front's top and bottom there (1.5 mm least), never tighter than the arm just past them
+    const past = run.find(([x]) => (x - ax0) * m >= 0.012) ?? run.at(-1);
+    let [rise, drop] = [(hingeRow - Math.min(...widest)) * s, (Math.max(...widest) - hingeRow) * s].map((v) => Math.max(v, 0.0015) / m);
+    [rise, drop] = [Math.max(rise, hy - past[1]), Math.max(drop, past[2] - hy)];
+    for (const c of run) if ((c[0] - ax0) * m < 0.012) (c[1] = Math.max(c[1], hy - rise)), (c[2] = Math.min(c[2], hy + drop));
+  }
+  const P = ([x, y]) => [(x - ax0) * m, (hy - y) * mv];
+  // An acetate arm runs on to the middle of the front's thickness (metal hinges stand between a wire front and its arms):
+  // it stopped 4 mm short, a pale steel pin in the gap; further in, its corner came out through the front's rounded face.
+  const joined = metal ? 0 : depth + 0.002, first = [ax0 - joined / m, run[0][1], run[0][2]];
+  const edge = [...(joined ? [first] : []), ...run];
+  const outline = simplify([...edge.map(([x, t]) => [x, t]), ...[...edge].reverse().map(([x, , b]) => [x, b])], metal ? 0.6 : 1.5).map(P); // an acetate arm's edge is moulded smooth: a pixel's steps caught the light
   const thick = metal ? 0.0018 : 0.0035; // across the arm, which a side photo can't show
   // Rounded like a real temple, not a slab with square edges: its edges round off over most of its thickness (up to a
-  // third of its thinnest height), 4 steps shaded smoothly, so light rolls over them.
-  const minH = Math.min(...run.map(([, t, b]) => (b - t) * m));
+  // third of its thinnest height), 4 steps shaded smoothly, so light rolls over them. (Not at an acetate tip's own round
+  // end, the last tenth: its last column, a pixel tall, left the whole arm a slab.)
+  const minH = Math.min(...run.slice(0, metal ? run.length : 0.9 * run.length).map(([, t, b]) => (b - t) * mv));
   const bev = Math.min(thick * 0.42, minH * 0.33);
   const core = thick - 2 * bev; // the flat-sided middle of its thickness
   let g = new THREE.ExtrudeGeometry(new THREE.Shape(outline.map(([a, b]) => new THREE.Vector2(a, b))), { depth: core, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelOffset: -bev, bevelSegments: 4, curveSegments: 1 });
   g = g.index ? g.toNonIndexed() : g;
+  // A plain dark arm keeps no photo, as a plain front keeps none: the studio's reflections rode along it as pale streaks
+  // and grey patches. It takes the front's one colour; its shine is the try-on's own. All but its real parts, told from
+  // the reflections as on the front: coloured (G03's gold inlay, G22's hinge), or pale and standing in the arm's middle
+  // before the bend (G14's arrow, G20's plate, G21's hinge), where the reflections, white, run along its top and bottom
+  // edges; half a millimetre or more both ways (not the thin lit edge of the hinge's seam).
+  // ponytail: dark arms only (a neon arm's reflections are as pale as its colour); a colourless part lying along an edge
+  // or behind the bend is lost.
+  const rgbOf = (i) => [0, 1, 2].map((k) => lin(px[i * 4 + k])), chromaOf = (c) => Math.max(...c) - Math.min(...c);
+  const inside = run.flatMap(([x, t, b]) => [0.3, 0.5, 0.7].map((f) => rgbOf(Math.round(t + f * (b - t)) * sw + x)));
+  const typicalOwn = [0, 1, 2].map((k) => median(inside.map((c) => c[k])));
+  const dark = flatColour ?? (browline ? typicalOwn : null); // a browline's brow keeps its photo: its arm's own colour then
+  const plain = dark && Math.max(...dark, ...typicalOwn) < 0.08 && chromaOf(typicalOwn) < 0.03;
+  let parts = [];
+  if (plain) {
+    const closed = Math.max(1, Math.round(0.00035 / m)), close = (mask) => erode(dilate(mask, closed, sw), closed, sw); // a part's own dark slots
+    const [coloured, pale, middle] = [0, 1, 2].map(() => new Uint8Array(sw * sh));
+    for (const [x, t, b] of run) for (let y = t; y <= b; y++) if (on(x, y)) {
+      const i = y * sw + x, c = rgbOf(i);
+      if (chromaOf(c) > 0.12) coloured[i] = 1;
+      else if (Math.max(...c) > 0.15) pale[i] = 1;
+    }
+    const lit = close(pale);
+    for (const [x, t, b] of run) for (let y = t, from = t; x < ax0 + 0.6 * (ax1 - ax0) && y <= b + 1; y++) { // each column's stretches of it
+      if (y <= b && lit[y * sw + x]) continue;
+      const within = Math.min(y, t + 0.8 * (b - t)) - Math.max(from, t + 0.27 * (b - t));
+      if (within > 0.4 * (y - from)) for (let k = from; k < y; k++) middle[k * sw + x] = 1;
+      from = y + 1;
+    }
+    const stands = close(coloured.map((v, i) => v | middle[i]));
+    const { label, sizes } = components(1, stands, sw);
+    parts = sizes.map((n, id) => ({ id, n, x0: sw, x1: 0, y0: sh, y1: 0 }));
+    for (let i = 0; i < sw * sh; i++) {
+      const q = parts[label[i]];
+      if (q) [q.x0, q.x1, q.y0, q.y1] = [Math.min(q.x0, i % sw), Math.max(q.x1, i % sw), Math.min(q.y0, (i / sw) | 0), Math.max(q.y1, (i / sw) | 0)];
+    }
+    parts = parts.filter((q) => Math.min(q.x1 - q.x0, q.y1 - q.y0) * m > 0.0005);
+    const flat = texel(dark), photo = Buffer.from(px);
+    for (let i = 0; i < sw * sh; i++) for (let k = 0; k < 3; k++) px[i * 4 + k] = flat[k];
+    for (const q of parts) {
+      const tallQ = q.y1 - q.y0 + 1, atStart = (q.x0 - ax0) * m < 0.0015, hinge = atStart && tallQ > 0.5 * tall(run[0]);
+      // At the arm's start and over half as tall, it is the hinge itself (G21, G30): its columns are the photo, dark slots and all.
+      const whole = Uint8Array.from(label, (l) => (l === q.id ? 1 : 0));
+      if (hinge) for (let x = q.x0; x <= q.x1; x++) for (let y = edges.get(x)[0]; y <= edges.get(x)[1]; y++) whole[y * sw + x] = 1;
+      const kept = dilate(whole, 2, sw); // and its soft edge
+      // A bar that starts at the hinge is the front's (above) going on: at its height and as tall as it is there, and
+      // unbroken from the arm's very start, over the hinge's dark seam.
+      const scale = (tallQ * mv) / (crossing?.tall ?? Infinity);
+      const bar = atStart && !hinge && scale > 0.5 && scale < 2;
+      const [from, to] = bar ? [(q.y0 + q.y1) / 2, hy - ((hingeRow - crossing.y) * s) / mv] : [0, 0];
+      if (bar) console.log(`arm: the front's bar goes on along it (${((to - from) * m * 1000).toFixed(1)} mm down, ${(1 / scale).toFixed(2)}× as tall as in the side photo)`);
+      for (let y = Math.max(0, bar ? Math.floor(to + (q.y0 - from) / scale) - 3 : 0); y < (bar ? to + (q.y1 - from) / scale + 3 : sh); y++) {
+        const row = (bar ? Math.round(from + (y - to) * scale) : y) * sw;
+        let past = 0; // the first column past the seam
+        if (bar) for (let x = ax0; (x - ax0) * m < 0.0035; x++) if (!coloured[row + x] && !pale[row + x]) past = x + Math.round(0.0004 / m);
+        if (!kept[row + past]) past = 0;
+        for (let x = bar ? ax0 : Math.max(0, q.x0 - 2); x <= q.x1 + 2; x++) {
+          const i = row + Math.max(x, past);
+          if (kept[i]) for (let k = 0; k < 3; k++) px[(y * sw + x) * 4 + k] = photo[i * 4 + k];
+        }
+      }
+    }
+    console.log(`arm: one colour${parts.length ? ` and ${parts.length} parts from the photo (${parts.map((q) => `${((q.x0 - ax0) * m * 1000).toFixed(1)}–${((q.x1 - ax0) * m * 1000).toFixed(1)} mm`).join(', ')})` : ''}`);
+  }
+  // The side towards the head has no parts, but for an inlay all along the arm (G03: its front photo shows it there).
+  const bare = parts.length && !parts.some((q) => (q.x1 - q.x0) * m > 0.4 * templeMm / 1000);
   const [gp, uvs] = [g.attributes.position, g.attributes.uv];
   // (a few pixels inside the edge: the arm's top and bottom faces would otherwise stretch its highlight line along it)
-  const edges = new Map(run.map(([x, t, b]) => [x, [t, b]]));
-  const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], [uvL, uvR] = [[], []]; // the wearer's left arm's, right's: where the two differ
   for (let i = 0; i < uvs.count; i += 3) {
     // The faces looking sideways (the flat sides and their rounded edges) show the photo; the narrow band along the
-    // top and bottom takes the arm's middle colour: the photo's edge pixel stretched along it showed as grey streaks.
+    // top and bottom takes the arm's middle colour: the photo's edge pixel stretched along it showed as grey streaks
+    // (a plain arm's edge has none).
     a.fromBufferAttribute(gp, i), b.fromBufferAttribute(gp, i + 1), c.fromBufferAttribute(gp, i + 2);
-    const facing = Math.abs(b.clone().sub(a).cross(c.clone().sub(a)).normalize().z) > 0.25;
+    const side = b.clone().sub(a).cross(c.clone().sub(a)).normalize().z, facing = plain || Math.abs(side) > 0.25;
     for (let j = i; j < i + 3; j++) {
-      const x = Math.min(ax1, Math.max(ax0, Math.round(ax0 + gp.getX(j) / m)));
-      const [t, bt] = edges.get(x) ?? [0, sh];
+      const x = Math.min(ax1, Math.max(0, Math.round(ax0 + gp.getX(j) / m)));
+      const [t, bt] = edges.get(Math.max(x, ax0)) ?? [0, sh];
       const inset = Math.min(4, (bt - t) / 4);
-      uvs.setXY(j, x / sw, (facing ? Math.min(bt - inset, Math.max(t + inset, hy - gp.getY(j) / m)) : (t + bt) / 2) / sh);
+      uvs.setXY(j, x / sw, (facing ? Math.min(bt - inset, Math.max(t + inset, hy - gp.getY(j) / mv)) : (t + bt) / 2) / sh);
+      uvL.push(...(side < -0.25 ? [0, 0] : [uvs.getX(j), uvs.getY(j)])); // the photo's corner: the plain colour
+      uvR.push(...(side > 0.25 ? [0, 0] : [uvs.getX(j), uvs.getY(j)]));
     }
   }
+  if (plain && !parts.length) g.deleteAttribute('uv');
   g = toCreasedNormals(g, THREE.MathUtils.degToRad(50));
   arm = g.translate(0, 0, -core / 2).rotateY(Math.PI / 2).translate(0, 0, -0.002); // along the photo → back along -Z
+  if (bare) {
+    armR = arm.clone().setAttribute('uv', new THREE.Float32BufferAttribute(uvR, 2));
+    arm.setAttribute('uv', new THREE.Float32BufferAttribute(uvL, 2));
+  }
   // the ear: where the arm starts to bend down (its top edge leaves the straight line of its first half by 2 mm; that
   // line taken past the hinge end's first 12 mm, which the end piece shapes, not the arm)
   const half = run.filter(([x]) => x >= ax0 + 0.012 / m && x < ax0 + 0.5 * (ax1 - ax0));
   const slope = (half.at(-1)[1] - half[0][1]) / (half.at(-1)[0] - half[0][0] || 1);
   const bend = run.find(([x, t]) => x > ax0 + 0.5 * (ax1 - ax0) && t - (half[0][1] + slope * (x - half[0][0])) > 0.002 / m) ?? run.at(-0.25 * run.length | 0);
-  [earZ, earY] = [-(bend[0] - ax0) * m - 0.002, (hy - bend[2]) * m]; // the arm's underside rests on the ear
+  [earZ, earY] = [-(bend[0] - ax0) * m - 0.002, (hy - bend[2]) * mv]; // the arm's underside rests on the ear
   // the photo's colours, spread past the outline (no white fringe on the bevel)
   let mask = Uint8Array.from({ length: sw * sh }, (_, i) => (on(i % sw, (i / sw) | 0) ? 1 : 0));
   for (let pass = 0; pass < 6; pass++) {
@@ -990,20 +1202,24 @@ if (side) {
     }
     mask = next;
   }
+  // The stretch that reaches into the front shows the arm's first column (in the photo the front stands there).
+  for (let x = Math.max(0, Math.floor(ax0 - joined / m) - 2); x < ax0; x++) for (let y = 0; y < sh; y++) px.copy(px, (y * sw + x) * 4, (y * sw + ax0) * 4, (y * sw + ax0) * 4 + 3);
   const tw2 = Math.min(1024, sw), th2 = Math.round((sh * tw2) / sw);
   const tex2 = png(tw2, th2, 3, (u, v) => {
     const i = (Math.min(sh - 1, Math.round(v * (sh - 1))) * sw + Math.min(sw - 1, Math.round(u * (sw - 1)))) * 4;
     return [px[i], px[i + 1], px[i + 2]];
   });
-  sideMat = doc.createMaterial('arm').setBaseColorTexture(doc.createTexture('side').setImage(tex2).setMimeType('image/png')).setMetallicFactor(0).setRoughnessFactor(0.3)
-    .setExtension('KHR_materials_clearcoat', clearcoat); // the photo already holds the metal's shine
+  sideMat = doc.createMaterial('arm').setMetallicFactor(0).setRoughnessFactor(0.3).setExtension('KHR_materials_clearcoat', clearcoat);
+  if (!metal) sideMat.setExtras({ acetate: true }); // its shine is the try-on's (src/scene.ts)
+  if (plain && !parts.length) sideMat.setBaseColorFactor([...dark, 1]);
+  else sideMat.setBaseColorTexture(doc.createTexture('side').setImage(tex2).setMimeType('image/png')); // the photo already holds the metal's shine
   console.log(`arm: ${templeMm} mm long, ear bend ${((bend[0] - ax0) * m * 1000).toFixed(0)} mm from the hinge`);
 }
-const armMesh = mesh('temple', arm, sideMat);
+const armMesh = mesh('temple', arm, sideMat), armMeshR = armR ? mesh('temple', armR, sideMat) : armMesh;
 const hingeMesh = mesh('hinge', new THREE.CylinderGeometry(0.001, 0.001, armH + 0.001, 12), metal ? armMat : steel); // metal hinges match the frame
 const yaw = (a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a).toArray();
 for (const side of [1, -1]) {
-  const t = node(side > 0 ? 'temple_L' : 'temple_R', [side * hingeX, hingeY, -depth + formZ(k, hingeX)], armMesh).setRotation(yaw(-side * THREE.MathUtils.degToRad(8)));
+  const t = node(side > 0 ? 'temple_L' : 'temple_R', [side * hingeX, hingeY, -depth + formZ(k, hingeX)], side > 0 ? armMesh : armMeshR).setRotation(yaw(-side * THREE.MathUtils.degToRad(8)));
   t.addChild(node(side > 0 ? 'hinge_L' : 'hinge_R', [0, 0, 0], hingeMesh)).addChild(node(side > 0 ? 'ear_L' : 'ear_R', [0, earY, earZ]));
   scene.addChild(t).addChild(node(side > 0 ? 'pad_L' : 'pad_R', [side * (bridgeMm / 2000 - 0.001), -0.003, -depth - 0.001 + formZ(k, bridgeMm / 2000 - 0.001)]));
 }
@@ -1027,6 +1243,6 @@ if (metal || browline) {
 const tmp = `assets-src/${out.replace(/[^a-z0-9]+/gi, '-')}.glb`;
 mkdirSync('assets-src', { recursive: true });
 mkdirSync(dirname(out), { recursive: true });
-await new NodeIO().registerExtensions([KHRMaterialsClearcoat]).write(tmp, doc);
+await new NodeIO().registerExtensions([KHRMaterialsClearcoat, KHRMaterialsUnlit]).write(tmp, doc);
 execFileSync('sh', ['tools/optimize.sh', tmp, out], { stdio: ['ignore', 'ignore', 'inherit'] });
 console.log(out);

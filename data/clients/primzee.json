@@ -29,63 +29,68 @@
     {
       "sku": "natural",
       "name": "Natural",
-      "texture": "/lashes/primzee/natural/v4.webp",
-      "ratio": 0.239,
+      "texture": "/lashes/primzee/natural/v5.webp",
+      "ratio": 0.19,
       "curl": "J",
-      "thumb": "/lashes/primzee/natural/thumb-v2.webp"
+      "thumb": "/lashes/primzee/natural/thumb-v2.webp",
+      "density": 0.45
     },
     {
       "sku": "classic",
       "name": "Classic",
-      "texture": "/lashes/primzee/classic/v2.webp",
-      "ratio": 0.379,
+      "texture": "/lashes/primzee/classic/v3.webp",
+      "ratio": 0.274,
       "curl": "C",
-      "thumb": "/lashes/primzee/classic/thumb-v1.webp"
+      "thumb": "/lashes/primzee/classic/thumb-v1.webp",
+      "density": 0.45
     },
     {
       "sku": "wispy",
       "name": "Wispy",
-      "texture": "/lashes/primzee/wispy/v2.webp",
+      "texture": "/lashes/primzee/wispy/v4.webp",
       "ratio": 0.292,
+      "thumb": "/lashes/primzee/wispy/thumb-v1.webp",
       "curl": "C",
-      "thumb": "/lashes/primzee/wispy/thumb-v1.webp"
+      "density": 0.3
     },
     {
       "sku": "doll-eye",
       "name": "Doll Eye",
-      "texture": "/lashes/primzee/doll-eye/v2.webp",
-      "ratio": 0.432,
+      "texture": "/lashes/primzee/doll-eye/v3.webp",
+      "ratio": 0.379,
       "curl": "D",
       "thumb": "/lashes/primzee/doll-eye/thumb-v1.webp"
     },
     {
       "sku": "cat-eye",
       "name": "Cat Eye",
-      "texture": "/lashes/primzee/cat-eye/v2.webp",
-      "ratio": 0.332,
+      "texture": "/lashes/primzee/cat-eye/v3.webp",
+      "ratio": 0.303,
       "curl": "C",
-      "thumb": "/lashes/primzee/cat-eye/thumb-v1.webp"
+      "thumb": "/lashes/primzee/cat-eye/thumb-v1.webp",
+      "density": 0.6
     },
     {
       "sku": "fox-eye",
       "name": "Fox Eye",
-      "texture": "/lashes/primzee/fox-eye/v2.webp",
+      "texture": "/lashes/primzee/fox-eye/v4.webp",
       "ratio": 0.251,
+      "thumb": "/lashes/primzee/fox-eye/thumb-v1.webp",
       "curl": "C",
-      "thumb": "/lashes/primzee/fox-eye/thumb-v1.webp"
+      "density": 0.45
     },
     {
       "sku": "volume",
       "name": "Volume",
-      "texture": "/lashes/primzee/volume/v2.webp",
-      "ratio": 0.28,
+      "texture": "/lashes/primzee/volume/v3.webp",
+      "ratio": 0.204,
       "curl": "C",
       "thumb": "/lashes/primzee/volume/thumb-v1.webp"
     },
     {
       "sku": "russian-volume",
       "name": "Russian Volume",
-      "texture": "/lashes/primzee/russian-volume/v4.webp",
+      "texture": "/lashes/primzee/russian-volume/v5.webp",
       "ratio": 0.216,
       "curl": "D",
       "thumb": "/lashes/primzee/russian-volume/thumb-v2.webp"
@@ -93,26 +98,27 @@
     {
       "sku": "mega-volume",
       "name": "Mega Volume",
-      "texture": "/lashes/primzee/mega-volume/v2.webp",
-      "ratio": 0.344,
+      "texture": "/lashes/primzee/mega-volume/v3.webp",
+      "ratio": 0.28,
       "curl": "D",
       "thumb": "/lashes/primzee/mega-volume/thumb-v1.webp"
     },
     {
       "sku": "dramatic",
       "name": "Dramatic",
-      "texture": "/lashes/primzee/dramatic/v2.webp",
-      "ratio": 0.274,
+      "texture": "/lashes/primzee/dramatic/v3.webp",
+      "ratio": 0.216,
       "curl": "D",
       "thumb": "/lashes/primzee/dramatic/thumb-v1.webp"
     },
     {
       "sku": "hybrid",
       "name": "Hybrid",
-      "texture": "/lashes/primzee/hybrid/v2.webp",
-      "ratio": 0.228,
+      "texture": "/lashes/primzee/hybrid/v3.webp",
+      "ratio": 0.204,
       "curl": "C",
-      "thumb": "/lashes/primzee/hybrid/thumb-v1.webp"
+      "thumb": "/lashes/primzee/hybrid/thumb-v1.webp",
+      "density": 0.75
     },
     {
       "sku": "wet-look",
@@ -127,8 +133,8 @@
     {
       "sku": "PRZ-G01-BLACK-SILVER",
       "name": "Black & Silver Browline",
-      "glb": "/frames/primzee/prz-g01-black-silver/v5.glb",
-      "poster": "/frames/primzee/prz-g01-black-silver/v5.png",
+      "glb": "/frames/primzee/prz-g01-black-silver/v6.glb",
+      "poster": "/frames/primzee/prz-g01-black-silver/v6.png",
       "size": {
         "lens": 52,
         "bridge": 20,
@@ -150,8 +156,8 @@
     {
       "sku": "PRZ-G42-GREEN",
       "name": "Bright Green Kids Sunglasses",
-      "glb": "/frames/primzee/prz-g42-green/v3.glb",
-      "poster": "/frames/primzee/prz-g42-green/v3.png",
+      "glb": "/frames/primzee/prz-g42-green/v4.glb",
+      "poster": "/frames/primzee/prz-g42-green/v4.png",
       "size": {
         "lens": 46,
         "bridge": 16,
@@ -173,8 +179,8 @@
     {
       "sku": "PRZ-G20-BLACK",
       "name": "Glossy Black Butterfly",
-      "glb": "/frames/primzee/prz-g20-black/v5.glb",
-      "poster": "/frames/primzee/prz-g20-black/v5.png",
+      "glb": "/frames/primzee/prz-g20-black/v6.glb",
+      "poster": "/frames/primzee/prz-g20-black/v6.png",
       "size": {
         "lens": 53,
         "bridge": 16,
@@ -199,8 +205,8 @@
     {
       "sku": "PRZ-G30-BLACK",
       "name": "Glossy Black Cat-Eye Sunglasses",
-      "glb": "/frames/primzee/prz-g30-black/v5.glb",
-      "poster": "/frames/primzee/prz-g30-black/v5.png",
+      "glb": "/frames/primzee/prz-g30-black/v6.glb",
+      "poster": "/frames/primzee/prz-g30-black/v6.png",
       "size": {
         "lens": 55,
         "bridge": 17,
@@ -223,8 +229,8 @@
     {
       "sku": "PRZ-G21-BLACK",
       "name": "Glossy Black Oversized",
-      "glb": "/frames/primzee/prz-g21-black/v5.glb",
-      "poster": "/frames/primzee/prz-g21-black/v5.png",
+      "glb": "/frames/primzee/prz-g21-black/v6.glb",
+      "poster": "/frames/primzee/prz-g21-black/v6.png",
       "size": {
         "lens": 55,
         "bridge": 17,
@@ -249,8 +255,8 @@
     {
       "sku": "PRZ-G14-BLACK",
       "name": "Glossy Black Rectangular Sunglasses",
-      "glb": "/frames/primzee/prz-g14-black/v6.glb",
-      "poster": "/frames/primzee/prz-g14-black/v6.png",
+      "glb": "/frames/primzee/prz-g14-black/v7.glb",
+      "poster": "/frames/primzee/prz-g14-black/v7.png",
       "size": {
         "lens": 56,
         "bridge": 17,
@@ -272,8 +278,8 @@
     {
       "sku": "PRZ-G04-BLACK",
       "name": "Glossy Black Rectangular",
-      "glb": "/frames/primzee/prz-g04-black/v6.glb",
-      "poster": "/frames/primzee/prz-g04-black/v6.png",
+      "glb": "/frames/primzee/prz-g04-black/v7.glb",
+      "poster": "/frames/primzee/prz-g04-black/v7.png",
       "size": {
         "lens": 55,
         "bridge": 17,
@@ -298,8 +304,8 @@
     {
       "sku": "PRZ-G03-BLACK-GOLD",
       "name": "Glossy Black Square with Gold Inlay",
-      "glb": "/frames/primzee/prz-g03-black-gold/v4.glb",
-      "poster": "/frames/primzee/prz-g03-black-gold/v4.png",
+      "glb": "/frames/primzee/prz-g03-black-gold/v5.glb",
+      "poster": "/frames/primzee/prz-g03-black-gold/v5.png",
       "size": {
         "lens": 54,
         "bridge": 18,
@@ -321,8 +327,8 @@
     {
       "sku": "PRZ-G22-BLACK",
       "name": "Glossy Black Square",
-      "glb": "/frames/primzee/prz-g22-black/v5.glb",
-      "poster": "/frames/primzee/prz-g22-black/v5.png",
+      "glb": "/frames/primzee/prz-g22-black/v6.glb",
+      "poster": "/frames/primzee/prz-g22-black/v6.png",
       "size": {
         "lens": 53,
         "bridge": 18,
@@ -347,8 +353,8 @@
     {
       "sku": "PRZ-G13-BLACK",
       "name": "Glossy Black Wayfarer Sunglasses",
-      "glb": "/frames/primzee/prz-g13-black/v6.glb",
-      "poster": "/frames/primzee/prz-g13-black/v6.png",
+      "glb": "/frames/primzee/prz-g13-black/v7.glb",
+      "poster": "/frames/primzee/prz-g13-black/v7.png",
       "size": {
         "lens": 54,
         "bridge": 18,
@@ -462,8 +468,8 @@
     {
       "sku": "PRZ-G40-NEON-LIME",
       "name": "Neon Lime Kids Sunglasses",
-      "glb": "/frames/primzee/prz-g40-neon-lime/v3.glb",
-      "poster": "/frames/primzee/prz-g40-neon-lime/v3.png",
+      "glb": "/frames/primzee/prz-g40-neon-lime/v4.glb",
+      "poster": "/frames/primzee/prz-g40-neon-lime/v4.png",
       "size": {
         "lens": 46,
         "bridge": 16,
@@ -485,8 +491,8 @@
     {
       "sku": "PRZ-G10-GOLD",
       "name": "Gold Aviator Sunglasses",
-      "glb": "/frames/primzee/prz-g10-gold/v5.glb",
-      "poster": "/frames/primzee/prz-g10-gold/v5.png",
+      "glb": "/frames/primzee/prz-g10-gold/v7.glb",
+      "poster": "/frames/primzee/prz-g10-gold/v7.png",
       "size": {
         "lens": 58,
         "bridge": 14,
@@ -625,8 +631,8 @@
     {
       "sku": "PRZ-G17-SILVER",
       "name": "Sleek Silver Round Sunglasses",
-      "glb": "/frames/primzee/prz-g17-silver/v5.glb",
-      "poster": "/frames/primzee/prz-g17-silver/v5.png",
+      "glb": "/frames/primzee/prz-g17-silver/v6.glb",
+      "poster": "/frames/primzee/prz-g17-silver/v6.png",
       "size": {
         "lens": 50,
         "bridge": 21,
@@ -648,8 +654,8 @@
     {
       "sku": "PRZ-G32-BLACK",
       "name": "Slim Black Rectangular Sunglasses",
-      "glb": "/frames/primzee/prz-g32-black/v3.glb",
-      "poster": "/frames/primzee/prz-g32-black/v3.png",
+      "glb": "/frames/primzee/prz-g32-black/v4.glb",
+      "poster": "/frames/primzee/prz-g32-black/v4.png",
       "size": {
         "lens": 54,
         "bridge": 16,
@@ -671,8 +677,8 @@
     {
       "sku": "PRZ-G18-BLACK",
       "name": "Tom Ford Square Sunglasses",
-      "glb": "/frames/primzee/prz-g18-black/v5.glb",
-      "poster": "/frames/primzee/prz-g18-black/v5.png",
+      "glb": "/frames/primzee/prz-g18-black/v7.glb",
+      "poster": "/frames/primzee/prz-g18-black/v7.png",
       "size": {
         "lens": 52,
         "bridge": 20,

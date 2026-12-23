@@ -13,9 +13,9 @@ const OCCLUDER = '/models/face-occluder-v1.glb';
 // [transmission, reflection colour (linear RGB), reflection strength, metalness]
 const TINTS = {
   clear: [[0.99, 0.99, 0.99], [1, 1, 1], 0.25, 0], // coated glass: ~1% face-on, 25% at a grazing edge, neutral (a green veil looked fake on a phone; 0.97 drew a 3% step at the lens edge; 0.08 showed no glass at all on a black frame)
-  grey: [[0.16, 0.16, 0.16], [1, 1, 1], 1, 0], // category 3 sunglasses, ~15% light
-  brown: [[0.3, 0.17, 0.07], [1, 1, 1], 1, 0],
-  green: [[0.13, 0.17, 0.11], [1, 1, 1], 1, 0], // the classic grey-green sunglass lens
+  grey: [[0.16, 0.16, 0.16], [1, 1, 1], 0.25, 0], // category 3 sunglasses, ~15% light; coated too: at 1 a turned head's far lens mirrored the walls whole along its outer edge, a pale upright strip
+  brown: [[0.3, 0.17, 0.07], [1, 1, 1], 0.25, 0],
+  green: [[0.13, 0.17, 0.11], [1, 1, 1], 0.25, 0], // the classic grey-green sunglass lens
   mirror: [[0.05, 0.05, 0.06], [0.35, 0.55, 0.95], 1, 1], // blue flash mirror
 } as const;
 export type Tint = keyof typeof TINTS;
@@ -30,6 +30,7 @@ export type Tint = keyof typeof TINTS;
 // own, carried in the GLB beside the tint's name.
 const WORN = { backdrop: 0.7, leak: 0.2, veil: 0.012 }; // calibration knobs
 type Source = HTMLVideoElement | HTMLCanvasElement | ImageBitmap;
+type Print = THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; // the maker's name on a lens (loadFrame)
 
 // Contact-hardening shadow for the shadow catchers, like broad room light: crisp where the frame nearly touches the
 // skin (nose), wider and fainter with distance (cheeks), gone by ~3.5 cm. A basic shadow map holds raw depth, so each
@@ -425,7 +426,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   //  - behind the ear: from TIP_KEPT past the bend, it fades out over TIP_FADE;
   //  - inside a turban or cap (coverTemples), or under hair at the temple (setHair): uCoverZ;
   //  - the far temple of a turned head behind its hinge (uFar).
-  // Each as a fade (templeFade), drawn as coverage; its shadow ends where it does.
+  // Each as a fade (templeFade), blended over the picture; its shadow ends where it does.
   const templeUniforms = {
     uHeadInv: { value: new THREE.Matrix4() },
     uEarCut: { value: new THREE.Vector2(EAR_Z - TIP_KEPT, EAR_Z - TIP_KEPT) }, // head-space depth where a temple's tip fades out (fitArm)
@@ -451,6 +452,11 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
         '#include <lights_fragment_maps>',
         `#include <lights_fragment_maps>
 #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
+  #ifdef ACETATE_ARM
+    #define FACE vFace
+  #else
+    #define FACE dot( nonPerturbedNormal, uFwd )
+  #endif
   // Acetate's coat, on the mesh's own rounded edge only: through the normal map its soft turn lit a flat front in
   // specks, and a model built with the old 32° turn a wide white crescent inside each lower rim. Metal mirrors the tent
   // alone: a box on it too (2×) made a thin rim twinkle as the head moved, 1.3–1.6× more than without it (G05, G23
@@ -462,7 +468,8 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   // The flags hide the tent from acetate's face and from what turns up to the box (in full, a pale band along every
   // lower rim); the rest of a rounded edge mirrors it whole. Black right to the silhouette, a 0.1 px jitter of the head
   // stepped its pixels by up to 90 levels (4x MSAA: a quarter at a time) against light skin: the edges crawled.
-  float flag = mix( 1.0, ${STUDIO.flag.toFixed(2)}, max( smoothstep( 0.9, 0.99, dot( nonPerturbedNormal, uFwd ) ), smoothstep( 0.2, 0.5, boxAt ) ) );
+  float flag = mix( 1.0, ${STUDIO.flag.toFixed(2)}, max( smoothstep( 0.9, 0.99, FACE ), smoothstep( 0.2, 0.5, boxAt ) ) )
+    * uRoom / envMapIntensity; // and at the room's own level: the tent is kept lit for gold in a dim one (matchLight), where it turned black acetate grey
   radiance *= mix( flag, 1.0, material.metalness );
   #ifdef USE_CLEARCOAT
     clearcoatRadiance *= mix( flag, 1.0, material.metalness );
@@ -537,8 +544,15 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
    * mesh's own vector for one unit of that z; geometry attribute armZ: each vertex's z along the temple. */
   const templeMaterial = (m: THREE.Material, side: number, arm: { axis: THREE.Vector3; ear: number; mid: number }) => {
     const c = m.clone();
-    c.alphaToCoverage = true; // the fade behind the ear (fragment shader: earFade)
+    // The fade (fragment shader: earFade), blended over the picture. As coverage it had the 4 samples' 4 levels, in one
+    // fixed pattern: a screen of dots down the far lens's outer edge and on the arms (PRZ-G14, 22 Dec 2026). Custom
+    // blending keeps the arm in the opaque pass, at its place in the order: over the camera's picture, before the face,
+    // the lens's picture and its tint. Alpha One: the canvas's own alpha stays 1.
+    Object.assign(c, { blending: THREE.CustomBlending, blendSrcAlpha: THREE.OneFactor });
     Object.assign(c, { stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp }); // where it is drawn (refractMaterial)
+    // An acetate arm (photo-to-frame.mjs): its flat sides are behind the flags, as a front's face is. Seen along its length
+    // it mirrored the whole tent: a grey arm on a black front.
+    if (m.userData.acetate) c.defines = { ...c.defines, ACETATE_ARM: '' };
     const own = { uSide: { value: side }, uArmAxis: { value: arm.axis }, uArmEarMid: { value: new THREE.Vector2(arm.ear, arm.mid) } };
     const bend = (sh: THREE.WebGLProgramParametersWithUniforms) => {
       Object.assign(sh.uniforms, templeUniforms, own);
@@ -548,9 +562,9 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
 uniform float uHairZ, uSide;
 uniform vec2 uEarCut, uCoverZ, uFar;
 varying vec3 vHead;
-// How much of the temple shows here, 0–1. Every way it is hidden is a fade, drawn as coverage (alpha to coverage,
-// over the antialiasing samples): dropped pixels at random left a torn end on a thick black arm (the owner's iPhone,
-// behind the ear, then inside a patka, Dec 2026).
+varying float vFace;
+// How much of the temple shows here, 0–1. Every way it is hidden is a fade, blended (below): dropped pixels at random
+// left a torn end on a thick black arm (the owner's iPhone, behind the ear, then inside a patka, Dec 2026).
 float templeFade() {
   // behind the ear
   float earCut = uSide > 0.0 ? uEarCut.x : uEarCut.y;
@@ -564,10 +578,11 @@ float templeFade() {
 }`,
       );
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform mat4 uHeadInv;\nuniform vec3 uArmAxis;\nuniform vec2 uArmEarMid, uBend;\nuniform float uSide;\nattribute float armZ;\nvarying vec3 vHead;')
+        .replace('#include <common>', '#include <common>\nuniform mat4 uHeadInv;\nuniform vec3 uArmAxis;\nuniform vec2 uArmEarMid, uBend;\nuniform float uSide;\nattribute float armZ;\nvarying vec3 vHead;\nvarying float vFace;')
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
+  vFace = abs(normal.x); // an arm's sides look along the temple's own x
   // the bend moved d towards the hinge: the middle shortens, the tip moves with it, the hinge end stays
   float d = uSide > 0.0 ? uBend.x : uBend.y, zE = uArmEarMid.x, zA = uArmEarMid.y;
   float zn = armZ >= zA ? armZ : armZ > zE ? zA + (armZ - zA) * (zA - zE - d) / (zA - zE) : armZ + d;
@@ -587,6 +602,9 @@ float templeFade() {
           '#include <lights_fragment_end>',
           `#include <lights_fragment_end>
   float roomSeen = 1.0 - 0.75 * smoothstep(uHairZ + 0.5, uHairZ - 0.5, vHead.z);
+  #ifdef ACETATE_ARM
+    roomSeen *= 0.6; // knob: seen from above its whole top lit up as a pale stick; the portraits' arms have a dim line there
+  #endif
   reflectedLight.indirectSpecular *= roomSeen;
   #ifdef USE_CLEARCOAT
     material.clearcoat *= roomSeen;
@@ -636,14 +654,21 @@ float templeFade() {
   // The key light has no size, so on glass it glints as a perfect white point: a real light (window, lamp, the phone's
   // screen) is broad and shows as the room's soft glow instead. Only a hard light (sun, a bare bulb) keeps its glint.
   const glint = { value: 0 };
+  // The brightest part of the room a lens mirrors (setTint). A clear lens catches the window (softRoom), its one sign of
+  // glass on a dark frame. On a sunglass lens, over the dark it makes behind it, that same window was a pale foggy strip
+  // down the middle of both lenses (PRZ-G14, 22 Dec 2026; the shop's portraits show an even dark lens): it mirrors the
+  // walls alone, a sheen that rises softly to the top, and no lamp's glint: a white dot on the dark.
+  const mirrored = { value: 100 };
   lensGlare.onBeforeCompile = (shader) => {
     shader.uniforms.uGlint = glint;
     shader.uniforms.uOwn = ownLens;
-    shader.fragmentShader = `uniform float uGlint, uOwn;\n${shader.fragmentShader}`
+    shader.uniforms.uMirrored = mirrored;
+    shader.fragmentShader = `uniform float uGlint, uOwn, uMirrored;\n${shader.fragmentShader}`
+      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\nradiance = min(radiance, uMirrored * envMapIntensity);')
       .replace('#include <color_fragment>', LENS_T) // in place of three's use of vertex colours, which would tint a mirror coating
       .replace(
         'vec3 totalSpecular = reflectedLight.directSpecular',
-        `vec3 totalSpecular = uOwn * ${WORN.veil.toFixed(3)} * envMapIntensity * (1.0 - lensT) * vColor.rgb / max(max(vColor.r, vColor.g), max(vColor.b, 0.001)) + uGlint * reflectedLight.directSpecular`,
+        `vec3 totalSpecular = uOwn * ${WORN.veil.toFixed(3)} * envMapIntensity * (1.0 - lensT) * vColor.rgb / max(max(vColor.r, vColor.g), max(vColor.b, 0.001)) + uGlint * step(1.0, uMirrored) * reflectedLight.directSpecular`,
       );
   };
   // Real lenses are curved (a ~4 D front, ~125 mm radius): a light or window reflects as a small highlight. A flat lens
@@ -797,6 +822,7 @@ float templeFade() {
     return new THREE.Color().setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace);
   };
   let lightCheckedAt = -Infinity;
+  let paint = 0.5; // (matchLight)
   let luma = 0.5;
   let eyes: { x: number; y: number }[] | undefined; // latest landmarks (the skin is sampled for the light)
   const skinProbe = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
@@ -881,6 +907,10 @@ float templeFade() {
       lumas.push(v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
       normals.push(skinNormals![j].clone().applyMatrix3(toCamera).normalize().toArray());
     });
+    // White paint in this light (the name on a lens): as light as the room's level, but at least 2.5 times as light as the
+    // skin beside it, as white paint is, nor over 4 times (a face in shadow before a window: the name would glow).
+    const skin = median(lumas) ?? level;
+    paint += (THREE.MathUtils.clamp(level, 2.5 * skin, 4 * skin) - paint) * ease;
     const fit = normals.length > 20 ? fitLight(normals, lumas) : undefined;
     if (!fit) return;
     // Held in front of the face (within ~55° of the camera) and not from below, so even a poor fit casts plausible shadows.
@@ -1173,6 +1203,13 @@ float templeFade() {
     grain.uSeed.value = Math.random() * 1000;
     grain.uUp.value.setFromMatrixColumn(head.matrix, 1).normalize(); // the camera never moves: the shader's view space is the world's
     grain.uFwd.value.set(0, 0, 1).applyQuaternion(glasses.quaternion).transformDirection(head.matrix); // tilted with the frame
+    const mark = glasses.children[0]?.getObjectByName('mark');
+    if (mark) {
+      // Read and placed on screen as in the shop's photo, whichever way the picture is shown: where the canvas is
+      // flipped (style.css .mirror: live, the 180° view and their saved pictures) it lies on the other lens, turned round.
+      mark.scale.x = canvas.classList.contains('mirror') ? -1 : 1;
+      (mark.children[0] as Print).material.color.setScalar(paint);
+    }
     if (rx && head.visible) aimLenses();
     else lashes.seenThrough(1, []);
     if (head.visible) {
@@ -1201,6 +1238,15 @@ float templeFade() {
         refract.renderOrder = -0.5; // opaque pass: after the occluders (−1), before the frame (0)
         lens.add(glare, refract);
         lens.userData.refract = refract;
+      }
+      // The maker's name printed on a lens (tools/photo-to-frame.mjs): paint on the front of the glass, so over its tint
+      // and its reflection. Drawn at a few px a letter: anisotropy keeps it even as the lens turns away.
+      const print = frame.getObjectByName('mark')?.children[0] as Print | undefined;
+      if (print) {
+        print.userData.glass = true; // no shadow on the face, no frame material
+        print.renderOrder = 3;
+        print.material.toneMapped = false;
+        print.material.map!.anisotropy = renderer.capabilities.getMaxAnisotropy();
       }
       frame.updateMatrixWorld(true);
       const metalNamed = METALS[Object.keys(METALS).sort((a, b) => b.length - a.length).find((k) => url.includes(`-${k}/`)) ?? ''];
@@ -1275,6 +1321,7 @@ float templeFade() {
       tint = name;
       const [transmit, reflect, strength, metal] = TINTS[name];
       lensFilter.color.fromArray(transmit);
+      mirrored.value = name === 'clear' ? 100 : name === 'mirror' ? 0.9 : 0.5; // everything; a soft bright sky (at 1.5 the window is a white disc again); or no more than the walls. No glint but on clear
       ownLens.value = Number(glasses.children[0]?.userData.lens === name);
       lensGlare.metalness = metal;
       lensGlare.color.fromArray(metal ? reflect : [0, 0, 0]); // a mirror coating reflects in its own colour

@@ -38,6 +38,7 @@ const images = await page.evaluate(async (count) => {
   const out = [];
   for (let i = 0; i < count; i++) {
     const { scene: frame } = await loader.loadAsync(`http://posters.local/frame${i}.glb`);
+    frame.getObjectByName('mark')?.traverse((o) => (o.renderOrder = 1)); // the maker's name is printed on the lens: drawn after it (scene.ts)
     scene.add(frame);
     renderer.render(scene, camera);
     out.push(renderer.domElement.toDataURL('image/png').split(',')[1]);

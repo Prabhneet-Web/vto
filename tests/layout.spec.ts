@@ -11,14 +11,19 @@ const SCREENS = [
   { name: 'on its side, with a notch', width: 852, height: 393, notch: 59 },
   { name: 'laptop', width: 1280, height: 720 },
 ];
-test('the controls fit the screen, whatever it is', async ({ page, context }) => {
-  await page.route('**/c/demo/catalog.json', async (route) => {
-    const c = await (await route.fetch()).json();
+const PAGES = [
+  { url: '/c/demo/', kinds: ['Glasses', 'Lashes', 'Contacts'] }, // (lashes while the glasses are still on)
+  { url: '/c/primzee/ar/', kinds: ['النظارات', 'الرموش', 'العدسات'] }, // right to left, with a long name beside the fit
+];
+for (const { url, kinds } of PAGES) test(`the controls fit the screen, whatever it is (${url})`, async ({ page, context }) => {
+  await page.route(/\/c\/(demo|primzee)\/catalog\.json/, async (route) => {
+    const c = await (await route.fetch({ url: new URL('/c/demo/catalog.json', route.request().url()).href })).json();
+    c.frames[0].names = { ar: { name: 'نظارة شمسية مستطيلة سوداء لامعة بتطعيم ذهبي' } };
     const { lashes } = await (await route.fetch({ url: new URL('/c/lashes/catalog.json', route.request().url()).href })).json();
     const contacts = c.contacts.map((l: object, i: number) => ({ ...l, group: i % 2 ? 'Blue & Aqua' : 'Brown & Hazel' }));
     await route.fulfill({ json: { ...c, contacts, lashes } });
   });
-  await page.goto('/c/demo/?delegate=CPU');
+  await page.goto(`${url}?delegate=CPU`);
   await page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
   await expect(page.locator('#prompt')).toBeHidden({ timeout: 60_000 });
   await page.evaluate(() => (document.getElementById('cart')!.hidden = document.getElementById('close')!.hidden = false)); // as in a shop
@@ -27,10 +32,10 @@ test('the controls fit the screen, whatever it is', async ({ page, context }) =>
     await page.setViewportSize({ width, height });
     await page.evaluate((f) => document.querySelectorAll<HTMLElement>('#kinds button').forEach((b) => (b.style.fontFamily = f)), font);
     await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { left: notch, right: notch } });
-    for (const kind of ['Glasses', 'Lashes', 'Contacts']) { // (lashes while the glasses are still on)
+    for (const kind of kinds) {
       await page.getByRole('button', { name: kind, exact: true }).click();
       await expect(page.locator('#kinds [aria-pressed="true"]')).toHaveText(kind);
-      await expect(page.locator('#fit'), `the glasses' fit, ${name}, ${kind}`).toBeVisible({ visible: kind === 'Glasses' });
+      await expect(page.locator('#fit'), `the glasses' fit, ${name}, ${kind}`).toBeVisible({ visible: kind === kinds[0] });
       const wrong = await page.evaluate(() => {
         const seen = [...document.querySelectorAll<HTMLElement>('#close, #kinds, #rail > *, #zoom, #intensity, #tints, #groups, #frames, #contacts, #lashes, #info, #actions > button')]
           .filter((e) => e.offsetParent)
@@ -39,7 +44,13 @@ test('the controls fit the screen, whatever it is', async ({ page, context }) =>
         const over = seen.flatMap(([a, r], i) => seen.slice(i + 1)
           .filter(([, q]) => Math.min(r.right, q.right) - Math.max(r.left, q.left) > 1 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 1)
           .map(([b]) => `${a} over ${b}`));
-        return [...off, ...over];
+        // On a phone's side the controls are a column beside the live picture (a photo has a place of its own: framePhoto).
+        const [canvas, column] = [document.getElementById('canvas')!, document.getElementById('controls')!.getBoundingClientRect()], own = canvas.style.cssText;
+        canvas.style.cssText = '';
+        const under = column.width < innerWidth && canvas.getBoundingClientRect().right > column.left + 1;
+        canvas.style.cssText = own;
+        const wide = document.documentElement.scrollWidth > innerWidth; // an enlarged photo widened it: the page slid sideways
+        return [...off, ...over, ...(under ? ['the picture under the controls'] : []), ...(wide ? ['the page wider than the screen'] : [])];
       });
       expect(wrong, `${name}, ${kind}`).toEqual([]);
     }

@@ -1,10 +1,13 @@
 // A client's strip lashes from a spreadsheet, one row per style:
 //   node tools/import-lashes.mjs <client-id> <lashes.csv> [--sheet out.png]
-//   sku,name,image[,thumb,lengthMm,curl]
+//   sku,name,image[,thumb,lengthMm,curl,density]
 //   LASH-01,Natural,lashes/natural.png,eyes/natural.png,,C
 // image: the strip lash on its own, on a transparent or plain light background, either way up (band on top or at
 // the bottom), photographed flat. thumb (optional): a close-up of an eye wearing it, for the style's button.
 // lengthMm (optional): its longest hair, when known; else hairs are drawn in proportion to the band. curl: J, C or D.
+// density (optional, 0.2 to 1): the share of the strip photo's hairs a worn close-up shows, when that is much lighter than
+// the strip lying flat (the shop's Natural, Classic, Wispy, Fox Eye: about 0.45): layers of hair, −ln(1 − cover), half way
+// up the lashes in the close-up over those drawn.
 // The strip is cleaned (stray blobs dropped, coloured cut-out fringes recoloured), turned band-down with the long,
 // outer end on the right, and straightened along its band into the layout src/lashes.ts draws: x from the inner end
 // to the outer end, y from the band up to the longest hair's tip. Output: public/lashes/<client>/<sku>/vN.webp
@@ -57,11 +60,12 @@ const made = [];
 for (const row of rows) {
   const [sku, name, curl] = ['sku', 'name', 'curl'].map((c) => col(row, c).trim());
   const [image, thumb] = ['image', 'thumb'].map((c) => col(row, c).replace(/^"|"$/g, ''));
-  const lengthMm = Number(col(row, 'lengthmm')) || undefined;
+  const [lengthMm, density] = ['lengthmm', 'density'].map((c) => Number(col(row, c)) || undefined);
   try {
     if (!/^[A-Za-z0-9-]+$/.test(sku)) throw new Error(`sku "${sku}": letters, digits and dashes only`);
     if (curl && !['J', 'C', 'D'].includes(curl)) throw new Error(`curl "${curl}": J, C or D`);
     if (lengthMm !== undefined && !(lengthMm >= 6 && lengthMm <= 20)) throw new Error(`lengthMm ${lengthMm}: 6 to 20`);
+    if (density !== undefined && !(density >= 0.2 && density <= 1)) throw new Error(`density ${density}: 0.2 to 1`);
     const old = config[list].find((l) => l.sku === sku);
     if (thumbsOnly && !(old && thumb)) throw new Error(old ? 'no thumb in its row' : 'not imported yet: import it without --thumbs first');
     const out = thumbsOnly ? undefined : await page.evaluate(straighten, { b64: (await read(image)).toString('base64'), strip: STRIP });
@@ -73,7 +77,7 @@ for (const row of rows) {
     while (existsSync(`${dir}/v${v}.webp`) || existsSync(`${dir}/thumb-v${v}.webp`)) v++;
     mkdirSync(dir, { recursive: true });
     if (out) writeFileSync(`${dir}/v${v}.webp`, Buffer.from(out.webp));
-    const entry = out ? { sku, name: name || sku, texture: `${dir}/v${v}.webp`.slice('public'.length), ratio: out.ratio } : old;
+    const entry = out ? { sku, name: name || sku, texture: `${dir}/v${v}.webp`.slice('public'.length), ratio: out.ratio, ...(old?.thumb && { thumb: old.thumb }) } : old; // its button stays till a new thumb
     if (thumb) {
       const t = await page.evaluate(thumbnail, (await read(thumb)).toString('base64'));
       writeFileSync(`${dir}/thumb-v${v}.webp`, Buffer.from(t));
@@ -85,6 +89,7 @@ for (const row of rows) {
     }
     if (lengthMm) entry.lengthMm = lengthMm;
     if (curl) entry.curl = curl;
+    if (density) entry.density = density;
     const i = config[list].findIndex((l) => l.sku === sku);
     if (i >= 0) config[list][i] = entry;
     else config[list].push(entry);
@@ -116,14 +121,27 @@ async function straighten({ b64, strip }) {
   const lum = (i) => (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) / 255;
   const notes = [];
 
-  // 1. Alpha. A photo without one (a lash on a plain light background): darkness against the background's.
-  let opaque = true;
-  for (let i = 3; i < d.length; i += 4 * 97) if (d[i] < 250) { opaque = false; break; }
-  if (opaque) {
-    const corners = [0, (w - 1) * 4, (h - 1) * w * 4, (h * w - 1) * 4].map(lum).sort((a, b) => a - b);
-    const bg = (corners[1] + corners[2]) / 2;
-    for (let i = 0; i < d.length; i += 4) d[i + 3] = Math.round(255 * Math.min(1, Math.max(0, (bg - lum(i) - 0.04) / 0.3)));
-    notes.push('background removed');
+  // 1. The hairs, by their difference from the light paper they were photographed on: in a photo without a cut-out (paper:
+  // its corners), and in one whose cut-out left paper between and round the hairs (paper: its see-through pixels' median
+  // luma). Most of the shop's cut-outs are a soft mass round the whole lash (Dec 2026: light paper in 9 of 12, 0.52–0.95).
+  // Read as hair, it drew a flat wall of fog up to twice as tall as the hairs, with no clusters, gaps or tips.
+  // ponytail: dark paper (Fox Eye, Wispy: lit hairs on black) is left to the cut-out, whose edge follows the clusters: only
+  // the hairs' lit streaks differ from it, and taken for the hairs they drew an even comb of specks. A light sheet of paper
+  // is the answer.
+  const share = (v, q) => v[Math.floor(q * (v.length - 1))] ?? 0;
+  const [soft, solids] = [[], []];
+  for (let i = 0; i < d.length; i += 4 * 7) if (d[i + 3] > 200) solids.push(lum(i)); else if (d[i + 3] > 26) soft.push(lum(i));
+  const opaque = !soft.length && solids.length === Math.ceil(d.length / 28);
+  for (const v of [soft, solids]) v.sort((a, b) => a - b);
+  const paper = share(opaque ? [0, (w - 1) * 4, (h - 1) * w * 4, (h * w - 1) * 4].map(lum).sort((a, b) => a - b) : soft, 0.5);
+  if (paper > 0.35) {
+    // Nothing up to PAPER of the way from the paper to the hair (its grain, the strip's shadow), hair from HAIR on.
+    const [PAPER, HAIR] = [0.3, 0.8], dark = share(solids, 0.1);
+    for (let i = 0; i < d.length; i += 4) {
+      const l = lum(i), off = (paper - l) / (paper - dark);
+      d[i + 3] *= Math.min(1, Math.max(0, (off - PAPER) / (HAIR - PAPER)));
+    }
+    notes.push(`paper (${paper.toFixed(2)}) removed`);
   }
 
   // 2. The lash: the largest connected shape. Other shapes stay only if they are dark (hair tips cut off by the
@@ -168,11 +186,12 @@ async function straighten({ b64, strip }) {
   const solid = [[], [], []];
   for (let i = 0; i < d.length; i += 4 * 7) if (d[i + 3] > 250) for (let k = 0; k < 3; k++) solid[k].push(d[i + k]);
   const hair = solid.map((v) => v.sort((a, b) => a - b)[v.length >> 1] ?? 20);
-  // A lash photographed grey (Russian Volume: its hairs' median 102 of 765, the others 19–45) is darkened to a worn
-  // lash's black, shine and all, or it is drawn grey on every face. Worn, a black lash's hairs read 20–35 of 255 in
-  // the brand's eye close-ups (light on the hair's gloss): a median of 80 of 765. At 45, every lash drew as ink.
+  // A lash photographed grey (studio light on its gloss: 9 of the shop's 12 at 71–150 of 765) is darkened to a worn lash's
+  // black, shine and all, or it is drawn grey on every face: at the lid the brand's worn lashes read 4–20 of 255, as dark
+  // as the pupil, a median of 45 of 765. (At 45 every lash drew as ink while the paper round its hairs was drawn with
+  // them.)
   // ponytail: lashes are black; a brand's brown lashes need a colour column in the CSV to skip this.
-  const dim = Math.min(1, 80 / (hair[0] + hair[1] + hair[2] || 1));
+  const dim = Math.min(1, 45 / (hair[0] + hair[1] + hair[2] || 1));
   if (dim < 1) {
     for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) d[i + k] *= dim;
     for (let k = 0; k < 3; k++) hair[k] *= dim;

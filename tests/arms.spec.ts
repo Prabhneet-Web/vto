@@ -15,13 +15,16 @@ const paint = (img: HTMLImageElement, ear: boolean) => {
   fill('rgb(70,90,120)', [330, 1240, 330, 300]); // shoulders
   h.fillStyle = 'rgb(196,146,112)'; // neck
   h.fillRect(230, 700, 190, 400);
-  fill('rgb(46,33,26)', [300, 430, 260, 250], ...(ear ? [] : [[120, 640, 75, 170]])); // hair; long, down over the ear
+  // hair; or long, down over the ear, and blue-black: the hair mask doesn't know flat paint for hair, and brown may then
+  // be skin in poor light: no covering, unless two looks came before the first mask (failed half the time on a fast computer)
+  const hair = ear ? 'rgb(46,33,26)' : 'rgb(28,32,42)';
+  fill(hair, [300, 430, 260, 250], ...(ear ? [] : [[120, 640, 75, 170]]));
   if (ear) fill('rgb(212,160,126)', [118, 610, 30, 78, 0.12]), fill('rgb(176,124,96)', [122, 615, 14, 50, 0.12]); // the ear, low
   // all that around the face, which is drawn on a plain dark ground (58, 54, 51)
   const px = g.getImageData(0, 0, c.width, c.height), around = h.getImageData(0, 0, c.width, c.height).data, d = px.data;
   for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - 58) + Math.abs(d[i + 1] - 54) + Math.abs(d[i + 2] - 51) < 30) d.set(around.subarray(i, i + 3), i);
   g.putImageData(px, 0, 0);
-  g.fillStyle = 'rgb(46,33,26)'; // a dark sideburn and beard on the face's near edge, which the arm crosses
+  g.fillStyle = hair; // a dark sideburn and beard on the face's near edge, which the arm crosses
   g.beginPath();
   [[150, 440], [185, 440], [190, 640], [240, 760], [330, 830], [300, 860], [190, 780], [150, 650]].forEach(([x, y]) => g.lineTo(x, y));
   g.fill();

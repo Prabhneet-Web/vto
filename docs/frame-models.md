@@ -29,7 +29,7 @@ The try-on frame is traced from your photo, so the photo sets the quality. Photo
 - Soft, even light: no bright glare along the rims.
 - At least 2000 px wide, the frame filling 70–90% of the width, nothing touching the edges.
 - Optical frames with clear demo lenses (or none); sunglasses with their real lenses.
-- No watermark, text, props or model wearing the frame.
+- No watermark, text, props or model wearing the frame. The maker's name printed on a sunglass lens stays: it is kept (you must have the right to show the brand).
 
 **Side photo** (one arm, recommended)
 - The arm's outside face, hinge on the left, laid flat and fully open, camera square to it.
@@ -71,6 +71,7 @@ The checks below run automatically on every model. A model that fails any of the
 **Named parts**, so the try-on can fit and animate them:
 - `front`: the rims and bridge.
 - `lens_L` and `lens_R`: each lens as its own mesh. Their materials are replaced by our physically based lenses, so model only the shape. Sunglasses may carry their own lens: its colour as vertex colours on both meshes (darker at the top for a graded lens), and the tint name it is sold under (`grey`, `brown`, `green`) as `extras.tint` on the lens material.
+- `mark` (optional): an empty node at the origin holding one small see-through mesh, the maker's name printed on a lens, laid on it the way round the product photo shows it. The try-on moves it to the other lens, turned round, wherever it shows the shopper as in a mirror, so it always reads the right way and stays on the same side of the picture.
 - `temple_L` and `temple_R`: each arm, with its **origin at the hinge**. The try-on turns arms at the hinge so they rest against the head.
 - `pad_L` and `pad_R`: empty nodes where the frame touches the sides of the nose.
 - `ear_L` and `ear_R`: empty nodes where each arm rests on the ear, as **children of their arm**.
