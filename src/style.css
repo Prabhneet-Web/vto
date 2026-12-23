@@ -19,6 +19,9 @@ main {
   background: #000;
   color: #fff;
 }
+main {
+  position: relative; /* cuts off an enlarged photo (main.ts framePhoto), which widened the page: it slid sideways */
+}
 [hidden] {
   display: none !important;
 }
@@ -874,6 +877,9 @@ body[data-mode='turn'] #actions {
    on a phone on its side, closer and stronger are to the right), and a prescription's sign stays before its number. */
 [dir='rtl'] :is(#turn-slider, #zoom, #intensity, #rx, #stats, #tune) {
   direction: ltr;
+}
+[dir='rtl'] #rx {
+  font-size: 10px; /* بدون قوة, the shop's own words, clear of the round edge */
 }
 [dir='rtl'] :is(#consent h2, #name) {
   letter-spacing: normal; /* Arabic's letters are joined */

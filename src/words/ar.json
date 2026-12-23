@@ -37,7 +37,7 @@
   "Hold to compare": "المقارنة بالضغط المطوّل",
   "Hold to see yourself without it": "الضغط المطوّل يُظهر الوجه بدون المنتج",
   "Prescription strength (SPH)": "قوة العدسات الطبية (SPH)",
-  "No Rx": "بلا قوة",
+  "No Rx": "بدون قوة",
   "180° view": "عرض 180°",
   "Turn the view": "تدوير الصورة",
   "Back to live": "العودة إلى الكاميرا",
@@ -84,7 +84,7 @@
   "This try-on is not available right now. Please try again later.": "التجربة غير متاحة حالياً. يُرجى المحاولة مرة أخرى لاحقاً.",
   "This browser can't run the try-on. Please update it, or try another browser.": "هذا المتصفح لا يدعم التجربة. يُرجى تحديثه أو استخدام متصفح آخر.",
   "The display was reset. Tap here to restart.": "توقّف العرض. يُرجى الضغط هنا لإعادة التشغيل.",
-  "No face found in that photo. Try a clear, front-facing one.": "لم يظهر وجه في هذه الصورة. يُرجى اختيار صورة واضحة من الأمام.",
+  "No face found in that photo. Try a clear, front-facing one.": "لم يتم العثور على وجه في هذه الصورة. يُرجى اختيار صورة واضحة من الأمام.",
   "The face in that photo is too small. Try a closer or larger photo.": "الوجه في هذه الصورة صغير جداً. يُرجى اختيار صورة أقرب أو أكبر.",
   "That file couldn't be read as a photo. Try another one.": "تعذّرت قراءة هذا الملف كصورة. يُرجى اختيار ملف آخر."
 }

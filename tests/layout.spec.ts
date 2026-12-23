@@ -49,7 +49,8 @@ for (const { url, kinds } of PAGES) test(`the controls fit the screen, whatever 
         canvas.style.cssText = '';
         const under = column.width < innerWidth && canvas.getBoundingClientRect().right > column.left + 1;
         canvas.style.cssText = own;
-        return [...off, ...over, ...(under ? ['the picture under the controls'] : [])];
+        const wide = document.documentElement.scrollWidth > innerWidth; // an enlarged photo widened it: the page slid sideways
+        return [...off, ...over, ...(under ? ['the picture under the controls'] : []), ...(wide ? ['the page wider than the screen'] : [])];
       });
       expect(wrong, `${name}, ${kind}`).toEqual([]);
     }

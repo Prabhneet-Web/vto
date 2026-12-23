@@ -9,9 +9,9 @@ const ROOT_V = 0.06;
 const OVERLAP = 1.2;
 const MAX_COVER = 0.95;
 const LEAN_JITTER = 0.07; // radians a hair may lean off the photo's flow: neighbours cross, as real ones do
-// How far a traced hair turns to the photo's flow each step (where the flow is sure): low, or hairs gather into the
-// photo's clumps. It's followed from FLOW_FROM of the height up, and only within FLOW_UP (cos) of straight up.
-const FLOW = 0.15;
+// How far a traced hair turns to the photo's flow each step (where the flow is sure): enough for hairs to gather into the
+// photo's clusters, as worn ones do (at 0.15 their tips stood in an even comb, Dec 2026). It's followed from FLOW_FROM of the height up, and only within FLOW_UP (cos) of straight up.
+const FLOW = 0.35;
 const FLOW_FROM = 0.15;
 const FLOW_UP = 0.34;
 // Tips taper from this share of a hair's length, losing this share of its width.
@@ -20,6 +20,9 @@ export const TAPER = [0.6, 0.8];
 // either side, twice, a smooth mask. Pixel for pixel, it filled the gap beside every hair a little off the photo's
 // (half the photo handed back, too dense); much wider, and clumps go missing.
 const MISSED = 3;
+// The band's solid line runs on up into the roots, fading out (evenly in the sRGB value) over this share of the hairs' length: cut off where the hairs
+// start, it left a thin light line along the lid between them, a sticker's edge (Dec 2026).
+const BAND_FADE = 0.1;
 
 export const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -42,14 +45,18 @@ export function random(seed: number) {
  * edges) until fewer hairs go on than its own share (the photo's ink there against at its root): so as many reach each
  * height as in the photo. As many hairs, of the photo's thickness, as lay its ink (layers, ×OVERLAP). Each: K points
  * (u: 0–1 along the strip, v: 0–1 up from the band), its width (u) and colour (the photo's, sRGB 0–1). And what they
- * miss of the photo, to draw under them (missed: RGBA at half size, `size`).
+ * miss of the photo, to draw under them (missed: RGBA at half size, `size`). density: the share of all that to draw (more
+ * at the outer end), where a worn close-up shows a strip much lighter than it lies in its photo (tools/import-lashes.mjs).
  */
-export function strandsFrom(rgba: ArrayLike<number>, w: number, h: number, seed = 1) {
+export function strandsFrom(rgba: ArrayLike<number>, w: number, h: number, density = 1, seed = 1) {
   const [W, H] = [w >> 1, h >> 1]; // half size: plenty for the flow, 4× less work
-  const A = new Float32Array(W * H); // hair cover, 0–1
+  // Hair cover, 0–1. A cut-out's is a share of the sRGB value, a hair laid on a face takes a share of the light (lashes.ts
+  // ink): 0.92 of the value is 0.99 of the light. Read as light, a solid root let a quarter of the skin's value through,
+  // grey-brown where the close-ups' are black (Dec 2026).
+  const A = new Float32Array(W * H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = (2 * y * w + 2 * x) * 4 + 3;
-    A[y * W + x] = (rgba[i] + rgba[i + 4] + rgba[i + 4 * w] + rgba[i + 4 * w + 4]) / 1020;
+    A[y * W + x] = 1 - (1 - (rgba[i] + rgba[i + 4] + rgba[i + 4 * w] + rgba[i + 4 * w + 4]) / 1020) ** 2.2;
   }
   const blur = (src: Float32Array, rx: number, ry: number) => { // box blur, x then y
     const a = new Float32Array(W * H), b = new Float32Array(W * H);
@@ -65,6 +72,8 @@ export function strandsFrom(rgba: ArrayLike<number>, w: number, h: number, seed 
     }
     return b;
   };
+  // A light fleck in a mass of hair is the hair's shine, not skin between hairs.
+  blur(A, 2, 3).forEach((c, i) => (A[i] = Math.max(A[i], smooth(0.8, 0.98, c))));
   // The flow: hairs run across the way cover changes most (structure tensor), sure where one way dominates.
   const [xx, xy, yy] = [new Float32Array(W * H), new Float32Array(W * H), new Float32Array(W * H)];
   for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
@@ -79,6 +88,7 @@ export function strandsFrom(rgba: ArrayLike<number>, w: number, h: number, seed 
     sure[i] = sum > 1e-6 ? Math.hypot(Jxx[i] - Jyy[i], 2 * Jxy[i]) / sum : 0;
   }
   const C = blur(A, 8, 1); // the share of the strip covered by hair around a point: how many hairs pass there
+  const near = blur(A, 3, 1); // and right there: a hair ends with its own cluster, tall beside short (over C's 17 px they evened out; narrower, one a little off its photo hair ended early)
   const yOf = (v: number) => (1 - v) * (H - 1);
   const yb = Math.round(yOf(ROOT_V)), yFlow = yOf(FLOW_FROM);
   // Thickness: runs of hair across the strip where hairs stand apart (half way up and above), the thinner ones: a
@@ -92,10 +102,13 @@ export function strandsFrom(rgba: ArrayLike<number>, w: number, h: number, seed 
     }
   }
   const thick = Math.min(1.5, Math.max(0.8, runs.sort((a, b) => a - b)[runs.length >> 2] ?? 1.5));
+  // The share of the photo's hairs drawn, by the column: density^0.4 at the band's outer end (u 0.72), as the lighter styles'
+  // close-ups thicken there (cover half way up: a fifth over the inner half, two fifths to a half at the outer sixth).
+  const share = Float32Array.from({ length: W }, (_, x) => density ** (1 - 0.6 * smooth(0.47, 0.72, x / (W - 1))));
   // Roots by the cover just above the band; each column's hairs reach on average `reach` px.
-  const root = Array.from({ length: W }, (_, x) => Math.max(0, C[yb * W + x] - 0.03));
+  const root = Array.from({ length: W }, (_, x) => share[x] * Math.max(0, C[yb * W + x] - 0.03));
   let [ink, weight, reach] = [0, 0, 0];
-  for (let i = 0; i <= yb * W + W - 1; i++) ink -= C[i] && (A[i] / C[i]) * Math.log(1 - Math.min(MAX_COVER, C[i]));
+  for (let i = 0; i <= yb * W + W - 1; i++) ink -= C[i] && share[i % W] * (A[i] / C[i]) * Math.log(1 - Math.min(MAX_COVER, C[i]));
   for (let x = 0; x < W; x++) {
     if (!root[x]) continue;
     let e = 0;
@@ -124,7 +137,7 @@ export function strandsFrom(rgba: ArrayLike<number>, w: number, h: number, seed 
     x += rand() - 0.5;
     let y = yb;
     const at = (x: number, y: number) => Math.min(H - 1, Math.max(0, Math.round(y))) * W + Math.min(W - 1, Math.max(0, Math.round(x)));
-    const c0 = Math.max(0.05, C[at(x, y)]);
+    const c0 = Math.max(0.05, C[at(x, y)]), c1 = Math.max(c0, near[at(x, y)]);
     const stop = 0.02 + 0.98 * rand(); // this hair ends where fewer than this share of its root's hairs go on
     const lean = (rand() - 0.5) * 2 * LEAN_JITTER, [cl, sl] = [Math.cos(lean), Math.sin(lean)];
     // Up from the band, then along the photo's flow above it: by the band the flow runs along the band's edge.
@@ -140,7 +153,7 @@ export function strandsFrom(rgba: ArrayLike<number>, w: number, h: number, seed 
       [dx, dy] = [dx / l, dy / l];
       if (dy > 0.3) break; // turning back down: not a hair any more
       [x, y] = [x + dx, y + dy];
-      if (x < 0 || x > W - 1 || y < 0 || C[at(x, y)] / c0 < stop) break;
+      if (x < 0 || x > W - 1 || y < 0 || near[at(x, y)] / c1 < stop) break;
       path.push([x, y]);
     }
     if (path.length < 5) continue;
@@ -174,7 +187,9 @@ export function strandsFrom(rgba: ArrayLike<number>, w: number, h: number, seed 
         }
     }
   }
-  const [Ab, Sb, Eb] = [A, keep.map((k) => 1 - k), keep.map((k, i) => k * A[i])].map((g) => blur(blur(g, MISSED, MISSED), MISSED, MISSED));
+  // Smooth, and none where the photo has only wisps: pixel for pixel, the fine tips' broken lines drew as dotted ones.
+  const As = blur(A, 1, 2);
+  const [Ab, Sb, Eb] = [A, keep.map((k) => 1 - k), keep.map((k, i) => k * As[i])].map((g) => blur(blur(g, MISSED, MISSED), MISSED, MISSED));
   // RGBA, rows from the band up as the strip's texture coordinates run. Its colour the photo's where it has hair (not
   // its see-through pixels' colour: white, specks along the band's edge), the strip's elsewhere; no lighter than the
   // traced hairs (their 90th percentile): the product photos keep a sheen on the hairs and a glint along the band
@@ -190,7 +205,11 @@ export function strandsFrom(rgba: ArrayLike<number>, w: number, h: number, seed 
     const rgbHere = t[3] ? t.slice(0, 3).map((v) => v / t[3]) : strip.map((v) => 255 * v);
     const l = 0.299 * rgbHere[0] + 0.587 * rgbHere[1] + 0.114 * rgbHere[2];
     missed.set(l > light ? rgbHere.map((v) => (v * light) / l) : rgbHere, o);
-    missed[o + 3] = Math.round(255 * A[i] * (Math.min(1, Math.max(0, (Ab[i] - Sb[i]) / Eb[i])) || 0));
+    const more = As[i] * smooth(0.05, 0.2, Ab[i]) * (Math.min(1, Math.max(0, (Ab[i] - Sb[i]) / Eb[i])) || 0);
+    // The band itself: a solid line under the roots, along the lid's edge as in the close-ups, its lowest quarter fading out
+    // (cut at the lash line it ran along the eye in steps).
+    const band = C[yb * W + x] * (y < yb ? 1 - Math.min(1, (yb - y) / (BAND_FADE * H)) ** 2.2 : Math.min(1, (4 * (H - 1 - y)) / (H - 1 - yb)));
+    missed[o + 3] = Math.round(255 * Math.max(share[x] * more, band));
   }
   return { count: width.length, pts: Float32Array.from(pts), width: Float32Array.from(width), rgb: Float32Array.from(rgb), missed, size: [W, H] };
 }
