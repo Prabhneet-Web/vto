@@ -35,18 +35,20 @@
     {
       "sku": "LASH-01",
       "name": "Natural",
-      "texture": "/lashes/lashes/lash-01/v1.webp",
-      "ratio": 0.274,
+      "texture": "/lashes/lashes/lash-01/v6.webp",
+      "ratio": 0.19,
       "thumb": "/lashes/lashes/lash-01/thumb-v5.webp",
-      "curl": "J"
+      "curl": "J",
+      "density": 0.45
     },
     {
       "sku": "LASH-02",
       "name": "Classic",
-      "texture": "/lashes/lashes/lash-02/v1.webp",
-      "ratio": 0.292,
+      "texture": "/lashes/lashes/lash-02/v6.webp",
+      "ratio": 0.274,
       "thumb": "/lashes/lashes/lash-02/thumb-v5.webp",
-      "curl": "C"
+      "curl": "C",
+      "density": 0.45
     },
     {
       "sku": "LASH-04",
@@ -59,64 +61,67 @@
     {
       "sku": "LASH-05",
       "name": "Doll Eye",
-      "texture": "/lashes/lashes/lash-05/v1.webp",
-      "ratio": 0.402,
+      "texture": "/lashes/lashes/lash-05/v6.webp",
+      "ratio": 0.379,
       "thumb": "/lashes/lashes/lash-05/thumb-v5.webp",
       "curl": "D"
     },
     {
       "sku": "LASH-06",
       "name": "Cat Eye",
-      "texture": "/lashes/lashes/lash-06/v1.webp",
-      "ratio": 0.315,
+      "texture": "/lashes/lashes/lash-06/v6.webp",
+      "ratio": 0.303,
       "thumb": "/lashes/lashes/lash-06/thumb-v5.webp",
-      "curl": "C"
+      "curl": "C",
+      "density": 0.6
     },
     {
       "sku": "LASH-07",
       "name": "Fox Eye",
-      "texture": "/lashes/lashes/lash-07/v1.webp",
-      "ratio": 0.263,
+      "texture": "/lashes/lashes/lash-07/v7.webp",
+      "ratio": 0.251,
       "thumb": "/lashes/lashes/lash-07/thumb-v5.webp",
-      "curl": "C"
+      "curl": "C",
+      "density": 0.45
     },
     {
       "sku": "LASH-08",
       "name": "Hybrid",
-      "texture": "/lashes/lashes/lash-08/v1.webp",
-      "ratio": 0.257,
+      "texture": "/lashes/lashes/lash-08/v6.webp",
+      "ratio": 0.204,
       "thumb": "/lashes/lashes/lash-08/thumb-v5.webp",
-      "curl": "C"
+      "curl": "C",
+      "density": 0.75
     },
     {
       "sku": "LASH-09",
       "name": "Volume",
-      "texture": "/lashes/lashes/lash-09/v1.webp",
-      "ratio": 0.251,
+      "texture": "/lashes/lashes/lash-09/v6.webp",
+      "ratio": 0.204,
       "thumb": "/lashes/lashes/lash-09/thumb-v5.webp",
       "curl": "C"
     },
     {
       "sku": "LASH-10",
       "name": "Russian Volume",
-      "texture": "/lashes/lashes/lash-10/v2.webp",
-      "ratio": 0.257,
+      "texture": "/lashes/lashes/lash-10/v7.webp",
+      "ratio": 0.216,
       "thumb": "/lashes/lashes/lash-10/thumb-v6.webp",
       "curl": "D"
     },
     {
       "sku": "LASH-11",
       "name": "Mega Volume",
-      "texture": "/lashes/lashes/lash-11/v1.webp",
-      "ratio": 0.379,
+      "texture": "/lashes/lashes/lash-11/v6.webp",
+      "ratio": 0.28,
       "thumb": "/lashes/lashes/lash-11/thumb-v5.webp",
       "curl": "D"
     },
     {
       "sku": "LASH-12",
       "name": "Dramatic",
-      "texture": "/lashes/lashes/lash-12/v1.webp",
-      "ratio": 0.263,
+      "texture": "/lashes/lashes/lash-12/v6.webp",
+      "ratio": 0.216,
       "thumb": "/lashes/lashes/lash-12/thumb-v5.webp",
       "curl": "D"
     }
