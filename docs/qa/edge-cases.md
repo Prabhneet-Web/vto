@@ -9,7 +9,6 @@ Started 22 Dec 2026. New cases are added here as the work turns them up.
 | Mark | Meaning |
 |---|---|
 | Live | Live now |
-| Next | In the next release, not live yet |
 
 "Not tried yet" means there is no record of anyone testing that case, so look at it closely.
 
@@ -73,6 +72,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | A26 | Look straight ahead and check the outer edge of each lens | A small piece of arm at the very outer edge, beside the face, is normal | Live |
 | A27 | Wear a saffron, orange, rust or maroon turban; turn both ways, live and in a photo | Same as A7: the arm is not drawn across the cloth | Live |
 | A28 | Turn to one side, wait 5 seconds, turn to the other side and hold | The near arm is on that ear within about 2 seconds, not above it in the hair | Live |
+| A29 | Wear a black frame and tip your head well down, chin to chest | The arm goes behind the temple once and stays hidden. A small loose dark piece near the hairline is a known fault: report it with a screenshot | Live |
 
 ## C. Coloured lenses
 
@@ -96,8 +96,8 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | C16 | Try narrow or hooded eyes, and eyes with eyeliner | The lens ends at the lower lid, with none on the skin or the liner | Live |
 | C17 | Let a window or lamp reflect in the pupil | The pupil stays round and dark, with the reflection still on it | Live |
 | C18 | Wear a lens for 5 minutes on a phone, with `?stats` on | The phone gets no hotter and no slower than with glasses (**not yet on a real phone**) | Live |
-| C19 | Let a window or lamp reflect right beside the pupil and hold still for 10 seconds, then look aside and back | The lens stays on one circle while you hold still, and goes with the eye the moment it moves | Next |
-| C20 | Hold the phone low and very close, tip the head back and to each side, in light from one side | The lens reaches the lower lid: no straight cut with your own iris bare below it, and no lens on the lid | Next |
+| C19 | Let a window or lamp reflect right beside the pupil and hold still for 10 seconds, then look aside and back | The lens stays on one circle while you hold still, and goes with the eye the moment it moves | Live |
+| C20 | Hold the phone low and very close, tip the head back and to each side, in light from one side | The lens reaches the lower lid: no straight cut with your own iris bare below it, and no lens on the lid | Live |
 
 ## L. Lashes
 
@@ -112,6 +112,15 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | L7 | Go through all 12 styles | Each looks like its product photo | Live |
 | L8 | Wear glasses and lashes together | The glasses are in front of the lashes | Live |
 | L9 | Use a dim room | No trembling at the tips | Live |
+| L10 | Wear Volume, then Mega Volume, beside their worn close-ups | Black at the lid; clusters with skin between them higher up; uneven tips; short at the nose, longest at the temple. No flat wall | Live |
+| L11 | Look at the corner by the nose | The lashes start a little out from the corner, and none point past it to the nose | Live |
+| L12 | Open your eyes wide, relax them, and do it again | The strip goes back onto the lid's edge within about a second, with no lid showing under it | Live |
+| L13 | Look at the outer corner, with Cat Eye, Classic and Wispy too | The hairs sweep out and curl up; no flat line running on past the eye | Live |
+| L14 | Wear Wispy, Fox Eye and Natural | Single hairs you can tell apart, lighter than the volume styles | Live |
+| L15 | Wear Wet Look | Spiky clusters that stay clear of the brow | Live |
+| L16 | Go from bright light to a dim room | Black in both, not grey-brown, and not darker than your pupils | Live |
+| L17 | Compare the lashes of your two eyes, more so with light eyes or a lamp in front of you | Both equally black, with no glasses on | Live |
+| L18 | Wear Mega Volume and look closely at the lid, in bright light | One black line into the roots, no thin light line above it | Live |
 
 ## W. Choosing and switching
 
@@ -128,6 +137,11 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | W9 | Press and hold to compare | Everything comes off while held, and returns | Live |
 | W10 | Tap **Add to cart** on each tab | The product in view goes in; with nothing worn, the button is off | Live |
 | W11 | Go through all 23 frames | Each matches its shop photo in colour and shape | Live |
+| W12 | Dark sunglasses: face front, turn both ways as far as the glasses stay on, hold the phone low and high, in a bright and a dim room | Both lenses evenly dark, your eyes faintly behind them: no pale strip, no white dots, no dotted patch at the outer edge | Live |
+| W13 | Glossy Black Rectangular Sunglasses: turn 25 to 45°, both ways | The silver arrow runs on from the front along the arm, unbroken; the arm is plain black, with nothing hanging from it | Live |
+| W14 | Any black frame: turn slowly, look down, look up | The arm starts right at the front, with no step or post above it, and ends softly, with no dots | Live |
+| W15 | Pick the **Mirror** lens on a black frame, turn and tip the head | A blue mirror with a soft bright sky at the top, no hard white disc or dot | Live |
+| W16 | Gold Aviator and Tom Ford Square Sunglasses: the start screen's picture and the card in the row, then live, turned both ways, zoomed, from a photo, in the 180° view and in a saved picture | The name on the lens reads the right way round, where the shop's photo has it (Ray-Ban at the picture's upper left, TOM FORD at the upper right), and stays still on the lens | Live |
 
 ## F. Fit and size
 
@@ -193,7 +207,13 @@ Then, in the shop on one phone:
 | D13 | Close with X, and with the phone's Back | You are on the same shop page, at the same place | Live |
 | D14 | Close, then open another product at once | The new product opens | Live |
 | D15 | Rotate the phone while trying on | The picture and the buttons both fit | Live |
-| D16 | Use the shop in Arabic | The start screen is in Arabic, right to left | Live |
+| D16 | Use the shop in Arabic and open the try-on | Everything is in Arabic, right to left: start screen, tabs, product names, the fit message, tints, buttons, hints | Live |
+| D17 | In Arabic, swipe the picture to the right | The next product is put on, as its row runs right to left; the chosen one stays in the middle | Live |
+| D18 | In Arabic, pick a strength, then record a 180° view | The minus stays in front of the number (−2.50); the slider turns the face the way you drag it | Live |
+| D19 | In Arabic, wear glasses with a long name on a small phone | The name is cut with "…"; the fit message and every button stay on the screen | Live |
+| D20 | In Arabic, refuse the camera, then pick a photo with no face | The message and its buttons are in Arabic (the browser's own question is in the phone's language) | Live |
+| D21 | Switch the shop back to English and open the try-on | Everything is in English, left to right, as before | Live |
+| D22 | On a phone, in English and in Arabic: use a photo, then drag the page sideways with a finger | The page stays put; every button is on the screen | Live |
 
 ## Known limits
 
@@ -219,17 +239,16 @@ These are known, so they don't need a report unless they look worse than describ
 - Facing front and looking down, short curls can be taken for full hair, so those arms end early.
 
 **Lenses**
-- A large reflection right beside the iris can pull the lens off centre. In the live version it can also make the lens jump
-  while you hold still; in the next release it stays put on nearly every open eye, and if it settled off centre it stays
-  there until you move your eyes or blink. In very dark shade it can still shift now and then.
-- In the next release, after a very small eye movement on a blurry picture the lens can be a moment late (a quarter of a
+- A large reflection right beside the iris can pull the lens off centre. While you hold still it stays put on
+  nearly every open eye, so if it settled off centre it stays there until you move your eyes or blink. In very dark shade it can still shift now and then.
+- After a very small eye movement on a blurry picture the lens can be a moment late (a quarter of a
   second at most in our recordings).
 - On a few eyes the lens comes out too small or to one side: a big brown iris on a strongly tilted head, orange light from
   one side, or glasses in shade while looking aside.
 - With the head turned almost to a profile, the far eye's lens can show on the hair or skin beside the face.
 - In a dim, warm room the lens can still change brightness now and then, and the two eyes can differ a little.
 - A thin strip of your own iris can show under the upper lid.
-- In the next release, with the phone held low and very close, a strip of a light or strongly patterned iris can still
+- With the phone held low and very close, a strip of a light or strongly patterned iris can still
   show above the lower lid.
 - Eyes looking down can show a little lens colour on the lashes.
 - On a very pale iris beside a shaded white, the lens can come out small and to one side.
@@ -237,11 +256,18 @@ These are known, so they don't need a report unless they look worse than describ
 
 **Lashes**
 - Opening the eyes wider doesn't swing the lashes out any further.
+- The wings of Cat Eye, Classic and Wispy rise less than in the brand's close-ups.
+- Natural, Classic, Cat Eye and Wispy are a little fuller over the inner half than in theirs.
+- On heavy or hooded lids the strip can sit on the lid's skin, a little above the eye.
+- In a blurred picture, eyes looking up can turn the lashes grey.
+- Your own outer lashes can show under the strip's outer end.
 - Eyes looking down in a photo still get lashes that point up.
 - On half-shut eyes, the inner lashes lean towards the nose.
 
 **Other**
 - The fit message can change between "Good" and "Wide" when a face is on the line between them.
+- In English on a narrow phone (360 px or less), a long glasses name beside the fit message pushes the buttons past the edge.
+- In Arabic, a product added to the shop since the last names refresh shows its English name (the build lists it).
 - In dim light, the try-on can think you are wearing your own glasses.
 - After you allow the camera in settings, you have to reload the page.
 - Slow phones get a softer picture, and a very slow one is offered a photo instead.

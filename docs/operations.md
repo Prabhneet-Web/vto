@@ -24,9 +24,9 @@ For the shop's team: [upload-guide.md](upload-guide.md), how to photograph and p
 1. `data/clients/<id>.json`: name, brand colour, the client's `https://` origins, frames and lenses. The build checks every field.
 2. Frames from a spreadsheet: `node tools/import-catalog.mjs <id> frames.csv` (docs/frame-models.md).
    Coloured lenses from a spreadsheet: `node tools/import-lenses.mjs <id> lenses.csv`, columns `sku,name,image,opacity,worn` (image: the printed pattern straight on, on a plain light background; a file or a link; worn, optional: a close-up of an eye wearing it, for the colours it has there: none of that picture goes into the texture). A client may have only lenses, only frames, or both: the try-on shows only what they have.
-   Strip lashes from a spreadsheet: `node tools/import-lashes.mjs <id> lashes.csv --sheet check.png`, columns `sku,name,image,thumb,lengthMm,curl`.
-   - `image`: one strip on its own, photographed flat, either way up, on a transparent or plain light background (a file or a link). That photo is all it takes: the try-on traces its hairs and draws each one in 3D on the face. The sharper the photo, the truer the hairs. `thumb` (optional): a close-up of an eye wearing it, for its button: the eye in the middle, its lashes across the top half, the brow left out. A new close-up later: the same sheet with `--thumbs` remakes only the buttons.
-   - `lengthMm` (optional): the longest hair, from the box; without it hairs are drawn in proportion to the band. `curl`: J, C or D (default C).
+   Strip lashes from a spreadsheet: `node tools/import-lashes.mjs <id> lashes.csv --sheet check.png`, columns `sku,name,image,thumb,lengthMm,curl,density`.
+   - `image`: one strip on its own, photographed flat, either way up, on a transparent or plain light background (a file or a link). Light paper left between the hairs by a rough cut-out is taken out (the log says so); dark paper can't be, so photograph on a light sheet. That photo is all it takes: the try-on traces its hairs and draws each one in 3D on the face. The sharper the photo, the truer the hairs. `thumb` (optional): a close-up of an eye wearing it, for its button: the eye in the middle, its lashes across the top half, the brow left out. A new close-up later: the same sheet with `--thumbs` remakes only the buttons.
+   - `lengthMm` (optional): the longest hair, from the box; without it hairs are drawn in proportion to the band. `curl`: J, C or D (default C). `density` (optional, 0.2 to 1): for a light style whose strip looks much fuller lying flat than worn, the share of its hairs to draw; judge it by its worn close-up (Natural, Classic, Fox Eye 0.45, Cat Eye 0.6, Hybrid 0.75, Wispy 0.3; leave volume styles without one). After a re-import of Natural, set its `ratio` back to 0.19 in the client's file: its photo gives 0.251, which wears it as long as Volume.
    - Open `check.png` before deploying: each photo with its band marked in red (ends in blue), and the straightened strip. A band that stops short of the strip's end means a hair-covered end was missed: re-shoot that photo or accept a shorter band.
    - Lashes are worn alone or with a lens or glasses; the Lashes tab appears only for a client that has them.
 3. `npm run deploy`. Send the client docs/integration.md with their id.
@@ -37,7 +37,7 @@ Removing a client: delete the file and deploy. Their pages then answer "not set 
 
 ### A shop that manages its own lenses (PRIMZEE)
 
-- **What we keep and what the shop keeps:** the client file keeps `origins`, `brandColor`, `frames` and the start screen's words (`consent`, English and Arabic). Instead of `contacts` it has `contactsFrom` (who manages them). The shop sends each lens's collection (`group`).
+- **What we keep and what the shop keeps:** the client file keeps `origins`, `brandColor`, `frames`, the start screen's words (`consent`, English and Arabic) and the shop's Arabic product names (`data/clients/names/<id>.ar.json`). Instead of `contacts` it has `contactsFrom` (who manages them). The shop sends each lens's collection (`group`).
 - **Who decides what's shown:** the shop's staff choose the texture, opacity and on/off for each shade in their admin. They pick from `/c/<id>/textures.json`.
 - **Publish:**
   - Pressing Publish starts `.github/workflows/publish.yml`, using a GitHub token limited to this repository with Actions read and write.
@@ -47,12 +47,31 @@ Removing a client: delete the file and deploy. Their pages then answer "not set 
   - The shop's admin shows "Live" once `/c/<id>/catalog.json` has `contactsVersion` equal to what it published.
 - **Other deploys** (`npm run deploy`): they keep the lenses the live try-on serves now. CI and test builds leave them out and print a warning. A Publish run with an unusable list fails, and the live try-on stays as it was.
 - **New textures:** run `node tools/import-lenses.mjs <id> lenses.csv`, commit and deploy. The shop's admin then lists them. A shade cut again (the next version in its folder) takes over from the one the shop picked, on the next deploy, without a Publish.
+- **Lash strips:** as the lens textures: a strip imported again (`import-lashes.mjs` writes the next version and its size and curl in the client's `lashStrips`; its button's picture stays) takes over the style the shop published, on the next deploy, without a Publish.
 - **Frames (glasses):** the shop's admin gives each frame colour one of the client's `frameModels`. A rebuilt model (`import-catalog.mjs` writes v2) takes over that colour on the next deploy, without a Publish. A model that doesn't look right: `"withdrawn": true` on its `frameModels` entry and deploy; its colours leave the try-on (and the shop's Try on buttons) until it is rebuilt and the flag removed.
   - Every build checks each model's shape: its front within 3 mm of its printed width, at most 6.5 mm above the lenses (a cat-eye: `"tall": true`), its lens tops 6 mm or more above where it rests on the nose. `photo-to-frame.mjs` refuses a photo that would fail them: a lost rim (rimless: needs a 3D model) or arms showing above the front (hide them in a copy of the photo, in `assets-src/photos/<id>/`, and import that).
+- **Arabic product names:** a Publish sends English names only, so the Arabic ones come from the repository, by SKU. After the shop adds or renames products, refresh them and deploy; until then a new product shows its English name on the Arabic page. Every build, a Publish run's too (a warning on its page on GitHub), lists the products without one:
+  ```sh
+  node tools/shop-names.mjs primzee ar https://primzee.com/sitemap.xml   # about 2 minutes: reads the shop's public product pages, one a second
+  ```
+  - It prints what is new or changed. It stops, with nothing written, if a page has no product it can read (the shop's pages were rebuilt: `namesOf` in `tools/frame-library.mjs`).
+  - A lens is named "collection · shade", both in the shop's own words.
+  - If the shop's admin starts sending Arabic names, they win and this step ends: each item in `contacts`, `lashes` and `frames` may carry `names: {"ar": {"name": "…", "group": "…"}}` (`group` for lenses). The build refuses any other shape, and text over 120 characters; a blank name counts as none.
 - **Testing against a shop on a laptop:**
   - Create `data/clients/<id>.local.json` (git-ignored), for example `{"origins": ["http://localhost:3000"], "contactsUrl": "http://127.0.0.1:8000/api/v1/store/vto/catalog"}`.
   - Then run `npm run build && npx wrangler dev` (Node 22 or newer).
   - Deploys ignore this file.
+
+## Adding a language
+
+The try-on is written in English; `src/words/<lang>.json` says every text in another language, the English text being the key. A client's page in that language is `/c/<id>/<lang>/`.
+
+1. Copy `src/words/ar.json` to `src/words/<lang>.json` and translate the right-hand side. Keep a final "…" (it starts the waiting bar) and the `{…}` places; `npm test` checks both, and that no text is missing.
+2. Add the start screen's words in that language to the client's file (`consent.<lang>`). Only the languages in `RTL` (`tools/build-clients.mjs`) run right to left.
+3. Product names: `node tools/shop-names.mjs <id> <lang> <the shop's sitemap>`, or the shop sends them (above).
+4. Look at every screen in it: tabs and buttons fit at 320 px, and the round strength button holds about 6 letters.
+
+A new text in the app needs its Arabic too: in `src/main.ts` it doesn't compile without (`say`, `fail`, `t`), in `index.html` the build stops, and put on the page any other way `npm test` fails.
 
 ## When something is wrong
 

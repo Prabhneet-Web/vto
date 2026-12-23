@@ -54,3 +54,64 @@ test('photo to frame: a black front keeps its rivets, not the studio reflections
   expect(log).toContain('one colour and 2 small parts from the photo');
   expect(Number(log.match(/\(([\d.]+) mm²\)/)?.[1])).toBeGreaterThan(9); // 10.5 with rims and slots; the bodies alone are 7.0
 });
+
+// A plain black arm is one colour too, with its real parts, cut out of a side photo of the whole frame (a drawn one, 10 px
+// a mm): the front edge-on and its end piece, a pale reflection along the arm's top, a steel bar that runs over the
+// hinge's dark seam, as the front's does off its end, and the far arm behind, standing above the hinge and hanging
+// below. The arm starts behind the front with no gap, no corner through its face, no post above it and no leg under it; and no lens has a crack
+// (a corner on another triangle's uncut side), through which the bright picture showed as white specks.
+test('photo to frame: a black arm keeps its steel bar, joined to the front\'s, and nothing else of the photo', async () => {
+  const box = (x: number, y: number, x0: number, x1: number, y0: number, y1: number) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
+  const black = [12, 12, 12, 255], pale = [190, 190, 190, 255], steel = [215, 215, 220, 255];
+  const front = png(1600, 600, 4, (u: number, v: number) => {
+    const [x, y] = [u * 160 - 80, v * 60 - 30], ax = Math.abs(x); // mm from the middle
+    if (!box(ax, y, 0, 68, -24, 24) || box(ax, y, 10, 60, -18, 18) || box(ax, y, 0, 6, -6, 24)) return [0, 0, 0, 0];
+    return box(ax, y, 62.5, 68, -11, -9) ? steel : black;
+  });
+  const side = png(1600, 600, 4, (u: number, v: number) => {
+    const [x, y] = [u * 160, v * 60], drop = Math.max(0, x - 114) * 0.6; // mm; the arm: from x 14 to 154, bent at 114
+    if (box(x, y, 14, 14.3, 10, 22)) return black; // the hinge's seam
+    if (box(x, y, 8, 30, 15, 17)) return steel;
+    if (box(x, y, 16, 110, 11, 12.2)) return pale; // a reflection
+    const arm = box(x, y - drop, 14, 154, 10, 22), end = box(x, y, 2, 8, 5, 50) || box(x, y, 8, 14, 8, 24);
+    const far = box(x, y, 14, 40, 7, 10) || (y >= 20 && y <= 36 && x - y >= 20 && x - y <= 32);
+    return arm || end || far ? black : [0, 0, 0, 0];
+  });
+  mkdirSync('test-results', { recursive: true });
+  writeFileSync('test-results/black-arm-front.png', front);
+  writeFileSync('test-results/black-arm-side.png', side);
+  const log = execFileSync('node', ['tools/photo-to-frame.mjs', 'test-results/black-arm-front.png', '52-18-140', 'acetate', 'test-results/black-arm.glb', 'test-results/black-arm-side.png'], { encoding: 'utf8' });
+  console.log(log.trim());
+  expect(log).toMatch(/arm: the front's bar goes on along it \([34]\.\d mm down, 0\.[89]\d× as tall/); // the front's sits lower on its end than the side photo's on its arm
+  expect(log).toMatch(/arm: one colour and 1 parts from the photo \(0\.0–1[6-9]\.\d mm\)/); // the bar, not the reflection
+  await MeshoptDecoder.ready;
+  const root = (await new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder }).read('test-results/black-arm.glb')).getRoot();
+  const corners = (name: string) => { // mm, in the frame's space, three a triangle
+    const named = root.listNodes().find((n) => n.getName() === name)!, node = named.getMesh() ? named : named.listChildren().find((n) => n.getMesh() && !/hinge/.test(n.getName()))!; // (packing moves a mesh with children into one of them)
+    const m = node.getWorldMatrix(), p = node.getMesh()!.listPrimitives()[0], pos = p.getAttribute('POSITION')!, at = p.getIndices();
+    return Array.from({ length: at ? at.getCount() : pos.getCount() }, (_, i) => {
+      const [x, y, z] = pos.getElement(at ? at.getScalar(i) : i, []);
+      return [0, 1, 2].map((k) => 1000 * (m[k] * x + m[4 + k] * y + m[8 + k] * z + m[12 + k]));
+    });
+  };
+  const rim = corners('front'), arm = corners('temple_L'), back = Math.min(...rim.filter(([x]) => x > 66).map(([, , z]) => z)), hinge = Math.max(...arm.map(([, , z]) => z));
+  const near = arm.filter(([, , z]) => z > hinge - 80).map(([, y]) => y);
+  const face = Math.max(...rim.filter(([x]) => x > 66).map(([, , z]) => z));
+  console.log({ back, hinge, face, tall: Math.max(...near) - Math.min(...near) });
+  expect(hinge).toBeGreaterThan(back + 1); // it starts inside the front (it stopped 4 mm short)
+  expect(hinge).toBeLessThan(face - 1.8); // and ends in the middle of it: 2.1 behind its face; at 1.4 a corner of it came out of PRZ-G14's
+  expect(Math.max(...near) - Math.min(...near)).toBeLessThan(13); // 12 mm tall and straight for 80 mm: no post (16), no leg (24)
+  for (const lens of ['lens_L', 'lens_R', 'front']) {
+    const p = corners(lens), key = (q: number[]) => q.map((c) => c.toFixed(2)).join(), sides = new Map<string, number[][]>();
+    for (let i = 0; i < p.length; i += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) {
+      const pair = [p[i + a], p[i + b]], id = pair.map(key).sort().join('|');
+      if (!sides.delete(id)) sides.set(id, pair); // shared by two triangles: gone
+    }
+    const all = [...new Map(p.map((q) => [key(q), q])).values()];
+    const cracks = [...sides.values()].filter(([a, b]) => all.some((q) => {
+      const d = b.map((c, k) => c - a[k]), t = q.reduce((s, c, k) => s + (c - a[k]) * d[k], 0) / d.reduce((s, c) => s + c * c, 0);
+      return t > 0.02 && t < 0.98 && Math.hypot(...q.map((c, k) => c - a[k] - t * d[k])) < 0.03;
+    }));
+    expect(cracks.length, `cracks in ${lens}`).toBeLessThanOrEqual(lens === 'front' ? 5 : 0); // (the bevel's own corner slivers: 2; 118 with the cuts stopped at 4 passes)
+  }
+});

@@ -28,16 +28,16 @@ const changed = (page: Page, a: string, b: string) =>
     const eyes = w.vtoView.eyesDrawn!.map(([x, y]) => [x * p.width, y * p.height]);
     const span = Math.hypot(eyes[1][0] - eyes[0][0], eyes[1][1] - eyes[0][1]);
     const near = [0, 0], above = [0, 0], lumas: number[] = [];
-    let elsewhere = 0;
+    let elsewhere = 0, ink = 0; // ink: how much darker the first is there, in all
     for (let y = 0; y < p.height; y++)
       for (let x = 0; x < p.width; x++) {
         const i = (y * p.width + x) * 4;
         if (Math.abs(p.data[i] - q.data[i]) + Math.abs(p.data[i + 1] - q.data[i + 1]) + Math.abs(p.data[i + 2] - q.data[i + 2]) < 24) continue;
         const k = eyes.findIndex(([ex, ey]) => Math.abs(x - ex) < 0.6 * span && y - ey > -0.5 * span && y - ey < 0.2 * span);
         if (k < 0) elsewhere++;
-        else (near[k]++, (above[k] += Number(y < eyes[k][1])), lumas.push((0.299 * p.data[i] + 0.587 * p.data[i + 1] + 0.114 * p.data[i + 2]) / 255));
+        else (near[k]++, (above[k] += Number(y < eyes[k][1])), (ink += q.data[i + 1] - p.data[i + 1]), lumas.push((0.299 * p.data[i] + 0.587 * p.data[i + 1] + 0.114 * p.data[i + 2]) / 255));
       }
-    return { near, above, elsewhere, dark: lumas.sort((a, b) => a - b)[Math.floor(lumas.length / 10)] };
+    return { near, above, elsewhere, ink, dark: lumas.sort((a, b) => a - b)[Math.floor(lumas.length / 10)] };
   }, [a, b]);
 
 async function openPhoto(page: Page, sku: string) {
@@ -199,6 +199,48 @@ test("a turned head's far eye: the strip stays on its lid's points, not down ove
     expect(under.length).toBeGreaterThan(2);
     expect(Math.max(...under)).toBeLessThan(0.015);
   }
+});
+
+// The owner, 22 Dec 2026: "the volume & mega volume lashes looks like they are glued upwards, not looking like the real
+// one". The shop's cut-outs hold the studio's paper round and between the hairs; the importer took it for hair, and the
+// strips were a fog: half way up the hairs the cover changed by 0.06–0.105 from one pixel to the next along the band
+// (now 0.27–0.31: hairs and the gaps between them).
+test('the volume strips are hairs with gaps between them, not a fog', async ({ page }) => {
+  await page.goto('/c/lashes/?stats&sku=LASH-11');
+  const steps = await page.evaluate(async () => {
+    const { lashes } = await (await fetch('/c/lashes/catalog.json')).json() as { lashes: { name: string; texture: string }[] };
+    return Promise.all(lashes.filter((l) => l.name.includes('Volume')).map(async (l) => {
+      const bmp = await createImageBitmap(await (await fetch(l.texture)).blob()), [w, h] = [bmp.width, bmp.height];
+      const g = Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext('2d')!;
+      g.drawImage(bmp, 0, 0);
+      const row = g.getImageData(0, Math.round(0.45 * h), w, 1).data, along = Array.from({ length: Math.round(0.4 * w) }, (_, i) => row[4 * (i + Math.round(0.2 * w)) + 3] / 255);
+      return [l.name, along.reduce((t, a, i) => (i ? t + Math.abs(a - along[i - 1]) : 0), 0) / (along.length - 1)] as const;
+    }));
+  });
+  console.log('cover, step to step along the band half way up the hairs:', steps);
+  expect(steps.length).toBe(3); // Volume, Russian Volume, Mega Volume
+  for (const [name, step] of steps) expect(step, name).toBeGreaterThan(0.18);
+});
+
+// The density goes from the catalogue through the tracing worker to the hairs and what they miss: lost on the way, the light
+// styles are the volume ones again, and nothing else fails (review, Dec 2026).
+test("a light style draws fewer of its strip's hairs: its density arrives", async ({ page }) => {
+  const ink = async (sku: string) => {
+    await openPhoto(page, sku);
+    await snap(page, 'on');
+    await page.getByRole('button', { name: 'No lashes' }).click();
+    await snap(page, 'off');
+    return (await changed(page, 'on', 'off')).ink;
+  };
+  const light = await ink('LASH-01');
+  await page.route('**/c/lashes/catalog.json*', async (route) => {
+    const c = await (await route.fetch()).json();
+    for (const l of c.lashes) delete l.density;
+    await route.fulfill({ json: c });
+  });
+  const full = await ink('LASH-01');
+  console.log({ light, full });
+  expect(light / full).toBeLessThan(0.85); // 0.71
 });
 
 test('lashes and a lens together: choosing one keeps the other', async ({ page }) => {

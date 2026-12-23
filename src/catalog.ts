@@ -1,4 +1,5 @@
 import type { Tint } from './scene';
+import { lang, nameOf, type Names } from './words';
 
 export type Frame = {
   sku: string;
@@ -14,7 +15,7 @@ export type Frame = {
 export type Contact = { sku: string; name: string; texture: string; opacity: number; group?: string };
 // A strip lash (tools/import-lashes.mjs): its straightened texture, the eye close-up for its button, its longest hair
 // as a share of its band (or in mm, when known) and its curl. Worn on its own or with a lens or glasses.
-export type Lash = { sku: string; name: string; texture: string; thumb?: string; ratio: number; lengthMm?: number; curl?: 'J' | 'C' | 'D' };
+export type Lash = { sku: string; name: string; texture: string; thumb?: string; ratio: number; lengthMm?: number; curl?: 'J' | 'C' | 'D'; density?: number };
 export type Catalog = { id: string; name: string; origins: string[]; brandColor: string; frames: Frame[]; contacts?: Contact[]; lashes?: Lash[] };
 
 /** The client comes from the path (/c/<id>/); the bare root is the demo client. */
@@ -25,7 +26,18 @@ export async function loadCatalog(): Promise<Catalog> {
   const url = import.meta.env.DEV ? `/data/clients/${clientId}.json` : `/c/${clientId}/catalog.json`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`catalog ${res.status}`);
-  return only({ id: clientId, ...(await res.json()) }, new URLSearchParams(location.search));
+  return only(named({ id: clientId, ...(await res.json()) }), new URLSearchParams(location.search));
+}
+
+/** Each product and lens collection by its name in the page's language: the one the shop's list sends (`names`), else the
+ *  one in the page (words.ts), else the English one. A collection takes the name any of its shades has, so a new shade
+ *  without one doesn't split it in two. */
+function named(c: Catalog): Catalog {
+  type Item = { sku: string; name: string; group?: string; names?: Record<string, Names | undefined> };
+  const called = (p: Item, what: 'name' | 'group') => p.names?.[lang]?.[what] || nameOf(p.sku)?.[what] || p[what];
+  const own = <T extends Item>(items: T[] = []) => items.map((p) => ({ ...p, name: called(p, 'name')! }));
+  const groups = new Map((c.contacts ?? []).flatMap((l) => (called(l, 'group') === l.group ? [] : [[l.group, called(l, 'group')]])));
+  return { ...c, frames: own(c.frames), contacts: own(c.contacts).map((l) => ({ ...l, group: groups.get(l.group) ?? l.group })), lashes: own(c.lashes) };
 }
 
 /** ?only=A,B,C: the shop's filtered list (sdk.js data-vto-only), so the try-on shows just those, and ?sku. Tabs left

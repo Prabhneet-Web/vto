@@ -134,7 +134,7 @@ const html = `<!doctype html>
             <li><b>Soft, even light</b>, no glare along the rims. Glare washes the colour out.</li>
             <li><b>At least 2000 px wide</b>, frame filling 70–90% of the width, nothing touching the edges. Web thumbnails come out blurry and thin.</li>
             <li><b>Optical frames with clear demo lenses or none; sunglasses with their real lenses.</b> The lens colour is read from the photo.</li>
-            <li><b>No logos, text, watermarks, props or hands.</b> Nose pads may stay on: on metal and browline frames they are left out automatically.</li>
+            <li><b>No logos, text, watermarks, props or hands</b>, except the maker's name printed on a sunglass lens: it is kept and shows on the face (you must have the right to show the brand). Nose pads may stay on: on metal and browline frames they are left out automatically.</li>
             <li><b>Side photo, recommended:</b> one arm from the outside, fully open, hinge on the left, same background. It gives the arm its real shape and colours.</li>
           </ul>
         </div>
