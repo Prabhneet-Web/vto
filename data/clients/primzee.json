@@ -1072,6 +1072,99 @@
         ],
         "tiltDeg": 6
       }
+    },
+    {
+      "sku": "PRZ-G11-BLACK",
+      "name": "Carrera Black Sunglasses",
+      "glb": "/frames/primzee/prz-g11-black/v1.glb",
+      "poster": "/frames/primzee/prz-g11-black/v1.png",
+      "size": {
+        "lens": 62,
+        "bridge": 12,
+        "temple": 140,
+        "total": 157
+      },
+      "lenses": [
+        "grey"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "PRZ-G16-BLACK",
+      "name": "Black Wraparound Sports Sunglasses",
+      "glb": "/frames/primzee/prz-g16-black/v1.glb",
+      "poster": "/frames/primzee/prz-g16-black/v1.png",
+      "size": {
+        "lens": 68,
+        "bridge": 12,
+        "temple": 130,
+        "total": 160,
+        "assumed": true
+      },
+      "lenses": [
+        "grey"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "PRZ-G43-ORANGE-TEAL",
+      "name": "Vibrant Sport Kids Sunglasses",
+      "glb": "/frames/primzee/prz-g43-orange-teal/v1.glb",
+      "poster": "/frames/primzee/prz-g43-orange-teal/v1.png",
+      "size": {
+        "lens": 60,
+        "bridge": 12,
+        "temple": 125,
+        "total": 132
+      },
+      "lenses": [
+        "mirror"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "PRZ-G28-GREY-MONOGRAM",
+      "name": "Christian Dior Monogram Sunglasses",
+      "glb": "/frames/primzee/prz-g28-grey-monogram/v1.glb",
+      "poster": "/frames/primzee/prz-g28-grey-monogram/v1.png",
+      "size": {
+        "lens": 68,
+        "bridge": 14,
+        "temple": 135,
+        "total": 150
+      },
+      "lenses": [
+        "grey"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
     }
   ]
 }

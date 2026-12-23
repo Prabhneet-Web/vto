@@ -193,3 +193,72 @@ test('photo to frame: a rimless pair is two whole lenses with a thin clear edge,
   expect(bend).toBeLessThan(10); // 7.8; 13 traced as coarsely as a rim, 12 with the corners beside the glint taken off as metal
   expect(arm).toBeGreaterThan(8); // 10 mm drawn; 3 with its block cut off
 });
+
+// A shield, drawn (10 px a mm): a 132 × 48 mm black front with a cream emblem at each end, one lens across both eyes over
+// a nose notch, marked part-transparent; a coating on the lens and a word on the top rim in the print layer; an arm with
+// a window. One lens, as wide as the front (its printed lens + bridge + lens), notch left out, on a deep wrap that is
+// still shaded as a front that faces forwards; the print on the lens and on the rim; the arm open where the picture is.
+// With a strap down its middle, its two fields are the lenses a shop measures.
+test('photo to frame: a shield is one deeply curved lens with its nose notch, its print and a window in its arm', async ({ page }) => {
+  test.setTimeout(240_000);
+  const box = (x: number, y: number, x0: number, x1: number, y0: number, y1: number, r = 0) => Math.hypot(Math.max(x0 + r - x, x - x1 + r, 0), Math.max(y0 + r - y, y - y1 + r, 0)) <= r; // its corners rounded by r
+  const lens = (x: number, y: number, strap = 0) => box(x, y, strap, 62, -20, 17) && !(y > -4 && x < 7.5 + 0.625 * y);
+  const draw = (name: string, w: number, h: number, at: (x: number, y: number) => number[]) => writeFileSync(`test-results/${name}.png`, png(w * 10, h * 10, 4, (u: number, v: number) => at(u * w, v * h)));
+  const drawn = (x: number, y: number, g = 0) => box(x, y, -66 - g, 66 + g, -24 - g, 24 + g, 6 + g) && x > 0.625 * y + 1.5 * Math.max(0, y - 21) - g;
+  const front = (strap: number) => (x: number, y: number) => ((x = Math.abs(x - 80)), (y -= 30), !drawn(x, y) ? [16, 16, 18, drawn(x, y, 0.2) ? 150 : 0] : // (a cut-out's soft edge is no lens)
+    lens(x, y, strap) ? [40, 140, 220, 190] : box(x, y, 63, 65, -2, 2) ? [250, 245, 230, 255] : [16, 16, 18, 255]);
+  mkdirSync('test-results', { recursive: true });
+  for (const [name, strap] of [['shield', 0], ['shield-strap', 6]] as const) draw(name, 160, 60, front(strap));
+  draw('shield-print', 160, 60, (x, y) => (lens(Math.abs(x - 80), y - 30) ? [x < 80 ? 200 : 40, 60, 200, 235] : box(Math.abs(x - 80), y - 30, 0, 6, -22.4, -21.6) ? [200, 30, 30, 255] : [0, 0, 0, 0]));
+  draw('shield-side', 140, 30, (x, y) => (!box(x, y, 5, 130, 9, 21) || box(x, y, 25, 55, 13, 17) ? [0, 0, 0, 0] : [10, 170, 180, 255]));
+  const run = (name: string, size: string, material = 'shield') => execFileSync('node', ['tools/photo-to-frame.mjs', `test-results/${name}.png`, size, material, 'test-results/shield.glb', 'test-results/shield-side.png'], { encoding: 'utf8' });
+  expect(Number(run('shield-strap', '56-12-125').match(/front ([\d.]+) mm/)?.[1])).toBeCloseTo(132, 0); // 124 by its whole width
+  const log = run('shield', '60-12-125');
+  console.log(log.trim());
+  expect(log).toMatch(/acetate:.*→ the photo/); // …in the cut-out's own colours: in one, it would lose what isn't a small part
+  expect(log).toContain('front: edges rounded by 0.75 mm ·'); // the usual rim's: a lens marked by hand has none to measure
+  expect(log).toContain('ear bend 68 mm from the hinge'); // 94 on a front with no curve to speak of: the arm would be cut short to reach the ear
+  expect(Number(log.match(/front ([\d.]+) mm/)?.[1])).toBeCloseTo(132, 0);
+  expect(log).toMatch(/print: on the lens and, 1[12]\.\d × 0\.[789] mm, on the front/);
+  await MeshoptDecoder.ready;
+  const root = (await new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder }).read('test-results/shield.glb')).getRoot();
+  const node = (name: string) => root.listNodes().find((n) => n.getName() === name)!;
+  const area = (p: number[][]) => p.reduce((sum, a, i) => (i % 3 ? sum : sum + Math.abs((p[i + 1][0] - a[0]) * (p[i + 2][1] - a[1]) - (p[i + 2][0] - a[0]) * (p[i + 1][1] - a[1])) / 2), 0);
+  const glass = corners(root, 'lens_L'), xs = glass.map(([x]) => x), wide = Math.max(...xs) - Math.min(...xs);
+  const zs = corners(root, 'front').map(([, , z]) => z), deep = Math.max(...zs) - Math.min(...zs);
+  console.log({ wide, area: area(glass), deep, tint: node('lens_L').getMesh()!.listPrimitives()[0].getMaterial()!.getExtras().tint });
+  expect(node('lens_R').getMesh()).toBeNull(); // one lens, one mesh
+  const texture = node('front').getMesh()!.listPrimitives()[0].getMaterial()!.getBaseColorTexture()!;
+  const emblem = await page.evaluate(async ([b64, type]) => {
+    const bitmap = await createImageBitmap(await (await fetch(`data:${type};base64,${b64}`)).blob()), ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!;
+    ctx.drawImage(bitmap, 0, 0);
+    return ctx.getImageData(0.9 * bitmap.width, 0.5 * bitmap.height, 1, 1).data[0];
+  }, [Buffer.from(texture.getImage()!).toString('base64'), texture.getMimeType()]);
+  expect(emblem).toBeGreaterThan(220); // 250 in the picture; 60 pulled down as a highlight on black
+  expect(Math.abs(wide - 125.2)).toBeLessThan(0.8); // 124 mm drawn, and 0.6 under its rim each side
+  expect(Math.abs(area(glass) - 4270)).toBeLessThan(120); // 4100 drawn and its tuck; 4700 filled across the nose
+  expect(node('lens_L').getMesh()!.listPrimitives()[0].getMaterial()!.getExtras().tint).toBe('mirror');
+  expect(deep).toBeGreaterThan(30); // 28 mm of curve and its 4.5 mm; 10 as any other front
+  // …and what faces forwards is shaded as forwards: its true slope at the ends is 40°.
+  const p = node('front').getMesh()!.listPrimitives()[0], n = p.getAttribute('NORMAL')!, at = p.getIndices()!, pos = corners(root, 'front');
+  const facing: number[] = [];
+  for (let i = 0; i < pos.length; i += 3) {
+    const [a, b, c] = pos.slice(i, i + 3), u = b.map((v, k) => v - a[k]), v = c.map((q, k) => q - a[k]);
+    const g = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...g);
+    if (g[2] / l > 0.88 || g[2] / l < 0.7 || Math.abs(g[1] / l) > 0.05 || l < 0.2) continue; // the front's face, 28 to 45° round
+    facing.push(n.getElement(at.getScalar(i), [])[2]);
+  }
+  const usual = facing.sort((a, b) => a - b)[facing.length >> 1]; // (the rounded edges at its ends turn too)
+  console.log({ faces: facing.length, usual });
+  expect(usual).toBeGreaterThan(0.97);
+  // Open where it is open: the front over the lens (the bar beside the nose, the pale emblem and the deep lower rim are frame), the arm at its window.
+  const over = (tris: number[][], x: number, y: number, [across, up]: number[]) => tris.some((_, i) => {
+    if (i % 3) return false;
+    const s = [0, 1, 2].map((k) => { const [q, r] = [tris[i + k], tris[i + ((k + 1) % 3)]]; return Math.sign((r[across] - q[across]) * (y - q[up]) - (r[up] - q[up]) * (x - q[across])); });
+    return s[0] !== 0 && s[0] === s[1] && s[1] === s[2];
+  });
+  const arm = corners(root, 'temple_L'), hinge = node('temple_L').getWorldTranslation().map((q) => q * 1000), ys = arm.map(([, y]) => y), mid = (Math.max(...ys) + Math.min(...ys)) / 2;
+  const top = Math.max(...glass.map(([, y]) => y));
+  expect([[30.3, top - 20], [30.3, top + 2.3], [7, top - 22.6], [64.1, top - 20.4], [30.3, top - 43.9]].map(([x, y]) => over(pos, x, y, [0, 1]))).toEqual([false, true, true, true, true]);
+  expect([35, 80].map((d) => over(arm, hinge[2] - d, mid, [2, 1]))).toEqual([false, true]);
+});

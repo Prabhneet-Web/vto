@@ -211,6 +211,7 @@ test('seen from the side, hair at the temple leaves the arm whole; hair hanging 
   await page.goto('/c/demo/?stats&delegate=CPU&sku=DEMO-RECT-54');
   await page.getByRole('button', { name: 'Start camera' }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as Arms).vtoView?.templeEnds.filter((e) => e.bend).length), { timeout: 120_000 }).toBe(2);
+  await expect(page.locator('#prompt')).not.toContainText('Getting the try-on ready', { timeout: 120_000 }); // until then the arms are where the glasses were compiled, not on the face
   await handMasks(page);
   const end = async () => (await page.evaluate(armDrawn()))[1].lastIndexOf(true) + 1; // the near arm (the wearer's right), fortieths of the way
   await expect.poll(end, { timeout: 120_000 }).toBeGreaterThanOrEqual(36); // (software GL draws nothing for its first pictures)
