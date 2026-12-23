@@ -96,8 +96,8 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | C16 | Try narrow or hooded eyes, and eyes with eyeliner | The lens ends at the lower lid, with none on the skin or the liner | Live |
 | C17 | Let a window or lamp reflect in the pupil | The pupil stays round and dark, with the reflection still on it | Live |
 | C18 | Wear a lens for 5 minutes on a phone, with `?stats` on | The phone gets no hotter and no slower than with glasses (**not yet on a real phone**) | Live |
-| C19 | Let a window or lamp reflect right beside the pupil and hold still for 10 seconds, then look aside and back | The lens stays on one circle while you hold still, and goes with the eye the moment it moves | Live |
-| C20 | Hold the phone low and very close, tip the head back and to each side, in light from one side | The lens reaches the lower lid: no straight cut with your own iris bare below it, and no lens on the lid | Live |
+| C19 | Let a window or lamp reflect right beside the pupil and hold still for 10 seconds, then look aside and back | The lens stays on one circle while you hold still, and goes with the eye the moment it moves | Next lens release |
+| C20 | Hold the phone low and very close, tip the head back and to each side, in light from one side | The lens reaches the lower lid: no straight cut with your own iris bare below it, and no lens on the lid | Next lens release |
 
 ## L. Lashes
 
@@ -142,8 +142,8 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | W14 | Any black frame: turn slowly, look down, look up | The arm starts right at the front, with no step or post above it, and ends softly, with no dots | Live |
 | W15 | Pick the **Mirror** lens on a black frame, turn and tip the head | A blue mirror with a soft bright sky at the top, no hard white disc or dot | Live |
 | W16 | Gold Aviator and Tom Ford Square Sunglasses: the start screen's picture and the card in the row, then live, turned both ways, zoomed, from a photo, in the 180° view and in a saved picture | The name on the lens reads the right way round, where the shop's photo has it (Ray-Ban at the picture's upper left, TOM FORD at the upper right), and stays still on the lens | Live |
-| W17 | Go through the 13 new frames (G02, G12, G19, G24, G29, G31, G33 to G37, G39, G44) beside their shop photos: face front, turn 25 to 40° both ways, chin down | Shape, colours, gold parts, lens colour and arms as in the photos: the hearts' notch, G34's gold braid, G35's cut planes, G36 white, G37 pink | After the next release, and the shop's Publish |
-| W18 | The four rimless pairs (G15, G07, G25, G38) beside their shop photos: face front, turn 25 to 40° both ways, chin down, in dim light, on dark and light skin; then change to a rimmed frame and back | The lenses are round where the photo's are (G38, G15's corners), with no straight pieces; the lens edge is a fine pale line that never flickers or breaks up, with no line of shadow on the cheeks; bridge and mounts sit on the lens and move with it; G15's name reads the right way round; G25's stones show | After the next release, and the shop's Publish |
+| W17 | Go through the 13 new frames (G02, G12, G19, G24, G29, G31, G33 to G37, G39, G44) beside their shop photos: face front, turn 25 to 40° both ways, chin down | Shape, colours, gold parts, lens colour and arms as in the photos: the hearts' notch, G34's gold braid, G35's cut planes, G36 white, G37 pink | Live once the shop presses Publish |
+| W18 | The four rimless pairs (G15, G07, G25, G38) beside their shop photos: face front, turn 25 to 40° both ways, chin down, in dim light, on dark and light skin; then change to a rimmed frame and back | The lenses are round where the photo's are (G38, G15's corners), with no straight pieces; the lens edge is a fine pale line that never flickers or breaks up, with no line of shadow on the cheeks; bridge and mounts sit on the lens and move with it; G15's name reads the right way round; G25's stones show | Live once the shop presses Publish |
 
 ## F. Fit and size
 
@@ -241,17 +241,9 @@ These are known, so they don't need a report unless they look worse than describ
 - Facing front and looking down, short curls can be taken for full hair, so those arms end early.
 
 **Lenses**
-- A large reflection right beside the iris can pull the lens off centre. While you hold still it stays put on
-  nearly every open eye, so if it settled off centre it stays there until you move your eyes or blink. In very dark shade it can still shift now and then.
-- After a very small eye movement on a blurry picture the lens can be a moment late (a quarter of a
-  second at most in our recordings).
-- On a few eyes the lens comes out too small or to one side: a big brown iris on a strongly tilted head, orange light from
-  one side, or glasses in shade while looking aside.
-- With the head turned almost to a profile, the far eye's lens can show on the hair or skin beside the face.
+- A large reflection right beside the iris can pull the lens off centre, or make it jump now and then while you hold still.
 - In a dim, warm room the lens can still change brightness now and then, and the two eyes can differ a little.
 - A thin strip of your own iris can show under the upper lid.
-- With the phone held low and very close, a strip of a light or strongly patterned iris can still
-  show above the lower lid.
 - Eyes looking down can show a little lens colour on the lashes.
 - On a very pale iris beside a shaded white, the lens can come out small and to one side.
 - Pearl Gray looks bright on a dark eye with a very white eyeball.
