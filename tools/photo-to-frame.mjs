@@ -246,7 +246,8 @@ if (holes.length < 2) {
 
 // Seen through clear lenses, the open arms run back from the hinges into each opening as dark curves. Lens openings
 // are convex (round, oval, square, rectangular), so anything poking into one is an arm: each opening is filled out to
-// its convex outline, and the arm pixels inside it leave the front.
+// its convex outline, and the arm pixels inside it leave the front. But a heart's notch (G37) has the background outside
+// the frame in it: that is the lens's own shape. ponytail: a notch narrower than its rim, or a heart in thick acetate, is filled.
 for (const hole of holes) {
   const rows = new Map();
   for (let i = 0; i < w * h; i++) {
@@ -262,6 +263,7 @@ for (const hole of holes) {
     return [...hull, p];
   }, []);
   const hull = [...half(pts).slice(0, -1), ...half([...pts].reverse()).slice(0, -1)]; // monotone chain
+  const added = new Uint8Array(w * h);
   for (let y = hole.minY; y <= hole.maxY; y++) {
     const xs = [];
     for (let k = 0; k < hull.length; k++) {
@@ -269,8 +271,11 @@ for (const hole of holes) {
       if ((a[1] <= y && b[1] > y) || (b[1] <= y && a[1] > y)) xs.push(a[0] + ((y - a[1]) * (b[0] - a[0])) / (b[1] - a[1]));
     }
     if (xs.length < 2) continue;
-    for (let x = Math.ceil(Math.min(...xs)); x <= Math.floor(Math.max(...xs)); x++) [fg[y * w + x], bgLabel[y * w + x]] = [0, hole.id];
+    for (let x = Math.ceil(Math.min(...xs)); x <= Math.floor(Math.max(...xs)); x++) if (bgLabel[y * w + x] !== hole.id) added[y * w + x] = 1;
   }
+  const { label } = components(1, added), notch = new Set();
+  for (let i = 0; i < w * h; i++) if (label[i] >= 0 && touches.has(bgLabel[i])) notch.add(label[i]);
+  for (let i = 0; i < w * h; i++) if (label[i] >= 0 && !notch.has(label[i])) [fg[i], bgLabel[i]] = [0, hole.id];
 }
 
 // Catalogue shots on a mirror floor: the frame's reflection hangs below it, fainter, and touches it wherever the
@@ -315,6 +320,7 @@ for (const hole of holes) {
     const top = Math.max(...holes.map((o) => {
       let [y, x] = [o.minY - 1, Math.round(o.cx)];
       while (y > 0 && !fg[y * w + x]) y--; // the lens's convex outline can stand a pixel or two off the rim
+      if (!y) for (y = o.maxY; y > 0 && !fg[y * w + x]; ) y--; // a heart's notch: no rim above its lens's top row
       const start = y;
       while (y > 0 && fg[y * w + x]) y--;
       return start - y;
@@ -699,11 +705,13 @@ const ceiling = Math.max(2 * median(frameLuma), sortedLuma[Math.floor(frameLuma.
 // (neon lime's (186,211,13) came out a dull green (84,134,21) with the luma; black reads the same either way).
 const weakest = [];
 for (let i = 0; i < w * h; i += 7) if (solid[i]) weakest.push(Math.min(lin(rgba[i * 4]), lin(rgba[i * 4 + 1]), lin(rgba[i * 4 + 2])));
-const sheen = 0.8 * weakest.sort((a, b) => a - b)[Math.floor(weakest.length * 0.05)];
+// White plastic's darkest pixels are its own colour too, in every channel: taken for sheen, a white front came out a dull beige (G36).
+const white = !metal && !browline && (() => { const c = [0, 1, 2].map((k) => lin(median(Array.from({ length: Math.ceil((w * h) / 7) }, (_, j) => j * 7).filter((i) => solid[i]).map((i) => rgba[i * 4 + k])))); return Math.min(...c) > 0.5 && Math.min(...c) > 0.85 * Math.max(...c); })();
+const sheen = white ? 0 : 0.8 * weakest.sort((a, b) => a - b)[Math.floor(weakest.length * 0.05)];
 // A browline's metal: its bright texels (the black brow and its gloss are under 0.15, lit metal 0.25 and up; ponytail: one
 // threshold, a pale brow would read as metal), drawn in the metal named by the model's folder (prz-g01-black-silver),
-// else the photo's own colour.
-const METALS = { gold: [1, 0.58, 0.2], 'rose-gold': [0.94, 0.62, 0.48], silver: [0.45, 0.45, 0.47], gunmetal: [0.3, 0.3, 0.32] };
+// else the photo's own colour. (Gold: yellow gold, as src/scene.ts draws this shop's; at amber's 0.58, 0.2 G12's rims were orange.)
+const METALS = { gold: [1, 0.72, 0.3], 'rose-gold': [0.94, 0.62, 0.48], silver: [0.45, 0.45, 0.47], gunmetal: [0.3, 0.3, 0.32] };
 const named = METALS[Object.keys(METALS).sort((a, b) => b.length - a.length).find((k) => out.includes(`-${k}/`))];
 const metalness = new Uint8Array(w * h); // per texel, for a browline
 // A browline's metal is its thin parts: the wire rim, the bridge bar, the hinges. Thin: gone when the mask is eroded
@@ -736,22 +744,22 @@ if (!metal && !browline) {
   // read as a grey mottle (G20 measured L* 55 on the head shot, a mid-grey, for a black frame).
   const mid = [0, 1, 2].map((k) => lin(median(own.map((i) => tex[i * 4 + k]))));
   const midLum = 0.2126 * mid[0] + 0.7152 * mid[1] + 0.0722 * mid[2], chroma = (Math.max(...mid) - Math.min(...mid)) / Math.max(...mid, 1e-6);
-  if (spread < 0.06 || (midLum < 0.08 && chroma < 0.2)) flatColour = mid;
+  if (white || spread < 0.06 || (midLum < 0.08 && chroma < 0.2)) flatColour = mid;
   // …all but its small parts. A gold inlay, a metal logo, rivets are the product's own, and in one colour the front
   // lost them (G03's gold bars, G18's T, G14's arrows, G13's rivets, G22's gold hinges: Dec 2026). They are told
   // from the studio's reflections, which are white, lie along the rounded edges as thin lines, or spread wide. A
   // part is a patch of texels that stand out (coloured, or bright), solid (still there when worn down by 0.25 mm),
-  // under 9 mm either way, and either coloured (white light on a grey front has no colour) or set in the face of
+  // under 9 mm either way (a coloured one, across: G34's gold braid runs down the front's whole end), and either coloured (white light on a grey front has no colour) or set in the face of
   // the front, 3 mm in from its edges (no rounded edge there to catch a light: on the ten black fronts reflections
   // reach 1.9 mm in, colourless parts 4.7 and more). And it has a twin on the frame's other half, within 2 mm of
   // its mirror image. Those texels keep the photo; the rest take the one colour.
-  // ponytail: grey fronts only (on a coloured one a reflection is coloured too). Not found: a part over 9 mm (a long
-  // inlay), one on the centre line, a colourless one on a rim under 6 mm wide, a logo on one side only. And a pair
+  // ponytail: grey fronts only (on a coloured one a reflection is coloured too; a black one's hue, G34's (18,20,24), is nothing).
+  // Not found: a part over 9 mm across, one on the centre line, a colourless one on a rim under 6 mm wide, a logo on one side only. And a pair
   // of studio lights mirrored 3 mm into a wide flat front would pass as parts. Those want a maker GLB.
-  if (flatColour && chroma < 0.2) {
+  if (flatColour && (chroma < 0.2 || midLum < 0.02)) {
     const px = (i) => [0, 1, 2].map((k) => lin(rgba[i * 4 + k]));
     const coloured = (c) => Math.max(...c) - Math.min(...c) > 0.12;
-    const stands = Uint8Array.from(solid, (v, i) => (v && (coloured(px(i)) || Math.max(...px(i)) > 0.3) ? 1 : 0));
+    const stands = Uint8Array.from(solid, (v, i) => (v && (coloured(px(i)) || (!white && Math.max(...px(i)) > 0.3)) ? 1 : 0));
     const r = Math.max(1, Math.round(0.00025 / s));
     const { label, sizes } = components(1, dilate(erode(stands, r), r)); // worn down and grown back: glare lines are gone
     const deep = erode(fg, Math.round(0.003 / s));
@@ -762,7 +770,10 @@ if (!metal && !browline) {
       [q.x0, q.x1, q.y0, q.y1] = [Math.min(q.x0, i % w), Math.max(q.x1, i % w), Math.min(q.y0, (i / w) | 0), Math.max(q.y1, (i / w) | 0)];
       (q.hue += coloured(px(i)) ? 1 : 0), (q.deep |= deep[i]);
     }
-    const part = patch.map((q, id) => (q.x1 - q.x0) * s < 0.009 && (q.y1 - q.y0) * s < 0.009 && (q.hue > 0.5 * sizes[id] || q.deep));
+    const part = patch.map((q, id) => {
+      const [short, long] = [q.x1 - q.x0, q.y1 - q.y0].sort((a, b) => a - b).map((v) => v * s), hue = q.hue > 0.5 * sizes[id];
+      return short < 0.009 && (hue || (q.deep && long < 0.009));
+    });
     const twins = (a, b) => Math.abs((a.x0 + a.x1 + b.x0 + b.x1) / 2 - 2 * cx) * s < 0.002 && (Math.abs(a.y0 + a.y1 - b.y0 - b.y1) / 2) * s < 0.002;
     const kept = part.map((ok, id) => ok && patch.some((q, j) => j !== id && part[j] && twins(patch[id], q)));
     accents = kept.filter(Boolean).length;
@@ -967,6 +978,7 @@ if (mark) {
 }
 // Hinges where the front is widest, in its upper part; arms splay out 8° to clear the head.
 const armLen = (templeMm / 1000) * 0.72, armW = metal ? 0.0012 : 0.0032, armH = metal ? 0.0016 : 0.0045;
+let pin = armH + 0.001; // the hinge pin's height
 const widest = [];
 for (let y = minY; y <= maxY; y++) for (let x = maxX; x > maxX - 3; x--) if (fg[y * w + x]) widest.push(y);
 // The arm stub's rows if the photo shows it joined to the front (upper 40% of the lens); else where hinges usually
@@ -1067,6 +1079,7 @@ if (side) {
     while (fg[inEnd - (rise + 1) * w]) rise++;
     while (fg[inEnd + (drop + 1) * w]) drop++;
     [rise, drop] = [rise * s, drop * s];
+    if (!metal) pin = Math.max(0.001, Math.min(pin, 2 * Math.min(rise, drop) - 0.003)); // hidden behind that end, from 20° above too: over it, a pale dot (G02)
     mv = m * Math.min(1, Math.max(0.7, (rise + drop) / (tall(run[0]) * m)));
     const half = (tall(run[0]) * mv) / 2, [low, high] = [half - drop, rise - half]; // how far up it may move: from, to
     hy += (low <= high ? Math.min(high, Math.max(low, 0)) : (low + high) / 2) / mv;
@@ -1216,7 +1229,7 @@ if (side) {
   console.log(`arm: ${templeMm} mm long, ear bend ${((bend[0] - ax0) * m * 1000).toFixed(0)} mm from the hinge`);
 }
 const armMesh = mesh('temple', arm, sideMat), armMeshR = armR ? mesh('temple', armR, sideMat) : armMesh;
-const hingeMesh = mesh('hinge', new THREE.CylinderGeometry(0.001, 0.001, armH + 0.001, 12), metal ? armMat : steel); // metal hinges match the frame
+const hingeMesh = mesh('hinge', new THREE.CylinderGeometry(0.001, 0.001, pin, 12), metal ? armMat : steel); // metal hinges match the frame
 const yaw = (a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a).toArray();
 for (const side of [1, -1]) {
   const t = node(side > 0 ? 'temple_L' : 'temple_R', [side * hingeX, hingeY, -depth + formZ(k, hingeX)], side > 0 ? armMesh : armMeshR).setRotation(yaw(-side * THREE.MathUtils.degToRad(8)));

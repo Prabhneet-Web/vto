@@ -115,3 +115,34 @@ test('photo to frame: a black arm keeps its steel bar, joined to the front\'s, a
     expect(cracks.length, `cracks in ${lens}`).toBeLessThanOrEqual(lens === 'front' ? 5 : 0); // (the bevel's own corner slivers: 2; 118 with the cuts stopped at 4 passes)
   }
 });
+
+// Three more fronts a shop sells, drawn (10 px a mm). A heart lens keeps its notch: an opening is filled out to its convex
+// outline to take out the arms seen through it, but not across the background outside the frame. A gold strip down a black
+// front's end is a part however long it is. A white front stays white (its colour was taken for the studio's sheen).
+test('photo to frame: a heart lens keeps its notch, a black front its long gold strip, a white front its white', async () => {
+  const box = (x: number, y: number, x0: number, x1: number, y0: number, y1: number) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
+  const run = (name: string, material: string, at: (ax: number, y: number) => number[]) => {
+    writeFileSync(`test-results/${name}.png`, png(1600, 600, 4, (u: number, v: number) => at(Math.abs(u * 160 - 80), v * 60 - 30)));
+    const log = execFileSync('node', ['tools/photo-to-frame.mjs', `test-results/${name}.png`, '52-18-140', material, `test-results/${name}.glb`], { encoding: 'utf8' });
+    console.log(log.trim());
+    return log;
+  };
+  mkdirSync('test-results', { recursive: true });
+  const heart = (ax: number, y: number, out: number) => box(ax, y, 10 - out, 60 + out, -20 - out, 20 + out) && y > Math.abs(ax - 35) * -1 - 8 - 1.4 * out; // 50 × 40 mm, a notch 12 mm deep
+  run('heart', 'metal', (ax, y) => (heart(ax, y, 0) ? [245, 165, 190, 255] : heart(ax, y, 1.5) || box(ax, y, 0, 9, -6, -4) ? [200, 160, 80, 255] : [0, 0, 0, 0]));
+  await MeshoptDecoder.ready;
+  const root = (await new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder }).read('test-results/heart.glb')).getRoot();
+  const node = root.listNodes().find((n) => n.getName() === 'lens_L')!, p = node.getMesh()!.listPrimitives()[0], pos = p.getAttribute('POSITION')!, m = node.getWorldMatrix();
+  const q = Array.from(p.getIndices()!.getArray()!, (i) => pos.getElement(i, []).map((v, k) => 1000 * v * Math.hypot(m[k * 4], m[k * 4 + 1], m[k * 4 + 2])));
+  let area = 0; // mm², seen from the front
+  for (let i = 0; i < q.length; i += 3) area += Math.abs((q[i + 1][0] - q[i][0]) * (q[i + 2][1] - q[i][1]) - (q[i + 2][0] - q[i][0]) * (q[i + 1][1] - q[i][1])) / 2;
+  expect(area).toBeGreaterThan(1800); // 1856 as drawn, and what tucks under its rim
+  expect(area).toBeLessThan(2000); // (filled across the notch: 2090)
+  const f = root.listNodes().find((n) => n.getName() === 'front')!, ys = f.getMesh()!.listPrimitives()[0].getAttribute('POSITION')!, [y0, y1] = [ys.getMinNormalized([])[1], ys.getMaxNormalized([])[1]];
+  expect((y1 - y0) * 1000 * f.getWorldMatrix()[5]).toBeGreaterThan(42.3); // 43 mm drawn, less a pixel each side: the rim under the lens is as wide as over it (41.8 with no rim found over the notch)
+  const front = (body: number[], strip: number[]) => (ax: number, y: number) =>
+    !box(ax, y, 0, 68, -24, 24) || box(ax, y, 0, 6, -6, 24) ? [0, 0, 0, 0] : box(ax, y, 10, 60, -18, 18) ? [90, 85, 95, 255] : box(ax, y, 65, 68, -15, 15) ? strip : body;
+  expect(run('gold-strip', 'acetate', front([18, 20, 25, 255], [205, 160, 70, 255]))).toContain('one colour and 2 small parts from the photo');
+  const pale = front([238, 237, 230, 255], [225, 224, 216, 255]); // on grey-blue, as docs/upload-guide.md asks of a pale frame
+  expect(Number(run('white-front', 'acetate', (ax, y) => { const c = pale(ax, y); return c[3] ? c : [120, 135, 150, 255]; }).match(/middle ([\d.]+) .*→ one colour/)?.[1])).toBeGreaterThan(0.8); // its own 0.84; 0.17 with the sheen taken off
+});
