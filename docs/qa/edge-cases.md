@@ -125,6 +125,10 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | W9 | Press and hold to compare | Everything comes off while held, and returns | Live |
 | W10 | Tap **Add to cart** on each tab | The product in view goes in; with nothing worn, the button is off | Live |
 | W11 | Go through all 23 frames | Each matches its shop photo in colour and shape | Live |
+| W12 | Dark sunglasses: face front, turn both ways as far as the glasses stay on, hold the phone low and high, in a bright and a dim room | Both lenses evenly dark, your eyes faintly behind them: no pale strip, no white dots, no dotted patch at the outer edge | Live |
+| W13 | Glossy Black Rectangular Sunglasses: turn 25 to 45°, both ways | The silver arrow runs on from the front along the arm, unbroken; the arm is plain black, with nothing hanging from it | Live |
+| W14 | Any black frame: turn slowly, look down, look up | The arm starts right at the front, with no step or post above it, and ends softly, with no dots | Live |
+| W15 | Pick the **Mirror** lens on a black frame, turn and tip the head | A blue mirror with a soft bright sky at the top, no hard white disc or dot | Live |
 
 ## F. Fit and size
 

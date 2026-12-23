@@ -129,3 +129,82 @@ test('glossy black edges hold still as the head jitters', async ({ page }) => {
   console.log({ perMille });
   expect(perMille).toBeLessThan(11);
 });
+
+// A photo with the black frame on, for turning the head it was given (as above) and reading the canvas straight after.
+async function posing(page: Page) {
+  await page.goto('/c/demo/?stats&delegate=CPU&sku=DEMO-RECT-54');
+  await page.waitForFunction(() => (window as unknown as { vtoView?: object }).vtoView);
+  await page.evaluate(() => {
+    type View = { setHead(m: number[], s: number): void; render(): void; showGlasses(on: boolean): void; setTint(t: string): void };
+    const w = window as unknown as { vtoView: View; pose(yaw: number, pitch: number, tint?: string, near?: number): Float32Array }, v = w.vtoView, set = v.setHead;
+    let head: [number[], number];
+    v.setHead = (m, s) => ((head = [Array.from(m), s]), set.call(v, m, s));
+    w.pose = (yaw, pitch, tint, near = 1) => { // the luma of every pixel, the head turned by so many degrees, at so many times its distance; no tint: without the glasses
+      const [m0, s] = head, m = m0.slice(), [a, p] = [yaw, pitch].map((d) => (d * Math.PI) / 180);
+      for (let r = 0; r < 3; r++) [m[r], m[8 + r]] = [m0[r] * Math.cos(a) - m0[8 + r] * Math.sin(a), m0[r] * Math.sin(a) + m0[8 + r] * Math.cos(a)];
+      for (let r = 0; r < 3; r++) [m[4 + r], m[8 + r]] = [m[4 + r] * Math.cos(p) + m[8 + r] * Math.sin(p), -m[4 + r] * Math.sin(p) + m[8 + r] * Math.cos(p)];
+      for (const r of [12, 13, 14]) m[r] *= near;
+      for (let k = 0; k < 40; k++) set.call(v, m, s); // the far arm's fade settles
+      if (tint) v.setTint(tint);
+      v.showGlasses(Boolean(tint));
+      v.render();
+      v.showGlasses(true);
+      const c = document.querySelector('canvas')!, copy = Object.assign(document.createElement('canvas'), { width: c.width, height: c.height }).getContext('2d', { willReadFrequently: true })!;
+      copy.drawImage(c, 0, 0);
+      const d = copy.getImageData(0, 0, c.width, c.height).data;
+      return Float32Array.from({ length: d.length / 4 }, (_, i) => 0.2126 * d[i * 4] + 0.7152 * d[i * 4 + 1] + 0.0722 * d[i * 4 + 2]);
+    };
+  });
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
+  await page.locator('#prompt').waitFor({ state: 'hidden', timeout: 60_000 });
+  await page.waitForTimeout(1500);
+}
+type Posing = { pose(yaw: number, pitch: number, tint?: string, near?: number): Float32Array };
+
+// The room's window, a dark frame's one sign of glass on a clear lens, was a pale foggy strip down the middle of both
+// dark ones (a black sunglass on PRIMZEE, 22 Dec 2026). What a grey lens adds to the picture it darkens, the tenth of it
+// it adds most to: 1–2 of 255 at eight turns and tips of the head; 66 tipped up with the window in it. And the hundredth,
+// as a far lens's outer edge is narrow: 9–26, but 71–78 with the head turned 40° when the lens was not coated (TINTS
+// strength 1), a pale upright strip.
+test('a sunglass lens is dark all over, however the head is held: no pale strip', async ({ page }) => {
+  await posing(page);
+  const lift = await page.evaluate(() => {
+    const { pose } = window as unknown as Posing, out: Record<string, number[]> = {};
+    for (const [yaw, pitch] of [[0, 0], [0, -20], [0, 20], [25, 0], [-25, 0], [20, -15], [40, 0], [-40, 0]]) {
+      const [bare, clear, grey] = [pose(yaw, pitch), pose(yaw, pitch, 'clear'), pose(yaw, pitch, 'grey')];
+      const added: number[] = []; // what the lens adds to the picture darkened by it (its 16% is 0.436 of the canvas's values)
+      for (let i = 0; i < bare.length; i++) if (bare[i] > 60 && clear[i] > 0.6 * bare[i] && clear[i] - grey[i] > 12) added.push(grey[i] - 0.436 * clear[i]);
+      added.sort((a, b) => a - b);
+      out[`${yaw},${pitch}`] = [added.length, ...[0.9, 0.99].map((q) => Math.round(added[Math.floor(added.length * q)]))];
+    }
+    return out;
+  });
+  console.log(lift);
+  for (const [view, [px, most, edge]] of Object.entries(lift)) {
+    expect(px, `lens pixels, head ${view}`).toBeGreaterThan(5000); // the lenses were read
+    expect.soft(most, `head ${view}`).toBeLessThan(20);
+    expect.soft(edge, `the outer edge, head ${view}`).toBeLessThan(45);
+  }
+});
+
+// …and the end of an arm fades as a blend. As coverage it has four levels in one fixed pattern: a screen of dots down the
+// far lens's outer edge. The head brought close, so the far arm's end is some 100 px long on the white wall: pixels in a
+// row that go up, down, up and down again: 10–30 at four turns, 227–259 as coverage.
+test('the far arm of a turned head fades evenly, without a screen of dots', async ({ page }) => {
+  await posing(page);
+  const dots = await page.evaluate(() => {
+    const { pose } = window as unknown as Posing, w = document.querySelector('canvas')!.width, out: Record<string, number> = {};
+    for (const yaw of [-45, -35, 35, 45]) {
+      const [bare, worn] = [pose(yaw, 0), pose(yaw, 0, 'clear', 0.4)], arm = bare.map((b, i) => b - worn[i]);
+      let n = 0;
+      for (let i = 4; i < arm.length; i++) { // up, down, up, down by over 8 of 255, pixel by pixel along a row
+        const d = [0, 1, 2, 3].map((k) => arm[i - k] - arm[i - k - 1]);
+        if (i % w > 4 && d.every((v, k) => Math.abs(v) > 8 && (!k || v * d[k - 1] < 0))) n++;
+      }
+      out[yaw] = n;
+    }
+    return out;
+  });
+  console.log(dots);
+  for (const n of Object.values(dots)) expect(n).toBeLessThan(90);
+});

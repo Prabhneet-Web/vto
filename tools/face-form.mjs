@@ -16,7 +16,10 @@ export const formYaw = (k, x) => Math.atan(2 * k * x);
 
 /** Bends a geometry around the face. dx: where its node sits along x (move the node itself by formZ(k, dx)). */
 export function wrap(geo, k, dx = 0) {
-  const g = new TessellateModifier(0.01, 4).modify(geo); // edges ≤ 1 cm: the bend's chord error ≤ 0.03 mm
+  // Edges ≤ 1 cm: the bend's chord error ≤ 0.03 mm. It stops by itself when none is longer (each pass halves a
+  // triangle's longest one); stopped at 4 passes, a side cut by one of its two triangles and not the other left hairline
+  // cracks, rows of white specks across a dark lens (PRZ-G14, Dec 2026).
+  const g = new TessellateModifier(0.01, 40).modify(geo);
   const p = g.attributes.position, n = g.attributes.normal;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i) + dx;
