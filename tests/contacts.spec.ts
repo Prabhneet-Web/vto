@@ -221,6 +221,11 @@ test('lids over the iris: the lens ends at the lids in the picture, the lower on
   }
 });
 
+// A phone held low and close: MediaPipe's lower lid is a third of the iris's radius and more too high.
+test('the lower lid far too high in MediaPipe: the lens still ends at the lid in the picture, none of the iris bare', async ({ page }) => {
+  for (const e of await paintedEyes(page, 0.95, { lift: 0.55 })) expect(Math.abs(e.bottom - 0.95)).toBeLessThan(0.13);
+});
+
 test('eyeliner under the lower lid: the lens ends at the lid, not at the liner', async ({ page }) => {
   for (const e of await paintedEyes(page, 0.8, { lift: 0.1, liner: true })) expect(e.bottom).toBeLessThan(0.9); // 0.83 and 0.81; at the strongest step 0.91 and 0.97
 });

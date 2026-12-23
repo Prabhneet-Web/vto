@@ -97,6 +97,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | C17 | Let a window or lamp reflect in the pupil | The pupil stays round and dark, with the reflection still on it | Live |
 | C18 | Wear a lens for 5 minutes on a phone, with `?stats` on | The phone gets no hotter and no slower than with glasses (**not yet on a real phone**) | Live |
 | C19 | Let a window or lamp reflect right beside the pupil and hold still for 10 seconds, then look aside and back | The lens stays on one circle while you hold still, and goes with the eye the moment it moves | Next |
+| C20 | Hold the phone low and very close, tip the head back and to each side, in light from one side | The lens reaches the lower lid: no straight cut with your own iris bare below it, and no lens on the lid | Next |
 
 ## L. Lashes
 
@@ -228,6 +229,8 @@ These are known, so they don't need a report unless they look worse than describ
 - With the head turned almost to a profile, the far eye's lens can show on the hair or skin beside the face.
 - In a dim, warm room the lens can still change brightness now and then, and the two eyes can differ a little.
 - A thin strip of your own iris can show under the upper lid.
+- In the next release, with the phone held low and very close, a strip of a light or strongly patterned iris can still
+  show above the lower lid.
 - Eyes looking down can show a little lens colour on the lashes.
 - On a very pale iris beside a shaded white, the lens can come out small and to one side.
 - Pearl Gray looks bright on a dark eye with a very white eyeball.

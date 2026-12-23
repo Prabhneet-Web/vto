@@ -173,11 +173,16 @@ const findIris = /* glsl */ `
     ray *= R.y / t;
     // The first clear step from dark to pale along it, 0.1 above to 0.2 below: what comes once the picture has risen counts
     // less and less. The strongest within 0.33 was often the one from eyeliner to skin: the lens lay on the lid (29 eyes,
-    // 90th percentile 13% of the iris's diameter; now 4).
+    // 90th percentile 13% of the iris's diameter; now 4). Only where these 14 samples met no clear step does it go on, to
+    // just past the circle: a phone held low and close had MediaPipe's lid 0.3 too high, and the lens was cut off straight
+    // above a crescent of bare iris (the owner, 23 Dec 2026).
     vec3 last = vec3(1.0); // the three samples before this one
-    float sum = 1e-9, at = 0.0, most = 0.0, risen = 0.0;
-    for (int i = 0; i < 14; i++) {
-      float s = t - 0.15 + 0.03 * float(i), v = luma(c + ray * s), g = i < 3 ? 0.0 : max(0.0, (v + last.x - last.y - last.z) / 2.0), w = g * g * exp(-4.0 * risen);
+    float sum = 1e-9, at = 0.0, most = 0.0, risen = 0.0, met = 0.0;
+    for (int i = 0; i < 40; i++) {
+      float s = max(t - 0.15, 0.45) + 0.03 * float(i); // from outside the pupil: its edge is a step too
+      if (i == 14) met = smoothstep(0.0, 0.08, most);
+      if (i >= 14 && (met == 1.0 || s > 1.08)) break;
+      float v = luma(c + ray * s), g = i < 3 ? 0.0 : max(0.0, (v + last.x - last.y - last.z) / 2.0), w = g * g * exp(-4.0 * risen) * (1.0 - met);
       sum += w;
       at += w * (s - 0.045);
       most = max(most, g);
