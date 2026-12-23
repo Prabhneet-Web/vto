@@ -4,9 +4,12 @@
 import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
 
 export const FACE_FORM_DEG = 5; // calibration knob: typical for prescription frames; sports wraps are 15° and more
+// Knob: a shield's. PRIMZEE's three, by their side photos (depth from the nose to the lens's end against the arm's printed
+// length), drop 45 to 50 mm over 75 (G16, G28) and 30 over 66 (G43, a kids'): an arc of about 85 mm, 25° at the lens centres.
+export const SHIELD_FORM_DEG = 25;
 
-/** k for a front whose slope is FACE_FORM_DEG at the lens centres (x = ±lensX, metres). */
-export const formK = (lensX) => Math.tan((FACE_FORM_DEG * Math.PI) / 180) / (2 * lensX);
+/** k for a front whose slope is `deg` at the lens centres (x = ±lensX, metres). */
+export const formK = (lensX, deg = FACE_FORM_DEG) => Math.tan((deg * Math.PI) / 180) / (2 * lensX);
 
 /** How far back the bent front is at x: where to move a node (lens, temple, pad, rivet) that sits at x. */
 export const formZ = (k, x) => -k * x * x;
@@ -14,8 +17,10 @@ export const formZ = (k, x) => -k * x * x;
 /** The front's surface direction at x, as a yaw (radians), for parts that sit on it (rivets). */
 export const formYaw = (k, x) => Math.atan(2 * k * x);
 
-/** Bends a geometry around the face. dx: where its node sits along x (move the node itself by formZ(k, dx)). */
-export function wrap(geo, k, dx = 0) {
+/** Bends a geometry around the face. dx: where its node sits along x (move the node itself by formZ(k, dx)). shade: the
+ * bend its normals follow, if not its own: the try-on hides its light tent from what faces forwards (src/scene.ts, the
+ * flags), and a shield's true normals, 40° round at its ends, mirrored it there: grey ends on a black front. */
+export function wrap(geo, k, dx = 0, shade = k) {
   // Edges ≤ 1 cm: the bend's chord error ≤ 0.03 mm. It stops by itself when none is longer (each pass halves a
   // triangle's longest one); stopped at 4 passes, a side cut by one of its two triangles and not the other left hairline
   // cracks, rows of white specks across a dark lens (PRZ-G14, Dec 2026).
@@ -24,7 +29,7 @@ export function wrap(geo, k, dx = 0) {
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i) + dx;
     p.setZ(i, p.getZ(i) - k * (x * x - dx * dx));
-    const v = [n.getX(i) + 2 * k * x * n.getZ(i), n.getY(i), n.getZ(i)], l = Math.hypot(...v);
+    const v = [n.getX(i) + 2 * shade * x * n.getZ(i), n.getY(i), n.getZ(i)], l = Math.hypot(...v);
     n.setXYZ(i, v[0] / l, v[1] / l, v[2] / l);
   }
   return g;
