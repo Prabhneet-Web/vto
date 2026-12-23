@@ -1,12 +1,13 @@
 // Builds a try-on frame from what every eyewear shop already has: one straight-on product photo on a plain background
 // and the printed size. Clients never need 3D files or CAD.
-//   node tools/photo-to-frame.mjs <front-photo> <lens-bridge-temple, e.g. 52-18-140> <acetate|metal> <out.glb>
+//   node tools/photo-to-frame.mjs <front-photo> <lens-bridge-temple, e.g. 52-18-140> <acetate|metal|browline|rimless|faceted> <out.glb>
 // The frame is cut out of the background and its two lens openings are found and traced; the printed lens width sets
 // the true size. The front is extruded to the material's thickness with rounded edges and a slight wrap and textured
 // with the photo itself (the real colour and pattern); arms, hinges and nose contact points complete our GLB contract.
 // The result goes through tools/optimize.sh like any model. Prints the measurements it read, to check against the label.
 // Sunglasses work too (their lenses are found by colour), and so do catalogue shots on a mirror floor.
-// ponytail: frames shot straight on; rimless frames, angled photos and rims the colour of their lenses go to a 3D artist.
+// Rimless ones too: their lenses are found by the glasses' outline, and get a thin clear edge instead of a rim.
+// ponytail: frames shot straight on; semi-rimless frames, angled photos and rims the colour of their lenses go to a 3D artist.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -20,11 +21,13 @@ import { png } from './png.mjs';
 
 const [photo, size, material = 'acetate', out, sidePhoto] = process.argv.slice(2);
 const [lensMm, bridgeMm, templeMm] = (size ?? '').split('-').map(Number);
-if (!photo || !out || !(lensMm > 0 && bridgeMm > 0 && templeMm > 0) || !['acetate', 'metal', 'browline'].includes(material)) {
-  console.error('usage: node tools/photo-to-frame.mjs <front-photo> <52-18-140> <acetate|metal|browline> <out.glb> [side-photo]');
+if (!photo || !out || !(lensMm > 0 && bridgeMm > 0 && templeMm > 0) || !['acetate', 'metal', 'browline', 'rimless', 'faceted'].includes(material)) {
+  console.error('usage: node tools/photo-to-frame.mjs <front-photo> <52-18-140> <acetate|metal|browline|rimless|faceted> <out.glb> [side-photo]');
   process.exit(1);
 }
-const metal = material === 'metal';
+const rimless = material === 'rimless'; // a metal bridge and two metal mounts on bare lenses
+const metal = material === 'metal' || rimless;
+const faceted = material === 'faceted'; // acetate cut in flat planes: the photo's own light on each is its shape
 const browline = material === 'browline'; // an acetate brow over a metal wire rim: the bright texels are the metal
 const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
 
@@ -78,6 +81,38 @@ const dilate = (mask, r, W = w) => {
   for (let k = 0; k < r; k++) mask = Uint8Array.from(mask, (v, i) => (v || mask[i - 1] || mask[i + 1] || mask[i - W] || mask[i + W] ? 1 : 0));
   return mask;
 };
+// How far each pixel of a mask is from its edge. Exact Euclidean distance (Felzenszwalb & Huttenlocher's parabola
+// envelope, a pass down the columns then along the rows). A chamfer distance's gradient takes only eight directions,
+// which beaded a slanting wire's normals.
+const distances = (mask) => {
+  const dist = new Float32Array(w * h);
+  const n = Math.max(w, h), f = new Float64Array(n), d = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
+  const envelope = (len) => {
+    let k = 0;
+    (v[0] = 0), (z[0] = -Infinity), (z[1] = Infinity);
+    for (let q = 1; q < len; q++) {
+      let sx = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+      while (sx <= z[k]) (k--), (sx = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]));
+      (k++), (v[k] = q), (z[k] = sx), (z[k + 1] = Infinity);
+    }
+    k = 0;
+    for (let q = 0; q < len; q++) {
+      while (z[k + 1] < q) k++;
+      d[q] = (q - v[k]) * (q - v[k]) + f[v[k]];
+    }
+  };
+  for (let x = 0; x < w; x++) {
+    for (let y = 0; y < h; y++) f[y] = mask[y * w + x] ? 1e12 : 0;
+    envelope(h);
+    for (let y = 0; y < h; y++) dist[y * w + x] = d[y];
+  }
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) f[x] = dist[y * w + x];
+    envelope(w);
+    for (let x = 0; x < w; x++) dist[y * w + x] = Math.sqrt(d[x]);
+  }
+  return dist;
+};
 const components = (want, mask = fg, W = w, H = mask.length / W) => {
   const label = new Int32Array(W * H).fill(-1), sizes = [];
   for (let s = 0; s < W * H; s++) {
@@ -99,7 +134,7 @@ const components = (want, mask = fg, W = w, H = mask.length / W) => {
   }
   return { label, sizes };
 };
-{
+if (!rimless) {
   const { label, sizes } = components(1);
   const biggest = sizes.indexOf(Math.max(...sizes));
   fg = Uint8Array.from(label, (l) => (l === biggest ? 1 : 0));
@@ -118,6 +153,54 @@ const statsOf = (id) => {
   }
   return { id, n, minX, maxX, minY, maxY, cx: sx / n, cy: sy / n };
 };
+// A rimless pair has no rim round its lenses: they are what is left of the glasses' whole outline once everything
+// narrower than a quarter of its height (bridge, mounts, pads) is worn off it. The metal is what stands out from them,
+// or, on a lens, from the lens's own colour in that row, and is more than a line (a lens's edge shows as one): the piece
+// across the middle and the two at the lenses' outer edges. Arms and pads seen through a lens are hidden in the photo first.
+// ponytail: a lens corner tighter than 0.14 of the lens's height (5 to 8 mm) is rounded to that, and a print on a clear
+// lens is not drawn.
+function bareLenses() {
+  const round = (mask, r) => distances(distances(mask).map((v) => (v > r ? 0 : 1))).map((v) => (v <= r ? 1 : 0)); // worn down by r and grown back
+  const a = Buffer.from(alpha, 'base64');
+  const drawn = Uint8Array.from({ length: w * h }, (_, i) => (cutOut ? a[i] >= 128 : Math.hypot(rgba[i * 4] - bg[0], rgba[i * 4 + 1] - bg[1], rgba[i * 4 + 2] - bg[2]) > 25) ? 1 : 0);
+  const { label: around } = components(0, drawn), open = new Set(border.map((i) => around[i]));
+  const whole = Uint8Array.from(around, (l) => (l >= 0 && open.has(l) ? 0 : 1)); // the glasses' outline, filled
+  let [x0, x1, y0, y1] = [w, 0, h, 0];
+  const body = round(whole, w / 200); // (no floor lines)
+  for (let i = 0; i < w * h; i++) if (body[i]) [x0, x1, y0, y1] = [Math.min(x0, i % w), Math.max(x1, i % w), Math.min(y0, (i / w) | 0), Math.max(y1, (i / w) | 0)];
+  const mm = (x1 - x0) / (2 * lensMm + bridgeMm + 8); // px, near enough: the mounts stand about 4 mm past each lens
+  const { label, sizes } = components(1, Uint8Array.from(round(whole, 0.14 * (y1 - y0))));
+  const ids = sizes.map((n, id) => ({ id, n })).sort((p, q) => q.n - p.n).slice(0, 2).map(({ id }) => id);
+  if (ids.length < 2) {
+    console.error('No two lenses found in this rimless photo: use a straight-on photo on a plain background.');
+    process.exit(2);
+  }
+  const [lens0, lens1] = ids.map((id) => { let [l, r] = [w, 0]; for (let i = 0; i < w * h; i++) if (label[i] === id) [l, r] = [Math.min(l, i % w), Math.max(r, i % w)]; return [l, r]; }).sort((p, q) => p[0] - q[0]);
+  const metalPx = Uint8Array.from(whole);
+  for (const id of ids) for (let y = 0; y < h; y++) {
+    const row = [];
+    for (let i = y * w; i < y * w + w; i++) if (label[i] === id) row.push(i);
+    if (!row.length) continue;
+    const own = [0, 1, 2].map((k) => median(row.map((i) => rgba[i * 4 + k])));
+    for (const i of row) if (Math.hypot(...own.map((v, k) => v - rgba[i * 4 + k])) < 20) metalPx[i] = 0;
+  }
+  const seam = Math.round(0.4 * mm), closed = erode(dilate(metalPx, seam), seam); // a mount's own grooves close…
+  const inner = components(0, closed); // …and what it encloses, up to 10 mm² (a stone, a glint), is it too
+  const pieces = components(1, Uint8Array.from(round(closed.map((v, i) => (v || inner.sizes[inner.label[i]] < 10 * mm * mm ? 1 : 0)), 0.4 * mm)));
+  const span = pieces.sizes.map(() => [w, 0]);
+  pieces.label.forEach((l, i) => { if (l >= 0) span[l] = [Math.min(span[l][0], i % w), Math.max(span[l][1], i % w)]; });
+  const mid = (lens0[1] + lens1[0]) / 2;
+  const keep = span.map(([l, r]) => (l < mid && r > mid) || l < lens0[0] + mm || r > lens1[1] - mm);
+  if (span.some(([l, r], k) => keep[k] && ((l < lens0[0] && r > lens0[0] + 12 * mm) || (r > lens1[1] && l < lens1[1] - 12 * mm)))) {
+    console.error('Not a usable rimless photo: the arms show through the lenses (hide them in the photo).');
+    process.exit(2);
+  }
+  fg = Uint8Array.from(pieces.label, (l) => (keep[l] ? 1 : 0));
+  // The lenses without what the metal covers, which is filled out to their convex outline below: a tall mount had left
+  // a bulge on its lens (G38). (Not without all that stands out: G38's pale top edge is its lens, cut flat without it.)
+  const near = dilate(fg, seam), bare = components(1, near.map((v, i) => (ids.includes(label[i]) && !v ? 1 : 0)));
+  return { label: bare.label, ids: bare.sizes.map((n, id) => ({ id, n })).sort((p, q) => q.n - p.n).slice(0, 2).map(({ id }) => id) };
+}
 let holes = bgSizes
   .map((n, id) => ({ id, n }))
   .filter((c) => !touches.has(c.id) && c.n > w * h * 0.002)
@@ -135,7 +218,7 @@ let lensEnds; // …and its colour near the top and near the bottom, [upper, low
   for (let i = 0; i < w * h; i++) if (fg[i]) { const k = ((rgba[i * 4] >> 4) << 8) | ((rgba[i * 4 + 1] >> 4) << 4) | (rgba[i * 4 + 2] >> 4); bins.set(k, (bins.get(k) ?? 0) + 1); }
   let n = 0;
   for (let i = 0; i < w * h; i++) n += fg[i];
-  let best;
+  let best = rimless && bareLenses();
   // Colours within 70 of it (a graded lens), or closer if that finds no pair: tortoiseshell holds the lens's own brown.
   for (const within of [70, 45, 28]) for (const [top] of best ? [] : [...bins].sort((a, b) => b[1] - a[1]).slice(0, 4)) { // a dark rim can outnumber any one shade of a graded lens
     const lensColor = [((top >> 8) & 15) * 16 + 8, ((top >> 4) & 15) * 16 + 8, (top & 15) * 16 + 8];
@@ -206,7 +289,7 @@ let lensEnds; // …and its colour near the top and near the bottom, [upper, low
     // away from the other lens, else a gentler step, else the lens as its colour found it.
     let [fx0, fx1, fy0, fy1] = [w, 0, h, 0];
     for (let i = 0; i < w * h; i++) if (fg[i]) [fx0, fx1, fy0, fy1] = [Math.min(fx0, i % w), Math.max(fx1, i % w), Math.min(fy0, (i / w) | 0), Math.max(fy1, (i / w) | 0)];
-    for (const id of ids) {
+    for (const id of rimless ? [] : ids) {
       const seeds = [];
       for (let i = 0; i < w * h; i++) if (label[i] === id) seeds.push(i);
       for (const tol of [6, 3]) {
@@ -229,11 +312,12 @@ let lensEnds; // …and its colour near the top and near the bottom, [upper, low
     const [y0, third] = [Math.floor(px[0] / w), (px[px.length - 1] - px[0]) / w / 3];
     const [upper, lower] = [toneOf(y0, y0 + third), toneOf(y0 + 2 * third, h)];
     lensEnds = lower[0] + lower[1] + lower[2] - upper[0] - upper[1] - upper[2] > 75 ? [upper, lower] : [tone, tone];
+    const [red, green, blue] = lensEnds[0]; // named by its upper part: a graded brown fades to a beige that reads as grey (G38)
     // Coloured only with some colour in it: a grey lens's (74,77,76) read as green (G17, Dec 2026).
     const tinted = Math.max(...tone) - Math.min(...tone) > 8;
-    lensTint = !tinted ? 'grey' : tone[0] > 1.1 * tone[1] && tone[0] > 1.3 * tone[2] ? 'brown' : tone[1] >= tone[0] && tone[1] > tone[2] ? 'green' : 'grey';
+    lensTint = rimless && Math.hypot(...tone.map((v, k) => v - bg[k])) < 40 ? '' : !tinted ? 'grey' : red > 1.1 * green && red > 1.3 * blue ? 'brown' : tone[1] >= tone[0] && tone[1] > tone[2] ? 'green' : 'grey';
     ids.forEach((id, k) => {
-      for (let i = 0; i < w * h; i++) if (label[i] === id) [fg[i], bgLabel[i]] = [0, bgSizes.length + k];
+      for (let i = 0; i < w * h; i++) if (label[i] === id) [fg[i], bgLabel[i]] = [rimless ? fg[i] : 0, bgSizes.length + k];
     });
     holes = [statsOf(bgSizes.length), statsOf(bgSizes.length + 1)];
   }
@@ -246,7 +330,8 @@ if (holes.length < 2) {
 
 // Seen through clear lenses, the open arms run back from the hinges into each opening as dark curves. Lens openings
 // are convex (round, oval, square, rectangular), so anything poking into one is an arm: each opening is filled out to
-// its convex outline, and the arm pixels inside it leave the front.
+// its convex outline, and the arm pixels inside it leave the front. But a heart's notch (G37) has the background outside
+// the frame in it: that is the lens's own shape. (A bare lens is filled out under the bridge's and mounts' ends, which stay.) ponytail: a notch narrower than its rim, or a heart in thick acetate, is filled.
 for (const hole of holes) {
   const rows = new Map();
   for (let i = 0; i < w * h; i++) {
@@ -262,6 +347,7 @@ for (const hole of holes) {
     return [...hull, p];
   }, []);
   const hull = [...half(pts).slice(0, -1), ...half([...pts].reverse()).slice(0, -1)]; // monotone chain
+  const added = new Uint8Array(w * h);
   for (let y = hole.minY; y <= hole.maxY; y++) {
     const xs = [];
     for (let k = 0; k < hull.length; k++) {
@@ -269,15 +355,18 @@ for (const hole of holes) {
       if ((a[1] <= y && b[1] > y) || (b[1] <= y && a[1] > y)) xs.push(a[0] + ((y - a[1]) * (b[0] - a[0])) / (b[1] - a[1]));
     }
     if (xs.length < 2) continue;
-    for (let x = Math.ceil(Math.min(...xs)); x <= Math.floor(Math.max(...xs)); x++) [fg[y * w + x], bgLabel[y * w + x]] = [0, hole.id];
+    for (let x = Math.ceil(Math.min(...xs)); x <= Math.floor(Math.max(...xs)); x++) if (bgLabel[y * w + x] !== hole.id) added[y * w + x] = 1;
   }
+  const { label } = components(1, added), notch = new Set();
+  for (let i = 0; i < w * h; i++) if (label[i] >= 0 && !rimless && touches.has(bgLabel[i])) notch.add(label[i]);
+  for (let i = 0; i < w * h; i++) if (label[i] >= 0 && !notch.has(label[i])) [fg[i], bgLabel[i]] = [rimless ? fg[i] : 0, hole.id];
 }
 
 // Catalogue shots on a mirror floor: the frame's reflection hangs below it, fainter, and touches it wherever the
 // frame's underside is flat. The floor is the row the picture mirrors about: just under the lenses, the strength of
 // what's drawn (distance from the background) at each step below the row matches the same step above it. No such row
-// (a correlation under 0.5): no reflection, nothing is cut.
-{
+// (a correlation under 0.5): no reflection, nothing is cut. (Not for a rimless pair: its pieces are found one by one, above.)
+if (!rimless) {
   const [bottom, tall] = [Math.max(holes[0].maxY, holes[1].maxY), Math.max(holes[0].maxY - holes[0].minY, holes[1].maxY - holes[1].minY)];
   const [x0, x1] = [holes[0].minX, holes[1].maxX];
   const ink = (x, y) => Math.hypot(rgba[(y * w + x) * 4] - bg[0], rgba[(y * w + x) * 4 + 1] - bg[1], rgba[(y * w + x) * 4 + 2] - bg[2]);
@@ -315,6 +404,7 @@ for (const hole of holes) {
     const top = Math.max(...holes.map((o) => {
       let [y, x] = [o.minY - 1, Math.round(o.cx)];
       while (y > 0 && !fg[y * w + x]) y--; // the lens's convex outline can stand a pixel or two off the rim
+      if (!y) for (y = o.maxY; y > 0 && !fg[y * w + x]; ) y--; // a heart's notch: no rim above its lens's top row
       const start = y;
       while (y > 0 && fg[y * w + x]) y--;
       return start - y;
@@ -418,14 +508,14 @@ let rimMm = 3; // the rim's width beside the lens, measured below
     return x;
   };
   const [outL, outR] = [rimOut(holes[0], -1), rimOut(holes[1], 1)];
-  rimMm = Math.min(holes[0].minX - outL, outR - holes[1].maxX) / mmPx;
+  if (!rimless) rimMm = Math.min(holes[0].minX - outL, outR - holes[1].maxX) / mmPx;
   const [left, right] = [outL - 10 * mmPx, outR + 10 * mmPx];
   for (let i = 0; i < w * h; i++) if (i % w < left || i % w > right) fg[i] = 0;
 }
 
 // 4. Outlines: Moore-neighbour tracing, then simplified (Douglas-Peucker) to sub-pixel accuracy.
 const DIRS = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]]; // clockwise, y down
-function trace(inside) {
+function trace(inside, R = 3, eps = 0.8) {
   let start = -1;
   for (let i = 0; i < w * h && start < 0; i++) if (inside(i % w, (i / w) | 0)) start = i;
   const [sx, sy] = [start % w, (start / w) | 0];
@@ -446,13 +536,13 @@ function trace(inside) {
   }
   // Smooth the pixel staircase (a closed moving average) before simplifying: rounded edges are offset from this
   // outline, and a jagged one would fold into itself.
-  const n = pts.length, R = 3;
+  const n = pts.length;
   const smooth = pts.map((_, i) => {
     let [sx2, sy2] = [0, 0];
     for (let k = -R; k <= R; k++) [sx2, sy2] = [sx2 + pts[(((i + k) % n) + n) % n][0], sy2 + pts[(((i + k) % n) + n) % n][1]];
     return [sx2 / (2 * R + 1), sy2 / (2 * R + 1)];
   });
-  return simplify(smooth, 0.8);
+  return simplify(smooth, eps);
 }
 function simplify(pts, eps) {
   if (pts.length < 3) return pts;
@@ -471,8 +561,10 @@ const pxPerMm = (holes[1].cx - holes[0].cx) / (lensMm + bridgeMm);
 const solid = erode(fg, Math.max(1, Math.min(4, Math.round(rimMm * pxPerMm * 0.25))));
 const wire = rimMm * pxPerMm < 8; // thin wire rims: one pixel in could break the outline apart; traced as they are
 const inFrame = (x, y) => x > 0 && y > 0 && x < w - 1 && y < h - 1 && fg[y * w + x] === 1 && (wire || fg[y * w + x - 1] + fg[y * w + x + 1] + fg[(y - 1) * w + x] + fg[(y + 1) * w + x] === 4);
-const outer = trace(inFrame);
-const openings = holes.map((hole) => trace((x, y) => x >= 0 && y >= 0 && x < w && y < h && bgLabel[y * w + x] === hole.id));
+const part = rimless && components(1); // a rimless front is three pieces
+const outers = rimless ? part.sizes.map((_, id) => trace((x, y) => inFrame(x, y) && part.label[y * w + x] === id)) : [trace(inFrame)];
+// (A bare lens's outline is the glasses' own edge, with no rim over it: rounder, or it shows straight pieces: G38.)
+const openings = holes.map((hole) => trace((x, y) => x >= 0 && y >= 0 && x < w && y < h && bgLabel[y * w + x] === hole.id, ...(rimless ? [8, 0.2] : [])));
 // Other gaps the frame encloses (between an aviator's two bridge bars, inside a keyhole bridge): see-through too.
 // They were filled in as solid frame, coloured like the background.
 const gaps = [];
@@ -541,7 +633,7 @@ console.log(`read: openings ${mm(holes[0].maxX - holes[0].minX + 1)} / ${mm(hole
   const gap = (holes[1].minX - holes[0].maxX - 1) * s * 1000, front = (maxX - minX + 1) * s * 1000;
   // The model's own shape (Dec 2026: G39's rim was lost, 127 mm of a 143 mm front; G42's and G40's arms stood up
   // above the front as horns; G05 rested on its lens tops).
-  const xs = outer.map((p) => p[0]), traced = (Math.max(...xs) - Math.min(...xs) + 1) * s * 1000;
+  const xs = outers.flat().map((p) => p[0]), traced = (Math.max(...xs) - Math.min(...xs) + 1) * s * 1000;
   const lensTop = Math.min(holes[0].minY, holes[1].minY);
   const horn = gaps.some((g) => g.every((p) => p[1] < lensTop && Math.abs(p[0] - cx) * s * 1000 > bridgeMm / 2));
   const above = (lensTop - minY) * s * 1000;
@@ -550,10 +642,10 @@ console.log(`read: openings ${mm(holes[0].maxX - holes[0].minX + 1)} / ${mm(hole
     Math.abs(wa - wb) > 0.08 * lensMm && 'the two lens openings differ in size',
     Math.abs(ha - hb) > 0.08 * Math.max(ha, hb) && 'the two lens openings differ in height',
     Math.abs(holes[0].cy - holes[1].cy) * s * 1000 > 3 && 'the lenses are not level (tilted or angled photo)',
-    (wa < lensMm - 5 || wa > lensMm + 1) && `the openings (${wa.toFixed(1)} mm) don't match a ${lensMm} mm lens`,
-    (gap < bridgeMm - 2 || gap > bridgeMm + 6) && `the gap between the lenses (${gap.toFixed(1)} mm) doesn't match a ${bridgeMm} mm bridge`,
+    (wa < lensMm - 5 || wa > lensMm + (rimless ? 3 : 1)) && `the openings (${wa.toFixed(1)} mm) don't match a ${lensMm} mm lens`,
+    (gap < bridgeMm - (rimless ? 3 : 2) || gap > bridgeMm + 6) && `the gap between the lenses (${gap.toFixed(1)} mm) doesn't match a ${bridgeMm} mm bridge`,
     (front < 100 || front > 175) && `a ${front.toFixed(0)} mm wide front is not a pair of glasses`,
-    traced < front - 3 && `the rim was lost: the traced front is ${traced.toFixed(0)} of ${front.toFixed(0)} mm (rimless or too faint: needs a 3D model)`,
+    traced < front - 3 && `the rim was lost: the traced front is ${traced.toFixed(0)} of ${front.toFixed(0)} mm (rimless? Its material is then rimless; if too faint, it needs a 3D model)`,
     horn && 'the arms show above the front (fold them away, or hide them in the photo)',
     // (6 mm, as build-clients.mjs checks every model: a quarter of the lens height also refused G01's and G18's
     // high bridges, which sit right.)
@@ -578,7 +670,7 @@ if (lensTint) {
   // The lens without its thin bright strokes: the darkest within 0.6 mm, then the brightest of those (a grey opening).
   const within = (src, step, pick) => src.map((v, i) => { for (let k = -Math.round(0.6 * pxPerMm); k <= 0.6 * pxPerMm; k++) v = pick(v, src[i + k * step] ?? v); return v; });
   const even = within(within(within(within(luma, 1, Math.min), w, Math.min), 1, Math.max), w, Math.max);
-  const lens = Uint8Array.from(bgLabel, (l) => (l === holes[0].id || l === holes[1].id ? 1 : 0)), clear = erode(lens, Math.round(0.4 * pxPerMm));
+  const lens = Uint8Array.from(bgLabel, (l) => (l === holes[0].id || l === holes[1].id ? 1 : 0)).map((v, i) => (fg[i] ? 0 : v)), clear = erode(lens, Math.round(0.4 * pxPerMm));
   const strokes = lens.map((v, i) => (v && luma[i] - even[i] > 40 ? 1 : 0)); // of 255: G18's grey letters stand 110 out, a lens's own noise under 10
   const piece = components(1, strokes).label, fromRim = new Set(piece.filter((_, i) => strokes[i] && !clear[i]));
   const ink = strokes.map((v, i) => (v && !fromRim.has(piece[i]) ? 1 : 0));
@@ -624,28 +716,28 @@ if (lensTint) {
 // front (face-form.mjs: the photo can't show the curve, so every frame gets the usual 5°).
 const depth = metal ? 0.0016 : 0.0045;
 const toM = ([x, y]) => new THREE.Vector2((x - cx) * s, (cy - y) * s);
-const shape = new THREE.Shape(outer.map(toM));
+const shapes = outers.map((o) => new THREE.Shape(o.map(toM)));
 // Holes wound against the outline, as ExtrudeGeometry expects: wound alike (as trace() leaves them) it bevels them
 // the wrong way, and every rim's face stood out over its opening by the bevel, a quarter wider than in the photo.
-shape.holes = [...openings, ...gaps].map((o) => new THREE.Path(o.map(toM).reverse()));
+if (!rimless) shapes[0].holes = [...openings, ...gaps].map((o) => new THREE.Path(o.map(toM).reverse()));
 const half = ((maxX - minX) / 2) * s;
 // Rounded like real rims (a quarter of the rim's width), turned inwards (bevelOffset) so the outline stays the photo's…
 const want = Math.min(0.0015, (rimMm / 1000) * (metal ? 0.35 : 0.25));
 // …and by no more than the front's thinnest part can give from its two sides: rounded further, a thin wire's face
 // folds through itself. The thinnest part: how many pixels the front can be worn down (erode) before a rim or a bar
 // parts and an opening or a gap is no longer enclosed. erode() wears a slanting edge 0.71× as fast, so 0.6 of that.
-const whole = components(0).sizes.length;
+const partsOf = (mask) => components(0, mask).sizes.length + (rimless ? 1000 * components(1, mask).sizes.length : 0), whole = partsOf(fg); // (nothing encloses a rimless front's pieces: they are counted)
 let [holds, parts] = [0, Math.ceil(want / 0.6 / s)]; // px: worn this far it holds · far enough for the rounding wanted
 while (holds < parts) {
   const mid = (holds + parts + 1) >> 1;
-  if (components(0, erode(fg, mid)).sizes.length === whole) holds = mid;
+  if (partsOf(erode(fg, mid)) === whole) holds = mid;
   else parts = mid - 1;
 }
 // ponytail: one cap for the whole front (ExtrudeGeometry bevels every edge alike), so its thinnest part sets every
 // rim's rounding: a thin-wire metal front from a small photo gets none (aviator.jpg 0.00 mm of 0.32) and, under 1 mm,
 // no profile either: a flat ribbon. A bevel per part (extruded apart, then merged) if a wire frame shows it.
 const round = Math.min(want, 0.6 * holds * s);
-const extruded = new THREE.ExtrudeGeometry(shape, { depth: depth - 2 * round * 0.8, bevelEnabled: true, bevelThickness: round * 0.8, bevelSize: round, bevelOffset: -round, bevelSegments: 3, curveSegments: 1 })
+const extruded = new THREE.ExtrudeGeometry(shapes, { depth: depth - 2 * round * 0.8, bevelEnabled: true, bevelThickness: round * 0.8, bevelSize: round, bevelOffset: -round, bevelSegments: 3, curveSegments: 1 })
   .translate(0, 0, -depth / 2 + round * 0.8);
 const uv = extruded.attributes.uv; // the photo, projected straight on
 for (let i = 0; i < uv.count; i++) uv.setXY(i, (extruded.attributes.position.getX(i) / s + cx) / w, (cy - extruded.attributes.position.getY(i) / s) / h); // glTF: v runs down
@@ -699,22 +791,45 @@ const ceiling = Math.max(2 * median(frameLuma), sortedLuma[Math.floor(frameLuma.
 // (neon lime's (186,211,13) came out a dull green (84,134,21) with the luma; black reads the same either way).
 const weakest = [];
 for (let i = 0; i < w * h; i += 7) if (solid[i]) weakest.push(Math.min(lin(rgba[i * 4]), lin(rgba[i * 4 + 1]), lin(rgba[i * 4 + 2])));
-const sheen = 0.8 * weakest.sort((a, b) => a - b)[Math.floor(weakest.length * 0.05)];
+// White plastic's darkest pixels are its own colour too, in every channel: taken for sheen, a white front came out a dull beige (G36).
+const white = !metal && !browline && (() => { const c = [0, 1, 2].map((k) => lin(median(Array.from({ length: Math.ceil((w * h) / 7) }, (_, j) => j * 7).filter((i) => solid[i]).map((i) => rgba[i * 4 + k])))); return Math.min(...c) > 0.5 && Math.min(...c) > 0.85 * Math.max(...c); })();
+const sheen = white ? 0 : 0.8 * weakest.sort((a, b) => a - b)[Math.floor(weakest.length * 0.05)];
 // A browline's metal: its bright texels (the black brow and its gloss are under 0.15, lit metal 0.25 and up; ponytail: one
 // threshold, a pale brow would read as metal), drawn in the metal named by the model's folder (prz-g01-black-silver),
-// else the photo's own colour.
-const METALS = { gold: [1, 0.58, 0.2], 'rose-gold': [0.94, 0.62, 0.48], silver: [0.45, 0.45, 0.47], gunmetal: [0.3, 0.3, 0.32] };
+// else the photo's own colour. (Gold: yellow gold, as src/scene.ts draws this shop's; at amber's 0.58, 0.2 G12's rims were orange.)
+const METALS = { gold: [1, 0.72, 0.3], 'rose-gold': [0.94, 0.62, 0.48], silver: [0.45, 0.45, 0.47], gunmetal: [0.3, 0.3, 0.32] };
 const named = METALS[Object.keys(METALS).sort((a, b) => b.length - a.length).find((k) => out.includes(`-${k}/`))];
-const metalness = new Uint8Array(w * h); // per texel, for a browline
+const metalness = new Uint8Array(w * h); // per texel, for a browline and a rimless front
+const typical = median(frameLuma);
 // A browline's metal is its thin parts: the wire rim, the bridge bar, the hinges. Thin: gone when the mask is eroded
 // by 2 mm and grown back, plus 2 px so the wire's edge texels stay metal. (Picked by brightness, the glare streak on
 // a glossy black brow came out as a silver stripe.)
 const thin = browline && (() => { const r = Math.round(0.002 / s), thick = dilate(erode(fg, r), r + Math.round(0.0003 / s)); return dilate(fg.map((v, i) => (v && !thick[i] ? 1 : 0)), 2); })();
+// A rimless front is small parts only, and drawn as one plain metal they were blobs: G15's three bars, G25's stones.
+// Its metal is the photo's own shade of it (G38's gold is deeper than G15's), as bright as the metal the folder names, with
+// the photo's dark grooves; a stone (no colour in it, on a coloured metal, and
+// wider than a glint: 0.6 mm) keeps the photo and is not metal.
+const stones = rimless && named && Math.max(...named) > 1.5 * Math.min(...named) && (() => {
+  const r = Math.round(0.0003 / s), grey = solid.map((v, i) => { const c = [0, 1, 2].map((k) => rgba[i * 4 + k]); return v && Math.max(...c) - Math.min(...c) < 0.15 * Math.max(...c) ? 1 : 0; });
+  return dilate(erode(dilate(grey, 1), r + 1), r);
+})();
+const shade = rimless && named && (() => {
+  const bright = [];
+  for (let i = 0; i < w * h; i += 3) if (solid[i] && !(stones && stones[i])) { const c = [0, 1, 2].map((k) => lin(rgba[i * 4 + k])); if (c[1] > 0.4 * typical) bright.push(c); }
+  const own = [0, 1, 2].map((k) => median(bright.map((c) => c[k])));
+  return own.map((v) => (v * Math.max(...named)) / Math.max(...own));
+})();
 for (let i = 0; i < w * h; i++) {
   if (!solid[i]) continue;
   const c = [0, 1, 2].map((k) => lin(rgba[i * 4 + k]));
   const l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
   const k = l > ceiling ? ceiling / l : 1;
+  if (rimless && !(stones && stones[i])) {
+    metalness[i] = 255;
+    const lit = Math.min(1, l / (0.4 * typical)); // (a groove's own colour, brown on gold: gold merely darkened is olive)
+    for (let j = 0; j < 3; j++) tex[i * 4 + j] = srgb(c[j] * k * 0.9 * (1 - lit) + (shade ? shade[j] : c[j] * k * 0.9) * lit);
+    continue;
+  }
   if (browline && thin[i]) {
     metalness[i] = 255;
     for (let j = 0; j < 3; j++) tex[i * 4 + j] = srgb(named ? named[j] : c[j] * k * 0.9);
@@ -736,22 +851,22 @@ if (!metal && !browline) {
   // read as a grey mottle (G20 measured L* 55 on the head shot, a mid-grey, for a black frame).
   const mid = [0, 1, 2].map((k) => lin(median(own.map((i) => tex[i * 4 + k]))));
   const midLum = 0.2126 * mid[0] + 0.7152 * mid[1] + 0.0722 * mid[2], chroma = (Math.max(...mid) - Math.min(...mid)) / Math.max(...mid, 1e-6);
-  if (spread < 0.06 || (midLum < 0.08 && chroma < 0.2)) flatColour = mid;
+  if (!faceted && (white || spread < 0.06 || (midLum < 0.08 && chroma < 0.2))) flatColour = mid;
   // …all but its small parts. A gold inlay, a metal logo, rivets are the product's own, and in one colour the front
   // lost them (G03's gold bars, G18's T, G14's arrows, G13's rivets, G22's gold hinges: Dec 2026). They are told
   // from the studio's reflections, which are white, lie along the rounded edges as thin lines, or spread wide. A
   // part is a patch of texels that stand out (coloured, or bright), solid (still there when worn down by 0.25 mm),
-  // under 9 mm either way, and either coloured (white light on a grey front has no colour) or set in the face of
+  // under 9 mm either way (a coloured one, across: G34's gold braid runs down the front's whole end), and either coloured (white light on a grey front has no colour) or set in the face of
   // the front, 3 mm in from its edges (no rounded edge there to catch a light: on the ten black fronts reflections
   // reach 1.9 mm in, colourless parts 4.7 and more). And it has a twin on the frame's other half, within 2 mm of
   // its mirror image. Those texels keep the photo; the rest take the one colour.
-  // ponytail: grey fronts only (on a coloured one a reflection is coloured too). Not found: a part over 9 mm (a long
-  // inlay), one on the centre line, a colourless one on a rim under 6 mm wide, a logo on one side only. And a pair
+  // ponytail: grey fronts only (on a coloured one a reflection is coloured too; a black one's hue, G34's (18,20,24), is nothing).
+  // Not found: a part over 9 mm across, one on the centre line, a colourless one on a rim under 6 mm wide, a logo on one side only. And a pair
   // of studio lights mirrored 3 mm into a wide flat front would pass as parts. Those want a maker GLB.
-  if (flatColour && chroma < 0.2) {
+  if (flatColour && (chroma < 0.2 || midLum < 0.02)) {
     const px = (i) => [0, 1, 2].map((k) => lin(rgba[i * 4 + k]));
     const coloured = (c) => Math.max(...c) - Math.min(...c) > 0.12;
-    const stands = Uint8Array.from(solid, (v, i) => (v && (coloured(px(i)) || Math.max(...px(i)) > 0.3) ? 1 : 0));
+    const stands = Uint8Array.from(solid, (v, i) => (v && (coloured(px(i)) || (!white && Math.max(...px(i)) > 0.3)) ? 1 : 0));
     const r = Math.max(1, Math.round(0.00025 / s));
     const { label, sizes } = components(1, dilate(erode(stands, r), r)); // worn down and grown back: glare lines are gone
     const deep = erode(fg, Math.round(0.003 / s));
@@ -762,7 +877,10 @@ if (!metal && !browline) {
       [q.x0, q.x1, q.y0, q.y1] = [Math.min(q.x0, i % w), Math.max(q.x1, i % w), Math.min(q.y0, (i / w) | 0), Math.max(q.y1, (i / w) | 0)];
       (q.hue += coloured(px(i)) ? 1 : 0), (q.deep |= deep[i]);
     }
-    const part = patch.map((q, id) => (q.x1 - q.x0) * s < 0.009 && (q.y1 - q.y0) * s < 0.009 && (q.hue > 0.5 * sizes[id] || q.deep));
+    const part = patch.map((q, id) => {
+      const [short, long] = [q.x1 - q.x0, q.y1 - q.y0].sort((a, b) => a - b).map((v) => v * s), hue = q.hue > 0.5 * sizes[id];
+      return short < 0.009 && (hue || (q.deep && long < 0.009));
+    });
     const twins = (a, b) => Math.abs((a.x0 + a.x1 + b.x0 + b.x1) / 2 - 2 * cx) * s < 0.002 && (Math.abs(a.y0 + a.y1 - b.y0 - b.y1) / 2) * s < 0.002;
     const kept = part.map((ok, id) => ok && patch.some((q, j) => j !== id && part[j] && twins(patch[id], q)));
     accents = kept.filter(Boolean).length;
@@ -815,36 +933,7 @@ const texture = png(tw, th, 3, (u, v) => {
 // tube, acetate is pillowed), which is what reads as a solid object: a flat front shaded alike all over read as a
 // cut-out. From the silhouette's distance to its edge: past the geometric bevel the tilt starts at THETA0 and is gone
 // R in. ponytail: one profile per material; a frame's own section (a flat-faced acetate brow) is unknown.
-// Exact Euclidean distance (Felzenszwalb & Huttenlocher's parabola envelope, a pass down the columns then along the
-// rows). A chamfer distance's gradient takes only eight directions, which beaded a slanting wire's normals.
-const dist = new Float32Array(w * h);
-{
-  const n = Math.max(w, h), f = new Float64Array(n), d = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
-  const envelope = (len) => {
-    let k = 0;
-    (v[0] = 0), (z[0] = -Infinity), (z[1] = Infinity);
-    for (let q = 1; q < len; q++) {
-      let sx = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
-      while (sx <= z[k]) (k--), (sx = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]));
-      (k++), (v[k] = q), (z[k] = sx), (z[k + 1] = Infinity);
-    }
-    k = 0;
-    for (let q = 0; q < len; q++) {
-      while (z[k + 1] < q) k++;
-      d[q] = (q - v[k]) * (q - v[k]) + f[v[k]];
-    }
-  };
-  for (let x = 0; x < w; x++) {
-    for (let y = 0; y < h; y++) f[y] = fg[y * w + x] ? 1e12 : 0;
-    envelope(h);
-    for (let y = 0; y < h; y++) dist[y * w + x] = d[y];
-  }
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) f[x] = dist[y * w + x];
-    envelope(w);
-    for (let x = 0; x < w; x++) dist[y * w + x] = Math.sqrt(d[x]);
-  }
-}
+const dist = distances(fg);
 // Smoothed by 0.3 mm: the distance to a pixel-stepped edge ripples with the steps, and its gradient swung the normals
 // to and fro along a slanting wire, dashing its highlight.
 {
@@ -920,7 +1009,7 @@ else frameMat.setBaseColorTexture(doc.createTexture('photo').setImage(texture).s
 frameMat.getNormalTextureInfo().setTexCoord(1);
 const frontCoat = gloss.createClearcoat().setClearcoatFactor(1).setClearcoatRoughnessFactor(0.06).setClearcoatNormalTexture(normalTex);
 frontCoat.getClearcoatNormalTextureInfo().setTexCoord(1);
-if (browline) { // metal where the texels are: glTF's metallic-roughness texture (B metal, G roughness: polished 0.2, acetate 0.32)
+if (browline || rimless) { // metal where the texels are: glTF's metallic-roughness texture (B metal, G roughness: polished 0.2, acetate 0.32)
   const metalRough = png(tw, th, 3, (u, v) => {
     const i = Math.min(h - 1, Math.round(v * (h - 1))) * w + Math.min(w - 1, Math.round(u * (w - 1)));
     return [0, Math.round(82 - 31 * (metalness[i] / 255)), metalness[i]];
@@ -951,11 +1040,25 @@ const lensColours = (g) => {
 const scene = doc.createScene('glasses').addChild(node('front', [0, 0, 0], mesh('front', front, frameMat)));
 openings.forEach((o, i) => {
   const c = toM([holes[i].cx, holes[i].cy]);
-  const grow = 1 + 0.0006 / (((holes[i].maxX - holes[i].minX) / 2) * s); // tucks ~0.6 mm under the rim
+  const grow = rimless ? 1 : 1 + 0.0006 / (((holes[i].maxX - holes[i].minX) / 2) * s); // tucks ~0.6 mm under the rim
   const g = new THREE.ShapeGeometry(new THREE.Shape(o.map((p) => toM(p).sub(c).multiplyScalar(grow))));
   g.computeVertexNormals();
   scene.addChild(node(i === 1 ? 'lens_L' : 'lens_R', [c.x, c.y, formZ(k, c.x)], mesh('lens', lensColours(wrap(g, k, c.x)), lensMat))); // image right = wearer's left (+X)
 });
+// A bare lens's own edge: ground glass, a fine pale line round it on a face. (glass: src/scene.ts has it cast no shadow,
+// as the lens; a line's shadow lay on the cheeks like a scratch.) ponytail: one width, thickness and colour for every pair.
+if (rimless) {
+  const ring = (o) => { // the outline, and the same 0.6 mm further in as its hole
+    const p = o.slice(0, -1).map(toM), n = p.length, turn = Math.sign(THREE.ShapeUtils.area(p));
+    const shape = new THREE.Shape(p);
+    shape.holes = [new THREE.Path(p.map((q, i) => { const d = p[(i + 1) % n].clone().sub(p[(i + n - 1) % n]).setLength(0.0006 * turn); return new THREE.Vector2(q.x - d.y, q.y + d.x); }).reverse())];
+    return shape;
+  };
+  const g = new THREE.ExtrudeGeometry(openings.map(ring), { depth: 0.0014, bevelEnabled: false }).translate(0, 0, -0.0007);
+  g.deleteAttribute('uv');
+  const edge = doc.createMaterial('edge').setBaseColorFactor([0.85, 0.87, 0.88, 0.45]).setAlphaMode('BLEND').setMetallicFactor(0).setRoughnessFactor(0.2);
+  scene.addChild(node('edges', [0, 0, 0], mesh('edges', wrap(g, k), edge)).setExtras({ glass: true }));
+}
 // The mark lies on its lens, the photo's own way round (picture right = wearer's left); the try-on lays it on the other
 // lens, turned round, where it shows the wearer as in a mirror (src/scene.ts). Unlit: its light is the room's, set there.
 if (mark) {
@@ -967,6 +1070,7 @@ if (mark) {
 }
 // Hinges where the front is widest, in its upper part; arms splay out 8° to clear the head.
 const armLen = (templeMm / 1000) * 0.72, armW = metal ? 0.0012 : 0.0032, armH = metal ? 0.0016 : 0.0045;
+let pin = armH + 0.001; // the hinge pin's height
 const widest = [];
 for (let y = minY; y <= maxY; y++) for (let x = maxX; x > maxX - 3; x--) if (fg[y * w + x]) widest.push(y);
 // The arm stub's rows if the photo shows it joined to the front (upper 40% of the lens); else where hinges usually
@@ -1014,10 +1118,11 @@ if (side) {
   // A side photo of the whole frame (PRIMZEE's cut-outs): the front seen edge-on stands at the hinge end, 35–50 mm
   // tall against an arm's 3–11, its end piece tapering into the arm. When the tallest column in the first 40% is over
   // 2.5× the typical height, the front is there: the arm starts after the last column over 1.5× that goes on from it, with
-  // no break of 5 mm (the far arm's tip under this one, further on, is as tall). An arm on its own is left alone.
+  // no break of 5 mm (the far arm's tip under this one, further on, is as tall). An arm on its own is left alone:
+  // its hinge can be as much taller than its wire, but never 15 mm (G07's is 12, G37's 9).
   const tall = ([, t, b]) => b - t, typical = median(run.map(tall));
   const tallest = run.slice(0, 0.4 * run.length).reduce((k, c, i) => (tall(c) > tall(run[k]) ? i : k), 0);
-  const wholeFrame = tall(run[tallest]) > 2.5 * typical;
+  const wholeFrame = tall(run[tallest]) > 2.5 * typical && (tall(run[tallest]) * templeMm) / run.length > 15;
   let end = tallest;
   run.forEach((c, i) => { if (i > end && i - end < run.length / 30 && tall(c) > 1.5 * typical) end = i; });
   if (wholeFrame) run.splice(0, end + 1);
@@ -1067,6 +1172,7 @@ if (side) {
     while (fg[inEnd - (rise + 1) * w]) rise++;
     while (fg[inEnd + (drop + 1) * w]) drop++;
     [rise, drop] = [rise * s, drop * s];
+    if (!metal) pin = Math.max(0.001, Math.min(pin, 2 * Math.min(rise, drop) - 0.003)); // hidden behind that end, from 20° above too: over it, a pale dot (G02)
     mv = m * Math.min(1, Math.max(0.7, (rise + drop) / (tall(run[0]) * m)));
     const half = (tall(run[0]) * mv) / 2, [low, high] = [half - drop, rise - half]; // how far up it may move: from, to
     hy += (low <= high ? Math.min(high, Math.max(low, 0)) : (low + high) / 2) / mv;
@@ -1216,7 +1322,7 @@ if (side) {
   console.log(`arm: ${templeMm} mm long, ear bend ${((bend[0] - ax0) * m * 1000).toFixed(0)} mm from the hinge`);
 }
 const armMesh = mesh('temple', arm, sideMat), armMeshR = armR ? mesh('temple', armR, sideMat) : armMesh;
-const hingeMesh = mesh('hinge', new THREE.CylinderGeometry(0.001, 0.001, armH + 0.001, 12), metal ? armMat : steel); // metal hinges match the frame
+const hingeMesh = mesh('hinge', new THREE.CylinderGeometry(0.001, 0.001, pin, 12), metal ? armMat : steel); // metal hinges match the frame
 const yaw = (a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a).toArray();
 for (const side of [1, -1]) {
   const t = node(side > 0 ? 'temple_L' : 'temple_R', [side * hingeX, hingeY, -depth + formZ(k, hingeX)], side > 0 ? armMesh : armMeshR).setRotation(yaw(-side * THREE.MathUtils.degToRad(8)));

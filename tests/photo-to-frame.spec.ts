@@ -1,10 +1,28 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { getBounds, NodeIO } from '@gltf-transform/core';
+import { getBounds, NodeIO, type Root } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { expect, test } from '@playwright/test';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { png } from '../tools/png.mjs';
+
+const corners = (root: Root, name: string) => { // mm, in the frame's space, three a triangle
+  const named = root.listNodes().find((n) => n.getName() === name)!, node = named.getMesh() ? named : named.listChildren().find((n) => n.getMesh() && !/hinge/.test(n.getName()))!; // (packing moves a mesh with children into one of them)
+  const m = node.getWorldMatrix(), p = node.getMesh()!.listPrimitives()[0], pos = p.getAttribute('POSITION')!, at = p.getIndices();
+  return Array.from({ length: at ? at.getCount() : pos.getCount() }, (_, i) => {
+    const [x, y, z] = pos.getElement(at ? at.getScalar(i) : i, []);
+    return [0, 1, 2].map((k) => 1000 * (m[k] * x + m[4 + k] * y + m[8 + k] * z + m[12 + k]));
+  });
+};
+/** The sides only one triangle has, points within 0.01 mm taken as one: a piece's outline. */
+const outline = (p: number[][]) => {
+  const key = (q: number[]) => q.map((c) => c.toFixed(2)).join(), sides = new Map<string, number[][]>();
+  for (let i = 0; i < p.length; i += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) {
+    const pair = [p[i + a], p[i + b]], id = pair.map(key).sort().join('|');
+    if (!sides.delete(id)) sides.set(id, pair); // shared by two triangles: gone
+  }
+  return { key, sides: [...sides.values()] };
+};
 
 // Clients without 3D files send a front product photo and the printed size (tools/photo-to-frame.mjs). The fixture is
 // a shop-style front shot (camera ~50 cm away) of the demo oval (52-18-140), so the rebuilt frame must match that
@@ -86,15 +104,7 @@ test('photo to frame: a black arm keeps its steel bar, joined to the front\'s, a
   expect(log).toMatch(/arm: one colour and 1 parts from the photo \(0\.0–1[6-9]\.\d mm\)/); // the bar, not the reflection
   await MeshoptDecoder.ready;
   const root = (await new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder }).read('test-results/black-arm.glb')).getRoot();
-  const corners = (name: string) => { // mm, in the frame's space, three a triangle
-    const named = root.listNodes().find((n) => n.getName() === name)!, node = named.getMesh() ? named : named.listChildren().find((n) => n.getMesh() && !/hinge/.test(n.getName()))!; // (packing moves a mesh with children into one of them)
-    const m = node.getWorldMatrix(), p = node.getMesh()!.listPrimitives()[0], pos = p.getAttribute('POSITION')!, at = p.getIndices();
-    return Array.from({ length: at ? at.getCount() : pos.getCount() }, (_, i) => {
-      const [x, y, z] = pos.getElement(at ? at.getScalar(i) : i, []);
-      return [0, 1, 2].map((k) => 1000 * (m[k] * x + m[4 + k] * y + m[8 + k] * z + m[12 + k]));
-    });
-  };
-  const rim = corners('front'), arm = corners('temple_L'), back = Math.min(...rim.filter(([x]) => x > 66).map(([, , z]) => z)), hinge = Math.max(...arm.map(([, , z]) => z));
+  const rim = corners(root, 'front'), arm = corners(root, 'temple_L'), back = Math.min(...rim.filter(([x]) => x > 66).map(([, , z]) => z)), hinge = Math.max(...arm.map(([, , z]) => z));
   const near = arm.filter(([, , z]) => z > hinge - 80).map(([, y]) => y);
   const face = Math.max(...rim.filter(([x]) => x > 66).map(([, , z]) => z));
   console.log({ back, hinge, face, tall: Math.max(...near) - Math.min(...near) });
@@ -102,16 +112,84 @@ test('photo to frame: a black arm keeps its steel bar, joined to the front\'s, a
   expect(hinge).toBeLessThan(face - 1.8); // and ends in the middle of it: 2.1 behind its face; at 1.4 a corner of it came out of PRZ-G14's
   expect(Math.max(...near) - Math.min(...near)).toBeLessThan(13); // 12 mm tall and straight for 80 mm: no post (16), no leg (24)
   for (const lens of ['lens_L', 'lens_R', 'front']) {
-    const p = corners(lens), key = (q: number[]) => q.map((c) => c.toFixed(2)).join(), sides = new Map<string, number[][]>();
-    for (let i = 0; i < p.length; i += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) {
-      const pair = [p[i + a], p[i + b]], id = pair.map(key).sort().join('|');
-      if (!sides.delete(id)) sides.set(id, pair); // shared by two triangles: gone
-    }
+    const p = corners(root, lens), { key, sides } = outline(p);
     const all = [...new Map(p.map((q) => [key(q), q])).values()];
-    const cracks = [...sides.values()].filter(([a, b]) => all.some((q) => {
+    const cracks = sides.filter(([a, b]) => all.some((q) => {
       const d = b.map((c, k) => c - a[k]), t = q.reduce((s, c, k) => s + (c - a[k]) * d[k], 0) / d.reduce((s, c) => s + c * c, 0);
       return t > 0.02 && t < 0.98 && Math.hypot(...q.map((c, k) => c - a[k] - t * d[k])) < 0.03;
     }));
     expect(cracks.length, `cracks in ${lens}`).toBeLessThanOrEqual(lens === 'front' ? 5 : 0); // (the bevel's own corner slivers: 2; 118 with the cuts stopped at 4 passes)
   }
+});
+
+// Four more fronts a shop sells, drawn (10 px a mm). A heart lens keeps its notch: an opening is filled out to its convex
+// outline to take out the arms seen through it, but not across the background outside the frame. A gold strip down a black
+// front's end is a part however long it is; the lighter planes of a `faceted` one stay. A white front stays white (its colour was taken for the studio's sheen).
+test('photo to frame: a heart lens keeps its notch, a black front its long gold strip and its cut planes, a white front its white', async () => {
+  test.setTimeout(240_000); // five models
+  const box = (x: number, y: number, x0: number, x1: number, y0: number, y1: number) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
+  const run = (name: string, material: string, at: (ax: number, y: number) => number[]) => {
+    writeFileSync(`test-results/${name}.png`, png(1600, 600, 4, (u: number, v: number) => at(Math.abs(u * 160 - 80), v * 60 - 30)));
+    const log = execFileSync('node', ['tools/photo-to-frame.mjs', `test-results/${name}.png`, '52-18-140', material, `test-results/${name}.glb`], { encoding: 'utf8' });
+    console.log(log.trim());
+    return log;
+  };
+  mkdirSync('test-results', { recursive: true });
+  const heart = (ax: number, y: number, out: number) => box(ax, y, 10 - out, 60 + out, -20 - out, 20 + out) && y > Math.abs(ax - 35) * -1 - 8 - 1.4 * out; // 50 × 40 mm, a notch 12 mm deep
+  run('heart', 'metal', (ax, y) => (heart(ax, y, 0) ? [245, 165, 190, 255] : heart(ax, y, 1.5) || box(ax, y, 0, 9, -6, -4) ? [200, 160, 80, 255] : [0, 0, 0, 0]));
+  await MeshoptDecoder.ready;
+  const root = (await new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder }).read('test-results/heart.glb')).getRoot();
+  const node = root.listNodes().find((n) => n.getName() === 'lens_L')!, p = node.getMesh()!.listPrimitives()[0], pos = p.getAttribute('POSITION')!, m = node.getWorldMatrix();
+  const q = Array.from(p.getIndices()!.getArray()!, (i) => pos.getElement(i, []).map((v, k) => 1000 * v * Math.hypot(m[k * 4], m[k * 4 + 1], m[k * 4 + 2])));
+  let area = 0; // mm², seen from the front
+  for (let i = 0; i < q.length; i += 3) area += Math.abs((q[i + 1][0] - q[i][0]) * (q[i + 2][1] - q[i][1]) - (q[i + 2][0] - q[i][0]) * (q[i + 1][1] - q[i][1])) / 2;
+  expect(area).toBeGreaterThan(1800); // 1856 as drawn, and what tucks under its rim
+  expect(area).toBeLessThan(2000); // (filled across the notch: 2086)
+  const f = root.listNodes().find((n) => n.getName() === 'front')!, ys = f.getMesh()!.listPrimitives()[0].getAttribute('POSITION')!, [y0, y1] = [ys.getMinNormalized([])[1], ys.getMaxNormalized([])[1]];
+  expect((y1 - y0) * 1000 * f.getWorldMatrix()[5]).toBeGreaterThan(42.3); // 43 mm drawn, less a pixel each side: the rim under the lens is as wide as over it (41.9 with no rim found over the notch)
+  const front = (body: number[], strip: number[]) => (ax: number, y: number) =>
+    !box(ax, y, 0, 68, -24, 24) || box(ax, y, 0, 6, -6, 24) ? [0, 0, 0, 0] : box(ax, y, 10, 60, -18, 18) ? [90, 85, 95, 255] : box(ax, y, 65, 68, -15, 15) ? strip : body;
+  expect(run('gold-strip', 'acetate', front([18, 20, 25, 255], [205, 160, 70, 255]))).toContain('one colour and 2 small parts from the photo');
+  expect(run('facets', 'faceted', front([18, 20, 25, 255], [75, 77, 83, 255]))).toContain('→ the photo'); // a black cut in planes (G35): its lighter ones stay
+  const pale = front([238, 237, 230, 255], [225, 224, 216, 255]); // on grey-blue, as docs/upload-guide.md asks of a pale frame
+  expect(Number(run('white-front', 'acetate', (ax, y) => { const c = pale(ax, y); return c[3] ? c : [120, 135, 150, 255]; }).match(/middle ([\d.]+) .*→ one colour/)?.[1])).toBeGreaterThan(0.8); // its own 0.85; 0.30 with the sheen taken off
+});
+
+// A rimless pair, drawn (10 px a mm): 52 × 36 mm grey lenses with 8 mm corners and a glint along the top edge, a gold bar
+// across the middle and a gold mount on each end, 11 mm tall (it left a bulge on its lens), both reaching over the glass. The
+// lenses are the lenses alone, glint, corners and all; the front is the three metal pieces alone; each lens has its thin clear edge,
+// round at its corners. Its side photo is an arm alone, a hinge block on a wire: the block is the arm's, not a front to cut off.
+test('photo to frame: a rimless pair is two whole lenses with a thin clear edge, a bridge and two mounts', async () => {
+  const box = (x: number, y: number, x0: number, x1: number, y0: number, y1: number) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
+  mkdirSync('test-results', { recursive: true });
+  writeFileSync('test-results/rimless.png', png(1600, 600, 4, (u: number, v: number) => {
+    const [x, y] = [Math.abs(u * 160 - 80), v * 60 - 30]; // mm from the middle
+    if (box(x, y, 0, 15, -8, -6) || box(x, y, 57, 65, -11, 0)) return [205, 160, 70, 255];
+    if (Math.hypot(Math.max(0, Math.abs(x - 35) - 18), Math.max(0, Math.abs(y) - 10)) <= 8) return box(x, y, 22, 48, -18, -16) ? [150, 145, 155, 255] : [90, 85, 95, 255];
+    return [0, 0, 0, 0];
+  }));
+  writeFileSync('test-results/rimless-side.png', png(1600, 300, 4, (u: number, v: number) => {
+    const [x, y] = [u * 160 - 5, v * 30 - 10]; // mm from the hinge, and down
+    return box(x, y, 0, 10, -5, 5) || box(x, y, 10, 140, -1.5, 1.5) ? [205, 160, 70, 255] : [0, 0, 0, 0];
+  }));
+  console.log(execFileSync('node', ['tools/photo-to-frame.mjs', 'test-results/rimless.png', '52-18-140', 'rimless', 'test-results/rimless.glb', 'test-results/rimless-side.png'], { encoding: 'utf8' }).trim());
+  await MeshoptDecoder.ready;
+  const root = (await new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder }).read('test-results/rimless.glb')).getRoot();
+  const node = (name: string) => root.listNodes().find((n) => n.getName() === name)!;
+  const size = (name: string) => { const { min, max } = getBounds(node(name)); return [0, 1].map((k) => (max[k] - min[k]) * 1000); }; // mm
+  const [lens, front, edges] = ['lens_L', 'front', 'edges'].map(size);
+  console.log({ lens, front, edges });
+  for (const [got, want] of [[lens, [52, 36]], [front, [130, 11]], [edges, [122, 36]]]) for (const k of [0, 1]) expect(Math.abs(got[k] - want[k])).toBeLessThan(0.8);
+  expect(node('edges').getExtras().glass).toBe(true); // it casts no shadow (src/scene.ts)
+  const { key, sides } = outline(corners(root, 'lens_L')), ways = new Map<string, number[]>();
+  let bend = 0; // degrees between two pieces of its outline
+  for (const [a, b] of sides) for (const [q, r] of [[a, b], [b, a]]) {
+    const way = Math.atan2(r[1] - q[1], r[0] - q[0]) * (180 / Math.PI), other = ways.get(key(q))?.[0];
+    if (other === undefined) ways.set(key(q), [way]);
+    else bend = Math.max(bend, 180 - Math.abs(((way - other + 540) % 360) - 180));
+  }
+  const ys = corners(root, 'temple_L').map(([, y]) => y), arm = Math.max(...ys) - Math.min(...ys);
+  console.log({ bend, pieces: sides.length, arm });
+  expect(bend).toBeLessThan(10); // 7.8; 13 traced as coarsely as a rim, 12 with the corners beside the glint taken off as metal
+  expect(arm).toBeGreaterThan(8); // 10 mm drawn; 3 with its block cut off
 });
