@@ -84,7 +84,8 @@ let faceMm = 0;
 // The shopper's PD from their prescription (?pd=63, vto:setPd): an exact ruler where the iris is only an average.
 let givenPd = 0;
 // By the iris (fit.ts IRIS_MM). frontal: a face turned away reads narrower or wider (a photo turned 30° read 133 to
-// 171 mm), so then the fit badge stays off; live sizing samples only frontal frames.
+// 171 mm), so then the fit badge stays off, as it does for a face measured under a veil; live sizing samples only frontal
+// frames.
 let measured: { scale: number; pd: number; face: number; m: number[]; frontal: boolean } | undefined;
 let photoFace: { x: number; y: number; span: number; w: number; h: number } | undefined; // photo px: between the outer eye corners
 // Quality, the dearest and least seen given up first: 0 full · 1 the canvas at the camera's own pixels, no contact
@@ -1096,7 +1097,7 @@ function measure(points: Point3[], m: number[]) {
   const worn = view.glassesWorn;
   if (glassesWorn && !worn) forgetSize();
   glassesWorn = worn;
-  if (veil === 2 && !view.veil) forgetSize(); // a mask taken off, likewise
+  if (veil && !view.veil && (veil === 2 || !measured?.frontal)) forgetSize(); // a mask taken off, or what was measured under cloth
   if (veil !== (veil = view.veil)) showFit();
   if (samples.scale.length >= MEASURE_FRAMES || !facingCamera(m, veil === 2)) return;
   const { width: w, height: h } = camFrame; // the picture tracked
@@ -1115,7 +1116,7 @@ function measure(points: Point3[], m: number[]) {
   // Used from the first 10 (~⅓ s), refined at 20 and 30: the owner looked straight for 0.7 s, then turned for 8 s,
   // and was never sized (the frames drawn at an average head's size, no fit shown).
   if (samples.scale.length % 10 === 0) {
-    measured = { scale: median(samples.scale), pd: median(samples.pd), face: median(samples.face), m, frontal: true };
+    measured = { scale: median(samples.scale), pd: median(samples.pd), face: median(samples.face), m, frontal: !veil };
     if (veil) measured = veiledSize(measured);
     applySize();
     if (shapeSum) view.setFaceShape(shapeSum.map((v) => v / shapeCount));
@@ -1392,7 +1393,7 @@ async function usePhoto(file: File) {
     else if (masks && hair) segmentHair(image, image.width, image.height, points, m);
     view.render(); // (reads the picture: glasses worn, a veil)
     if (view.veil) {
-      measured = { ...veiledSize(measured), m: levelVeiled(m, 1) };
+      measured = { ...veiledSize(measured), m: levelVeiled(m, 1), frontal: false };
       applySize();
       view.setHead(measured.m, scale);
       view.render();

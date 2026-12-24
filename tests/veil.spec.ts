@@ -16,7 +16,7 @@ const cloth = (img: HTMLImageElement, on: boolean) => {
   g.fill();
   return c;
 };
-type Shown = { cloth: typeof cloth; on: boolean; vtoView: { veil: number } };
+type Shown = { cloth: typeof cloth; on: boolean; sized: number; vtoView: { veil: number; setHeadWidth(r: number): void } };
 const wear = (page: Page, on: boolean) => page.evaluate((on) => void ((window as unknown as Shown).on = on), on);
 const veil = (page: Page) => page.evaluate(() => (window as unknown as Shown).vtoView.veil);
 
@@ -25,8 +25,9 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(`window.cloth = ${cloth}`);
 });
 
-test('a veil: no note about the fit and no message that stays; both as before once it is off', async ({ page }) => {
-  await page.addInitScript(() => {
+/** The camera shows the head, the cloth on it or not (wear). */
+const camera = (page: Page) =>
+  page.addInitScript(() => {
     Object.defineProperty(MediaDevices.prototype, 'getUserMedia', { configurable: true, value: async () => {
       const w = window as unknown as Shown, img = new Image();
       img.src = '/camera/head.jpg';
@@ -36,6 +37,9 @@ test('a veil: no note about the fit and no message that stays; both as before on
       return canvas.captureStream(30);
     } });
   });
+
+test('a veil: no note about the fit and no message that stays; both as before once it is off', async ({ page }) => {
+  await camera(page);
   await page.goto('/c/demo/?stats&delegate=CPU&sku=DEMO-RECT-54');
   await page.getByRole('button', { name: 'Start camera' }).click();
   await expect(page.locator('#fit')).toContainText('for your face', { timeout: 60_000 });
@@ -48,6 +52,21 @@ test('a veil: no note about the fit and no message that stays; both as before on
   await wear(page, false);
   await expect.poll(() => veil(page), { timeout: 60_000 }).toBe(0);
   await expect(page.locator('#fit')).toContainText('for your face');
+});
+
+test('measured while something hid the face for a second: measured again once it is gone', async ({ page }) => {
+  await camera(page);
+  await page.goto('/c/demo/?stats&delegate=CPU&sku=DEMO-RECT-54');
+  await page.evaluate(() => {
+    const w = window as unknown as Shown, v = w.vtoView, set = v.setHeadWidth;
+    [w.on, w.sized] = [true, 0];
+    v.setHeadWidth = function (r) { w.sized++; set.call(this, r); };
+  });
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  await page.waitForFunction(() => (window as unknown as Shown).sized === 3, null, { timeout: 90_000 }); // all 30 pictures
+  await wear(page, false);
+  await expect(page.locator('#fit')).toContainText('for your face', { timeout: 60_000 });
+  expect(await page.evaluate(() => (window as unknown as Shown).sized)).toBeGreaterThan(3);
 });
 
 test('a photo with a veil on: sized, with no note about the fit', async ({ page }) => {
