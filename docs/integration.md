@@ -51,6 +51,10 @@ While the try-on is open, your page behind it is not drawn: scripts that watch i
 impression analytics, a sticky bar) see it leave, and come back when the try-on closes. A cart dialog or popover you
 open from `vto:addtocart` does show over the try-on (your page is drawn again for it).
 
+From the first moment the try-on has an X, in the shopper's language, also on a slow connection or when it can't load at
+all. The script shows it until the try-on's own is there; closing by it sends `vto:close` like any other close, so it can
+come before `vto:ready`.
+
 Optional API:
 - `VTO.open('SKU123')` opens the try-on; `VTO.open('SKU123', 'SKU123 SKU456')` opens it showing only those.
 - `VTO.setFrame('SKU456')` switches the frame while it's open.

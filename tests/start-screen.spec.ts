@@ -137,3 +137,67 @@ test('in an app, the privacy link asks the app to show its own page', async ({ p
   expect(page.context().pages()).toHaveLength(1); // no new tab
   await expect(page.getByRole('button', { name: 'Maybe Later' })).toBeVisible(); // the app can close it
 });
+
+// Slow line (review, Dec 2026): the buttons are drawn 5 to 15 s before the app's script is there, and a tap on them was
+// lost. In an app's window: its messages can be counted, and its page stays after a close.
+test('a tap before the script is there is felt, and counts once; closed meanwhile, the camera stays off', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { VTO: object; closes: number; asks: number };
+    w.closes = w.asks = 0;
+    w.VTO = { postMessage: (m: string) => JSON.parse(m).type === 'vto:close' && w.closes++ };
+    const camera = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = (c) => (w.asks++, camera(c));
+  });
+  const count = () => page.evaluate(() => { const w = window as unknown as { closes: number; asks: number }; return [w.closes, w.asks]; });
+  await page.route('**/c/primzee/catalog.json', (r) => primzee(r, page));
+  let come = () => {};
+  await page.route('**/assets/index-*.js', async (r) => (await new Promise<void>((done) => (come = done)), r.continue()));
+  const start = page.getByRole('button', { name: 'Agree & Try On' }), later = page.getByRole('button', { name: 'Maybe Later' });
+  const tap = async (b: typeof start) => { // as a finger does: Playwright's own click waits for a button that is enabled
+    const { x, y, width, height } = (await b.boundingBox())!;
+    await page.mouse.click(x + width / 2, y + height / 2);
+  };
+  const felt = (b: typeof start) => b.evaluate((e) => getComputedStyle(e, '::after').animationName);
+
+  await page.goto('/c/primzee/', { waitUntil: 'commit' });
+  await expect(start).toBeVisible();
+  await expect.poll(() => felt(start)).toBe('none');
+  await tap(start);
+  await tap(start);
+  expect(await felt(start)).toBe('busy');
+  expect(await felt(later)).toBe('none');
+  come();
+  await expect(start).toBeHidden({ timeout: 30_000 });
+  await expect.poll(count, { timeout: 30_000 }).toEqual([0, 1]); // the camera, asked for once
+
+  await page.goto('/c/primzee/', { waitUntil: 'commit' });
+  await expect(later).toBeVisible();
+  await tap(start);
+  await tap(later);
+  expect(await felt(start)).toBe('none');
+  come();
+  await expect.poll(count, { timeout: 30_000 }).toEqual([1, 0]);
+  await page.waitForTimeout(500);
+  expect(await count()).toEqual([1, 0]);
+});
+
+// "Maybe Later" waited for the product list too (another 10 s): it closes without it. The X sdk.js shows until the
+// try-on's own is there is named, and placed, as that one: in Arabic, on the right.
+test('with the product list still on its way, Maybe Later closes at once; the X is in the page\'s language', async ({ page }) => {
+  let lists = 0;
+  await page.route('**/c/primzee/catalog.json', (r) => (lists++ ? undefined : primzee(r, page))); // the shop's; the try-on's never comes
+  await page.goto('/404.html');
+  await page.evaluate(async () => {
+    document.documentElement.lang = 'ar';
+    document.body.insertAdjacentHTML('beforeend', '<button data-vto-sku="DEMO-CL-BLUE" hidden>·</button>');
+    const s = Object.assign(document.createElement('script'), { src: '/v1/sdk.js' });
+    s.dataset.client = 'primzee';
+    document.head.append(s);
+  });
+  await page.locator('[data-vto-sku]').click();
+  const x = (await page.getByRole('button', { name: 'إغلاق التجربة' }).boundingBox())!;
+  expect(x).toMatchObject({ x: page.viewportSize()!.width - 60, y: 12, width: 48, height: 48 });
+  await page.frameLocator('dialog[open] iframe').getByRole('button', { name: 'ربما لاحقاً' }).click(); // enabled: the script is in
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  expect(lists).toBe(2);
+});

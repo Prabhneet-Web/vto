@@ -1,5 +1,6 @@
+import './no-statistics'; // first: before any of MediaPipe's code
 import type { FaceLandmarker, ImageSegmenter, ImageSegmenterResult } from '@mediapipe/tasks-vision';
-import { createBridge, type Message } from './bridge';
+import { closeNow, createBridge, type Message } from './bridge';
 import { type Contact, type Frame, type Lash, loadCatalog } from './catalog';
 import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceShape, nearPdMm, faceWidthMm, hairDown, steadyHead, type FitBand, fitBand, fitScale, median, type P, pdMm, project, TAN_HALF_FOV, tanHalfFov } from './fit';
 import { eyeMotion } from './flow';
@@ -9,15 +10,6 @@ import { rtl, t, type Word } from './words';
 import './style.css';
 
 type Kind = 'frame' | 'contact' | 'lash'; // the product rows: Glasses, Contacts, Lashes
-
-// MediaPipe 1.2.2 posts usage statistics (task type, timings; no images) to Google every minute, with no option to
-// turn it off. The page's CSP already blocks it; refusing it here means nothing is even attempted, so "nothing leaves
-// the device" holds by design. ponytail: drop when MediaPipe gets a switch for it.
-const pageFetch = window.fetch.bind(window);
-window.fetch = (input, init) =>
-  /^https:\/\/odml\.pa\.googleapis\.com\//.test(input instanceof Request ? input.url : String(input))
-    ? Promise.reject(new TypeError('usage statistics are not sent'))
-    : pageFetch(input, init);
 
 // URL options: ?sku=… (first frame), ?stats (performance overlay), ?delegate=CPU (default GPU), ?res=480,
 // ?track=main (MediaPipe on the page's own thread, not its worker), ?bare (nothing drawn on the face, and once the camera runs nothing over it either: a phone's screen recording of it
@@ -152,10 +144,12 @@ function card(name: string, image: string | undefined, kind: 'card' | 'swatch', 
   b.setAttribute('aria-label', name);
   if (image) {
     const img = document.createElement('img');
+    // Only when on screen: hidden rows (lens swatches while trying glasses) and long carousels cost nothing. Said before
+    // the address: Safari starts the download as that is set (all 94 of PRIMZEE's, before the tracker was in: Dec 2026).
+    img.loading = 'lazy';
     img.src = image;
     img.alt = '';
     img.decoding = 'async';
-    img.loading = 'lazy'; // only when on screen: hidden rows (lens swatches while trying glasses) and long carousels cost nothing
     b.append(img);
   }
   // …and an iPhone, where Safari has no vibrate(): its switch control gives a tap when a finger moves it, and a tap on a
@@ -219,9 +213,9 @@ const startWorker = () =>
       workerHair = false;
       getTracker().then(() => frame && getHair()).catch(() => {});
     };
-    getModel()
-      .then((model) => askOf<{ delegate: Delegate }>(w, { type: 'init', mp: MP, model, delegate }, [model]))
-      .then((r) => ((trackDelegate = r.delegate), resolve(w)), (e) => (w.terminate(), reject(e)));
+    Promise.all([getModel(), getRuntime()])
+      .then(([model, wasm]) => askOf<{ delegate: Delegate }>(w, { type: 'init', mp: MP, wasm, model, delegate })) // (the model copied, not moved: if this worker can't track, this thread needs it)
+      .then((r) => ((trackDelegate = r.delegate), (modelPromise = undefined), resolve(w)), (e) => (w.terminate(), reject(e)));
   });
 
 let trackerPromise: Promise<unknown> | undefined;
@@ -230,19 +224,42 @@ let tracker: FaceLandmarker | undefined; // on this thread
 // only ask for it once its runtime (3.8 MB) is in. On 4G that brought glasses ~1.5 s sooner.
 let modelPromise: Promise<ArrayBuffer> | undefined;
 const getModel = () =>
-  (modelPromise ??= fetch(`${MP}/face_landmarker.task`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`face model: ${r.status}`)))));
+  (modelPromise ??= fetch(`${MP}/face_landmarker.task`)
+    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`face model: ${r.status}`))))
+    .catch((e) => {
+      modelPromise = undefined; // a network blip shouldn't break Start for good: the next try asks again
+      throw e;
+    }));
+// The runtime's address (14.6 MB, 4.1 on the line), for both workers and all three models. Where index.html preloads it, its
+// own: that browser has one download for whoever asks. Elsewhere the page fetches it, and they take it from the page as
+// a blob: Safari starts a second download while the first still runs, and on a Mac keeps no file this big, so each
+// worker and model fetched its own (review, Dec 2026).
+// ponytail: compiled again by each of the three, as before; hand the compiled module over (MediaPipe's instantiateWasm
+// hook, ~75 MB less) if memory is what a phone lacks
+let runtimePromise: Promise<string> | undefined;
+const getRuntime = () =>
+  (runtimePromise ??= (async () => {
+    const url = `${MP}/vision_wasm_internal.wasm`;
+    if (matchMedia(document.querySelector<HTMLLinkElement>('link[rel=preload]')!.media).matches) return url;
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`runtime: ${r.status}`);
+    return URL.createObjectURL(await r.blob());
+  })().catch((e) => {
+    runtimePromise = undefined; // (as getModel)
+    throw e;
+  }));
 const tasks = () => import('@mediapipe/tasks-vision'); // only without the worker, which carries its own copy
+const getFiles = async () => ({ ...(await (await tasks()).FilesetResolver.forVisionTasks(MP)), wasmBinaryPath: await getRuntime() });
 const getTracker = () =>
   (trackerPromise ??= startWorker()
     .then((w) => (worker = w), (e) => (console.warn('tracking worker', e), mainTracker()))
     .catch((e) => {
-      trackerPromise = modelPromise = undefined; // a network blip shouldn't break Start for good: the next tap retries
+      trackerPromise = undefined; // the next tap retries
       throw e;
     }));
 async function mainTracker() {
-  modelPromise = undefined; // a model handed to a worker that failed is gone from here: fetched again (the browser's cache)
-  const { FaceLandmarker, FilesetResolver } = await tasks();
-  const [files, model] = await Promise.all([FilesetResolver.forVisionTasks(MP), getModel()]);
+  const { FaceLandmarker } = await tasks();
+  const [files, model] = await Promise.all([getFiles(), getModel()]);
   return (tracker = await FaceLandmarker.createFromOptions(files, {
     baseOptions: { modelAssetBuffer: new Uint8Array(model), delegate },
     runningMode: 'VIDEO',
@@ -304,27 +321,28 @@ const second = () => {
 // 45–65 ms, not 30, which holds nothing.
 // ponytail: not measured on a phone, whose CPU may make them a few pictures late; the tracking worker's delegate there if
 // that is seen (hair in ?stats)
-const hairInto = (w: Worker, again = true): Promise<void> =>
-  askOf((masker = w), { type: 'hair', mp: MP, delegate: w === worker ? trackDelegate : 'CPU' }).then(
+const hairInto = (w: Worker, wasm: string, again = true): Promise<void> =>
+  askOf((masker = w), { type: 'hair', mp: MP, wasm, delegate: w === worker ? trackDelegate : 'CPU' }).then(
     () => void (workerHair = true),
     (e) => {
       if (!worker || w === worker) throw e; // (the tracking worker: asked again later, as before)
       // A download lost once on a weak connection is no worker that can't run them: asked once more (not if it crashed)
-      if (again && !secondOff) return hairInto(w, false);
+      if (again && !secondOff) return hairInto(w, wasm, false);
       noSecond(w, String(e));
-      return hairInto(worker);
+      return hairInto(worker, wasm);
     },
   );
 const getHair = () =>
   (hairPromise ??= getTracker()
-    .then(() => (worker ? hairInto(secondOff ? worker : second()) : mainHair()))
+    .then(getRuntime)
+    .then((wasm) => (worker ? hairInto(secondOff ? worker : second(), wasm) : mainHair()))
     .catch((e) => {
       hairPromise = undefined;
       throw e;
     }));
 async function mainHair() {
-  const { FilesetResolver, ImageSegmenter } = await tasks();
-  const files = await FilesetResolver.forVisionTasks(MP);
+  const { ImageSegmenter } = await tasks();
+  const files = await getFiles();
   [hair, person] = await Promise.all(['hair_segmenter.tflite', 'selfie_segmenter.tflite'].map((model) =>
     ImageSegmenter.createFromOptions(files, {
       baseOptions: { modelAssetPath: `${MP}/${model}`, delegate },
@@ -476,7 +494,7 @@ function onHostMessage(m: Message) {
   if (m.type === 'vto:setLens' && frame?.lenses.includes(m.lens as Tint)) setTint(m.lens as Tint); // unknown names once threw
   if (m.type === 'vto:setRx' && typeof m.sph === 'number') setRx(m.sph);
   if (m.type === 'vto:setPd' && typeof m.mm === 'number') setPd(m.mm);
-  if (m.type === 'vto:close') stopCamera();
+  if (m.type === 'vto:close') (closed = true), stopCamera();
 }
 
 /** Keeps the chosen product, and its collection, in the middle of its strip. A strip whose items all fit is centred
@@ -716,6 +734,7 @@ async function startCamera() {
       audio: false,
       video: { facingMode: 'user', width: { ideal: width }, height: { ideal: height }, resizeMode: 'none' } as MediaTrackConstraints,
     });
+    if (closed) return stopCamera(); // while it was asked for (startLive)
     // stopped meanwhile (the page was hidden: visibilitychange): no error, startLive takes it from there
     await video.play().catch((e) => { if (video.srcObject) throw e; });
     if (!video.srcObject) return;
@@ -765,9 +784,11 @@ function stopCamera() {
 }
 
 let resumeOnShow = false; // the camera stopped as the page was hidden comes back when shown (visibilitychange)
-let starting = false; // startLive is waiting for the camera, the face model or the catalogue: it finishes the job
+let starting = false; // startLive is waiting for the camera, the face model or the catalogue: it finishes the job…
+let closed = false; // …unless the try-on was closed meanwhile (an app may keep its page): the camera came on after it
 async function startLive() {
   finding = 0;
+  closed = false;
   eyes = undefined; // a photo's: the outline of a frame still downloading comes back on the live face
   ghost();
   setScan('load', 0.1);
@@ -781,7 +802,7 @@ async function startLive() {
     const tracking = getTracker().then(() => ((loaded = true), setScan(scan, video.srcObject ? 0.5 : 0.3)));
     starting = true;
     // (a camera that comes on in a hidden page goes off at once; hidden later, visibilitychange stops it)
-    await Promise.all([startCamera().then(() => (document.hidden ? stopCamera() : (setScan(scan, loaded ? 0.5 : 0.3), loaded || say('Getting the try-on ready (first time only)…')))), tracking, catalog]);
+    await Promise.all([startCamera().then(() => (document.hidden || closed ? stopCamera() : (setScan(scan, loaded ? 0.5 : 0.3), loaded || say('Getting the try-on ready (first time only)…')))), tracking, catalog]);
     await setRunning('VIDEO'); // back from a photo
   } catch (e) {
     starting = false;
@@ -793,6 +814,7 @@ async function startLive() {
     return fail("The try-on couldn't start. Check your connection and try again.", false, ['Try again', () => startLive()]);
   }
   starting = false;
+  if (closed) return stopCamera();
   // Put in the background while starting (the face model can take ~35 s on a slow connection): the camera must not run
   // in a hidden page, so it was stopped, and comes on when the page is shown again; shown again already, now (QA and
   // review, Dec 2026).
@@ -1505,7 +1527,8 @@ $('close').onclick = () => {
   stopCamera();
   closeTurn();
   setMode('off');
-  bridge?.send('vto:close');
+  closed = true;
+  bridge ? bridge.send('vto:close') : closeNow();
 };
 $('save').onclick = async () => {
   $('flash').classList.remove('on');
@@ -1564,3 +1587,13 @@ document.addEventListener('visibilitychange', () => {
     startLive();
   }
 });
+
+// A tap from before this script was here, kept by the button's label (index.html): done now, once. Or in a moment, when
+// the finger went down before and comes up after. Not a start in a browser that can't run it, which has just been told.
+for (const kept of document.querySelectorAll<HTMLInputElement>('.early input')) {
+  kept.onchange = () => {
+    kept.checked = false;
+    $(kept.value).click();
+  };
+  if (kept.checked && !(unsupported && kept.value === 'start')) kept.onchange(new Event('change'));
+}

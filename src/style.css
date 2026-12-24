@@ -100,6 +100,28 @@ button.ghost {
 button:disabled {
   opacity: 0.5;
 }
+/* The start screen's buttons before the app's script is here (index.html): lit, as a tap on them counts, and once
+   tapped a bar runs along the foot until it is done. */
+.early {
+  display: grid;
+  position: relative;
+}
+.early:has(> button[hidden]) {
+  display: none;
+}
+.early button:disabled {
+  opacity: 1;
+  pointer-events: none; /* the tap is the label's */
+}
+.early :checked + button::after {
+  content: '';
+  position: absolute;
+  inset: auto 24px 6px;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, #fff, transparent) 0 0 / 50% 100% no-repeat rgb(255 255 255 / 0.25);
+  animation: busy 1.2s ease-in-out infinite alternate;
+}
 .glass,
 #prompt {
   background: var(--glass);
@@ -907,7 +929,8 @@ body[data-mode='turn'] #actions {
 @media (prefers-reduced-motion: reduce) {
   #flash.on,
   #scan svg,
-  #prompt[data-busy]::after {
+  #prompt[data-busy]::after,
+  .early :checked + button::after {
     animation: none;
   }
 }
