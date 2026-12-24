@@ -51,7 +51,7 @@ test('a veil: no note about the fit and no message that stays; both as before on
   await expect(page.locator('#prompt')).toBeHidden();
   await wear(page, false);
   await expect.poll(() => veil(page), { timeout: 60_000 }).toBe(0);
-  await expect(page.locator('#fit')).toContainText('for your face');
+  await expect(page.locator('#fit')).toContainText('for your face', { timeout: 60_000 }); // (measured again first, at 2 fps on GitHub)
 });
 
 test('measured while something hid the face for a second: measured again once it is gone', async ({ page }) => {
