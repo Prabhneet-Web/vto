@@ -255,8 +255,10 @@ test("a sunglass's own lens does not stay on the glasses after it; a colour that
   await expect(page.locator('#canvas')).toHaveAttribute('aria-label', 'Camera view, wearing nothing');
   await card('Round gold');
   await worn('Round gold', 'brown');
-  await page.evaluate(() => window.vto?.receive({ v: 1, type: 'vto:setLens', lens: 'mirror' }));
   await card('Rectangle black');
+  await worn('Rectangle black', 'grey');
+  await page.evaluate(() => ['mirror', 'blah'].forEach((lens) => window.vto?.receive({ v: 1, type: 'vto:setLens', lens })));
+  await worn('Rectangle black', 'grey');
   await card('Oval tortoise');
   await worn('Oval tortoise', 'mirror');
 });

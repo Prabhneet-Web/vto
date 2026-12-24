@@ -3,7 +3,7 @@ import { createBridge, type Message } from './bridge';
 import { type Contact, type Frame, type Lash, loadCatalog } from './catalog';
 import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceShape, nearPdMm, faceWidthMm, hairDown, steadyHead, type FitBand, fitBand, fitScale, median, type P, pdMm, project, TAN_HALF_FOV, tanHalfFov } from './fit';
 import { eyeMotion } from './flow';
-import { createScene, type Tint } from './scene';
+import { createScene, TINTS, type Tint } from './scene';
 import type { Ask, Delegate, Masks, Result, Running } from './track.worker';
 import { rtl, t, type Word } from './words';
 import './style.css';
@@ -474,7 +474,10 @@ catalog.then(
 function onHostMessage(m: Message) {
   if (!m || typeof m !== 'object') return; // apps call vto.receive() directly: anything may arrive
   if (m.type === 'vto:setFrame' && typeof m.sku === 'string') selectProduct(m.sku);
-  if (m.type === 'vto:setLens' && frame?.lenses.includes(m.lens as Tint)) setTint((tapped = m.lens as Tint)); // unknown names once threw
+  if (m.type === 'vto:setLens' && Object.keys(TINTS).includes(m.lens as string)) { // unknown names once threw
+    tapped = m.lens as Tint; // (asked for while a frame without it is worn: for the next one that has it)
+    if (frame?.lenses.includes(tapped)) setTint(tapped);
+  }
   if (m.type === 'vto:setRx' && typeof m.sph === 'number') setRx(m.sph);
   if (m.type === 'vto:setPd' && typeof m.mm === 'number') setPd(m.mm);
   if (m.type === 'vto:close') stopCamera();

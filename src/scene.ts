@@ -11,7 +11,7 @@ const OCCLUDER = '/models/face-occluder-v1.glb';
 // Lenses are drawn the way glass works: what's behind is multiplied by the lens's transmission (its tint), then
 // the lens's own reflection is added on top (Fresnel: faint face-on, stronger as the head turns away).
 // [transmission, reflection colour (linear RGB), reflection strength, metalness]
-const TINTS = {
+export const TINTS = {
   clear: [[0.99, 0.99, 0.99], [1, 1, 1], 0.25, 0], // coated glass: ~1% face-on, 25% at a grazing edge, neutral (a green veil looked fake on a phone; 0.97 drew a 3% step at the lens edge; 0.08 showed no glass at all on a black frame)
   grey: [[0.16, 0.16, 0.16], [1, 1, 1], 0.25, 0], // category 3 sunglasses, ~15% light; coated too: at 1 a turned head's far lens mirrored the walls whole along its outer edge, a pale upright strip
   brown: [[0.3, 0.17, 0.07], [1, 1, 1], 0.25, 0],
