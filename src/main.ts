@@ -1,3 +1,4 @@
+import './no-statistics'; // first: before any of MediaPipe's code
 import type { FaceLandmarker, ImageSegmenter, ImageSegmenterResult } from '@mediapipe/tasks-vision';
 import { createBridge, type Message } from './bridge';
 import { type Contact, type Frame, type Lash, loadCatalog } from './catalog';
@@ -9,15 +10,6 @@ import { rtl, t, type Word } from './words';
 import './style.css';
 
 type Kind = 'frame' | 'contact' | 'lash'; // the product rows: Glasses, Contacts, Lashes
-
-// MediaPipe 1.2.2 posts usage statistics (task type, timings; no images) to Google every minute, with no option to
-// turn it off. The page's CSP already blocks it; refusing it here means nothing is even attempted, so "nothing leaves
-// the device" holds by design. ponytail: drop when MediaPipe gets a switch for it.
-const pageFetch = window.fetch.bind(window);
-window.fetch = (input, init) =>
-  /^https:\/\/odml\.pa\.googleapis\.com\//.test(input instanceof Request ? input.url : String(input))
-    ? Promise.reject(new TypeError('usage statistics are not sent'))
-    : pageFetch(input, init);
 
 // URL options: ?sku=… (first frame), ?stats (performance overlay), ?delegate=CPU (default GPU), ?res=480,
 // ?track=main (MediaPipe on the page's own thread, not its worker), ?bare (nothing drawn on the face, and once the camera runs nothing over it either: a phone's screen recording of it

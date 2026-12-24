@@ -1,3 +1,4 @@
+import './no-statistics'; // first: before any of MediaPipe's code
 import { FaceLandmarker, FilesetResolver, ImageSegmenter, type ImageSegmenterResult } from '@mediapipe/tasks-vision';
 import { eyeMotion } from './flow';
 

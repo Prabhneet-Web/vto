@@ -28,6 +28,37 @@ test('loads only from our origin, uploads nothing, no CSP violations', async ({ 
   expect(outbound).toEqual([]);
 });
 
+// Asked on the page only, the test above never noticed that MediaPipe's two workers, each with a fetch of its own, sent
+// Google its statistics a minute after opening (review, Dec 2026). Here that minute passes in half a second: it tries,
+// and nothing leaves the browser. Nor could any other message: the workers' own policy (public/_headers) allows our
+// address alone.
+test('no message leaves the workers: usage statistics are refused, and so is any other address', async ({ page, baseURL }) => {
+  const left: string[] = [];
+  await page.route((u) => /^http/.test(u.protocol) && u.origin !== new URL(baseURL!).origin, (r) => (left.push(r.request().url()), r.abort()));
+  const spy = `{const every=self.setInterval,said=new BroadcastChannel('asked');self.setInterval=(f,ms)=>every(f,ms===6e4?500:ms);let f=self.fetch;
+Object.defineProperty(self,'fetch',{set:(v)=>(f=v),get:()=>((g)=>(a,b)=>(said.postMessage(String(a)),g.call(self,a,b)))(f)});}`;
+  await page.route(/track\.worker.*\.js/, async (route) => {
+    const r = await route.fetch();
+    await route.fulfill({ response: r, body: `${spy}\n${await r.text()}` });
+  });
+  await page.addInitScript(() => {
+    const asked: string[] = ((window as unknown as { asked: string[] }).asked = []);
+    new BroadcastChannel('asked').onmessage = (e) => asked.push(e.data);
+  });
+  await page.goto('/?delegate=CPU'); // opens on glasses: the hair and person models' worker too
+  const asked = () => page.evaluate(() => (window as unknown as { asked: string[] }).asked.filter((u) => u.includes('odml')).length);
+  await expect.poll(asked, { timeout: 60_000 }).toBeGreaterThan(0);
+  expect(left).toEqual([]);
+  const workers = () => page.workers().filter((w) => /track\.worker/.test(w.url()));
+  await expect.poll(() => workers().length, { timeout: 30_000 }).toBe(2);
+  for (const w of workers()) {
+    const answers = await w.evaluate(() => Promise.all(['https://odml.pa.googleapis.com/v1/log', 'https://elsewhere.example/'].map((u) => fetch(u, { method: 'POST' }).then(() => 'sent', (e) => String(e)))));
+    expect(answers[0]).toContain('usage statistics are not sent');
+    expect(answers[1]).toContain('Failed to fetch');
+  }
+  expect(left).toEqual([]);
+});
+
 // Every camera stream ever opened must be stopped when the shopper closes the try-on. A quality change opens none: a
 // slow phone tracks a half-size copy (re-opening the camera froze an iPhone's picture, then showed it without glasses).
 test('quality drops when slow and recovers; closing releases every camera stream', async ({ page, context }) => {
