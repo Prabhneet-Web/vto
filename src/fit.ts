@@ -457,8 +457,10 @@ const LOWER = [[4, 1, 2, 45, 275, 48, 278, 5], [205, 425, 206, 426, 203, 423], [
 /**
  * How much of the lower face a veil or a mask hides, 0–1, from the picture's own colours at the face's points (`at`: Y, Cb,
  * Cr; nothing outside the picture): the least share, of the nose, the cheeks and the mouth, that is not the skin by the
- * eyes. All three: a beard, a scarf at the chin, a hand or a cup before the mouth leave one of them alone. Nothing when it
- * can't be told: one is out of the picture, or no skin by the eyes looks like skin (a grey picture, dark glasses).
+ * eyes. All three: a beard, a scarf at the chin, a hand or a cup before the mouth leave one of them alone. And under 0.8
+ * unless nine tenths of the whole is hidden: cloth hides every point, where a dark face half in shadow, in purple light,
+ * had one or two of each place pass (24 Dec 2026). Nothing when it can't be told: one is out of the picture, or no skin by
+ * the eyes looks like skin (a grey picture, dark glasses).
  * The face model doesn't say: it guesses the points under cloth and is as sure of them as ever.
  */
 export function veilHides(at: (i: number) => readonly number[] | undefined): number | undefined {
@@ -467,7 +469,9 @@ export function veilHides(at: (i: number) => readonly number[] | undefined): num
   if ([...byEyes, ...low].some((s) => s.length < 3)) return;
   // Each place by itself: cloth or a rim over the nose's root spoils that one, not all three.
   const skin = byEyes.filter((s) => median(s.map((c) => hue(c)[1])) > 0.05).map(skinTest);
-  if (skin.length) return Math.min(...low.map((s) => s.filter((c) => !skin.some((is) => is(c))).length / s.length));
+  if (!skin.length) return;
+  const hid = low.map((s) => s.filter((c) => !skin.some((is) => is(c))).length / s.length);
+  return Math.max(0, Math.min(...hid, hid[0] + hid[1] + hid[2] - 1.9));
 }
 
 /** Cloth of skin's own hue (saffron, orange, rust: 1.6–2.8 times the cheek's colour, an ear in view mostly under that): far

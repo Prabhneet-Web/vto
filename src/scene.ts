@@ -830,8 +830,9 @@ float templeFade() {
   let skinNormals: THREE.Vector3[] | undefined; // face-mesh normals at the SKIN points, canonical space, outwards
   let glassesSeen = 0; // consecutive light checks (twice a second) that saw real glasses on the face
   let glassesScore = { right: 0, left: 0, bridge: 0 }; // the last check's frame-edge contrasts (stats)
-  // A face veil or a mask (fit.ts veilHides): looks for it less looks against, 0–6. It seems so (1) from the first, and is
-  // sure (2) at 6, 3 s: a sleeve before the face for a moment is none. Then only bare looks count against, down to 0.
+  // A face veil or a mask (fit.ts veilHides): looks for it less looks against, −2 to 6. It seems so (1) from the first look on
+  // a new face, from the third on one seen bare (a single look gone wrong changes nothing there), and is sure (2) at 6, 3 s:
+  // a sleeve before the face for a moment is none. Then only bare looks count against, down to 0.
   let veilSeen = 0, veil: 0 | 1 | 2 = 0;
   const toCamera = new THREE.Matrix3();
   const matchLight = (now: number, ease: number) => {
@@ -892,8 +893,8 @@ float templeFade() {
         return x < 0 || y < 0 || x >= pw || y >= ph ? undefined : ycc(img[j], img[j + 1], img[j + 2]);
       }) ?? 0.5;
       if (source === still) veilSeen = hides >= 0.8 ? 6 : 0; // one look decides, as below
-      else veilSeen = Math.min(6, Math.max(0, veilSeen + (hides >= 0.8 ? 1 : veil === 2 && hides >= 0.35 ? 0 : -1)));
-      veil = veilSeen === 6 || (veil === 2 && veilSeen) ? 2 : veilSeen ? 1 : 0;
+      else veilSeen = Math.min(6, Math.max(-2, veilSeen + (hides >= 0.8 ? 1 : veil === 2 && hides >= 0.35 ? 0 : -1)));
+      veil = veilSeen === 6 || (veil === 2 && veilSeen > 0) ? 2 : veilSeen > 0 ? 1 : 0;
       glassesScore = glassesEdges(lumaAt, e, w, h);
       const worn = glassesOnFace(glassesScore) && !veil; // (its edge over the nose reads as a rim)
       if (source === still) glassesSeen = worn ? 4 : 0; // a photo has no frame-to-frame noise: one look decides

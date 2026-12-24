@@ -489,6 +489,9 @@ test('veilHides: a face veil or a mask, of any colour, on any skin; not a beard,
     expect(veilHides(wears(skin, [70, 72, 90], MOUTH))).toBe(0); // a scarf at the chin, a cup, a phone held low
     expect(veilHides(wears(skin, skin.map((v) => v * 0.75), low))).toBe(0); // a hand before nose and mouth, in its own shade
   }
+  // A dark face, half in deep shadow, in purple light (a real one, 24 Dec 2026): most points of each place don't pass for the
+  // skin by the eyes, but one of each does. Cloth hides them all.
+  expect(veilHides(wears([99, 58, 81], [0, 0, 0], [1, 2, 4, 5, 45, 48, 278, 203, 205, 206, 425, 426, 18, 164, 200, 212, 432]))).toBeLessThan(0.8);
   // Black cloth over the nose's root too: that place is no skin, the others still are.
   expect(veilHides(wears([224, 180, 160], [24, 24, 28], [6, 168, 193, 417, 122, 351, 245, 465, ...low]))).toBe(1);
   // Can't be told: a grey picture, a chin out of the picture.
