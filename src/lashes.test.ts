@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { PUPIL, STRIP, curlOffset, fadeTo, hairPath, hairPx, halfPlane, holdSeat, lashLine, ownOpen, seatOf, seated, tilts, wornLengths } from './lashes';
+import { PUPIL, STRIP, curlOffset, fadeTo, farEdge, hairPath, hairPx, halfPlane, holdSeat, lashLine, noseEdge, ownOpen, seatOf, seated, tilts, wornLengths } from './lashes';
 import { strandsFrom } from './strands';
 
 const FRONT = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -50, 1]; // a head facing the camera (column-major)
@@ -448,4 +448,51 @@ test('halfPlane: positive on the side kept, by its distance in px', () => {
   const [n0, n1, n2] = halfPlane([10, 0], [10, 50], [0, 20]); // a vertical line at x = 10, kept to its left
   expect(n0 * 4 + n1 * 30 + n2).toBeCloseTo(6, 9);
   expect(n0 * 13 + n1 * 30 + n2).toBeCloseTo(-3, 9);
+});
+
+// The review, 24 Dec 2026: from 20° on, the far eye's strip ended in a straight upright cut at the outer corner, a third of
+// the eye inside it at 30°, with lid and temple in the picture beyond.
+test("farEdge: a turned head's far eye keeps its lashes to the outer corner, and they thin out to the face's edge", () => {
+  const sin = (deg: number) => Math.sin((deg * Math.PI) / 180), band = 100;
+  for (const flip of [1, -1]) {
+    const x = (v: number) => flip * v; // the eye's inner corner at 0, its outer at 80 px; the face's edge beyond it
+    const seen = (edge: number, deg: number, at: number, tilt = 0) => { // of a hair's point `at` px out from the outer corner
+      const turn = (p: number[]) => [p[0] * Math.cos(tilt) - p[1] * Math.sin(tilt), p[0] * Math.sin(tilt) + p[1] * Math.cos(tilt)];
+      const beside = [[[x(82 + edge), -50], [x(70 + edge), -40]], [[x(78 + edge), 25], [x(60 + edge), 20]]]; // brow and temple: `edge` on average
+      const e = farEdge(turn([0, 0]), turn([x(80), 0]), turn([0, -1]), beside.map((g) => g.map(turn)), band, sin(deg)), p = turn([x(80 + at), -20]);
+      return Math.min(1, Math.max(0, e[0] * p[0] + e[1] * p[1] + e[2] + 0.5));
+    };
+    for (const tilt of [0, 0.5]) {
+      expect(seen(30, 25, 11, tilt)).toBe(1); // whole…
+      expect(seen(30, 25, 19.5, tilt)).toBeCloseTo(0.5, 5); // …thinning over 15 px…
+      expect(seen(30, 25, 27.1, tilt)).toBe(0); // …and gone before the edge
+    }
+    // Up to 30° whole to the corner, even where the tracker has the edge on it, or in the eye.
+    for (const deg of [9, 14, 20, 25, 30]) for (const edge of [-30, 0, 10, 40]) expect(seen(edge, deg, 0)).toBe(1);
+    // Turned further, the face's edge is where the tracker says.
+    expect(seen(0, 40, 0)).toBe(0);
+    // Nothing pops: untouched just past HIDING_DEG as far out as any hair reaches, and turning on, a seventh of a hair's
+    // cover at most for every tenth of a degree, the edge nearing the corner by 1 px a degree.
+    for (const at of [0, 10, 20, 30, 40, 48]) {
+      expect(seen(50, 8.01, at)).toBe(1);
+      for (let deg = 8.1; deg < 46; deg += 0.1) expect(Math.abs(seen(58 - deg, deg, at) - seen(58.1 - deg, deg - 0.1, at))).toBeLessThan(0.15);
+    }
+  }
+});
+
+// The steep test clip (24 Dec 2026): seen from well below, the nose's side stands over the far eye, and its lashes lay on it.
+test("noseEdge: the nose's ridge, and its side once that has come up over the eye", () => {
+  for (const flip of [1, -1]) {
+    const x = (v: number) => flip * v, ridge = [[x(-40), -10], [x(-38), 15]], outer = [x(80), 0]; // inner corner at 0
+    const hidden = (side: number[], at: number) => {
+      const n = noseEdge(ridge, [x(side[0]), side[1]], [0, 0], outer, [0, -1], 100);
+      return n[0] * x(at) + n[1] * -10 + n[2] < 0;
+    };
+    // Below the eye, however far out (a head turned 45°): the ridge as ever, to the last digit.
+    for (const side of [[20, 90], [90, 26]]) expect(noseEdge(ridge, [x(side[0]), side[1]], [0, 0], outer, [0, -1], 100)).toEqual(halfPlane(ridge[0], ridge[1], outer));
+    // Up at the eye: nothing left on the nose, the eye beyond it kept…
+    expect([-30, 0, 34, 36, 80].map((at) => hidden([20, -10], at))).toEqual([true, true, true, false, false]);
+    expect([0, 80, 110].map((at) => hidden([100, -10], at))).toEqual([true, true, true]); // …and none where it hides the eye
+    expect([-30, 0, 80].map((at) => hidden([20, 24], at))).toEqual([false, false, false]); // on its way up: still out of reach
+  }
 });

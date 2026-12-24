@@ -201,6 +201,37 @@ test("a turned head's far eye: the strip stays on its lid's points, not down ove
   }
 });
 
+// The review, 24 Dec 2026: a turned head's far eye had its lashes snipped off in a straight upright line, the picture still
+// showing lid and temple beyond. The furthest its hairs still show past its outer corner, in shares of the eye's width:
+// 0.12 and −0.15 (into the eye) then, 0.31 and 0.24 now. And none on the background, past the face: with no edge at all
+// (uEdge out of the shader) 34 and 305 px stood there on a Mac's GPU, 24 Dec 2026.
+test("a turned head's far eye: its lashes reach past the outer corner, and stay on the face", async ({ page }) => {
+  for (const photo of ['angle_30_0_0.jpg', 'angle_-30_0_0.jpg']) {
+    await onTheOpening(page, photo);
+    const { reach, wall, past } = await page.evaluate(() => {
+      const w = window as unknown as { snaps: Record<string, ImageData>; marks: { x: number; y: number }[] }, { on, off } = w.snaps;
+      const [r, l] = [[133, 33], [362, 263]].map((e) => e.map((i) => [w.marks[i].x * on.width, w.marks[i].y * on.height]));
+      const wide = ([a, b]: number[][]) => Math.abs(b[0] - a[0]), [inner, outer] = wide(r) < wide(l) ? r : l; // the far eye
+      const E = Math.round(Math.abs(outer[0] - inner[0])), out = Math.sign(outer[0] - inner[0]), ink = Array(2 * E + 1).fill(0);
+      const grey = (i: number) => [58, 54, 51].every((v, c) => Math.abs(off.data[i + c] - v) < 10); // the background's
+      let wall = 0, past = 0;
+      for (let y = Math.round(outer[1] - 0.6 * E); y < outer[1] + 0.4 * E; y++)
+        for (let d = E, bare = true; d >= -E; d--) { // from the background in
+          const i = (y * on.width + Math.round(outer[0] + out * d)) * 4, dark = off.data[i + 1] - on.data[i + 1];
+          bare &&= grey(i);
+          wall += Number(bare);
+          past += Number(bare && dark > 8);
+          ink[d + E] += Math.max(0, dark);
+        }
+      return { reach: (ink.findLastIndex((v) => v > 0.05 * Math.max(...ink)) - E) / E, wall, past };
+    });
+    console.log(`${photo}: the far eye's lashes past its outer corner (share of the eye): ${reach}, px on the background: ${past} of ${wall}`);
+    expect(reach).toBeGreaterThan(0.18);
+    expect(wall).toBeGreaterThan(100); // the background was there to look at
+    expect(past).toBe(0);
+  }
+});
+
 // The owner, 22 Dec 2026: "the volume & mega volume lashes looks like they are glued upwards, not looking like the real
 // one". The shop's cut-outs hold the studio's paper round and between the hairs; the importer took it for hair, and the
 // strips were a fog: half way up the hairs the cover changed by 0.06–0.105 from one pixel to the next along the band
