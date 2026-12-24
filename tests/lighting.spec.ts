@@ -130,9 +130,9 @@ test('glossy black edges hold still as the head jitters', async ({ page }) => {
   expect(perMille).toBeLessThan(11);
 });
 
-// A photo with the black frame on, for turning the head it was given (as above) and reading the canvas straight after.
-async function posing(page: Page) {
-  await page.goto('/c/demo/?stats&delegate=CPU&sku=DEMO-RECT-54');
+// A photo with a frame on (the black one), for turning the head it was given (as above) and reading the canvas straight after.
+async function posing(page: Page, sku = 'DEMO-RECT-54') {
+  await page.goto(`/c/demo/?stats&delegate=CPU&sku=${sku}`);
   await page.waitForFunction(() => (window as unknown as { vtoView?: object }).vtoView);
   await page.evaluate(() => {
     type View = { setHead(m: number[], s: number): void; render(now: number): void; showGlasses(on: boolean): void; setTint(t: string): void };
@@ -160,6 +160,7 @@ async function posing(page: Page) {
   await page.waitForTimeout(1500);
 }
 type Posing = { pose(yaw: number, pitch: number, tint?: string, near?: number): Float32Array };
+type Shades = { shades: [WebGL2RenderingContext, WebGLProgram][] };
 
 // The room's window, a dark frame's one sign of glass on a clear lens, was a pale foggy strip down the middle of both
 // dark ones (a black sunglass on PRIMZEE, 22 Dec 2026). What a grey lens adds to the picture it darkens, the tenth of it
@@ -207,4 +208,53 @@ test('the far arm of a turned head fades evenly, without a screen of dots', asyn
   });
   console.log(dots);
   for (const n of Object.values(dots)) expect(n).toBeLessThan(90);
+});
+
+// The frame's shadow on the skin is one soft shade, however thin the frame. The search for the frame from each skin
+// point (scene.ts CONTACT_SHADOW) stepped over a wire at every other point: a wire frame threw torn lines and specks,
+// like hairs or cracks (a review, Dec 2026). The shade alone: the picture with the shadow's own opacity at nothing, less
+// the picture as it is; the head brought close, at three turns. Holes in it, off the frame: pixels over 10 of 255 paler
+// than the shade 2 px either side of them: 168–278 of some 20,000 shaded before, 2–8 now.
+test('a thin wire frame throws a soft shadow, not a torn one', async ({ page }) => {
+  await page.addInitScript(() => { // the shadow's shader programs, to draw without it
+    const w = window as unknown as Shades, P = WebGL2RenderingContext.prototype, { shaderSource, attachShader } = P, marked = new Set<WebGLShader>();
+    w.shades = [];
+    P.shaderSource = function (s, text) { if (text.includes('float contactShadow()')) marked.add(s); shaderSource.call(this, s, text); };
+    P.attachShader = function (p, s) { if (marked.has(s)) w.shades.push([this, p]); attachShader.call(this, p, s); };
+  });
+  await posing(page, 'DEMO-ROUND-49');
+  const torn = await page.evaluate(() => {
+    const { pose, shades } = window as unknown as Posing & Shades, w = document.querySelector('canvas')!.width, out: Record<string, number[]> = {};
+    Math.random = () => 0.5; // the frame's camera grain, the same in both pictures
+    const opacity = (to?: number) => { // three.js keeps the last value it set, so ours stays until put back
+      let was = 0;
+      for (const [gl, p] of shades) {
+        const at = gl.getUniformLocation(p, 'opacity'), current = gl.getParameter(gl.CURRENT_PROGRAM);
+        if (!at) continue;
+        gl.useProgram(p);
+        was = gl.getUniform(p, at);
+        gl.uniform1f(at, to ?? 0);
+        gl.useProgram(current);
+      }
+      return was;
+    };
+    for (const yaw of [0, 20, -20]) {
+      const bare = pose(yaw, 0, undefined, 0.5), worn = pose(yaw, 0, 'clear', 0.5), was = opacity(), none = pose(yaw, 0, 'clear', 0.5);
+      opacity(was);
+      const shade = none.map((v, i) => v - worn[i]), frame = none.map((v, i) => Number(Math.abs(v - bare[i]) > 6));
+      let [px, holes] = [0, 0];
+      for (let i = 2 * w; i < shade.length - 2 * w; i++) {
+        if ([0, 1, -1, w, -w, w + 1, w - 1, 1 - w, -w - 1].some((d) => frame[i + d])) continue;
+        if (shade[i] > 2) px++;
+        if ([2, 2 * w].some((d) => Math.min(shade[i - d], shade[i + d]) - shade[i] > 10)) holes++;
+      }
+      out[yaw] = [px, holes];
+    }
+    return out;
+  });
+  console.log(torn);
+  for (const [yaw, [px, holes]] of Object.entries(torn)) {
+    expect(px, `skin in the shadow, head ${yaw}`).toBeGreaterThan(10_000);
+    expect.soft(holes, `head ${yaw}`).toBeLessThan(40);
+  }
 });

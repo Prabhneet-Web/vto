@@ -35,6 +35,9 @@ type Print = THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; // the m
 // Contact-hardening shadow for the shadow catchers, like broad room light: crisp where the frame nearly touches the
 // skin (nose), wider and fainter with distance (cheeks), gone by ~3.5 cm. A basic shadow map holds raw depth, so each
 // skin point finds the frame parts shading it and how far away they are (blocker search), then filters that wide.
+// The search is a small three-armed star, whose points leave no gap a thin wire fits through, whichever way it runs: 8 spread
+// over 0.9 cm missed a 1.2 mm wire at every other skin point, so thin metal frames threw torn, scratchy lines and specks (a
+// review, Dec 2026).
 const CONTACT_SHADOW = /* glsl */ `
 #define SHADOW_SPAN_CM 24.0  // key.shadow.camera: 24 cm square…
 #define SHADOW_DEPTH_CM 40.0 // …and 40 cm deep
@@ -51,13 +54,14 @@ float contactShadow() {
   float z = c.z + directionalLightShadows[ 0 ].shadowBias;
   if (c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || z > 1.0) return 0.0;
   float blocker = 0.0, found = 0.0;
-  for (int i = 0; i < 8; i++) {
-    float d = texture2D(directionalShadowMap[ 0 ], c.xy + disk(i, 8) * (0.9 / SHADOW_SPAN_CM)).r;
+  for (int i = 0; i < 10; i++) {
+    float a = float(i) * 2.1, r = (float(i) + 0.5) / 10.0 * (0.4 / SHADOW_SPAN_CM);
+    float d = texture2D(directionalShadowMap[ 0 ], c.xy + r * vec2(cos(a), sin(a))).r;
     if (d < z) { blocker += d; found += 1.0; }
   }
   if (found == 0.0) return 0.0;
   float gap = (z - blocker / found) * SHADOW_DEPTH_CM; // cm from the frame to this skin, along the light
-  float radius = clamp(gap * LIGHT_SPREAD, 0.06, 0.6) / SHADOW_SPAN_CM;
+  float radius = clamp(gap * LIGHT_SPREAD, 0.1, 0.6) / SHADOW_SPAN_CM; // two of the map's texels at least: at 0.06 cm they showed as saw teeth
   float lit = 0.0;
   for (int i = 0; i < 16; i++) lit += step(z, texture2D(directionalShadowMap[ 0 ], c.xy + disk(i, 16) * radius).r);
   // Contact (gone by 1.2 cm) plus the sky a brow bar blocks (a bar 2 cm off still darkens the socket ~30%, in any
@@ -191,7 +195,8 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   shell.renderOrder = -3;
   head.add(shell);
   // Where the frame's shadow lands: darkens the camera image towards a warm skin-shadow tone (skin scatters red light).
-  const skinShadow = new THREE.ShadowMaterial({ color: 0x2a0d04, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false });
+  // Back and front in one draw instead of two: one colour laid twice blends alike in either order.
+  const skinShadow = new THREE.ShadowMaterial({ color: 0x2a0d04, opacity: 0.3, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false });
   skinShadow.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader
       .replace('void main() {', `${CONTACT_SHADOW}\nvoid main() {`)
