@@ -103,7 +103,8 @@ let tab: Kind = 'frame'; // the kind of product whose row is in view
 let lastFrame: Frame | undefined;
 let lastContact: Contact | undefined;
 let lastLash: Lash | undefined;
-let tint: Tint = 'clear';
+let tint: Tint = 'clear'; // the lens colour worn, and sent with the cart…
+let tapped: Tint | undefined; // …and the one asked for: a sunglass wears its own only lens, which nobody chose
 
 const view = createScene(canvas, video);
 /** The scene's share of the quality level: px per camera px (a half-size picture at 1.5×, as it always was) and the
@@ -473,7 +474,7 @@ catalog.then(
 function onHostMessage(m: Message) {
   if (!m || typeof m !== 'object') return; // apps call vto.receive() directly: anything may arrive
   if (m.type === 'vto:setFrame' && typeof m.sku === 'string') selectProduct(m.sku);
-  if (m.type === 'vto:setLens' && frame?.lenses.includes(m.lens as Tint)) setTint(m.lens as Tint); // unknown names once threw
+  if (m.type === 'vto:setLens' && frame?.lenses.includes(m.lens as Tint)) setTint((tapped = m.lens as Tint)); // unknown names once threw
   if (m.type === 'vto:setRx' && typeof m.sph === 'number') setRx(m.sph);
   if (m.type === 'vto:setPd' && typeof m.mm === 'number') setPd(m.mm);
   if (m.type === 'vto:close') stopCamera();
@@ -508,6 +509,9 @@ async function selectProduct(sku: string) {
     [frame, contact] = [c.frames[0], c.frames[0] ? undefined : contacts[0]];
   }
   [lastFrame, lastContact] = [frame ?? lastFrame, contact ?? lastContact];
+  // Its name and cart button are this frame's from here on, so its lens colour is too: the one asked for where it has it,
+  // else its first. A sunglass's grey stayed on the clear glasses after it, and went into the cart (review, Dec 2026).
+  if (frame) wearTint(tapped && frame.lenses.includes(tapped) ? tapped : frame.lenses[0]);
   showTab(frame ? 'frame' : 'contact');
   view.showGlasses(Boolean(frame));
   tune?.show(frame, contact);
@@ -519,9 +523,8 @@ async function selectProduct(sku: string) {
     if (!chosen) return;
     const i = c.frames.indexOf(chosen);
     for (const b of $('tints').querySelectorAll('button')) b.hidden = !chosen.lenses.includes(b.dataset.tint as Tint);
-    if (!chosen.lenses.includes(tint)) setTint(chosen.lenses[0]);
     getHair().catch(() => {}); // the first frame worn: its hair and person models (once)
-    await view.loadFrame(chosen.glb, chosen.fit);
+    await view.loadFrame(chosen.glb, chosen.fit, () => tint); // (in its colour from its first picture, the last frame in its own to its last)
     if (frame === chosen) view.showGlasses($('compare').getAttribute('aria-pressed') !== 'true'); // not while comparing
     // Instant swipes, once tracking is up: earlier, they compete with the tracker's 6 MB download.
     getTracker().then(() => [c.frames[i + 1], c.frames[i - 1]].forEach((f) => f && view.preload(f.glb)), () => {});
@@ -660,9 +663,12 @@ function setRx(sph: number) {
   refresh();
 }
 
-function setTint(name: Tint) {
+function wearTint(name: Tint) {
   tint = name;
   for (const b of $('tints').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.tint === name));
+}
+function setTint(name: Tint) {
+  wearTint(name);
   view.setTint(name);
   refresh();
 }
@@ -1451,7 +1457,7 @@ $('turn-done').onclick = () => {
 };
 $('tints').onclick = (e) => {
   const b = (e.target as HTMLElement).closest('button');
-  if (b) setTint(b.dataset.tint as Tint);
+  if (b) setTint((tapped = b.dataset.tint as Tint));
 };
 // Hold to compare: yourself without the product, back on release.
 const compare = $('compare');
