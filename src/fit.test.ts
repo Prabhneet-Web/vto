@@ -523,6 +523,9 @@ test("levelVeiled: a veiled head's tilt is held near level about its eyes, in on
     expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(1e-6); // it turns about the eyes: the lenses stay on them
     expect(new Matrix4().fromArray(levelVeiled(m, 1)).determinant()).toBeCloseTo(1, 9); // a turn, no more
   }
+  // Turned aside, its outline shows its tilt: let be.
+  const [seen, held] = [head(28, 60), levelVeiled(head(28, 60), 1)].map(cameraElevationDeg);
+  expect(seen - held).toBeLessThan(1);
   // No step on the way, and never more movement out than in: it cannot shake more than the tracked head.
   const tilt = (p: number, k = 1) => cameraElevationDeg(levelVeiled(head(p), k));
   for (let k = 0; k < 1; k += 0.05) expect(Math.abs(tilt(28, k + 0.05) - tilt(28, k))).toBeLessThan(1.3); // of 24° in all

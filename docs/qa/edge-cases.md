@@ -248,10 +248,12 @@ These are known, so they don't need a report unless they look worse than describ
   a frame is wide or narrow.
 - The face is found only up close: about 40 to 60 cm away, some veils not at all. When no face has been found for a few
   seconds it says "Keep your face in the middle, about 40 cm away" (the same words when it is too near or half out).
-- Looking well down or up, the glasses tilt less than the head does.
+- Looking well down or up, the glasses tilt less than the head does: with the phone held far below, up to about 15° less. It
+  asks you to hold the phone level then.
 - Cloth of nearly the skin's own colour isn't noticed: the arms can stand up, and "Look straight at the camera", "Take off
   your glasses" or "Wide for your face" can stay, as before.
-- A mask put on while the camera runs is noticed after about 4 seconds. The glasses keep the size they had.
+- A mask put on while the camera runs is noticed after about 3 to 4 seconds; until then the glasses can be up to a fifth too
+  small. Taken off, they can be too large for about 2 seconds.
 - Your own glasses worn over a veil are not mentioned.
 
 **Lenses**

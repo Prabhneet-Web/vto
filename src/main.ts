@@ -1097,7 +1097,10 @@ function measure(points: Point3[], m: number[]) {
   const worn = view.glassesWorn;
   if (glassesWorn && !worn) forgetSize();
   glassesWorn = worn;
-  if (veil && !view.veil && (veil === 2 || !measured?.frontal)) forgetSize(); // a mask taken off, or what was measured under cloth
+  // A mask taken off, or what was measured under cloth. And one put on: the head reads further away there, and the glasses,
+  // at the size measured before it, came out a sixth too small.
+  if (veil && !view.veil && (veil === 2 || !measured?.frontal)) forgetSize();
+  if (view.veil === 2 && veil < 2 && measured?.frontal) forgetSize();
   if (veil !== (veil = view.veil)) showFit();
   if (samples.scale.length >= MEASURE_FRAMES || !facingCamera(m, veil === 2)) return;
   const { width: w, height: h } = camFrame; // the picture tracked
@@ -1185,8 +1188,8 @@ function guide(now: number) {
   else if (view.glassesWorn) say('Take off your glasses for the best fit');
   // Frames only (coloured lenses look right from any angle, and best up close): from far below, any glasses ride up
   // above the eyes; closer than ~25 cm, the camera's perspective swells the nose and shrinks the face's edges, so
-  // frames look oversized.
-  else if (frame && lastM && Math.abs(cameraElevationDeg(lastM)) > 25) say('Hold your phone level with your eyes');
+  // frames look oversized. (Under a veil: held near level, 18° from below is 30° as read, and past that it is true.)
+  else if (frame && lastM && (cameraElevationDeg(lastM) > 25 || cameraElevationDeg(lastM) < (veilShare === 1 ? -18 : -25))) say('Hold your phone level with your eyes');
   else if (frame && lastM && eyeDistanceCm(lastM, scale) < 25) say('Hold your phone a little further away');
   else if (!pd) say('Look straight at the camera');
   else say(level >= 4 ? 'Your phone is struggling. A photo works better.' : '');
@@ -1396,6 +1399,7 @@ async function usePhoto(file: File) {
     if (view.veil) {
       measured = { ...veiledSize(measured), m: levelVeiled(m, 1), frontal: false };
       applySize();
+      if (canon) view.setFaceShape(canon); // an average one, as live: this face's is a guess
       view.setHead(measured.m, scale);
       view.render();
     }
