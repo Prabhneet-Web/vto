@@ -104,9 +104,9 @@ test('the Arabic page says everything in Arabic, right to left, with the names t
 
   await page.getByRole('button', { name: 'العدسات', exact: true }).click();
   await expect(page.locator('#groups button')).toHaveText(['كهرماني وذهبي', 'أزرق ومائي']);
-  await expect(page.locator('#name')).toHaveText('كهرماني وذهبي · ذهبي كهرماني');
+  await expect(page.locator('#name')).toHaveText('ذهبي كهرماني'); // its collection is marked above it
   await page.getByRole('button', { name: 'Amber & Golden NEW-SHADE' }).click(); // left in English: read, and cut, left to right
-  await expect(page.locator('#name')).toHaveText('Amber & Golden NEW-SHADE');
+  await expect(page.locator('#name')).toHaveText('Amber & Golden NEW-SHADE'); // (the collection has another name here: left whole)
   expect(await page.locator('#name').evaluate((e) => getComputedStyle(e).direction)).toBe('ltr');
   await page.getByRole('button', { name: 'أزرق ومائي' }).click();
   await expect(page.locator('#name')).toHaveText('اسم من المتجر');

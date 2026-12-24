@@ -37,7 +37,7 @@ for (const { url, kinds } of PAGES) test(`the controls fit the screen, whatever 
       await expect(page.locator('#kinds [aria-pressed="true"]')).toHaveText(kind);
       await expect(page.locator('#fit'), `the glasses' fit, ${name}, ${kind}`).toBeVisible({ visible: kind === kinds[0] });
       const wrong = await page.evaluate(() => {
-        const seen = [...document.querySelectorAll<HTMLElement>('#close, #kinds, #rail > *, #zoom, #intensity, #tints, #groups, #frames, #contacts, #lashes, #info, #actions > button')]
+        const seen = [...document.querySelectorAll<HTMLElement>('#close, #kinds, #rail > *, #zoom, #tints, #groups, #frames, #contacts, #lashes, #info > *, #actions > button')]
           .filter((e) => e.offsetParent)
           .map((e) => [e.id, e.getBoundingClientRect()] as const);
         const off = seen.filter(([, r]) => r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1).map(([id]) => `${id} off the screen`);
@@ -49,8 +49,11 @@ for (const { url, kinds } of PAGES) test(`the controls fit the screen, whatever 
         canvas.style.cssText = '';
         const under = column.width < innerWidth && canvas.getBoundingClientRect().right > column.left + 1;
         canvas.style.cssText = own;
+        // Up to iOS 18.2 the zoom's slider hung out of its plate, under the products (its row not named; seen on 17.4 to 18.2).
+        const [plate, slider] = ['zoom', 'zoom-slider'].map((id) => document.getElementById(id)!.getBoundingClientRect());
+        const out = slider.top < plate.top - 1 || slider.bottom > plate.bottom + 1 || slider.left < plate.left - 1 || slider.right > plate.right + 1;
         const wide = document.documentElement.scrollWidth > innerWidth; // an enlarged photo widened it: the page slid sideways
-        return [...off, ...over, ...(under ? ['the picture under the controls'] : []), ...(wide ? ['the page wider than the screen'] : [])];
+        return [...off, ...over, ...(under ? ['the picture under the controls'] : []), ...(out ? ['the zoom out of its plate'] : []), ...(wide ? ['the page wider than the screen'] : [])];
       });
       expect(wrong, `${name}, ${kind}`).toEqual([]);
     }

@@ -639,10 +639,10 @@ function showTab(kind: Kind) {
     $('groups').hidden = kind !== 'contact' || !grouped;
     $('lashes').hidden = kind !== 'lash';
     $('kinds').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === kind)));
-    $('name').textContent = { lash: lash?.name ?? t('No lashes'), contact: contact?.name ?? t('No lenses'), frame: frame?.name ?? t('No glasses') }[kind];
+    // (a shade without its collection's name, which is marked above it: "Amber & Golden Amber Gold" left no room for its strength)
+    const shade = contact && (grouped && contact.name.startsWith(group!) && contact.name.slice(group!.length).replace(/^[ ·]+/, '') || contact.name);
+    $('name').textContent = { lash: lash?.name ?? t('No lashes'), contact: shade ?? t('No lenses'), frame: frame?.name ?? t('No glasses') }[kind];
     $('intensity').hidden = !contact || kind !== 'contact';
-    $('zoom').hidden = !$('intensity').hidden; // one slider on the left…
-    if ($('zoom').hidden) setZoom(1); // …and no picture left enlarged without it
     $('rx').hidden = !frame || kind !== 'frame';
     showFit();
     $<HTMLButtonElement>('cart').disabled = !{ lash, contact, frame }[kind];

@@ -411,13 +411,11 @@ select:focus-visible {
   pointer-events: none;
 }
 #controls > * > *,
-#zoom,
-#intensity {
+#zoom {
   pointer-events: auto;
 }
 #rail,
-#zoom,
-#intensity {
+#zoom {
   grid-area: side;
   align-self: end;
   margin: 0 max(12px, 50% - 17rem) 12px; /* at the edges of the dock's column on a wide screen */
@@ -449,27 +447,11 @@ select:focus-visible {
   background: #fff;
   color: #000;
 }
-#intensity {
-  justify-self: start;
-  display: grid;
-  justify-items: center;
-  gap: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  text-shadow: 0 1px 3px rgb(0 0 0 / 0.6);
-}
-#intensity-slider {
-  writing-mode: vertical-lr;
-  direction: rtl; /* up is stronger */
-  height: clamp(60px, 100dvh - 370px, 160px);
-  width: 44px;
-  margin: 0;
-  accent-color: #fff;
-}
 #zoom {
+  --length: clamp(60px, 100dvh - 390px, 120px); /* a small phone in Safari shows ~450 px: the dock must stay on screen */
   justify-self: start;
   display: grid;
+  grid-template-rows: 20px var(--length) 20px; /* named: up to iOS 18.2 a turned slider's row was as high as it is wide */
   justify-items: center;
   padding: 10px 0;
   border-radius: 14px;
@@ -482,10 +464,13 @@ select:focus-visible {
 #zoom-slider {
   writing-mode: vertical-lr;
   direction: rtl; /* up is closer */
-  height: clamp(60px, 100dvh - 390px, 120px); /* a small phone in Safari shows ~450 px: the dock must stay on screen */
+  height: var(--length);
   width: 44px;
   margin: 0;
   accent-color: #fff;
+}
+:where(#controls:has(#groups:not([hidden]))) #zoom {
+  --length: clamp(44px, 100dvh - 406px, 120px); /* (the collections make the dock higher) */
 }
 #dock {
   grid-area: dock;
@@ -528,6 +513,25 @@ select:focus-visible {
   gap: 6px;
   font-size: 13px;
   opacity: 0.9;
+}
+/* A coloured lens's strength, beside its name: off the picture, where the zoom is. */
+#intensity {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+#intensity output {
+  min-width: 2.7em; /* "100%": the slider keeps its place under the finger */
+}
+#intensity-slider {
+  width: 112px;
+  height: 44px;
+  margin: 0;
+  accent-color: #fff;
 }
 #fit::before {
   content: '';
@@ -782,7 +786,7 @@ body[data-mode='turn'] #rec {
   display: block;
   animation: rec 3.5s linear forwards;
 }
-body[data-mode='turn'] :is(#kinds, #rail, #zoom, #intensity, #dock > :not(#actions), #photo, #cart) {
+body[data-mode='turn'] :is(#kinds, #rail, #zoom, #dock > :not(#actions), #photo, #cart) {
   display: none !important;
 }
 body[data-mode='turn'] #actions {
@@ -832,19 +836,20 @@ body[data-mode='turn'] #actions {
     justify-self: end;
     margin-inline-end: 12px;
   }
-  :is(#intensity, #zoom) {
+  #zoom {
+    --length: 44px;
     grid-area: rail;
+    grid-template-rows: var(--length);
     justify-self: start;
     align-items: center;
     margin: 8px 12px 0;
     padding: 0 8px;
     grid-auto-flow: column;
   }
-  :is(#intensity-slider, #zoom-slider) {
+  #zoom-slider {
     writing-mode: horizontal-tb;
     direction: ltr;
     width: 76px;
-    height: 44px;
   }
   #zoom svg:first-child {
     order: 1; /* closer on the right */

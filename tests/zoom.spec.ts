@@ -90,6 +90,25 @@ test('the zoom grows about the eyes, wherever they are, then holds still, and ne
   expect((await seen(page)).picture).toEqual(whole.picture); // the whole view, exactly
 });
 
+test('a lens can be looked at up close: the zoom beside its strength, kept from lens to lens and on the other tabs', async ({ page }) => {
+  await start(page, '/c/lashes/?stats&delegate=CPU&sku=LS-CL-01', [360, 500]);
+  const [zoom, strength] = ['Zoom', 'Lens intensity'].map((name) => page.getByRole('slider', { name }));
+  await expect(zoom).toBeVisible();
+  await expect(strength).toBeVisible();
+  await zoom.fill('2');
+  const near = await seen(page);
+  await strength.fill('60');
+  await expect(page.locator('#intensity-value')).toHaveText('60%');
+  await page.getByRole('button', { name: 'Sky Blue' }).click();
+  await expect(page.locator('canvas')).toHaveAttribute('aria-label', /wearing Sky Blue/);
+  await expect(zoom).toHaveValue('2');
+  await expect(strength).toHaveValue('60');
+  await page.getByRole('button', { name: 'Lashes', exact: true }).click();
+  await expect(strength).toBeHidden();
+  await expect(zoom).toHaveValue('2');
+  expect((await seen(page)).picture).toEqual(near.picture);
+});
+
 test('on a photo the zoom keeps the eyes in view; another picture starts whole', async ({ page }) => {
   await page.goto('/?stats&delegate=CPU');
   const photo = async (name: string) => {
