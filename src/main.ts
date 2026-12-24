@@ -144,10 +144,12 @@ function card(name: string, image: string | undefined, kind: 'card' | 'swatch', 
   b.setAttribute('aria-label', name);
   if (image) {
     const img = document.createElement('img');
+    // Only when on screen: hidden rows (lens swatches while trying glasses) and long carousels cost nothing. Said before
+    // the address: Safari starts the download as that is set (all 94 of PRIMZEE's, before the tracker was in: Dec 2026).
+    img.loading = 'lazy';
     img.src = image;
     img.alt = '';
     img.decoding = 'async';
-    img.loading = 'lazy'; // only when on screen: hidden rows (lens swatches while trying glasses) and long carousels cost nothing
     b.append(img);
   }
   // …and an iPhone, where Safari has no vibrate(): its switch control gives a tap when a finger moves it, and a tap on a
@@ -211,9 +213,9 @@ const startWorker = () =>
       workerHair = false;
       getTracker().then(() => frame && getHair()).catch(() => {});
     };
-    getModel()
-      .then((model) => askOf<{ delegate: Delegate }>(w, { type: 'init', mp: MP, model, delegate }, [model]))
-      .then((r) => ((trackDelegate = r.delegate), resolve(w)), (e) => (w.terminate(), reject(e)));
+    Promise.all([getModel(), getRuntime()])
+      .then(([model, wasm]) => askOf<{ delegate: Delegate }>(w, { type: 'init', mp: MP, wasm, model, delegate })) // (the model copied, not moved: if this worker can't track, this thread needs it)
+      .then((r) => ((trackDelegate = r.delegate), (modelPromise = undefined), resolve(w)), (e) => (w.terminate(), reject(e)));
   });
 
 let trackerPromise: Promise<unknown> | undefined;
@@ -222,19 +224,42 @@ let tracker: FaceLandmarker | undefined; // on this thread
 // only ask for it once its runtime (3.8 MB) is in. On 4G that brought glasses ~1.5 s sooner.
 let modelPromise: Promise<ArrayBuffer> | undefined;
 const getModel = () =>
-  (modelPromise ??= fetch(`${MP}/face_landmarker.task`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`face model: ${r.status}`)))));
+  (modelPromise ??= fetch(`${MP}/face_landmarker.task`)
+    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`face model: ${r.status}`))))
+    .catch((e) => {
+      modelPromise = undefined; // a network blip shouldn't break Start for good: the next try asks again
+      throw e;
+    }));
+// The runtime's address (14.6 MB, 4.1 on the line), for both workers and all three models. Where index.html preloads it, its
+// own: that browser has one download for whoever asks. Elsewhere the page fetches it, and they take it from the page as
+// a blob: Safari starts a second download while the first still runs, and on a Mac keeps no file this big, so each
+// worker and model fetched its own (review, Dec 2026).
+// ponytail: compiled again by each of the three, as before; hand the compiled module over (MediaPipe's instantiateWasm
+// hook, ~75 MB less) if memory is what a phone lacks
+let runtimePromise: Promise<string> | undefined;
+const getRuntime = () =>
+  (runtimePromise ??= (async () => {
+    const url = `${MP}/vision_wasm_internal.wasm`;
+    if (matchMedia(document.querySelector<HTMLLinkElement>('link[rel=preload]')!.media).matches) return url;
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`runtime: ${r.status}`);
+    return URL.createObjectURL(await r.blob());
+  })().catch((e) => {
+    runtimePromise = undefined; // (as getModel)
+    throw e;
+  }));
 const tasks = () => import('@mediapipe/tasks-vision'); // only without the worker, which carries its own copy
+const getFiles = async () => ({ ...(await (await tasks()).FilesetResolver.forVisionTasks(MP)), wasmBinaryPath: await getRuntime() });
 const getTracker = () =>
   (trackerPromise ??= startWorker()
     .then((w) => (worker = w), (e) => (console.warn('tracking worker', e), mainTracker()))
     .catch((e) => {
-      trackerPromise = modelPromise = undefined; // a network blip shouldn't break Start for good: the next tap retries
+      trackerPromise = undefined; // the next tap retries
       throw e;
     }));
 async function mainTracker() {
-  modelPromise = undefined; // a model handed to a worker that failed is gone from here: fetched again (the browser's cache)
-  const { FaceLandmarker, FilesetResolver } = await tasks();
-  const [files, model] = await Promise.all([FilesetResolver.forVisionTasks(MP), getModel()]);
+  const { FaceLandmarker } = await tasks();
+  const [files, model] = await Promise.all([getFiles(), getModel()]);
   return (tracker = await FaceLandmarker.createFromOptions(files, {
     baseOptions: { modelAssetBuffer: new Uint8Array(model), delegate },
     runningMode: 'VIDEO',
@@ -296,27 +321,28 @@ const second = () => {
 // 45–65 ms, not 30, which holds nothing.
 // ponytail: not measured on a phone, whose CPU may make them a few pictures late; the tracking worker's delegate there if
 // that is seen (hair in ?stats)
-const hairInto = (w: Worker, again = true): Promise<void> =>
-  askOf((masker = w), { type: 'hair', mp: MP, delegate: w === worker ? trackDelegate : 'CPU' }).then(
+const hairInto = (w: Worker, wasm: string, again = true): Promise<void> =>
+  askOf((masker = w), { type: 'hair', mp: MP, wasm, delegate: w === worker ? trackDelegate : 'CPU' }).then(
     () => void (workerHair = true),
     (e) => {
       if (!worker || w === worker) throw e; // (the tracking worker: asked again later, as before)
       // A download lost once on a weak connection is no worker that can't run them: asked once more (not if it crashed)
-      if (again && !secondOff) return hairInto(w, false);
+      if (again && !secondOff) return hairInto(w, wasm, false);
       noSecond(w, String(e));
-      return hairInto(worker);
+      return hairInto(worker, wasm);
     },
   );
 const getHair = () =>
   (hairPromise ??= getTracker()
-    .then(() => (worker ? hairInto(secondOff ? worker : second()) : mainHair()))
+    .then(getRuntime)
+    .then((wasm) => (worker ? hairInto(secondOff ? worker : second(), wasm) : mainHair()))
     .catch((e) => {
       hairPromise = undefined;
       throw e;
     }));
 async function mainHair() {
-  const { FilesetResolver, ImageSegmenter } = await tasks();
-  const files = await FilesetResolver.forVisionTasks(MP);
+  const { ImageSegmenter } = await tasks();
+  const files = await getFiles();
   [hair, person] = await Promise.all(['hair_segmenter.tflite', 'selfie_segmenter.tflite'].map((model) =>
     ImageSegmenter.createFromOptions(files, {
       baseOptions: { modelAssetPath: `${MP}/${model}`, delegate },

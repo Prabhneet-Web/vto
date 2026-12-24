@@ -6,9 +6,13 @@
     <title>Virtual try-on</title>
     <link rel="icon" href="data:," />
     <!-- The tracker's runtime and face model (6 MB, most of the wait): fetched at once, in parallel, not after the
-         app script has loaded and the runtime has finished (MediaPipe loads them one after the other). -->
-    <link rel="preload" href="/mediapipe/1.2.2/vision_wasm_internal.wasm" as="fetch" crossorigin />
-    <link rel="preload" href="/mediapipe/1.2.2/face_landmarker.task" as="fetch" crossorigin />
+         app script has loaded and the runtime has finished (MediaPipe loads them one after the other). Only in Chrome
+         and the browsers built on it, which this media query picks out (both its values: whatever the shopper has set):
+         Safari doesn't know it. There these two lines were a second download of both files, side by side with the
+         app's own (every iPhone's first visit took twice as long, Dec 2026); the app fetches each once (main.ts
+         getRuntime). tests/webkit.spec.ts fails if Safari learns the query. -->
+    <link rel="preload" href="/mediapipe/1.2.2/vision_wasm_internal.wasm" as="fetch" crossorigin media="(prefers-reduced-transparency: no-preference), (prefers-reduced-transparency: reduce)" />
+    <link rel="preload" href="/mediapipe/1.2.2/face_landmarker.task" as="fetch" crossorigin media="(prefers-reduced-transparency: no-preference), (prefers-reduced-transparency: reduce)" />
     <script type="module" src="/src/main.ts"></script>
   </head>
   <body>
