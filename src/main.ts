@@ -221,7 +221,7 @@ const startWorker = () =>
 
 let trackerPromise: Promise<unknown> | undefined;
 let tracker: FaceLandmarker | undefined; // on this thread
-// The face model (2.4 MB) is taken at once, from index.html's preload, alongside the runtime: MediaPipe itself would
+// The face model (2.4 MB) is taken at once (in Chrome from index.html's preload), alongside the runtime: MediaPipe itself would
 // only ask for it once its runtime (3.8 MB) is in. On 4G that brought glasses ~1.5 s sooner.
 let modelPromise: Promise<ArrayBuffer> | undefined;
 const getModel = () =>
@@ -498,7 +498,7 @@ function onHostMessage(m: Message) {
   }
   if (m.type === 'vto:setRx' && typeof m.sph === 'number') setRx(m.sph);
   if (m.type === 'vto:setPd' && typeof m.mm === 'number') setPd(m.mm);
-  if (m.type === 'vto:close') (closed = true), stopCamera();
+  if (m.type === 'vto:close') (closed = true), (resumeOnShow = false), stopCamera(); // (shown again later: no camera by itself)
 }
 
 /** Keeps the chosen product, and its collection, in the middle of its strip. A strip whose items all fit is centred

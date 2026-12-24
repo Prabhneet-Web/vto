@@ -197,6 +197,7 @@ test("WebKit: the pop-up has an X from the first moment, and a tap before the sc
   await page.route('**/assets/index-*.js', async (route) => (await held, route.fallback()));
   await page.locator('[data-vto-sku="DEMO-OVAL-52"]').click();
   const vto = page.frameLocator('dialog iframe'), ours = page.getByRole('button', { name: 'Close the try-on' });
+  await expect(vto.locator('.early').first()).toHaveCSS('display', 'grid'); // the styles are in: it is where it stays
   const start = (await vto.getByRole('button', { name: 'Start camera' }).boundingBox())!;
   const at = await ours.boundingBox();
   await page.mouse.click(start.x + start.width / 2, start.y + start.height / 2);

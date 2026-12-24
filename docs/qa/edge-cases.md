@@ -279,9 +279,9 @@ These are known, so they don't need a report unless they look worse than describ
 **Other**
 - Zoomed in, the picture doesn't follow you: move your head away and you leave it, until you move the zoom again. **Save picture**
   still saves the whole view.
-- Zoomed in, a lens on an eye in deep shade can be seen to tremble a little, up to about a pixel.
+- Zoomed in, a lens on an eye in deep shade can be seen to tremble a little, up to about a pixel; behind dark sunglasses, where the
+  eye is guessed, a few.
 - The fit message can change between "Good" and "Wide" when a face is on the line between them.
-- In English on a narrow phone (360 px or less), a long glasses name beside the fit message pushes the buttons past the edge.
 - In Arabic, a product added to the shop since the last names refresh shows its English name (the build lists it).
 - In dim light, the try-on can think you are wearing your own glasses.
 - After you allow the camera in settings, you have to reload the page.

@@ -902,8 +902,8 @@ body[data-mode='turn'] #actions {
     width: calc(100% - var(--side));
   }
 }
-/* A page read right to left: all of it is mirrored but the picture and the sliders on it (the 180° one follows the head;
-   on a phone on its side, closer and stronger are to the right), and a prescription's sign stays before its number. */
+/* A page read right to left: all of it is mirrored but the picture and the sliders (the 180° one follows the head;
+   stronger is to the right), and a prescription's sign stays before its number. */
 [dir='rtl'] :is(#turn-slider, #zoom, #intensity, #rx, #stats, #tune) {
   direction: ltr;
 }
@@ -913,9 +913,8 @@ body[data-mode='turn'] #actions {
 [dir='rtl'] :is(#consent h2, #name) {
   letter-spacing: normal; /* Arabic's letters are joined */
 }
-/* A long name is cut with "…" instead of pushing the controls off a narrow phone.
-   ponytail: here only, so that the English pages stay as they are; they have the same fault (320–360 px): drop the [dir] */
-[dir='rtl'] :is(#controls, #dock) {
+/* A long name is cut with "…" instead of pushing the controls off a narrow phone. */
+:is(#controls, #dock) {
   grid-template-columns: minmax(0, 1fr);
 }
 @media (max-width: 359px) {

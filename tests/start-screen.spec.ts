@@ -154,6 +154,7 @@ test('a tap before the script is there is felt, and counts once; closed meanwhil
   await page.route('**/assets/index-*.js', async (r) => (await new Promise<void>((done) => (come = done)), r.continue()));
   const start = page.getByRole('button', { name: 'Agree & Try On' }), later = page.getByRole('button', { name: 'Maybe Later' });
   const tap = async (b: typeof start) => { // as a finger does: Playwright's own click waits for a button that is enabled
+    await expect(page.locator('.early').first()).toHaveCSS('display', 'grid'); // the styles are in: it is where it stays
     const { x, y, width, height } = (await b.boundingBox())!;
     await page.mouse.click(x + width / 2, y + height / 2);
   };
@@ -169,6 +170,7 @@ test('a tap before the script is there is felt, and counts once; closed meanwhil
   come();
   await expect(start).toBeHidden({ timeout: 30_000 });
   await expect.poll(count, { timeout: 30_000 }).toEqual([0, 1]); // the camera, asked for once
+  await expect(page.locator('#contacts .swatch').first()).toBeAttached({ timeout: 30_000 }); // (the list is in: nothing of this page is under way)
 
   await page.goto('/c/primzee/', { waitUntil: 'commit' });
   await expect(later).toBeVisible();

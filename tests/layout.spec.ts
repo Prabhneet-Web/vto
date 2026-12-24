@@ -18,9 +18,10 @@ const PAGES = [
 for (const { url, kinds } of PAGES) test(`the controls fit the screen, whatever it is (${url})`, async ({ page, context }) => {
   await page.route(/\/c\/(demo|primzee)\/catalog\.json/, async (route) => {
     const c = await (await route.fetch({ url: new URL('/c/demo/catalog.json', route.request().url()).href })).json();
+    c.frames[0].name = 'Glossy Black Rectangular Sunglasses with Gold Inlay';
     c.frames[0].names = { ar: { name: 'نظارة شمسية مستطيلة سوداء لامعة بتطعيم ذهبي' } };
     const { lashes } = await (await route.fetch({ url: new URL('/c/lashes/catalog.json', route.request().url()).href })).json();
-    const contacts = c.contacts.map((l: object, i: number) => ({ ...l, group: i % 2 ? 'Blue & Aqua' : 'Brown & Hazel' }));
+    const contacts = c.contacts.map((l: object, i: number) => ({ ...l, name: 'Champagne Amber with a Golden Ring', group: i % 2 ? 'Blue & Aqua' : 'Brown & Hazel' }));
     await route.fulfill({ json: { ...c, contacts, lashes } });
   });
   await page.goto(`${url}?delegate=CPU`);

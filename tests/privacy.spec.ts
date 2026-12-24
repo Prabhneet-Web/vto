@@ -162,3 +162,45 @@ test('hidden while the face model loads: the camera stops at once; shown again, 
   await expect(page.locator('#stats')).toContainText('fps', { timeout: 60_000 });
   expect((await states()).at(-1)).toBe('live');
 });
+
+// Review (Dec 2026): an app may keep the page after a close. Closed while the try-on was still starting, the camera came on
+// after it (and once more, with the page hidden meanwhile, when it was shown again).
+test("closed while the runtime loads: the camera stays off, also when the app shows the page again", async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { streams: MediaStream[]; VTO: object };
+    w.streams = [];
+    w.VTO = { postMessage() {} }; // an app's window
+    const gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = (c) => gum(c).then((s) => (w.streams.push(s), s));
+  });
+  const states = () => page.evaluate(() => (window as unknown as { streams: MediaStream[] }).streams.map((s) => s.getTracks()[0].readyState));
+  const mode = () => page.evaluate(() => document.body.dataset.mode);
+  const close = () => page.evaluate(() => (window as unknown as { vto: { receive(m: object): void } }).vto.receive({ type: 'vto:close' }));
+  const setHidden = (hidden: boolean) =>
+    page.evaluate((h) => {
+      Object.defineProperty(document, 'hidden', { value: h, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+  let release = () => {};
+  await page.route('**/vision_wasm_internal.wasm', async (route) => (await new Promise<void>((r) => (release = r)), route.continue()));
+  const start = async () => {
+    release = () => {};
+    await page.goto('/?delegate=CPU');
+    await page.getByRole('button', { name: 'Start camera' }).click();
+    await expect.poll(states, { timeout: 30_000 }).toEqual(['live']); // the camera is on, the runtime still coming
+  };
+  await start();
+  await close();
+  release();
+  await page.waitForTimeout(4000);
+  expect(await states()).toEqual(['ended']);
+
+  await start();
+  await setHidden(true);
+  release();
+  await expect.poll(mode, { timeout: 60_000 }).toBe('off'); // ready, and waiting to be shown
+  await close();
+  await setHidden(false);
+  await page.waitForTimeout(1500);
+  expect(await states()).toEqual(['ended']);
+});
