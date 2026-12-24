@@ -831,7 +831,7 @@ float templeFade() {
   let glassesSeen = 0; // consecutive light checks (twice a second) that saw real glasses on the face
   let glassesScore = { right: 0, left: 0, bridge: 0 }; // the last check's frame-edge contrasts (stats)
   // A face veil or a mask (fit.ts veilHides): looks for it less looks against, −2 to 6. It seems so (1) from the first look on
-  // a new face, from the third on one seen bare (a single look gone wrong changes nothing there), and is sure (2) at 6, 3 s:
+  // a new face, from the third on one seen bare (a single look gone wrong changes nothing there), and is sure (2) at 6, 2–3 s:
   // a sleeve before the face for a moment is none. Then only bare looks count against, down to 0.
   let veilSeen = 0, veil: 0 | 1 | 2 = 0;
   const toCamera = new THREE.Matrix3();

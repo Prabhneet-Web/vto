@@ -90,8 +90,9 @@ export function cameraElevationDeg(m: ArrayLike<number>) {
  * A veiled head's tilt, held near level: turned back about the eyes, up or down only, as far as `k` (0–1) says. With nose,
  * mouth and chin under cloth the model guesses the tilt, 28° down for a face looking straight at the phone, and the arms
  * stood up from the lenses like horns. What it reads near level is kept, and more is let through seen from below (a phone
- * held low, as shoppers do: on faces with veils drawn on, 22° read is 15° in truth); less always than what comes in, so it
- * cannot tremble more. A head turned aside shows its tilt in its outline: let be.
+ * held low, as shoppers do: on faces with veils drawn on, 22° read is 15° in truth). Seen from above 8° to 15° at most come
+ * as near the truth there, and arms too low hide behind the lenses, where arms too high show: 8°. Less always than what
+ * comes in, so it cannot tremble more. A head turned aside shows its tilt in its outline: let be.
  * ponytail: a limit, not a second reading. A tilt from the eyes and brows alone would need their depth, which is a guess too.
  */
 export function levelVeiled(m: ArrayLike<number>, k: number): number[] {
@@ -99,7 +100,7 @@ export function levelVeiled(m: ArrayLike<number>, k: number): number[] {
   if (!k) return out;
   const eye = [0, 1, 2].map((i) => m[i] * x + m[4 + i] * y + m[8 + i] * z + m[12 + i]);
   const aside = (eye[0] * m[0] + eye[1] * m[1] + eye[2] * m[2]) / Math.hypot(...eye); // 0 facing the camera, ±1 in profile
-  const tilt = cameraElevationDeg(m), most = tilt > 0 ? 12 : 20; // knobs, degrees: seen from above, from below
+  const tilt = cameraElevationDeg(m), most = tilt > 0 ? 8 : 20; // knobs, degrees: seen from above, from below
   const a = ((most * Math.tanh(tilt / most) - tilt) * k * (1 - aside ** 2) * Math.PI) / 180;
   for (const i of [0, 1, 2]) {
     [out[4 + i], out[8 + i]] = [m[4 + i] * Math.cos(a) + m[8 + i] * Math.sin(a), m[8 + i] * Math.cos(a) - m[4 + i] * Math.sin(a)];

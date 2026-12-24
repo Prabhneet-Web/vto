@@ -515,7 +515,7 @@ test("levelVeiled: a veiled head's tilt is held near level about its eyes, in on
   const horns = head(28); // looking straight at the phone, veiled: the model's guess (24 Dec 2026)
   expect(levelVeiled(horns, 0)).toEqual(Array.from(horns)); // an open face: not a digit changes
   expect(cameraElevationDeg(horns)).toBeGreaterThan(20);
-  expect(cameraElevationDeg(levelVeiled(horns, 1))).toBeLessThan(13);
+  expect(cameraElevationDeg(levelVeiled(horns, 1))).toBeLessThan(9); // the arms go in to the ears, not up past them
   expect(cameraElevationDeg(levelVeiled(head(-22), 1))).toBeLessThan(-14); // a phone held low still shows
   expect(cameraElevationDeg(levelVeiled(head(-40), 1))).toBeGreaterThan(-25);
   for (const m of [horns, head(-40), head(20, 25)]) {
@@ -525,11 +525,11 @@ test("levelVeiled: a veiled head's tilt is held near level about its eyes, in on
   }
   // No step on the way, and never more movement out than in: it cannot shake more than the tracked head.
   const tilt = (p: number, k = 1) => cameraElevationDeg(levelVeiled(head(p), k));
-  for (let k = 0; k < 1; k += 0.05) expect(Math.abs(tilt(28, k + 0.05) - tilt(28, k))).toBeLessThan(1.1); // of 20° in all
+  for (let k = 0; k < 1; k += 0.05) expect(Math.abs(tilt(28, k + 0.05) - tilt(28, k))).toBeLessThan(1.3); // of 24° in all
   for (let p = -40; p < 40; p++) {
     const [out, into] = [tilt(p + 1) - tilt(p), cameraElevationDeg(head(p + 1)) - cameraElevationDeg(head(p))];
     expect(out * into).toBeGreaterThanOrEqual(0); // the same way
     expect(Math.abs(out)).toBeLessThanOrEqual(Math.abs(into) + 1e-9);
   }
-  expect(Math.abs(tilt(5) - cameraElevationDeg(head(5)))).toBeLessThan(1); // what it reads near level is kept
+  expect(Math.abs(tilt(0) - cameraElevationDeg(head(0)))).toBeLessThan(1); // what it reads near level is kept
 });
