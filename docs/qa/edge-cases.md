@@ -37,7 +37,7 @@ Do these first, on your own iPhone: **G1, G2, A1, A2, A4, A5, C1, C3, L1, L2, W1
 | G8 | Cover half your face with a hand, then uncover it | They return to the same place (not tried yet) | Live |
 | G9 | Hand the phone to someone else | The size is measured again for the new face | Live |
 | G10 | Have a second person lean into the picture | The glasses stay on one face and don't jump (not tried yet) | Live |
-| G11 | Move from arm's length to very close | The size follows the face, with a hint if you are too close | Live |
+| G11 | Move from arm's length to very close, until the glasses go; then move half out of the picture, each side, and wait 5 seconds each time | The size follows the face, with a hint if you are too close. Once the face is lost: "Move your face into the frame", then "Keep your face in the middle, about 40 cm away". Do as it says and the glasses are back | Next |
 
 ## A. Arms of the glasses
 
@@ -62,7 +62,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | A15 | Dark hair in front of a dark wall; a bald head in front of a pale wall | The wall is not taken for hair | Live |
 | A16 | A thick beard or long sideburns, turned 60° | The near arm reaches the ear in one piece | Live |
 | A17 | Choose a strong prescription, for example −6, and turn | No stray piece of an arm inside the lens | Live |
-| A18 | Wear headphones, earbuds or a face mask | The arms stay whole and steady (not tried yet) | Live |
+| A18 | Wear headphones, earbuds, a face veil or a medical mask, phone about 40 cm away | With a veil or mask: within about 3 seconds the glasses have their size, the arms lie level to the ears, and no message or "Wide for your face" stays. Take the mask off: the note about the fit comes back. (Headphones and earbuds: not tried yet) | Next |
 | A19 | Record a 180° view and swipe through it | The arms end where they did live | Live |
 | A20 | First visit on slow internet, wearing a turban or cap, phone or laptop above you | The arms go in at its edge once loading ends; until then they may run over it | Live |
 | A21 | Phone held low, sway your head a few degrees from side to side | The far arm grows and shrinks smoothly, with no blinking | Live |
@@ -249,6 +249,19 @@ These are known, so they don't need a report unless they look worse than describ
   has lowered its quality, hair is not read at all.
 - Loose hair seen from the side that doesn't hang past the ear: the arm is drawn over the hair, down to the ear.
 - Facing front and looking down, short curls can be taken for full hair, so those arms end early.
+
+**A face veil or a mask**
+- The try-on sees only the eyes, so the size is less exact: usually within 5%, now and then 10% off. It doesn't say whether
+  a frame is wide or narrow.
+- The face is found only up close: about 40 to 60 cm away, some veils not at all. When no face has been found for a few
+  seconds it says "Keep your face in the middle, about 40 cm away" (the same words when it is too near or half out).
+- Looking well down or up, the glasses tilt less than the head does: with the phone held far below, up to about 15° less. It
+  asks you to hold the phone level then.
+- Cloth of nearly the skin's own colour isn't noticed: the arms can stand up, and "Look straight at the camera", "Take off
+  your glasses" or "Wide for your face" can stay, as before.
+- A mask put on while the camera runs is noticed after about 3 to 4 seconds; until then the glasses can be up to a fifth too
+  small. Taken off, they can be too large for about 2 seconds.
+- Your own glasses worn over a veil are not mentioned.
 
 **Lenses**
 - A large reflection right beside the iris can pull the lens off centre. On a narrow eye with two reflections it can move
