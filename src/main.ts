@@ -643,7 +643,7 @@ function showTab(kind: Kind) {
     $('lashes').hidden = kind !== 'lash';
     $('kinds').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === kind)));
     // (a shade without its collection's name, which is marked above it: "Amber & Golden Amber Gold" left no room for its strength)
-    const shade = contact && (grouped && contact.name.startsWith(group!) && contact.name.slice(group!.length).replace(/^[ ·]+/, '') || contact.name);
+    const shade = contact && (grouped && contact.name.startsWith(`${group} `) && contact.name.slice(group!.length).replace(/^[ ·]+/, '') || contact.name);
     $('name').textContent = { lash: lash?.name ?? t('No lashes'), contact: shade ?? t('No lenses'), frame: frame?.name ?? t('No glasses') }[kind];
     $('intensity').hidden = !contact || kind !== 'contact';
     $('rx').hidden = !frame || kind !== 'frame';
