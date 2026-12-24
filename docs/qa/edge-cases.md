@@ -9,6 +9,7 @@ Started 22 Dec 2026. New cases are added here as the work turns them up.
 | Mark | Meaning |
 |---|---|
 | Live | Live now |
+| Next | In the next release, not live yet |
 
 "Not tried yet" means there is no record of anyone testing that case, so look at it closely.
 
@@ -146,6 +147,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | W18 | The four rimless pairs (G15, G07, G25, G38) beside their shop photos: face front, turn 25 to 40° both ways, chin down, in dim light, on dark and light skin; then change to a rimmed frame and back | The lenses are round where the photo's are (G38, G15's corners), with no straight pieces; the lens edge is a fine pale line that never flickers or breaks up, with no line of shadow on the cheeks; bridge and mounts sit on the lens and move with it; G15's name reads the right way round; G25's stones show | Live |
 | W19 | The four with a one-piece front (G11, G16, G28, G43) beside their shop photos: face front, turn 25 to 40° both ways, chin down and up, in dim light, on dark and light skin; G43 on a child and on an adult; then change to a usual frame and back | Turned, the far side of G16, G28 and G43 goes back round the face and never stands off like a flat plate; nothing cuts into the brow, nose or cheeks; the arms start at the ends of the curve. G43's colours, G28's stripes, monogram and name are as in the photos, stay on the lens as the head turns, and read the right way round, in the saved picture too; no line down the middle of a lens. G43 says it is a kids' size on an adult; G16 shows no size note | Live |
 | W20 | Wear the white pair (G36) in bright light, then in a dim room, on dark and light skin | White, or white in shade; on a dark face in a warm room it can come out light grey (seen 23 Dec 2026) | Live |
+| W21 | Wear thin metal pairs (G05, G24, G12) live and on a photo, face front and turned, and zoom in beside the nose, under the bridge and on the cheek; then a thick black pair (G02) | One soft shade under the frame, with no broken lines, dots or saw teeth, that keeps still when you do; the thick pair as before | Next |
 
 ## F. Fit and size
 
