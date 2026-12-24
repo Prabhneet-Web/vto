@@ -494,6 +494,9 @@ test('veilHides: a face veil or a mask, of any colour, on any skin; not a beard,
   expect(veilHides(wears([99, 58, 81], [0, 0, 0], [1, 2, 4, 5, 45, 48, 278, 203, 205, 206, 425, 426, 18, 164, 200, 212, 432]))).toBeLessThan(0.8);
   // Black cloth over the nose's root too: that place is no skin, the others still are.
   expect(veilHides(wears([224, 180, 160], [24, 24, 28], [6, 168, 193, 417, 122, 351, 245, 465, ...low]))).toBe(1);
+  // Sunglasses, or a brim's shade over the eyes: skin's red below, far brighter than by the eyes (24 Dec 2026: the glasses
+  // changed size on a bare face, and "Take off your glasses" didn't come).
+  expect(veilHides(wears([50, 35, 30], [210, 150, 125], low))).toBeUndefined();
   // Can't be told: own glasses against a bright window, their rims and reflections over all but one of the places by the eyes
   // (real ones, 24 Dec 2026); a grey picture, a chin out of the picture.
   expect(veilHides(wears([42, 44, 46], [48, 40, 38], [23, 253, 22, 252, 24, 254, 110, 339, 230, 450, 229, 449]))).toBeUndefined();

@@ -287,6 +287,12 @@ select:focus-visible {
   font-weight: 500;
   text-align: center;
 }
+/* Coloured lenses on a short phone (a small Android with its browser's bars): the zoom reaches up beside the message. */
+@media (orientation: portrait) and (max-height: 560px) {
+  body:not([data-scan]):has(#groups:not([hidden])) #prompt {
+    max-width: calc(100% - 168px);
+  }
+}
 /* Waiting (the text ends in "…"): a bar runs under it. */
 #prompt[data-busy]::after {
   content: '';

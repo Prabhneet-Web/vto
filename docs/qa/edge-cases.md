@@ -159,6 +159,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | F3 | Try the same frame near and far from the camera | The same fit message | Live |
 | F4 | Start with your own glasses on | A message asks you to take them off | Live |
 | F5 | Hold one frame you own next to the screen while wearing it in the try-on | The same width against the face | Live |
+| F6 | Start with your own dark sunglasses on, or with a cap whose brim shades your eyes in the sun | With sunglasses the message asks you to take them off; with a cap no message stays. The glasses find their size once and keep it | Next |
 
 ## S. Starting, and when things go wrong
 
@@ -257,8 +258,8 @@ These are known, so they don't need a report unless they look worse than describ
   seconds it says "Keep your face in the middle, about 40 cm away" (the same words when it is too near or half out).
 - Looking well down or up, the glasses tilt less than the head does: with the phone held far below, up to about 15° less. It
   asks you to hold the phone level then.
-- Cloth of nearly the skin's own colour isn't noticed: the arms can stand up, and "Look straight at the camera", "Take off
-  your glasses" or "Wide for your face" can stay, as before.
+- Cloth of nearly the skin's own colour, or a cream, beige or pink mask on dark skin, isn't noticed: the arms can stand
+  up, and "Look straight at the camera", "Take off your glasses" or "Wide for your face" can stay, as before.
 - A mask put on while the camera runs is noticed after about 3 to 4 seconds; until then the glasses can be up to a fifth too
   small. Taken off, they can be too large for about 2 seconds.
 - Your own glasses worn over a veil are not mentioned.

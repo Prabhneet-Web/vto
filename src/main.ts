@@ -751,10 +751,12 @@ async function startCamera() {
   const asks = portrait ? [[short, long], [long, short]] : [[long, short], [short, long]];
   for (const [width, height] of asks) {
     stopCamera(); // asking again (or back from a photo) re-opens the camera: release the old stream first, or it stays on
-    video.srcObject = await navigator.mediaDevices.getUserMedia({
+    const stream = await navigator.mediaDevices.getUserMedia({
       audio: false,
       video: { facingMode: 'user', width: { ideal: width }, height: { ideal: height }, resizeMode: 'none' } as MediaTrackConstraints,
     });
+    stopCamera(); // another start's, opened meanwhile (closed by the app and started again): nothing else could stop it
+    video.srcObject = stream;
     if (closed || !starting) return stopCamera(); // while it was asked for (startLive), or that failed: not behind its message
     // stopped meanwhile (the page was hidden: visibilitychange): no error, startLive takes it from there
     await video.play().catch((e) => { if (video.srcObject) throw e; });
@@ -1226,7 +1228,7 @@ function guide(now: number) {
   // Frames only (coloured lenses look right from any angle, and best up close): from far below, any glasses ride up
   // above the eyes; closer than ~25 cm, the camera's perspective swells the nose and shrinks the face's edges, so
   // frames look oversized. (Under a veil: held near level, 18° from below is 30° as read, and past that it is true.)
-  else if (frame && lastM && (cameraElevationDeg(lastM) > 25 || cameraElevationDeg(lastM) < (veilShare === 1 ? -18 : -25))) say('Hold your phone level with your eyes');
+  else if (frame && lastM && (cameraElevationDeg(lastM) > 25 || cameraElevationDeg(lastM) < -25 + 7 * veilShare)) say('Hold your phone level with your eyes');
   else if (frame && lastM && eyeDistanceCm(lastM, scale) < 25) say('Hold your phone a little further away');
   else if (!pd) say('Look straight at the camera');
   else say(level >= 4 ? 'Your phone is struggling. A photo works better.' : '');

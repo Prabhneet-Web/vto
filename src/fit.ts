@@ -461,7 +461,8 @@ const LOWER = [[4, 1, 2, 45, 275, 48, 278, 5], [205, 425, 206, 426, 203, 423], [
  * eyes. All three: a beard, a scarf at the chin, a hand or a cup before the mouth leave one of them alone. And under 0.8
  * unless nine tenths of the whole is hidden: cloth hides every point, where a dark face half in shadow, in purple light,
  * had one or two of each place pass (24 Dec 2026). Nothing when it can't be told: one is out of the picture, or fewer than
- * two of the places by the eyes look like skin (a grey picture, a face against a bright window, own glasses' reflections).
+ * two of the places by the eyes look like skin (a grey picture, a face against a bright window, own glasses' reflections),
+ * or they are far darker than bare skin below (sunglasses).
  * The face model doesn't say: it guesses the points under cloth and is as sure of them as ever.
  */
 export function veilHides(at: (i: number) => readonly number[] | undefined): number | undefined {
@@ -471,6 +472,9 @@ export function veilHides(at: (i: number) => readonly number[] | undefined): num
   // Each place by itself: cloth or a rim over the nose's root spoils that one, not all three.
   const skin = byEyes.filter((s) => median(s.map((c) => hue(c)[1])) > 0.05).map(skinTest);
   if (skin.length < 2) return;
+  // A lower face of skin's red, brighter than skinTest lets skin be: dark lenses over the eyes, or a brim's shade.
+  const [eyes, face] = [byEyes.flat(), low.flat()].map((s) => median(s.map((c) => c[0])));
+  if (face > 2.2 * eyes && median(low.flat().map((c) => hue(c)[1])) > 0.05) return;
   const hid = low.map((s) => s.filter((c) => !skin.some((is) => is(c))).length / s.length);
   return Math.max(0, Math.min(...hid, hid[0] + hid[1] + hid[2] - 1.9));
 }
