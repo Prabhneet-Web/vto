@@ -32,7 +32,7 @@ const LOST_MS = 300; // hide the glasses after this long without a face
 // stays until the new one is in). A phone handed round a shop kept the first shopper's ears: the next one's arms
 // crossed the middle of the new shopper's ear, aimed where the first one's ear had been.
 const NEW_PERSON_MS = 2000;
-const CLOSER_MS = 4000; // no face for this long: the hint says to come closer
+const WHERE_MS = 4000; // no face for this long: the hint says where to hold it
 const VEIL_MS = 1500; // a veiled head's glasses are brought level in this time, not in a jump
 const BUDGET_MS = 1000 / 24; // per-frame work (tracking + drawing) that still sustains 24 fps
 // The hair and person masks, every this many frames. Every 12th, on the CPU in their own worker, they cost the owner's
@@ -1177,9 +1177,10 @@ function endScan() {
 function guide(now: number) {
   if (scan) return guideScan(now);
   if (loadError) say(loadError);
-  // Nobody there, or a face too small for the finder: a veiled one is often missed from arm's length on.
+  // Nobody there, or a face the finder misses: too far (a veiled one often from arm's length on), too near, half out of the
+  // picture. Nothing tells which, so the words are right for each: "come closer" sent the last two the wrong way.
   else if (now - lastSeen > LOST_MS)
-    say(now - Math.max(lastSeen, liveSince) < CLOSER_MS ? 'Move your face into the frame' : view.luma < 0.12 ? 'Find more light, facing a window or lamp' : 'Come a little closer, facing the camera');
+    say(now - Math.max(lastSeen, liveSince) < WHERE_MS ? 'Move your face into the frame' : view.luma < 0.12 ? 'Find more light, facing a window or lamp' : 'Keep your face in the middle, about 40 cm away');
   else if (view.luma < 0.12) say('Find more light, facing a window or lamp');
   else if (view.glassesWorn) say('Take off your glasses for the best fit');
   // Frames only (coloured lenses look right from any angle, and best up close): from far below, any glasses ride up

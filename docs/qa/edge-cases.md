@@ -37,7 +37,7 @@ Do these first, on your own iPhone: **G1, G2, A1, A2, A4, A5, C1, C3, L1, L2, W1
 | G8 | Cover half your face with a hand, then uncover it | They return to the same place (not tried yet) | Live |
 | G9 | Hand the phone to someone else | The size is measured again for the new face | Live |
 | G10 | Have a second person lean into the picture | The glasses stay on one face and don't jump (not tried yet) | Live |
-| G11 | Move from arm's length to very close | The size follows the face, with a hint if you are too close | Live |
+| G11 | Move from arm's length to very close, until the glasses go; then move half out of the picture, each side, and wait 5 seconds each time | The size follows the face, with a hint if you are too close. Once the face is lost: "Move your face into the frame", then "Keep your face in the middle, about 40 cm away". Do as it says and the glasses are back | Next |
 
 ## A. Arms of the glasses
 
@@ -247,7 +247,7 @@ These are known, so they don't need a report unless they look worse than describ
 - The try-on sees only the eyes, so the size is less exact: usually within 5%, now and then 10% off. It doesn't say whether
   a frame is wide or narrow.
 - The face is found only up close: about 40 to 60 cm away, some veils not at all. When no face has been found for a few
-  seconds it says "Come a little closer, facing the camera".
+  seconds it says "Keep your face in the middle, about 40 cm away" (the same words when it is too near or half out).
 - Looking well down or up, the glasses tilt less than the head does.
 - Cloth of nearly the skin's own colour isn't noticed: the arms can stand up, and "Look straight at the camera", "Take off
   your glasses" or "Wide for your face" can stay, as before.
