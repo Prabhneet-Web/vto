@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createContacts } from './contacts';
 import { createLashes } from './lashes';
 import { fitLight, SKIN } from './light';
-import { type Arm, armSeen, cameraElevationDeg, coverEither, coverFresh, coverLook, coverStart, CHEEK, cheekSkin, EAR_OUTLINE, earInPicture, earMoves, glassesEdges, glassesOnFace, HAIR, hairAtTemple, hairSeen, hairShown, hairSlot, noHairSide, sideOn, skinHue, skinTest, tanHalfFov, ycc } from './fit';
+import { type Arm, armSeen, cameraElevationDeg, coverEither, coverFresh, coverLook, coverStart, CHEEK, cheekSkin, EAR_OUTLINE, earInPicture, earMoves, glassesEdges, glassesOnFace, HAIR, hairAtTemple, hairSeen, hairShown, hairSlot, noHairSide, sideOn, skinHue, skinTest, tanHalfFov, veilHides, ycc } from './fit';
 
 const OCCLUDER = '/models/face-occluder-v1.glb';
 
@@ -830,6 +830,9 @@ float templeFade() {
   let skinNormals: THREE.Vector3[] | undefined; // face-mesh normals at the SKIN points, canonical space, outwards
   let glassesSeen = 0; // consecutive light checks (twice a second) that saw real glasses on the face
   let glassesScore = { right: 0, left: 0, bridge: 0 }; // the last check's frame-edge contrasts (stats)
+  // A face veil or a mask (fit.ts veilHides): looks for it less looks against, 0–6. It seems so (1) from the first, and is
+  // sure (2) at 6, 3 s: a sleeve before the face for a moment is none. Then only bare looks count against, down to 0.
+  let veilSeen = 0, veil: 0 | 1 | 2 = 0;
   const toCamera = new THREE.Matrix3();
   const matchLight = (now: number, ease: number) => {
     if (now - lightCheckedAt < 500) return;
@@ -884,11 +887,18 @@ float templeFade() {
     const m = head.matrix.elements, mz = Math.hypot(m[8], m[9], m[10]);
     const frontal = m[10] > 0 && Math.abs(m[8]) / mz < 0.34 && Math.abs(m[9]) / mz < 0.57;
     if (frontal) {
+      const hides = veilHides((i) => {
+        const x = Math.round(e[i].x * (pw - 1)), y = Math.round(e[i].y * (ph - 1)), j = (y * pw + x) * 4;
+        return x < 0 || y < 0 || x >= pw || y >= ph ? undefined : ycc(img[j], img[j + 1], img[j + 2]);
+      }) ?? 0.5;
+      if (source === still) veilSeen = hides >= 0.8 ? 6 : 0; // one look decides, as below
+      else veilSeen = Math.min(6, Math.max(0, veilSeen + (hides >= 0.8 ? 1 : veil === 2 && hides >= 0.35 ? 0 : -1)));
+      veil = veilSeen === 6 || (veil === 2 && veilSeen) ? 2 : veilSeen ? 1 : 0;
       glassesScore = glassesEdges(lumaAt, e, w, h);
-      const worn = glassesOnFace(glassesScore);
+      const worn = glassesOnFace(glassesScore) && !veil; // (its edge over the nose reads as a rim)
       if (source === still) glassesSeen = worn ? 4 : 0; // a photo has no frame-to-frame noise: one look decides
       else glassesSeen = worn ? Math.min(glassesSeen + 1, 4) : Math.max(glassesSeen - 1, 0);
-    } else if (source === still) glassesSeen = 0; // a photo turned too far to tell
+    } else if (source === still) glassesSeen = veilSeen = veil = 0; // a photo turned too far to tell
     if (!skinNormals) {
       const geo = faceMesh.geometry;
       geo.computeVertexNormals();
@@ -1454,7 +1464,7 @@ float templeFade() {
     forgetCoverings() {
       for (const c of covers) Object.assign(c, coverFresh(false));
       for (const c of covering) Object.assign(c, coverFresh(true));
-      glassesSeen = 0;
+      glassesSeen = veilSeen = veil = 0;
       for (const e of [...ears, ...earGoal]) Object.assign(e, { y: EAR_Y, z: EAR_Z });
       for (const seen of earSeen) seen.length = 0;
       earLocked.fill(false);
@@ -1554,6 +1564,10 @@ float templeFade() {
     /** The shopper is wearing their own glasses (seen on two light checks in a row). */
     get glassesWorn() {
       return glassesSeen >= 3; // three checks in a row (1.5 s) live
+    },
+    /** Nose, cheeks and mouth are under a veil or a mask: 0 no, 1 it seems so, 2 for sure. */
+    get veil() {
+      return veil;
     },
     get glassesScore() {
       return glassesScore;

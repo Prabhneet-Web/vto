@@ -1,7 +1,7 @@
 import type { FaceLandmarker, ImageSegmenter, ImageSegmenterResult } from '@mediapipe/tasks-vision';
 import { createBridge, type Message } from './bridge';
 import { type Contact, type Frame, type Lash, loadCatalog } from './catalog';
-import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceShape, nearPdMm, faceWidthMm, hairDown, steadyHead, type FitBand, fitBand, fitScale, median, type P, pdMm, project, TAN_HALF_FOV, tanHalfFov } from './fit';
+import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceShape, nearPdMm, faceWidthMm, hairDown, levelVeiled, steadyHead, veiledSize, type FitBand, fitBand, fitScale, median, type P, pdMm, project, TAN_HALF_FOV, tanHalfFov } from './fit';
 import { eyeMotion } from './flow';
 import { createScene, type Tint } from './scene';
 import type { Ask, Delegate, Masks, Result, Running } from './track.worker';
@@ -32,6 +32,8 @@ const LOST_MS = 300; // hide the glasses after this long without a face
 // stays until the new one is in). A phone handed round a shop kept the first shopper's ears: the next one's arms
 // crossed the middle of the new shopper's ear, aimed where the first one's ear had been.
 const NEW_PERSON_MS = 2000;
+const CLOSER_MS = 4000; // no face for this long: the hint says to come closer
+const VEIL_MS = 1500; // a veiled head's glasses are brought level in this time, not in a jump
 const BUDGET_MS = 1000 / 24; // per-frame work (tracking + drawing) that still sustains 24 fps
 // The hair and person masks, every this many frames. Every 12th, on the CPU in their own worker, they cost the owner's
 // iPhone 11.2 ms of every picture (~300 ms a second; on the GPU beside tracking, the day before, 2.1) and an M1 131 ms
@@ -60,9 +62,10 @@ const slider = $<HTMLInputElement>('turn-slider');
 // further, they're asked to hold it level) (the head's forward axis: 3rd matrix column). Turning narrows the face in
 // the picture, tilting doesn't: the synthetic head's size read 1–4% off at 9° turned, ≤1% seen 27° from below, ≤3%
 // from 21° above. Within 10° in all, a shopper holding the phone above eye level lost 13 of 32 straight-on frames.
-const facingCamera = (m: Matrix) => {
+// Under a veil the turn is a guess too, up to 9° off, and there is no face's width to narrow: up to ~20° there.
+const facingCamera = (m: Matrix, veiled = false) => {
   const c = Math.hypot(m[8], m[9], m[10]);
-  return m[10] > 0 && Math.abs(m[8]) / c < 0.17 && Math.abs(m[9]) / c < 0.42;
+  return m[10] > 0 && Math.abs(m[8]) / c < (veiled ? 0.34 : 0.17) && Math.abs(m[9]) / c < 0.42;
 };
 const yawOf = (m: Matrix) => Math.atan2(m[8], m[10]);
 const toPx = (pts: readonly Point[], w: number, h: number) => pts.map((p) => ({ x: p.x * w, y: p.y * h }));
@@ -91,6 +94,8 @@ const samples = { scale: [] as number[], pd: [] as number[], face: [] as number[
 let shapeSum: Float32Array | undefined; // this person's face (fit.ts faceShape), summed over the measuring frames
 let shapeCount = 0;
 let glassesWorn = false; // as last seen by measure()
+let veil = 0; // likewise: a face veil or a mask on (scene.ts veil)
+let veilShare = 0; // 0–1, gliding: how far the head's tilt is held level for it (fit.ts levelVeiled)
 const drops: Record<number, number> = {}; // quality drops per level
 let goodSince = 0;
 let slowWindows = 0;
@@ -688,7 +693,8 @@ function setPd(mm: number) {
 function showFit() {
   // Only from a printed size: an assumed one can be a few mm off per lens, and the badge would say so with confidence.
   // And only beside the glasses' name: on the Lashes tab, glasses still worn, the lashes read "Wide for your face".
-  const known = tab === 'frame' && frame && !frame.size.assumed && measured?.frontal;
+  // Not with the face's edges under a veil, where the points are guesses, up to 18% too narrow ("Wide for your face").
+  const known = tab === 'frame' && frame && !frame.size.assumed && measured?.frontal && !view.veil;
   $('fit').hidden = !(faceMm && known);
   if (faceMm && frame && known) {
     const band = fitBand(frame.size, faceMm);
@@ -1019,7 +1025,9 @@ function draw(taken: number, now: number, points: Point3[] | undefined, m: numbe
     if (move) win.moved++;
     if (points && m) {
       if (mode === 'live' && now - lastSeen > NEW_PERSON_MS) (forgetSize(), view.forgetCoverings());
-      lastM = params.has('raw') ? m : steady(raw!, px!, w, h, taken, move); // turn, distance and eye pin steadied (fit.ts), on the picture's time
+      veilShare = Math.min(1, Math.max(0, veilShare + ((view.veil === 2 ? 1 : -1) * (now - lastSeen)) / VEIL_MS));
+      // turn, distance and eye pin steadied (fit.ts), on the picture's time
+      lastM = levelVeiled(params.has('raw') ? m : steady(raw!, px!, w, h, taken, move), veilShare);
       lastSeen = now;
       win.found++;
       win.bridge.push(project(lastM, BRIDGE, w, h)); // steadiness of the glasses, in video pixels
@@ -1088,7 +1096,9 @@ function measure(points: Point3[], m: number[]) {
   const worn = view.glassesWorn;
   if (glassesWorn && !worn) forgetSize();
   glassesWorn = worn;
-  if (samples.scale.length >= MEASURE_FRAMES || !facingCamera(m)) return;
+  if (veil === 2 && !view.veil) forgetSize(); // a mask taken off, likewise
+  if (veil !== (veil = view.veil)) showFit();
+  if (samples.scale.length >= MEASURE_FRAMES || !facingCamera(m, veil === 2)) return;
   const { width: w, height: h } = camFrame; // the picture tracked
   const px = toPx(points, w, h);
   const s = fitScale(px, m, w, h);
@@ -1096,7 +1106,7 @@ function measure(points: Point3[], m: number[]) {
   samples.pd.push(pdMm(px));
   samples.face.push(faceWidthMm(px, m, w, h, s));
   const canon = view.canonicalFace();
-  if (canon) {
+  if (canon && !veil) { // (under a veil the nose is a guess, and the head's tilt no longer the points' own)
     const shape = faceShape(points, m, w, h, canon);
     shapeSum ??= new Float32Array(shape.length);
     shape.forEach((v, i) => (shapeSum![i] += v));
@@ -1106,8 +1116,10 @@ function measure(points: Point3[], m: number[]) {
   // and was never sized (the frames drawn at an average head's size, no fit shown).
   if (samples.scale.length % 10 === 0) {
     measured = { scale: median(samples.scale), pd: median(samples.pd), face: median(samples.face), m, frontal: true };
+    if (veil) measured = veiledSize(measured);
     applySize();
     if (shapeSum) view.setFaceShape(shapeSum.map((v) => v / shapeCount));
+    else if (canon) view.setFaceShape(canon); // veiled: an average one, not the last person's
   }
 }
 
@@ -1164,7 +1176,9 @@ function endScan() {
 function guide(now: number) {
   if (scan) return guideScan(now);
   if (loadError) say(loadError);
-  else if (now - lastSeen > LOST_MS) say('Move your face into the frame');
+  // Nobody there, or a face too small for the finder: a veiled one is often missed from arm's length on.
+  else if (now - lastSeen > LOST_MS)
+    say(now - Math.max(lastSeen, liveSince) < CLOSER_MS ? 'Move your face into the frame' : view.luma < 0.12 ? 'Find more light, facing a window or lamp' : 'Come a little closer, facing the camera');
   else if (view.luma < 0.12) say('Find more light, facing a window or lamp');
   else if (view.glassesWorn) say('Take off your glasses for the best fit');
   // Frames only (coloured lenses look right from any angle, and best up close): from far below, any glasses ride up
@@ -1376,7 +1390,13 @@ async function usePhoto(file: File) {
     view.setEyes(points);
     if (cut) applyMasks(cut, points, m);
     else if (masks && hair) segmentHair(image, image.width, image.height, points, m);
-    view.render();
+    view.render(); // (reads the picture: glasses worn, a veil)
+    if (view.veil) {
+      measured = { ...veiledSize(measured), m: levelVeiled(m, 1) };
+      applySize();
+      view.setHead(measured.m, scale);
+      view.render();
+    }
     image.close();
     say(view.glassesWorn ? 'For the best fit, use a photo without glasses' : loadError); // (a frame still loading says so)
     ghost();

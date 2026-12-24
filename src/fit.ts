@@ -86,6 +86,28 @@ export function cameraElevationDeg(m: ArrayLike<number>) {
   return (Math.asin(-(eye[0] * up[0] + eye[1] * up[1] + eye[2] * up[2]) / d) * 180) / Math.PI; // towards the camera, upwards
 }
 
+/**
+ * A veiled head's tilt, held near level: turned back about the eyes, up or down only, as far as `k` (0–1) says. With nose,
+ * mouth and chin under cloth the model guesses the tilt, 28° down for a face looking straight at the phone, and the arms
+ * stood up from the lenses like horns. What it reads near level is kept, and more is let through seen from below (a phone
+ * held low, as shoppers do: on faces with veils drawn on, 22° read is 15° in truth); less always than what comes in, so it
+ * cannot tremble more. A head turned aside shows its tilt in its outline: let be.
+ * ponytail: a limit, not a second reading. A tilt from the eyes and brows alone would need their depth, which is a guess too.
+ */
+export function levelVeiled(m: ArrayLike<number>, k: number): number[] {
+  const [x, y, z] = CANON_EYE_MID, out = Array.from(m);
+  if (!k) return out;
+  const eye = [0, 1, 2].map((i) => m[i] * x + m[4 + i] * y + m[8 + i] * z + m[12 + i]);
+  const aside = (eye[0] * m[0] + eye[1] * m[1] + eye[2] * m[2]) / Math.hypot(...eye); // 0 facing the camera, ±1 in profile
+  const tilt = cameraElevationDeg(m), most = tilt > 0 ? 12 : 20; // knobs, degrees: seen from above, from below
+  const a = ((most * Math.tanh(tilt / most) - tilt) * k * (1 - aside ** 2) * Math.PI) / 180;
+  for (const i of [0, 1, 2]) {
+    [out[4 + i], out[8 + i]] = [m[4 + i] * Math.cos(a) + m[8 + i] * Math.sin(a), m[8 + i] * Math.cos(a) - m[4 + i] * Math.sin(a)];
+    out[12 + i] = eye[i] - out[i] * x - out[4 + i] * y - out[8 + i] * z; // the eyes stay where they are
+  }
+  return out;
+}
+
 /** Camera to between the eyes, cm. The head matrix places a canonical-size face; a face `scale` times smaller
  * (fitScale) that looks as big is that much closer. */
 export function eyeDistanceCm(m: ArrayLike<number>, scale: number) {
@@ -99,6 +121,16 @@ export const nearPdMm = (farPdMm: number, eyesCm: number) => farPdMm * (1 - 1 / 
 
 /** Pupillary distance at near (the shopper is looking at the screen), in mm. Appearance only, never for orders. */
 export const pdMm = (p: P[]) => (dist(p[468], p[473]) * IRIS_MM) / irisPx(p);
+
+/**
+ * A size read by the iris under a veil or a mask, where the model draws it too big, by 4% as a rule and by up to 15% (52 mm
+ * between eyes 60 mm apart: the glasses came out as much too wide). So the PD is taken halfway to an average adult's as
+ * read here, and the rest with it: on 98 faces with veils drawn on, the size was off by 2.6%, not 4.4% (median).
+ */
+export function veiledSize<S extends { scale: number; pd: number; face: number }>(s: S): S {
+  const k = Math.sqrt(60 / s.pd);
+  return { ...s, scale: s.scale / k, pd: s.pd * k, face: s.face * k };
+}
 
 const CANON_EDGES = [
   [-7.664182, 0.673132, -2.435867], // face contour points 234/454 on the canonical face, cm
@@ -416,6 +448,26 @@ export function skinTest(samples: readonly (readonly number[])[]) {
     const [b, r] = hue(p);
     return p[0] > 0.4 * y0 && p[0] < 2.2 * y0 && Math.abs(b - hb) < tb && Math.abs(r - hr) < tr && (grey < 0.0016 || b * hb + r * hr > grey / 2);
   };
+}
+
+// Points of the face model: skin a face veil or a mask leaves in the open (the nose's root, the upper lids, under the
+// eyes), and what it covers (nose, cheeks, mouth and chin).
+const BY_EYES = [[6, 168, 193, 417, 122, 351, 245, 465], [222, 442, 223, 443, 27, 257, 28, 258, 56, 286, 221, 441], [23, 253, 22, 252, 24, 254, 110, 339, 230, 450, 229, 449]] as const;
+const LOWER = [[4, 1, 2, 45, 275, 48, 278, 5], [205, 425, 206, 426, 203, 423], [164, 18, 200, 199, 212, 432]] as const;
+/**
+ * How much of the lower face a veil or a mask hides, 0–1, from the picture's own colours at the face's points (`at`: Y, Cb,
+ * Cr; nothing outside the picture): the least share, of the nose, the cheeks and the mouth, that is not the skin by the
+ * eyes. All three: a beard, a scarf at the chin, a hand or a cup before the mouth leave one of them alone. Nothing when it
+ * can't be told: one is out of the picture, or no skin by the eyes looks like skin (a grey picture, dark glasses).
+ * The face model doesn't say: it guesses the points under cloth and is as sure of them as ever.
+ */
+export function veilHides(at: (i: number) => readonly number[] | undefined): number | undefined {
+  const px = (ids: readonly number[]) => ids.map(at).filter((c) => c !== undefined);
+  const byEyes = BY_EYES.map(px), low = LOWER.map(px);
+  if ([...byEyes, ...low].some((s) => s.length < 3)) return;
+  // Each place by itself: cloth or a rim over the nose's root spoils that one, not all three.
+  const skin = byEyes.filter((s) => median(s.map((c) => hue(c)[1])) > 0.05).map(skinTest);
+  if (skin.length) return Math.min(...low.map((s) => s.filter((c) => !skin.some((is) => is(c))).length / s.length));
 }
 
 /** Cloth of skin's own hue (saffron, orange, rust: 1.6–2.8 times the cheek's colour, an ear in view mostly under that): far

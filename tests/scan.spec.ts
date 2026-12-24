@@ -83,5 +83,5 @@ test('nobody in the camera: the guided measuring ends on its own, and the contro
   await page.getByRole('button', { name: 'Start camera' }).click();
   await expect(page.locator('#prompt')).toHaveText('Place your face in the oval', { timeout: 60_000 });
   await expect(page.locator('#frames')).toBeVisible({ timeout: 20_000 });
-  await expect(page.locator('#prompt')).toHaveText('Move your face into the frame');
+  await expect(page.locator('#prompt')).toHaveText('Come a little closer, facing the camera'); // nobody, or a face too far to find
 });
