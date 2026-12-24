@@ -57,8 +57,10 @@ svg {
   height: 100%;
   object-fit: cover;
   touch-action: pan-y;
+  /* Enlarged about the point at --zoom-x, --zoom-y (main.ts setZoom). Not by transform-origin: mirrored, the picture would
+     be turned about it too, off its place. */
+  translate: calc((50% - var(--zoom-x, 50%)) * (var(--zoom, 1) - 1)) calc((50% - var(--zoom-y, 50%)) * (var(--zoom, 1) - 1));
   transform: scale(var(--zoom, 1));
-  transform-origin: 50% 38%; /* about the eyes (a photo's: main.ts framePhoto) */
 }
 #canvas.whole {
   object-fit: contain;

@@ -577,13 +577,17 @@ function ghost() {
   const on = Boolean(eyes && frame && late.worn && loadError === LOADING && (mode === 'live' || mode === 'photo'));
   $('ghost').toggleAttribute('hidden', !on);
   if (!on) return;
-  const r = canvas.getBoundingClientRect(), has = (c: string) => canvas.classList.contains(c);
-  const s = Math[has('whole') ? 'min' : 'max'](r.width / canvas.width, r.height / canvas.height); // object-fit
-  const [a, b] = eyes!
-    .map((p) => ({ x: r.left + r.width / 2 + (has('mirror') ? -1 : 1) * (p.x - 0.5) * canvas.width * s, y: r.top + r.height / 2 + (p.y - 0.5) * canvas.height * s }))
-    .sort((p, q) => p.x - q.x);
+  const [a, b] = eyesOnScreen(eyes!);
   $('ghost').style.width = `${1.55 * Math.hypot(b.x - a.x, b.y - a.y)}px`; // a frame against the eyes' outer corners
   $('ghost').style.transform = `translate(${(a.x + b.x) / 2}px, ${(a.y + b.y) / 2}px) translate(-50%, -45%) rotate(${Math.atan2(b.y - a.y, b.x - a.x)}rad)`;
+}
+/** The outer eye corners on the screen, left first, as the picture is shown: whole or cut to its box, mirrored, enlarged. */
+function eyesOnScreen(corners: Point[]) {
+  const r = canvas.getBoundingClientRect(), has = (c: string) => canvas.classList.contains(c);
+  const s = Math[has('whole') ? 'min' : 'max'](r.width / canvas.width, r.height / canvas.height); // object-fit
+  return corners
+    .map((p) => ({ x: r.left + r.width / 2 + (has('mirror') ? -1 : 1) * (p.x - 0.5) * canvas.width * s, y: r.top + r.height / 2 + (p.y - 0.5) * canvas.height * s }))
+    .sort((p, q) => p.x - q.x);
 }
 
 /** "No glasses" or "No lenses": off (one still downloading too), the lashes kept. */
@@ -761,7 +765,6 @@ function framePhoto() {
     height: `${h * s}px`,
     left: `${edge(w * s, W, W / 2 - x * s)}px`,
     top: `${edge(h * s, H, 0.38 * H - y * s)}px`,
-    transformOrigin: `${x * s}px ${y * s}px`, // (#zoom)
   });
 }
 
@@ -815,6 +818,7 @@ async function startLive() {
   view.setSource(camFrame);
   canvas.classList.add('mirror');
   canvas.classList.remove('whole');
+  if (photoFace) setZoom(1); // enlarged about a face in another picture
   photoFace = undefined; // a photo's framing (framePhoto) is off: kept, it showed the camera zoomed into the photo's box
   canvas.removeAttribute('style');
   fitView();
@@ -1283,6 +1287,7 @@ function showTurn() {
   view.setSource(f.image);
   view.setHead(f.m, scale);
   view.setEyes(f.points);
+  eyes = [f.points[33], f.points[263]]; // (for the zoom)
   view.render();
 }
 
@@ -1377,6 +1382,7 @@ async function usePhoto(file: File) {
     photoFace = { x: (px[33].x + px[263].x) / 2, y: (px[33].y + px[263].y) / 2, span, w: image.width, h: image.height };
     framePhoto();
     eyes = [points[33], points[263]];
+    setZoom(1); // whole, as framed: the face enlarged before it was elsewhere
     view.setSource(image);
     view.setHead(m, scale);
     view.setEyes(points);
@@ -1437,11 +1443,43 @@ $<HTMLInputElement>('photo-input').onchange = (e) => {
 };
 $('live').onclick = () => startLive();
 // Closer, to look at a detail. ponytail: the picture on screen only; "Save picture" keeps the whole view
-$('zoom-slider').oninput = (e) => setZoom(Number((e.target as HTMLInputElement).value));
+// The picture grows about the shopper's eyes, brought to the middle of what the tabs and the products leave of it (they
+// lay at a fixed point of the screen: at 2x three faces in five had slid out of view, Dec 2026). They are looked at once,
+// when a finger starts to go closer, and never followed: a picture that moves with the face swims. Let go, and moved again
+// when the head is elsewhere, it goes on from where it is (`about` starts from the one shown): closer, towards the eyes
+// as they are now; back, the way it came. So it never jumps, and always covers its place (`about` stays inside it).
+const zoomer = $<HTMLInputElement>('zoom-slider');
+let zoom = 1;
+let about = [0.5, 0.38]; // the point it is enlarged about, 0–1 of the picture's place (style.css #canvas)
+let aim: number[] | undefined; // the same, wanted: for as long as the finger is on the slider
+zoomer.oninput = () => setZoom(Number(zoomer.value));
+zoomer.onpointerdown = zoomer.onchange = () => (aim = undefined);
 function setZoom(by: number) {
-  $<HTMLInputElement>('zoom-slider').value = String(by);
-  document.body.style.setProperty('--zoom', String(by));
+  if (by > zoom) {
+    aim ??= closerTo();
+    const k = by / zoom;
+    if (aim) about = about.map((at, i) => Math.min(1, Math.max(0, (aim![i] * (1 - k) + k * at * (1 - zoom)) / (1 - by))));
+    else if (zoom === 1) about = [0.5, 0.38]; // no face: the usual place of the eyes
+  }
+  zoom = by;
+  zoomer.value = String(by);
+  for (const [name, value] of [['', by], ['-x', `${about[0] * 100}%`], ['-y', `${about[1] * 100}%`]]) document.body.style.setProperty(`--zoom${name}`, String(value));
   ghost(); // (a photo has no frame loop to move the outline)
+}
+/** The point to enlarge about for the eyes to be, at twice the size, in the middle of the picture left free: between the
+ * tabs and the products, and clear of the zoom itself, which on a small phone is as high as they are. */
+function closerTo() {
+  if (!eyes) return;
+  const [a, b] = eyesOnScreen(eyes), corner = (b.x - a.x) / zoom; // from the middle to an outer corner, at twice the size
+  const [tabs, dock, controls, own] = ['kinds', 'dock', 'controls', 'zoom'].map((id) => $(id).getBoundingClientRect());
+  let [x, y] = [innerWidth / 2, (tabs.bottom + dock.top) / 2];
+  if (controls.left > 0) [x, y] = [controls.left / 2, innerHeight / 2]; // a phone on its side: they are a column
+  else if (own.top < y + corner / 4) {
+    const edge = rtl ? innerWidth - own.left : own.right; // from its side of the screen
+    const off = Math.max(x, Math.min(edge + 1.2 * corner, (edge + innerWidth) / 2)); // (1.2: the lashes too)
+    x = rtl ? innerWidth - off : off;
+  }
+  return [(a.x + b.x - x - canvas.offsetLeft) / canvas.offsetWidth, (a.y + b.y - y - canvas.offsetTop) / canvas.offsetHeight];
 }
 $('turn-start').onclick = () => {
   turnFrames = [];
