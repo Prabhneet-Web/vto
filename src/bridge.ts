@@ -1,6 +1,7 @@
 // Messages between the try-on and the client's website or app. Envelope: { v: 1, type, ...data }.
 // Web: postMessage to the embedding page, only to one of the client's allowed origins (never '*'),
-// and only accepting messages from it (closing alone may go out before that list is in: closeNow). Apps: the native channel the app installed (docs/integration.md).
+// and only accepting messages from it (a close alone goes out before that list is in: closeNow). Apps: the native
+// channel the app installed (docs/integration.md).
 // Face data never goes through here: only states, frame/lens ids and add-to-cart.
 export type Message = { v?: number; type: string; [key: string]: unknown };
 type Native = { postMessage(message: string | object): void };
