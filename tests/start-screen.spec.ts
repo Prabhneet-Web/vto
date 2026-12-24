@@ -183,6 +183,35 @@ test('a tap before the script is there is felt, and counts once; closed meanwhil
   expect(await count()).toEqual([1, 0]);
 });
 
+// Code review (Dec 2026): with that early tap a lost product list left a "Try again" that never asked for it again, and
+// the camera running behind the message.
+test('the product list lost after an early tap: no camera behind the message, and Try again works', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { streams: MediaStream[] };
+    w.streams = [];
+    const gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = (c) => gum(c).then((s) => (w.streams.push(s), s));
+  });
+  const live = () => page.evaluate(() => (window as unknown as { streams: MediaStream[] }).streams.filter((s) => s.active).length);
+  let lists = 0, come = () => {};
+  const held = new Promise<void>((done) => (come = done));
+  await page.route('**/c/demo/catalog.json', (r) => (lists++ ? r.continue() : r.abort()));
+  await page.route('**/assets/index-*.js', async (r) => (await held, r.continue()));
+  await page.goto('/c/demo/', { waitUntil: 'commit' });
+  await expect(page.locator('.early').first()).toHaveCSS('display', 'grid'); // the styles are in
+  const { x, y, width, height } = (await page.getByRole('button', { name: 'Start camera' }).boundingBox())!;
+  await page.mouse.click(x + width / 2, y + height / 2);
+  come();
+  await expect(page.locator('#message')).toContainText("couldn't start", { timeout: 30_000 });
+  await page.waitForTimeout(3000);
+  expect(await live()).toBe(0);
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await page.getByRole('button', { name: 'Start camera' }).click(); // the page came anew
+  await expect.poll(() => page.evaluate(() => document.body.dataset.mode), { timeout: 60_000 }).toBe('live');
+  expect(lists).toBe(2);
+  expect(await live()).toBe(1);
+});
+
 // "Maybe Later" waited for the product list too (another 10 s): it closes without it. The X sdk.js shows until the
 // try-on's own is there is named, and placed, as that one: in Arabic, on the right.
 test('with the product list still on its way, Maybe Later closes at once; the X is in the page\'s language', async ({ page }) => {

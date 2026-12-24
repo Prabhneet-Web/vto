@@ -131,7 +131,7 @@ function fail(text: Word, offerPhoto = false, action?: [label: Word, run: () => 
   if (offerPhoto) actions.push(button(t('Use a photo'), () => $('photo-input').click()));
   actions[0]?.classList.add('primary');
   // Inside a client's site, the site may not allow the camera in frames; a top-level tab can still ask.
-  if (offerPhoto && !action && bridge?.embedded) actions.push(button(t('Open in a new tab'), () => open(location.href, '_blank')));
+  if (offerPhoto && !action && window.parent !== window) actions.push(button(t('Open in a new tab'), () => open(location.href, '_blank')));
   $('message').replaceChildren(p, ...actions);
   $('message').hidden = false;
   actions[0]?.focus(); // the way on, for keyboard users; the text itself is announced (role="alert")
@@ -498,7 +498,8 @@ function onHostMessage(m: Message) {
   }
   if (m.type === 'vto:setRx' && typeof m.sph === 'number') setRx(m.sph);
   if (m.type === 'vto:setPd' && typeof m.mm === 'number') setPd(m.mm);
-  if (m.type === 'vto:close') (closed = true), (resumeOnShow = false), stopCamera(); // (shown again later: no camera by itself)
+  // An app may keep the page and show it again: it is back at its start screen, and the camera waits for a tap.
+  if (m.type === 'vto:close') shut(), ($('consent').hidden = !$('message').hidden);
 }
 
 /** Keeps the chosen product, and its collection, in the middle of its strip. A strip whose items all fit is centred
@@ -747,7 +748,7 @@ async function startCamera() {
       audio: false,
       video: { facingMode: 'user', width: { ideal: width }, height: { ideal: height }, resizeMode: 'none' } as MediaTrackConstraints,
     });
-    if (closed) return stopCamera(); // while it was asked for (startLive)
+    if (closed || !starting) return stopCamera(); // while it was asked for (startLive), or that failed: not behind its message
     // stopped meanwhile (the page was hidden: visibilitychange): no error, startLive takes it from there
     await video.play().catch((e) => { if (video.srcObject) throw e; });
     if (!video.srcObject) return;
@@ -814,7 +815,7 @@ async function startLive() {
     const tracking = getTracker().then(() => ((loaded = true), setScan(scan, video.srcObject ? 0.5 : 0.3)));
     starting = true;
     // (a camera that comes on in a hidden page goes off at once; hidden later, visibilitychange stops it)
-    await Promise.all([startCamera().then(() => (document.hidden || closed ? stopCamera() : (setScan(scan, loaded ? 0.5 : 0.3), loaded || say('Getting the try-on ready (first time only)…')))), tracking, catalog]);
+    await Promise.all([startCamera().then(() => (document.hidden || closed || !starting ? stopCamera() : (setScan(scan, loaded ? 0.5 : 0.3), loaded || say('Getting the try-on ready (first time only)…')))), tracking, catalog]);
     await setRunning('VIDEO'); // back from a photo
   } catch (e) {
     starting = false;
@@ -823,7 +824,8 @@ async function startLive() {
     if (name === 'NotFoundError' || name === 'NotReadableError') return fail('No camera is available. You can use a photo instead.', true, ['Try again', () => startLive()]); // another app may have it
     console.warn('start failed', e);
     // Usually the 6 MB tracker download failing on a weak connection: getTracker() starts over on the next try.
-    return fail("The try-on couldn't start. Check your connection and try again.", false, ['Try again', () => startLive()]);
+    // Without the product list (asked for once, with the page) it can't start: the page is loaded again.
+    return fail("The try-on couldn't start. Check your connection and try again.", false, ['Try again', () => (bridge ? startLive() : location.reload())]);
   }
   starting = false;
   if (closed) return stopCamera();
@@ -1568,13 +1570,17 @@ document.querySelector<HTMLAnchorElement>('#consent a')?.addEventListener('click
   e.preventDefault();
   bridge.send('vto:privacy');
 });
-$('close').onclick = () => {
+function shut() {
   finding = 0; // a photo still being found: not shown in a closed try-on
   say();
   stopCamera();
   closeTurn();
   setMode('off');
   closed = true;
+  resumeOnShow = false;
+}
+$('close').onclick = () => {
+  shut();
   bridge ? bridge.send('vto:close') : closeNow();
 };
 $('save').onclick = async () => {

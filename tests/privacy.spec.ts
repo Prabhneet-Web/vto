@@ -181,10 +181,10 @@ test("closed while the runtime loads: the camera stays off, also when the app sh
       Object.defineProperty(document, 'hidden', { value: h, configurable: true });
       document.dispatchEvent(new Event('visibilitychange'));
     }, hidden);
-  let release = () => {};
-  await page.route('**/vision_wasm_internal.wasm', async (route) => (await new Promise<void>((r) => (release = r)), route.continue()));
+  let release = () => {}, held: Promise<void> | undefined;
+  await page.route('**/vision_wasm_internal.wasm', async (route) => (await held, route.continue()));
   const start = async () => {
-    release = () => {};
+    held = new Promise((r) => (release = r));
     await page.goto('/?delegate=CPU');
     await page.getByRole('button', { name: 'Start camera' }).click();
     await expect.poll(states, { timeout: 30_000 }).toEqual(['live']); // the camera is on, the runtime still coming
@@ -194,6 +194,7 @@ test("closed while the runtime loads: the camera stays off, also when the app sh
   release();
   await page.waitForTimeout(4000);
   expect(await states()).toEqual(['ended']);
+  await expect(page.locator('#prompt')).toBeHidden(); // no "Getting the try-on ready…" for good
 
   await start();
   await setHidden(true);
@@ -203,4 +204,17 @@ test("closed while the runtime loads: the camera stays off, also when the app sh
   await setHidden(false);
   await page.waitForTimeout(1500);
   expect(await states()).toEqual(['ended']);
+
+  // Closed while live, then hidden and shown: back at the start screen, where a tap starts it again.
+  await start();
+  release();
+  await expect.poll(mode, { timeout: 60_000 }).toBe('live');
+  await close();
+  await setHidden(true);
+  await setHidden(false);
+  await page.waitForTimeout(1500);
+  expect(await states()).toEqual(['ended']);
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  await expect.poll(mode, { timeout: 60_000 }).toBe('live');
+  expect(await states()).toEqual(['ended', 'live']);
 });

@@ -76,7 +76,7 @@ Your app opens one URL in a WebView: `https://vto.example.com/c/your-id/?sku=SKU
 1. allows inline camera video;
 2. grants the camera only to the try-on;
 3. keeps the WebView on our address;
-4. receives messages as JSON `{ v: 1, type, ... }`, with the same types as the website events (`vto:addToCart`, `vto:close`, `vto:state`, `vto:ready`, `vto:unsupported`), plus `vto:privacy` when your start screen has a privacy link (below): show your own privacy page.
+4. receives messages as JSON `{ v: 1, type, ... }`, with the same types as the website events (`vto:addToCart`, `vto:close`, `vto:state`, `vto:ready`, `vto:unsupported`), plus `vto:privacy` when your start screen has a privacy link (below): show your own privacy page. In `vto:addToCart`, `lens` comes with glasses only, not with coloured lenses or lashes.
 
 To switch frames from the app, run this JavaScript in the WebView:
 ```js
@@ -109,7 +109,7 @@ class TryOnActivity : AppCompatActivity() {
                 val m = JSONObject(json)
                 runOnUiThread {
                     when (m.getString("type")) {
-                        "vto:addToCart" -> addToCart(m.getString("sku"), m.getString("lens"))
+                        "vto:addToCart" -> addToCart(m.getString("sku"), m.optString("lens"))
                         "vto:close" -> finish()
                     }
                 }

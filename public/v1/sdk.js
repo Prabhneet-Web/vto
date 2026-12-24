@@ -234,7 +234,7 @@
   // A browser whose <dialog> has no beforetoggle (older Safari) wakes on add to cart instead, which the shop may answer
   // with its cart. ponytail: once woken the page stays drawn till the try-on closes (rest it again when the shop's
   // dialog closes, if shops show one on every add).
-  const told = (() => { let t = false; const d = document.createElement('dialog'); d.addEventListener('beforetoggle', () => (t = true)); d.show(); d.close(); return t; })();
+  const told = (() => { let t = false; const d = document.createElement('dialog'); d.addEventListener('beforetoggle', () => (t = true)); d.show?.(); d.close?.(); return t; })();
 
   /** @returns {Promise<void>} once the try-on's history entry is gone */
   function close() {

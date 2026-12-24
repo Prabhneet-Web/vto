@@ -52,7 +52,6 @@ export function createBridge(allowedOrigins: string[], onMessage: (m: Message) =
     hosted: Boolean(parentOrigin || native),
     /** Inside an app's WebView: a link can't open a new tab there. */
     native: Boolean(native),
-    embedded,
     send: (type: string, data?: Record<string, unknown>) => send(parentOrigin, type, data),
   };
 }
