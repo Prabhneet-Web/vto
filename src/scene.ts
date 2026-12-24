@@ -11,7 +11,7 @@ const OCCLUDER = '/models/face-occluder-v1.glb';
 // Lenses are drawn the way glass works: what's behind is multiplied by the lens's transmission (its tint), then
 // the lens's own reflection is added on top (Fresnel: faint face-on, stronger as the head turns away).
 // [transmission, reflection colour (linear RGB), reflection strength, metalness]
-const TINTS = {
+export const TINTS = {
   clear: [[0.99, 0.99, 0.99], [1, 1, 1], 0.25, 0], // coated glass: ~1% face-on, 25% at a grazing edge, neutral (a green veil looked fake on a phone; 0.97 drew a 3% step at the lens edge; 0.08 showed no glass at all on a black frame)
   grey: [[0.16, 0.16, 0.16], [1, 1, 1], 0.25, 0], // category 3 sunglasses, ~15% light; coated too: at 1 a turned head's far lens mirrored the walls whole along its outer edge, a pale upright strip
   brown: [[0.3, 0.17, 0.07], [1, 1, 1], 0.25, 0],
@@ -705,7 +705,6 @@ float templeFade() {
       t.quaternion.copy(rest).premultiply(new THREE.Quaternion().setFromAxisAngle(X, -a));
     }
   };
-  let tint: Tint = 'clear';
   // Prescription: the camera image behind each lens, redrawn scaled about the lens's optical centre by the lens's
   // spectacle magnification M = 1 / (1 − h·P), h ≈ 15 mm from lens to eye: −4 D shows the eyes ~6% smaller and steps
   // the face's outline at the lens edge, +3 D ~5% bigger. Thick minus edges add a faint light ring. Before the tint and
@@ -1220,8 +1219,9 @@ float templeFade() {
   };
 
   return {
-    /** Show a frame. fit.offsetCm / tiltDeg are the per-frame seating values from the catalogue. */
-    async loadFrame(url: string, fit: { offsetCm: number[]; tiltDeg: number }) {
+    /** Show a frame. fit.offsetCm / tiltDeg are the per-frame seating values from the catalogue; tint: its lens colour
+     * when it is in. */
+    async loadFrame(url: string, fit: { offsetCm: number[]; tiltDeg: number }, tint: () => Tint) {
       const ticket = ++loading;
       const frame = await fetchFrame(url);
       if (ticket !== loading) return; // a later choice won the race
@@ -1273,7 +1273,7 @@ float templeFade() {
       });
       glasses.clear();
       glasses.add(frame);
-      this.setTint(tint); // at once: a frame without its own lens must not be drawn as the last one's (WORN), not for one picture
+      this.setTint(tint()); // at once: a frame without its own lens must not be drawn as the last one's (WORN), not for one picture
       this.setRx(rx);
       tilt(fit.tiltDeg);
       await faceReady();
@@ -1318,7 +1318,6 @@ float templeFade() {
     },
 
     setTint(name: Tint) {
-      tint = name;
       const [transmit, reflect, strength, metal] = TINTS[name];
       lensFilter.color.fromArray(transmit);
       mirrored.value = name === 'clear' ? 100 : name === 'mirror' ? 0.9 : 0.5; // everything; a soft bright sky (at 1.5 the window is a white disc again); or no more than the walls. No glint but on clear

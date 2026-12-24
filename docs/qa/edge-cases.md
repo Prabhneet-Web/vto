@@ -89,8 +89,8 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | C8 | Compare each shade with its close-up photo in the shop | Same colour, a soft darker rim, no pale ring at the pupil | Live |
 | C9 | Start C8 with Pearl Gray, Chestnut Brown, Silver Ocean, Soft Mocha, Desert Pearl and Emerald Hazel | The clear middle is centred on the pupil (these six were off-centre) | Live |
 | C10 | Sit facing a window or a ring light | The light's reflection in the eye stays; the lens has no grey patches | Live |
-| C11 | Move the intensity slider from end to end | It changes smoothly | Live |
-| C12 | Zoom in, then come close to the camera | The lens stays sharp enough and in place | Live |
+| C11 | Move the strength slider (now beside the shade's name) from end to end, in English and in Arabic | It changes smoothly; name, slider and percentage all fit on a small phone | Next |
+| C12 | On Contacts, pull the zoom at the picture's edge right up with your thumb, hold still, look around, then come close to the camera. Then try other shades | The picture grows around your eyes and then stays still; the lens stays sharp enough and in place; the zoom stays from shade to shade | Next |
 | C13 | Keep your own clear glasses on | The lenses are still on the irises (on photos and recordings they are) | Live |
 | C14 | Wear lenses and lashes together | Both show, and neither hides the other | Live |
 | C15 | Sit under a warm yellow bulb, then in a dim room | The lens keeps its brightness, and the two eyes match | Live |
@@ -99,6 +99,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | C18 | Wear a lens for 5 minutes on a phone, with `?stats` on | The phone gets no hotter and no slower than with glasses (**not yet on a real phone**) | Live |
 | C19 | Let a window or lamp reflect right beside the pupil and hold still for 10 seconds, then look aside and back. Again smiling, with narrow eyes, near and at arm's length | The lens stays on one circle while you hold still, that circle is your iris, with no strip of it bare at one side, and it goes with the eye the moment it moves | Live |
 | C20 | Hold the phone low and very close, tip the head back and to each side, in light from one side | The lens reaches the lower lid: no straight cut with your own iris bare below it, and no lens on the lid | Live |
+| C21 | Zoom in, move your head to another place, and move the zoom again, both ways. The same on Glasses and Lashes, and on a photo | The picture never follows your head and never jumps: closer goes towards your eyes, back goes the way it came, down to the whole view | Next |
 
 ## L. Lashes
 
@@ -134,7 +135,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | W5 | Tap ten frames quickly | The last one you tapped is worn and named | Live |
 | W6 | Go Glasses, Contacts, Lashes and back | Each tab comes back to what you last wore there | Live |
 | W7 | Swipe the picture left and right | The next or previous product is put on | Live |
-| W8 | Change lens colours: Clear, Brown, Grey, Green, Mirror | Only the colours that frame offers; the right one is worn | Live |
+| W8 | Change lens colours: Clear, Brown, Grey, Green, Mirror. Then wear dark sunglasses, and after them (tap and swipe) Classic Black Wayfarer; **Add to cart** | Only the colours that frame offers. After the sunglasses the glasses have the colour you last tapped, or clear if you tapped none, and the cart gets that one | Next |
 | W9 | Press and hold to compare | Everything comes off while held, and returns | Live |
 | W10 | Tap **Add to cart** on each tab | The product in view goes in; with nothing worn, the button is off | Live |
 | W11 | Go through all 23 frames | Each matches its shop photo in colour and shape | Live |
@@ -223,6 +224,7 @@ Then, in the shop on one phone:
 | D21 | Switch the shop back to English and open the try-on | Everything is in English, left to right, as before | Live |
 | D22 | On a phone, in English and in Arabic: use a photo, then drag the page sideways with a finger | The page stays put; every button is on the screen | Live |
 | D23 | On slow internet or in flight mode, tap Try on in the shop, in English and in Arabic, the phone upright and on its side | An X at once, where the try-on's own X comes later; one X, never two; it closes the try-on and you are back at the same place | Next |
+| D24 | An iPhone or iPad on iOS 17 to 18.2, upright and on its side: drag the zoom on each tab | The slider lies whole in its dark plate, above the products, and follows the finger to both ends | Next |
 
 ## Known limits
 
@@ -274,6 +276,9 @@ These are known, so they don't need a report unless they look worse than describ
 - On half-shut eyes, the inner lashes lean towards the nose.
 
 **Other**
+- Zoomed in, the picture doesn't follow you: move your head away and you leave it, until you move the zoom again. **Save picture**
+  still saves the whole view.
+- Zoomed in, a lens on an eye in deep shade can be seen to tremble a little, up to about a pixel.
 - The fit message can change between "Good" and "Wide" when a face is on the line between them.
 - In English on a narrow phone (360 px or less), a long glasses name beside the fit message pushes the buttons past the edge.
 - In Arabic, a product added to the shop since the last names refresh shows its English name (the build lists it).

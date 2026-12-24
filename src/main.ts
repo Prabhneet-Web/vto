@@ -4,7 +4,7 @@ import { closeNow, createBridge, type Message } from './bridge';
 import { type Contact, type Frame, type Lash, loadCatalog } from './catalog';
 import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceShape, nearPdMm, faceWidthMm, hairDown, steadyHead, type FitBand, fitBand, fitScale, median, type P, pdMm, project, TAN_HALF_FOV, tanHalfFov } from './fit';
 import { eyeMotion } from './flow';
-import { createScene, type Tint } from './scene';
+import { createScene, TINTS, type Tint } from './scene';
 import type { Ask, Delegate, Masks, Result, Running } from './track.worker';
 import { rtl, t, type Word } from './words';
 import './style.css';
@@ -95,7 +95,8 @@ let tab: Kind = 'frame'; // the kind of product whose row is in view
 let lastFrame: Frame | undefined;
 let lastContact: Contact | undefined;
 let lastLash: Lash | undefined;
-let tint: Tint = 'clear';
+let tint: Tint = 'clear'; // the lens colour worn, and sent with the cart…
+let tapped: Tint | undefined; // …and the one asked for: a sunglass wears its own only lens, which nobody chose
 
 const view = createScene(canvas, video);
 /** The scene's share of the quality level: px per camera px (a half-size picture at 1.5×, as it always was) and the
@@ -491,7 +492,10 @@ catalog.then(
 function onHostMessage(m: Message) {
   if (!m || typeof m !== 'object') return; // apps call vto.receive() directly: anything may arrive
   if (m.type === 'vto:setFrame' && typeof m.sku === 'string') selectProduct(m.sku);
-  if (m.type === 'vto:setLens' && frame?.lenses.includes(m.lens as Tint)) setTint(m.lens as Tint); // unknown names once threw
+  if (m.type === 'vto:setLens' && Object.keys(TINTS).includes(m.lens as string)) { // unknown names once threw
+    tapped = m.lens as Tint; // (asked for while a frame without it is worn: for the next one that has it)
+    if (frame?.lenses.includes(tapped)) setTint(tapped);
+  }
   if (m.type === 'vto:setRx' && typeof m.sph === 'number') setRx(m.sph);
   if (m.type === 'vto:setPd' && typeof m.mm === 'number') setPd(m.mm);
   if (m.type === 'vto:close') (closed = true), stopCamera();
@@ -526,6 +530,9 @@ async function selectProduct(sku: string) {
     [frame, contact] = [c.frames[0], c.frames[0] ? undefined : contacts[0]];
   }
   [lastFrame, lastContact] = [frame ?? lastFrame, contact ?? lastContact];
+  // Its name and cart button are this frame's from here on, so its lens colour is too: the one asked for where it has it,
+  // else its first. A sunglass's grey stayed on the clear glasses after it, and went into the cart (review, Dec 2026).
+  if (frame) wearTint(tapped && frame.lenses.includes(tapped) ? tapped : frame.lenses[0]);
   showTab(frame ? 'frame' : 'contact');
   view.showGlasses(Boolean(frame));
   tune?.show(frame, contact);
@@ -537,9 +544,8 @@ async function selectProduct(sku: string) {
     if (!chosen) return;
     const i = c.frames.indexOf(chosen);
     for (const b of $('tints').querySelectorAll('button')) b.hidden = !chosen.lenses.includes(b.dataset.tint as Tint);
-    if (!chosen.lenses.includes(tint)) setTint(chosen.lenses[0]);
     getHair().catch(() => {}); // the first frame worn: its hair and person models (once)
-    await view.loadFrame(chosen.glb, chosen.fit);
+    await view.loadFrame(chosen.glb, chosen.fit, () => tint); // (in its colour from its first picture, the last frame in its own to its last)
     if (frame === chosen) view.showGlasses($('compare').getAttribute('aria-pressed') !== 'true'); // not while comparing
     // Instant swipes, once tracking is up: earlier, they compete with the tracker's 6 MB download.
     getTracker().then(() => [c.frames[i + 1], c.frames[i - 1]].forEach((f) => f && view.preload(f.glb)), () => {});
@@ -592,13 +598,17 @@ function ghost() {
   const on = Boolean(eyes && frame && late.worn && loadError === LOADING && (mode === 'live' || mode === 'photo'));
   $('ghost').toggleAttribute('hidden', !on);
   if (!on) return;
-  const r = canvas.getBoundingClientRect(), has = (c: string) => canvas.classList.contains(c);
-  const s = Math[has('whole') ? 'min' : 'max'](r.width / canvas.width, r.height / canvas.height); // object-fit
-  const [a, b] = eyes!
-    .map((p) => ({ x: r.left + r.width / 2 + (has('mirror') ? -1 : 1) * (p.x - 0.5) * canvas.width * s, y: r.top + r.height / 2 + (p.y - 0.5) * canvas.height * s }))
-    .sort((p, q) => p.x - q.x);
+  const [a, b] = eyesOnScreen(eyes!);
   $('ghost').style.width = `${1.55 * Math.hypot(b.x - a.x, b.y - a.y)}px`; // a frame against the eyes' outer corners
   $('ghost').style.transform = `translate(${(a.x + b.x) / 2}px, ${(a.y + b.y) / 2}px) translate(-50%, -45%) rotate(${Math.atan2(b.y - a.y, b.x - a.x)}rad)`;
+}
+/** The outer eye corners on the screen, left first, as the picture is shown: whole or cut to its box, mirrored, enlarged. */
+function eyesOnScreen(corners: Point[]) {
+  const r = canvas.getBoundingClientRect(), has = (c: string) => canvas.classList.contains(c);
+  const s = Math[has('whole') ? 'min' : 'max'](r.width / canvas.width, r.height / canvas.height); // object-fit
+  return corners
+    .map((p) => ({ x: r.left + r.width / 2 + (has('mirror') ? -1 : 1) * (p.x - 0.5) * canvas.width * s, y: r.top + r.height / 2 + (p.y - 0.5) * canvas.height * s }))
+    .sort((p, q) => p.x - q.x);
 }
 
 /** "No glasses" or "No lenses": off (one still downloading too), the lashes kept. */
@@ -650,10 +660,10 @@ function showTab(kind: Kind) {
     $('groups').hidden = kind !== 'contact' || !grouped;
     $('lashes').hidden = kind !== 'lash';
     $('kinds').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === kind)));
-    $('name').textContent = { lash: lash?.name ?? t('No lashes'), contact: contact?.name ?? t('No lenses'), frame: frame?.name ?? t('No glasses') }[kind];
+    // (a shade without its collection's name, which is marked above it: "Amber & Golden Amber Gold" left no room for its strength)
+    const shade = contact && (grouped && contact.name.startsWith(`${group} `) && contact.name.slice(group!.length).replace(/^[ ·]+/, '') || contact.name);
+    $('name').textContent = { lash: lash?.name ?? t('No lashes'), contact: shade ?? t('No lenses'), frame: frame?.name ?? t('No glasses') }[kind];
     $('intensity').hidden = !contact || kind !== 'contact';
-    $('zoom').hidden = !$('intensity').hidden; // one slider on the left…
-    if ($('zoom').hidden) setZoom(1); // …and no picture left enlarged without it
     $('rx').hidden = !frame || kind !== 'frame';
     showFit();
     $<HTMLButtonElement>('cart').disabled = !{ lash, contact, frame }[kind];
@@ -678,9 +688,12 @@ function setRx(sph: number) {
   refresh();
 }
 
-function setTint(name: Tint) {
+function wearTint(name: Tint) {
   tint = name;
   for (const b of $('tints').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.tint === name));
+}
+function setTint(name: Tint) {
+  wearTint(name);
   view.setTint(name);
   refresh();
 }
@@ -774,7 +787,6 @@ function framePhoto() {
     height: `${h * s}px`,
     left: `${edge(w * s, W, W / 2 - x * s)}px`,
     top: `${edge(h * s, H, 0.38 * H - y * s)}px`,
-    transformOrigin: `${x * s}px ${y * s}px`, // (#zoom)
   });
 }
 
@@ -831,6 +843,7 @@ async function startLive() {
   view.setSource(camFrame);
   canvas.classList.add('mirror');
   canvas.classList.remove('whole');
+  if (photoFace) setZoom(1); // enlarged about a face in another picture
   photoFace = undefined; // a photo's framing (framePhoto) is off: kept, it showed the camera zoomed into the photo's box
   canvas.removeAttribute('style');
   fitView();
@@ -1299,6 +1312,7 @@ function showTurn() {
   view.setSource(f.image);
   view.setHead(f.m, scale);
   view.setEyes(f.points);
+  eyes = [f.points[33], f.points[263]]; // (for the zoom)
   view.render();
 }
 
@@ -1393,6 +1407,7 @@ async function usePhoto(file: File) {
     photoFace = { x: (px[33].x + px[263].x) / 2, y: (px[33].y + px[263].y) / 2, span, w: image.width, h: image.height };
     framePhoto();
     eyes = [points[33], points[263]];
+    setZoom(1); // whole, as framed: the face enlarged before it was elsewhere
     view.setSource(image);
     view.setHead(m, scale);
     view.setEyes(points);
@@ -1453,11 +1468,43 @@ $<HTMLInputElement>('photo-input').onchange = (e) => {
 };
 $('live').onclick = () => startLive();
 // Closer, to look at a detail. ponytail: the picture on screen only; "Save picture" keeps the whole view
-$('zoom-slider').oninput = (e) => setZoom(Number((e.target as HTMLInputElement).value));
+// The picture grows about the shopper's eyes, brought to the middle of what the tabs and the products leave of it (they
+// lay at a fixed point of the screen: at 2x three faces in five had slid out of view, Dec 2026). They are looked at once,
+// when a finger starts to go closer, and never followed: a picture that moves with the face swims. Let go, and moved again
+// when the head is elsewhere, it goes on from where it is (`about` starts from the one shown): closer, towards the eyes
+// as they are now; back, the way it came. So it never jumps, and always covers its place (`about` stays inside it).
+const zoomer = $<HTMLInputElement>('zoom-slider');
+let zoom = 1;
+let about = [0.5, 0.38]; // the point it is enlarged about, 0–1 of the picture's place (style.css #canvas)
+let aim: number[] | undefined; // the same, wanted: for as long as the finger is on the slider
+zoomer.oninput = () => setZoom(Number(zoomer.value));
+zoomer.onpointerdown = zoomer.onchange = () => (aim = undefined);
 function setZoom(by: number) {
-  $<HTMLInputElement>('zoom-slider').value = String(by);
-  document.body.style.setProperty('--zoom', String(by));
+  if (by > zoom) {
+    aim ??= closerTo();
+    const k = by / zoom;
+    if (aim) about = about.map((at, i) => Math.min(1, Math.max(0, (aim![i] * (1 - k) + k * at * (1 - zoom)) / (1 - by))));
+    else if (zoom === 1) about = [0.5, 0.38]; // no face: the usual place of the eyes
+  }
+  zoom = by;
+  zoomer.value = String(by);
+  for (const [name, value] of [['', by], ['-x', `${about[0] * 100}%`], ['-y', `${about[1] * 100}%`]]) document.body.style.setProperty(`--zoom${name}`, String(value));
   ghost(); // (a photo has no frame loop to move the outline)
+}
+/** The point to enlarge about for the eyes to be, at twice the size, in the middle of the picture left free: between the
+ * tabs and the products, and clear of the zoom itself, which on a small phone is as high as they are. */
+function closerTo() {
+  if (!eyes) return;
+  const [a, b] = eyesOnScreen(eyes), corner = (b.x - a.x) / zoom; // from the middle to an outer corner, at twice the size
+  const [tabs, dock, controls, own] = ['kinds', 'dock', 'controls', 'zoom'].map((id) => $(id).getBoundingClientRect());
+  let [x, y] = [innerWidth / 2, (tabs.bottom + dock.top) / 2];
+  if (controls.left > 0) [x, y] = [controls.left / 2, innerHeight / 2]; // a phone on its side: they are a column
+  else if (own.top < y + corner / 4) {
+    const edge = rtl ? innerWidth - own.left : own.right; // from its side of the screen
+    const off = Math.max(x, Math.min(edge + 1.2 * corner, (edge + innerWidth) / 2)); // (1.2: the lashes too)
+    x = rtl ? innerWidth - off : off;
+  }
+  return [(a.x + b.x - x - canvas.offsetLeft) / canvas.offsetWidth, (a.y + b.y - y - canvas.offsetTop) / canvas.offsetHeight];
 }
 $('turn-start').onclick = () => {
   turnFrames = [];
@@ -1473,7 +1520,7 @@ $('turn-done').onclick = () => {
 };
 $('tints').onclick = (e) => {
   const b = (e.target as HTMLElement).closest('button');
-  if (b) setTint(b.dataset.tint as Tint);
+  if (b) setTint((tapped = b.dataset.tint as Tint));
 };
 // Hold to compare: yourself without the product, back on release.
 const compare = $('compare');
