@@ -9,6 +9,7 @@ Started 22 Dec 2026. New cases are added here as the work turns them up.
 | Mark | Meaning |
 |---|---|
 | Live | Live now |
+| Next | In the next release, not live yet |
 
 "Not tried yet" means there is no record of anyone testing that case, so look at it closely.
 
@@ -171,6 +172,9 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | S8 | Turn the internet off, then pick a new frame | A message; the frame loads when you tap it again online | Live |
 | S9 | If you see "The display was reset", tap it | The try-on comes back with the same product | Live |
 | S10 | Leave it open for 15 minutes | No freeze and no very hot phone (not tried yet) | Live |
+| S11 | On slow internet, tap **Agree & Try On** the moment the screen appears | A light runs along the button, and the camera comes on by itself when the try-on is ready | Next |
+| S12 | The same with **Maybe Later**, and with **Agree & Try On** and then **Maybe Later** | It closes, and the camera never comes on | Next |
+| S13 | iPhone, first time on mobile data, with the phone's data counter (Settings, Mobile Service) before and after | About 8 MB for the first visit (it was 18), and next to nothing for the second soon after | Next |
 
 ## P. Photos and the 180° view
 
@@ -218,6 +222,7 @@ Then, in the shop on one phone:
 | D20 | In Arabic, refuse the camera, then pick a photo with no face | The message and its buttons are in Arabic (the browser's own question is in the phone's language) | Live |
 | D21 | Switch the shop back to English and open the try-on | Everything is in English, left to right, as before | Live |
 | D22 | On a phone, in English and in Arabic: use a photo, then drag the page sideways with a finger | The page stays put; every button is on the screen | Live |
+| D23 | On slow internet or in flight mode, tap Try on in the shop, in English and in Arabic, the phone upright and on its side | An X at once, where the try-on's own X comes later; one X, never two; it closes the try-on and you are back at the same place | Next |
 
 ## Known limits
 
