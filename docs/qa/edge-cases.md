@@ -9,7 +9,7 @@ Started 22 Dec 2026. New cases are added here as the work turns them up.
 | Mark | Meaning |
 |---|---|
 | Live | Live now |
-| Next release | Built, not live yet |
+| Next | In the next release, not live yet |
 
 "Not tried yet" means there is no record of anyone testing that case, so look at it closely.
 
@@ -107,7 +107,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | L1 | Open your eyes wide | Outer lashes point out to the temple, middle ones up; no crown shape | Live |
 | L2 | Blink slowly, then keep the eyes shut | The lashes close with the lid and hang down | Live |
 | L3 | Look closely where the strip meets the eye | No strip of skin between the lashes and the eye | Live |
-| L4 | Turn slowly from the front to 45° and back, each way; again with a tilted head, with your eyes lowered and shut, and with the phone held low | The far eye's lashes stay on its lid, reach its outer corner and thin out softly towards the edge of the face. No straight cut, none on the nose or on the background, and nothing comes and goes | Next release |
+| L4 | Turn slowly from the front to 45° and back, each way; again with a tilted head, with your eyes lowered and shut, and with the phone held low | The far eye's lashes stay on its lid, reach its outer corner and thin out softly towards the edge of the face. No straight cut, none on the nose or on the background, and nothing comes and goes | Next |
 | L5 | Try hooded or narrow eyes | The strip follows the lid and doesn't cover the iris | Live |
 | L6 | Wear mascara, or have thick lashes of your own | Still one clean lash line | Live |
 | L7 | Go through all 12 styles | Each looks like its product photo | Live |
@@ -269,7 +269,8 @@ These are known, so they don't need a report unless they look worse than describ
 - Eyes looking down in a photo still get lashes that point up.
 - On half-shut eyes, the inner lashes lean towards the nose.
 - In a photo of a head turned 45° or more, or turned and seen from well below, the far eye's last hairs can show faintly
-  on the background: the tracker puts that eye past the face. Live, for a moment only, as it finds the face again.
+  on the background: the tracker puts that eye past the face. Live, for a moment only (up to half a second), as it finds the
+  face again. Seen from well below, a few lashes can lie on a big nose that stands before that eye.
 
 **Other**
 - The fit message can change between "Good" and "Wide" when a face is on the line between them.

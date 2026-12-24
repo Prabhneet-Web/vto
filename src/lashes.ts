@@ -503,11 +503,14 @@ export function halfPlane(a: number[], b: number[], inside: number[]) {
 /** uNose: the line of the nose's ridge, through two points of it; or, seen from well below, its side (NOSE_SIDE), which then
  * stands over the eye with the ridge far above it: the lashes lay on the nose (the steep test clip; before 24 Dec 2026 a
  * stump of them, the rest cut off by a wrong edge). It runs up the head, 0.15 of the band beyond the point, and slides in
- * from out of the hairs' reach as the point comes up to the eye's height: nothing pops, and of 400 other heads none has
- * it that high. */
+ * from out of the hairs' reach as the point comes up to the eye's inner corner: nothing pops, and on none of 4,245 far eyes
+ * of 65 other clips does it hide a hair. Up to the outer corner was not enough: that one lies lower on a head seen from
+ * below, by up to 0.45 of the band, and on real faces the inner half of the lashes went, over an eye in plain view.
+ * ponytail: where the point stands just under the inner corner, a big nose leaves a stump on it, as before (the steep clip,
+ * 6 pictures of a turn); those points lie the same on real faces whose eye is free. */
 export function noseEdge(ridge: number[][], side: number[], inner: number[], outer: number[], up: number[], band: number) {
   const line = halfPlane(ridge[0], ridge[1], outer), [x, y] = side;
-  const high = smooth(-0.25, -0.05, ((x - outer[0]) * up[0] + (y - outer[1]) * up[1]) / (Math.hypot(up[0], up[1]) * band));
+  const high = smooth(-0.3, -0.1, ((x - inner[0]) * up[0] + (y - inner[1]) * up[1]) / (Math.hypot(up[0], up[1]) * band));
   const by = halfPlane(side, [x + up[0], y + up[1]], [x + outer[0] - inner[0], y + outer[1] - inner[1]]);
   by[2] += (1.5 * (1 - high) - 0.15) * band;
   const from = (n: number[]) => n[0] * inner[0] + n[1] * inner[1] + n[2];

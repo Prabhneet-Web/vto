@@ -489,10 +489,13 @@ test("noseEdge: the nose's ridge, and its side once that has come up over the ey
       return n[0] * x(at) + n[1] * -10 + n[2] < 0;
     };
     // Below the eye, however far out (a head turned 45°): the ridge as ever, to the last digit.
-    for (const side of [[20, 90], [90, 26]]) expect(noseEdge(ridge, [x(side[0]), side[1]], [0, 0], outer, [0, -1], 100)).toEqual(halfPlane(ridge[0], ridge[1], outer));
+    for (const side of [[20, 90], [90, 31]]) expect(noseEdge(ridge, [x(side[0]), side[1]], [0, 0], outer, [0, -1], 100)).toEqual(halfPlane(ridge[0], ridge[1], outer));
     // Up at the eye: nothing left on the nose, the eye beyond it kept…
     expect([-30, 0, 34, 36, 80].map((at) => hidden([20, -10], at))).toEqual([true, true, true, false, false]);
     expect([0, 80, 110].map((at) => hidden([100, -10], at))).toEqual([true, true, true]); // …and none where it hides the eye
     expect([-30, 0, 80].map((at) => hidden([20, 24], at))).toEqual([false, false, false]); // on its way up: still out of reach
+    // Level with the outer corner only, the inner one higher up (a real head turned, tilted and seen from below): the eye is
+    // in plain view beside the nose, and the inner half of its lashes went.
+    expect(noseEdge(ridge, [x(29), 39], [0, 0], [x(86), 40], [0, -1], 100)).toEqual(halfPlane(ridge[0], ridge[1], [x(86), 40]));
   }
 });
