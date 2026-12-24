@@ -188,3 +188,25 @@ test('WebKit: back at the same place at the foot of a page that is shorter at re
   await page.evaluate(() => (window as unknown as { VTO: { close(): Promise<void> } }).VTO.close());
   expect(await page.evaluate(() => scrollY)).toBe(at);
 });
+
+// tests/embed.spec.ts and start-screen.spec.ts, in the engine of the phones it is for.
+test("WebKit: the pop-up has an X from the first moment, and a tap before the script is there isn't lost", async ({ page, baseURL }) => {
+  await shopPage(page, baseURL!);
+  let come = () => {};
+  const held = new Promise<void>((done) => (come = done));
+  await page.route('**/assets/index-*.js', async (route) => (await held, route.fallback()));
+  await page.locator('[data-vto-sku="DEMO-OVAL-52"]').click();
+  const vto = page.frameLocator('dialog iframe'), ours = page.getByRole('button', { name: 'Close the try-on' });
+  const start = (await vto.getByRole('button', { name: 'Start camera' }).boundingBox())!;
+  const at = await ours.boundingBox();
+  await page.mouse.click(start.x + start.width / 2, start.y + start.height / 2);
+  await expect(vto.getByRole('button', { name: 'Start camera' })).toBeVisible();
+  come();
+  await expect(vto.locator('#consent')).toBeHidden({ timeout: 30_000 }); // started (there is no camera here: it says so)
+  const own = vto.getByRole('button', { name: 'Close the try-on' });
+  await expect(own).toBeVisible();
+  expect(await own.boundingBox()).toEqual(at);
+  await expect(ours).toHaveCount(0);
+  await own.click();
+  await expect(page.locator('dialog')).toHaveCount(0);
+});

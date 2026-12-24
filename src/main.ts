@@ -1,6 +1,6 @@
 import './no-statistics'; // first: before any of MediaPipe's code
 import type { FaceLandmarker, ImageSegmenter, ImageSegmenterResult } from '@mediapipe/tasks-vision';
-import { createBridge, type Message } from './bridge';
+import { closeNow, createBridge, type Message } from './bridge';
 import { type Contact, type Frame, type Lash, loadCatalog } from './catalog';
 import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceShape, nearPdMm, faceWidthMm, hairDown, steadyHead, type FitBand, fitBand, fitScale, median, type P, pdMm, project, TAN_HALF_FOV, tanHalfFov } from './fit';
 import { eyeMotion } from './flow';
@@ -494,7 +494,7 @@ function onHostMessage(m: Message) {
   if (m.type === 'vto:setLens' && frame?.lenses.includes(m.lens as Tint)) setTint(m.lens as Tint); // unknown names once threw
   if (m.type === 'vto:setRx' && typeof m.sph === 'number') setRx(m.sph);
   if (m.type === 'vto:setPd' && typeof m.mm === 'number') setPd(m.mm);
-  if (m.type === 'vto:close') stopCamera();
+  if (m.type === 'vto:close') (closed = true), stopCamera();
 }
 
 /** Keeps the chosen product, and its collection, in the middle of its strip. A strip whose items all fit is centred
@@ -734,6 +734,7 @@ async function startCamera() {
       audio: false,
       video: { facingMode: 'user', width: { ideal: width }, height: { ideal: height }, resizeMode: 'none' } as MediaTrackConstraints,
     });
+    if (closed) return stopCamera(); // while it was asked for (startLive)
     // stopped meanwhile (the page was hidden: visibilitychange): no error, startLive takes it from there
     await video.play().catch((e) => { if (video.srcObject) throw e; });
     if (!video.srcObject) return;
@@ -783,9 +784,11 @@ function stopCamera() {
 }
 
 let resumeOnShow = false; // the camera stopped as the page was hidden comes back when shown (visibilitychange)
-let starting = false; // startLive is waiting for the camera, the face model or the catalogue: it finishes the job
+let starting = false; // startLive is waiting for the camera, the face model or the catalogue: it finishes the job…
+let closed = false; // …unless the try-on was closed meanwhile (an app may keep its page): the camera came on after it
 async function startLive() {
   finding = 0;
+  closed = false;
   eyes = undefined; // a photo's: the outline of a frame still downloading comes back on the live face
   ghost();
   setScan('load', 0.1);
@@ -799,7 +802,7 @@ async function startLive() {
     const tracking = getTracker().then(() => ((loaded = true), setScan(scan, video.srcObject ? 0.5 : 0.3)));
     starting = true;
     // (a camera that comes on in a hidden page goes off at once; hidden later, visibilitychange stops it)
-    await Promise.all([startCamera().then(() => (document.hidden ? stopCamera() : (setScan(scan, loaded ? 0.5 : 0.3), loaded || say('Getting the try-on ready (first time only)…')))), tracking, catalog]);
+    await Promise.all([startCamera().then(() => (document.hidden || closed ? stopCamera() : (setScan(scan, loaded ? 0.5 : 0.3), loaded || say('Getting the try-on ready (first time only)…')))), tracking, catalog]);
     await setRunning('VIDEO'); // back from a photo
   } catch (e) {
     starting = false;
@@ -811,6 +814,7 @@ async function startLive() {
     return fail("The try-on couldn't start. Check your connection and try again.", false, ['Try again', () => startLive()]);
   }
   starting = false;
+  if (closed) return stopCamera();
   // Put in the background while starting (the face model can take ~35 s on a slow connection): the camera must not run
   // in a hidden page, so it was stopped, and comes on when the page is shown again; shown again already, now (QA and
   // review, Dec 2026).
@@ -1523,7 +1527,8 @@ $('close').onclick = () => {
   stopCamera();
   closeTurn();
   setMode('off');
-  bridge?.send('vto:close');
+  closed = true;
+  bridge ? bridge.send('vto:close') : closeNow();
 };
 $('save').onclick = async () => {
   $('flash').classList.remove('on');
@@ -1582,3 +1587,13 @@ document.addEventListener('visibilitychange', () => {
     startLive();
   }
 });
+
+// A tap from before this script was here, kept by the button's label (index.html): done now, once. Or in a moment, when
+// the finger went down before and comes up after. Not a start in a browser that can't run it, which has just been told.
+for (const kept of document.querySelectorAll<HTMLInputElement>('.early input')) {
+  kept.onchange = () => {
+    kept.checked = false;
+    $(kept.value).click();
+  };
+  if (kept.checked && !(unsupported && kept.value === 'start')) kept.onchange(new Event('change'));
+}

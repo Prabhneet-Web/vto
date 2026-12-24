@@ -1,6 +1,6 @@
 // Messages between the try-on and the client's website or app. Envelope: { v: 1, type, ...data }.
 // Web: postMessage to the embedding page, only to one of the client's allowed origins (never '*'),
-// and only accepting messages from it. Apps: the native channel the app installed (docs/integration.md).
+// and only accepting messages from it (closing alone may go out before that list is in: closeNow). Apps: the native channel the app installed (docs/integration.md).
 // Face data never goes through here: only states, frame/lens ids and add-to-cart.
 export type Message = { v?: number; type: string; [key: string]: unknown };
 type Native = { postMessage(message: string | object): void };
@@ -15,12 +15,31 @@ declare global {
   }
 }
 
-export function createBridge(allowedOrigins: string[], onMessage: (m: Message) => void) {
+/** What this page is in: a client's page (at `ancestor`), an app (its message channel), or a tab of its own. */
+function holder() {
   const embedded = window.parent !== window;
   const ancestor = location.ancestorOrigins?.[0] ?? (document.referrer ? new URL(document.referrer).origin : '');
-  const parentOrigin = embedded && allowedOrigins.includes(ancestor) ? ancestor : undefined;
   const ios = window.webkit?.messageHandlers?.vto;
   const native = window.ReactNativeWebView ?? window.VTO ?? window.VTOAndroid ?? ios;
+  const send = (parentOrigin: string | undefined, type: string, data: Record<string, unknown> = {}) => {
+    const message = { v: 1, type, ...data };
+    if (parentOrigin) window.parent.postMessage(message, parentOrigin);
+    native?.postMessage(native === ios ? message : JSON.stringify(message)); // only iOS takes objects
+  };
+  return { embedded, ancestor, native, send };
+}
+
+/** Closes the try-on with the client's list of sites still on its way: "Maybe Later" did nothing until it was in, up to
+ * 25 s on a slow line (review, Dec 2026). The page around this one needs no looking up for that: the browser lets only
+ * the client's sites hold it (frame-ancestors, tools/build-clients.mjs), and the message says nothing else. */
+export function closeNow() {
+  const { embedded, ancestor, send } = holder();
+  send(embedded ? ancestor : undefined, 'vto:close');
+}
+
+export function createBridge(allowedOrigins: string[], onMessage: (m: Message) => void) {
+  const { embedded, ancestor, native, send } = holder();
+  const parentOrigin = embedded && allowedOrigins.includes(ancestor) ? ancestor : undefined;
 
   addEventListener('message', (e) => {
     if (e.source === window.parent && allowedOrigins.includes(e.origin) && e.data?.v === 1) onMessage(e.data);
@@ -33,10 +52,6 @@ export function createBridge(allowedOrigins: string[], onMessage: (m: Message) =
     /** Inside an app's WebView: a link can't open a new tab there. */
     native: Boolean(native),
     embedded,
-    send(type: string, data: Record<string, unknown> = {}) {
-      const message = { v: 1, type, ...data };
-      if (parentOrigin) window.parent.postMessage(message, parentOrigin);
-      native?.postMessage(native === ios ? message : JSON.stringify(message)); // only iOS takes objects
-    },
+    send: (type: string, data?: Record<string, unknown>) => send(parentOrigin, type, data),
   };
 }
