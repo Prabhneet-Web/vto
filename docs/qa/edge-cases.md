@@ -249,8 +249,9 @@ These are known, so they don't need a report unless they look worse than describ
 - The face is found only up close: about 40 to 60 cm away, some veils not at all. When no face has been found for a few
   seconds it says "Come a little closer, facing the camera".
 - Looking well down or up, the glasses tilt less than the head does.
-- Cloth of nearly the skin's own colour isn't noticed: the arms can stand up, and "Look straight at the camera" or "Take off
-  your glasses" can stay, as before.
+- Cloth of nearly the skin's own colour isn't noticed: the arms can stand up, and "Look straight at the camera", "Take off
+  your glasses" or "Wide for your face" can stay, as before.
+- A mask put on while the camera runs is noticed after about 4 seconds. The glasses keep the size they had.
 - Your own glasses worn over a veil are not mentioned.
 
 **Lenses**
