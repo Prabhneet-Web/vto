@@ -100,7 +100,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | C19 | Let a window or lamp reflect right beside the pupil and hold still for 10 seconds, then look aside and back. Again smiling, with narrow eyes, near and at arm's length | The lens stays on one circle while you hold still, that circle is your iris, with no strip of it bare at one side, and it goes with the eye the moment it moves | Live |
 | C20 | Hold the phone low and very close, tip the head back and to each side, in light from one side | The lens reaches the lower lid: no straight cut with your own iris bare below it, and no lens on the lid | Live |
 | C21 | Zoom in, move your head to another place, and move the zoom again, both ways. The same on Glasses and Lashes, and on a photo | The picture never follows your head and never jumps: closer goes towards your eyes, back goes the way it came, down to the whole view | Live |
-| C22 | On slow internet, wear a shade, then tap another; then turn the internet off and tap a third | The old shade comes off while the new one is on its way. With no internet: a message, and the shade you had stays on, with its own name and ring | Next |
+| C30 | On slow internet, wear a shade, then tap another; then turn the internet off and tap a third | The old shade comes off while the new one is on its way. With no internet: a message, and the shade you had stays on, with its own name and ring | Next |
 
 ## L. Lashes
 
@@ -151,6 +151,8 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | W20 | Wear the white pair (G36) in bright light, then in a dim room, on dark and light skin | White, or white in shade; on a dark face in a warm room it can come out light grey (seen 23 Dec 2026) | Live |
 | W21 | Wear thin metal pairs (G05, G24, G12) live and on a photo, face front and turned, and zoom in beside the nose, under the bridge and on the cheek; then a thick black pair (G02) | One soft shade under the frame, with no broken lines, dots or saw teeth, that keeps still when you do; the thick pair as before | Live |
 | W22 | Tom Ford Square (G18), Black & Gold Clubmaster (G12) and the Carrera (G11): turn the head 30 to 45° each way, live, from a photo and in a saved picture | The name on the arm (TOM FORD, Ray-Ban, CARRERA) reads the right way round on both arms, in all three | Next |
+| W23 | The semi-rimless pair (G08), and G20, G32, G40 and G42, beside their shop photos: face front, turn 25 to 40° both ways, chin down | G08 is a metal brow over two bare lenses with a clear lower edge, with its own arms and nose pads, and sits a little higher on the nose than before. The others have clean edges: no slivers along the top, no bumps at the corners, whole lower rims | Next |
+| W24 | Look along the row of glasses, beside the shop's photos | Every small picture has the shop's colours: G37's lenses pink, not plum; gold, white and bright frames as bright as in the photo | Next |
 | W25 | Classic Black Wayfarer and the five Glossy Black pairs (G04, G19 to G22) | No lens colours to choose: the shop sells them clear. (W8 and W15 can be tried on our demo page only, the try-on address without `/c/primzee/`) | Next |
 
 ## F. Fit and size
@@ -163,6 +165,10 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | F4 | Start with your own glasses on | A message asks you to take them off | Live |
 | F5 | Hold one frame you own next to the screen while wearing it in the try-on | The same width against the face | Live |
 | F6 | Start with your own dark sunglasses on, or with a cap whose brim shades your eyes in the sun | With sunglasses the message often asks you to take them off (not for every pair); with a cap no message about glasses stays. The glasses find their size once and keep it | Live |
+| F7 | Use three or four photos of yourself taken on different days, with the same glasses | About the same size on your face in all of them. A photo with the eyes nearly shut, or the head turned or leaning far over, shows no size note | Next |
+| F8 | Start the camera and watch the glasses for the first seconds | They ease into their size, with no jump, and then keep it | Next |
+| F9 | Start again three or four times with the same frame, near and at arm's length, and watch the size note for a while each time | It nearly always says the same, and doesn't go back and forth while you look | Next |
+| F10 | Once the size note is there, tap **Fits me**; swipe the picture; go to Contacts and back; tap it again. In English and in Arabic | Only the glasses with a small tick are in the row, and each says it is a good fit; a swipe goes to the next of them; what you wear stays on. Tapped again, all are back. No **Fits me** on the other tabs | Next |
 
 ## S. Starting, and when things go wrong
 
@@ -251,6 +257,9 @@ Then, in the shop on one phone:
 | D31 | Stand in front of a white wall or a window | The messages, the round buttons and the lens colours can be read | Next |
 | D32 | Open the try-on's own address, not from the shop, in English and in Arabic | **Go to the shop** beside **Save picture**, and it opens the shop | Next |
 | D33 | A phone with its letters set to the largest size, on each tab | The X, the tabs (swipe them for the last) and **Add to cart** are all in reach, the words on the buttons on two lines | Next |
+| D34 | On a product page, pick another colour, then tap **Try on**. Again on weak internet | The try-on opens on the colour you picked. A colour it doesn't have shows no button. One lost request no longer hides the button until the next page | Next |
+| D35 | After a release, change one shade in the shop's admin and press Publish | It says "Live" within some minutes, and nothing else of the try-on has changed | Next |
+| D36 | In a shop's Android app that has the guide's new lines: **Use a photo**, then **Save picture** | The photo picker opens; the picture is in the phone's photos | Next |
 
 ## Known limits
 
@@ -323,7 +332,7 @@ These are known, so they don't need a report unless they look worse than describ
   still saves the whole view.
 - Zoomed in, a lens on an eye in deep shade can be seen to tremble a little, up to about a pixel; behind dark sunglasses, where the
   eye is guessed, a few.
-- The fit message can change between "Good" and "Wide" when a face is on the line between them.
+- A face on the line between two size notes can get the other one on another visit; while you look it stays as it is.
 - On a photo, a face narrower than about a twelfth of the picture isn't always found (somebody standing far away).
 - In Arabic, a product added to the shop since the last names refresh shows its English name (the build lists it).
 - In dim light, the try-on can think you are wearing your own glasses.
