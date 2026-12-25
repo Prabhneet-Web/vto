@@ -4,7 +4,7 @@
 
 1. Commit to `main` and push. GitHub Actions runs the type check, unit tests and browser tests on every push.
 2. `npm run deploy` on a developer machine (Node 22 or newer). It runs the unit and browser tests, deploys only if they pass, then runs a smoke test against the live site. Only from a commit that is on GitHub: a shop's Publish builds the commit that is live again.
-   - Every `wrangler deploy` first compares the shops' lists with the live ones (`tools/check-live.mjs`). If a shop pressed Publish since the build, it stops: run `npm run build` and `npx wrangler deploy` again.
+   - Every `wrangler deploy` first compares the shops' lists with the live ones (`tools/check-live.mjs`). If a shop pressed Publish since the build, it stops: run `VTO_DEPLOY=1 npm run build && npx wrangler deploy` (without `VTO_DEPLOY=1` a build doesn't have the shops' lists).
 3. Open `https://<try-on address>/c/<client>/?stats` and check the `build` line shows the new commit.
 
 Models, textures and scripts are cached for a year under versioned names (`v7.glb`, hashed script names). A changed file must get a new name; the build refuses unversioned model paths.

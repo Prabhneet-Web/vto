@@ -31,7 +31,9 @@ test('a deploy stops when the shop has published since it was built, and a Publi
   try {
     expect(await stops()).toBe('');
     version = 98;
-    expect(await stops()).toContain('published list 98');
+    expect(await stops()).toMatch(/published list 98.*VTO_DEPLOY=1 npm run build/); // (a plain build is without the shops' lists: stopped again)
+    expect(await stops({ VTO_PUBLISH_CLIENT: 'new' })).toContain('published list 98'); // another shop's
+    expect(await stops({ VTO_PUBLISH_CLIENT: 'shop' })).toBe(''); // its own, counted from 1 again in a new database
     expect(await stops({ WRANGLER_COMMAND: 'dev' })).toBe('');
     version = 96; // (a Publish: its own list is newer)
     expect(await stops({ VTO_PUBLISH_CLIENT: 'shop' })).toBe('');
