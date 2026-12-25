@@ -86,6 +86,7 @@ test('the name printed on a lens is where the shop\'s photo has it, and reads, i
 // arm it read backwards in photos and saved pictures, and on the left one in the mirror (24 Dec 2026). Three bars, tall to
 // short, on a drawn black arm; a head turned each way, shown as taken and mirrored.
 test('the name on an arm reads the right way on both arms, in a photo and in the mirror', async ({ page }) => {
+  test.setTimeout(240_000);
   const box = (x: number, y: number, x0: number, x1: number, y0: number, y1: number) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
   writeFileSync('test-results/arm-name-side.png', png(1600, 600, 4, (u: number, v: number) => {
     const [x, y] = [u * 160, v * 60]; // mm
@@ -96,11 +97,24 @@ test('the name on an arm reads the right way on both arms, in a photo and in the
   console.log(log.trim());
   expect.soft(log).toMatch(/arm: a name 7\.\d mm wide/);
   await page.route('**/frames/rect-black/v7.glb', (route) => route.fulfill({ path: 'test-results/arm-name.glb', contentType: 'model/gltf-binary' }));
+  await page.addInitScript(() => {
+    const open = window.createImageBitmap;
+    window.createImageBitmap = async (...of: unknown[]) => {
+      if (of[0] instanceof File) await new Promise((done) => setTimeout(done, 2000));
+      return (open as (...of: unknown[]) => Promise<ImageBitmap>)(...of);
+    };
+  });
   await page.goto('/c/demo/?stats&delegate=CPU&sku=DEMO-RECT-54');
   const canvas = page.locator('#canvas');
   for (const turned of ['angle_30_0_0', 'angle_-30_0_0']) {
     await page.locator('#photo-input').setInputFiles(`tests/fixtures/${turned}.jpg`);
-    await expect(canvas).not.toHaveClass(/mirror/, { timeout: 60_000 });
+    // The photo before it is drawn again until this one is in, as a tap on another frame does: what covered its arms was
+    // carried over, and the near arm was missing here (25 Dec 2026). A slow phone's two seconds (above) make it sure.
+    await expect.poll(() => page.evaluate(() => {
+      const { vtoView } = window as unknown as { vtoView?: { render(): void } };
+      return (vtoView?.render(), document.getElementById('prompt')!.textContent);
+    }), { timeout: 120_000, intervals: [100] }).not.toMatch(/^Finding/);
+    await expect(canvas).not.toHaveClass(/mirror/);
     for (const mirrored of [false, true]) {
       await expect.soft.poll(async () => {
         await canvas.evaluate((c, on) => (c.classList.toggle('mirror', on), (window as unknown as { vtoView: { render(): void } }).vtoView.render()), mirrored);

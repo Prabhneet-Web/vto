@@ -212,6 +212,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | P12 | Use such a photo, and tap **Back to camera** while "Finding your face…" is still there | The live picture, and the photo doesn't come back over it | Next |
 | P15 | With a photo up, turn the phone on its side, on a small and a large phone; zoom in | The face is in the middle of the part beside the buttons, not under them, and stays there as it grows | Next |
 | P16 | Tap **Save picture** on an Android phone, on a computer and on an iPhone | Android and computer: the picture is in Downloads. iPhone: the share sheet, with "Save Image" | Next |
+| P17 | With a photo up, pick another one of a face turned the other way, and tap other frames while "Finding your face…" is there | Both arms of the glasses are there on the new photo, as when nothing was tapped | Next |
 
 ## D. Phones, computers and the shop
 

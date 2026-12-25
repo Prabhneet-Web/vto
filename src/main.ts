@@ -1557,7 +1557,6 @@ canvas.onpointercancel = (e) => (lift(e), (drag = swipe = undefined));
 async function usePhoto(file: File | ImageBitmap): Promise<void> {
   const mine = takeOver(true);
   stopCamera();
-  view.forgetCoverings();
   closeTurn();
   setMode('photo');
   $('consent').hidden = $('message').hidden = true;
@@ -1604,6 +1603,9 @@ async function usePhoto(file: File | ImageBitmap): Promise<void> {
     // then there is no size note either (it said Narrow, Good and Wide of one frame on one face: review, Dec 2026).
     const read = readSize(px, m, image.width, image.height), trust = irisTrust(px, m);
     measured = { ...leanSize(read, trust), m, frontal: facingCamera(m) && trust > 0.5 };
+    // Only now: another frame tapped while the face was being found draws the photo before this one once more, and what
+    // covered the arms there (hair, a cap) was carried over: the near arm was missing here (25 Dec 2026).
+    view.forgetCoverings();
     applySize();
     const canon = view.canonicalFace();
     if (canon) view.setFaceShape(faceShape(points, m, image.width, image.height, canon));
