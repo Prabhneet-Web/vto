@@ -67,13 +67,13 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | A20 | First visit on slow internet, wearing a turban or cap, phone or laptop above you | The arms go in at its edge once loading ends; until then they may run over it | Live |
 | A21 | Phone held low, sway your head a few degrees from side to side | The far arm grows and shrinks smoothly, with no blinking | Live |
 | A22 | Sit with window light from one side; turn both ways, a few times | The near arm reaches the ear each time, on the bright side and on the dark side | Live |
-| A23 | The same in direct sun, and with the window behind you | Same as A22. With a bright window behind and your face dark, white, coloured and gold glasses are in the shade with your face (they glowed until 25 Dec 2026); turned back to the light they brighten once, smoothly, within some 7 s. With the window beside you, partly in the picture, sway a little for a minute: they keep the light they have, no pulsing | Next |
+| A23 | The same in direct sun, and with the window behind you | Same as A22. With a bright window behind and your face dark, white, coloured and gold glasses are in the shade with your face (they glowed until 25 Dec 2026); turned back to the light they brighten once, smoothly, within some 10 s. With the window beside you, partly in the picture, sway a little for a minute: they keep the light they have, no pulsing | Live |
 | A24 | The same in a dim room, lit by a lamp or the screen alone | Same as A22; the arms don't switch between short and long while you hold still | Live |
 | A25 | Cap on, window light from one side | The arms still go in at its edge, on both sides | Live |
 | A26 | Look straight ahead and check the outer edge of each lens | A small piece of arm at the very outer edge, beside the face, is normal | Live |
 | A27 | Wear a saffron, orange, rust or maroon turban; turn both ways, live and in a photo | Same as A7: the arm is not drawn across the cloth | Live |
 | A28 | Turn to one side, wait 5 seconds, turn to the other side and hold | The near arm is on that ear within about 2 seconds, not above it in the hair | Live |
-| A29 | Wear a black frame and tip your head well down, chin to chest | The arm goes behind the temple once and stays hidden to its end, with no loose piece near the hairline (mended 25 Dec 2026; report it with a screenshot if you see one) | Next |
+| A29 | Wear a black frame and tip your head well down, chin to chest | The arm goes behind the temple once and stays hidden to its end, with no loose piece near the hairline (mended 25 Dec 2026; report it with a screenshot if you see one) | Live |
 
 ## C. Coloured lenses
 
@@ -100,7 +100,19 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | C19 | Let a window or lamp reflect right beside the pupil and hold still for 10 seconds, then look aside and back. Again smiling, with narrow eyes, near and at arm's length | The lens stays on one circle while you hold still, that circle is your iris, with no strip of it bare at one side, and it goes with the eye the moment it moves | Live |
 | C20 | Hold the phone low and very close, tip the head back and to each side, in light from one side | The lens reaches the lower lid: no straight cut with your own iris bare below it, and no lens on the lid | Live |
 | C21 | Zoom in, move your head to another place, and move the zoom again, both ways. The same on Glasses and Lashes, and on a photo | The picture never follows your head and never jumps: closer goes towards your eyes, back goes the way it came, down to the whole view | Live |
-| C30 | On slow internet, wear a shade (and again with glasses), then tap another; then turn the internet off and tap a third | The old shade comes off while the new one is on its way. With no internet: a message, and what you had stays on, with its own name and ring, and goes into the cart | Next |
+| C22 | Light eyes (grey, blue, green): sit beside a window so that it reflects in the iris, and look a little to each side | The lens is round your pupil, not half on the white | Next |
+| C23 | Kohl or dark liner all round the eyes, with a lamp in front of you: face front and look aside, near and at arm's length | The lens is on the iris, never half in the liner | Next |
+| C24 | Follow a finger slowly from side to side, more so with light eyes or beside a window | The lens goes with the iris all the way and never jumps off it and back | Next |
+| C25 | Stand with the sun or a lamp on one side, so that your nose is bright and one eye in shade, and turn the head slowly | The lens in the shaded eye is as dark as that eye: it doesn't glow, and doesn't flash as you turn | Next |
+| C26 | Switch a lamp on and off, and pass a hand's shadow over your face | The lens gets lighter and darker with the room within about half a second, in one go, with no flicker | Next |
+| C27 | Roll your eyes right up, then look at the camera again. With your own glasses on, let a window's reflection cover one eye | No coloured ring on the white or on the reflection; the lens is back at once with the iris | Next |
+| C28 | Blink ten times at your usual speed, slowly and fast. The same with narrow eyes and while smiling | No bright spot of lens on the closing lid, and the lens is there again as the eye opens. Narrow and smiling eyes keep it | Next |
+| C29 | Wink with one eye and hold it, wearing lenses and lashes, without your own glasses | No lens on the shut lid; its strip lies down with the lid and is up again as the eye opens. The other eye keeps both | Next |
+| C30 | Turn your head right to the side, stay there for two seconds and turn back, both ways, quickly and slowly | Both eyes have their lens as soon as you face the camera again | Next |
+| C31 | On a photo: open a dark one, a bright one, then the first again. The same after a break in front of the camera, and with another person | A photo looks the same whichever was open before it, both eyes in the same colour | Next |
+| C32 | Light eyes, or a picture with a veil of light over it (a window behind you, a smeared camera): look at the camera for 10 seconds, then a little aside | The lens stays on, on both eyes; it never goes off an open eye | Next |
+| C33 | Move out of the picture at one side until one eye is outside, and come back | That eye's lens has its right colour at once | Next |
+| C34 | On slow internet, wear a shade (and again with glasses), then tap another; then turn the internet off and tap a third | The old shade comes off while the new one is on its way. With no internet: a message, and what you had stays on, with its own name and ring, and goes into the cart | Live |
 
 ## L. Lashes
 
@@ -124,6 +136,8 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | L16 | Go from bright light to a dim room | Black in both, not grey-brown, and not darker than your pupils | Live |
 | L17 | Compare the lashes of your two eyes, more so with light eyes or a lamp in front of you | Both equally black, with no glasses on | Live |
 | L18 | Wear Mega Volume and look closely at the lid, in bright light | One black line into the roots, no thin light line above it | Live |
+| L19 | Look down at the keyboard for 5 seconds and up again, three times | The strip goes down with the lid and stays down: it doesn't stand up and lie down again in between | Next |
+| L20 | Blink ten times, slowly and fast | The strips are up as soon as the eyes are open | Next |
 
 ## W. Choosing and switching
 
@@ -150,10 +164,10 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | W19 | The four with a one-piece front (G11, G16, G28, G43) beside their shop photos: face front, turn 25 to 40° both ways, chin down and up, in dim light, on dark and light skin; G43 on a child and on an adult; then change to a usual frame and back | Turned, the far side of G16, G28 and G43 goes back round the face and never stands off like a flat plate; nothing cuts into the brow, nose or cheeks; the arms start at the ends of the curve. G43's colours, G28's stripes, monogram and name are as in the photos, stay on the lens as the head turns, and read the right way round, in the saved picture too; no line down the middle of a lens. G43 says it is a kids' size on an adult; G16 shows no size note | Live |
 | W20 | Wear the white pair (G36) in bright light, then in a dim room, on dark and light skin | White, or white in shade; on a dark face in a warm room it can come out light grey (seen 23 Dec 2026) | Live |
 | W21 | Wear thin metal pairs (G05, G24, G12) live and on a photo, face front and turned, and zoom in beside the nose, under the bridge and on the cheek; then a thick black pair (G02) | One soft shade under the frame, with no broken lines, dots or saw teeth, that keeps still when you do; the thick pair as before | Live |
-| W22 | Tom Ford Square (G18), Black & Gold Clubmaster (G12) and the Carrera (G11): turn the head 30 to 45° each way, live, from a photo and in a saved picture | The name on the arm (TOM FORD, Ray-Ban, CARRERA) reads the right way round on both arms, in all three | Next |
-| W23 | The semi-rimless pair (G08), and G20, G32, G40 and G42, beside their shop photos: face front, turn 25 to 40° both ways, chin down | G08 is a metal brow over two bare lenses with a clear lower edge, with its own arms and nose pads, and sits a little higher on the nose than before. The others have clean edges: no slivers along the top, no bumps at the corners, whole lower rims | Next |
-| W24 | Look along the row of glasses, beside the shop's photos | Every small picture has the shop's colours: G37's lenses pink, not plum; gold, white and bright frames as bright as in the photo | Next |
-| W25 | Classic Black Wayfarer and the five Glossy Black pairs (G04, G19 to G22) | No lens colours to choose: the shop sells them clear. (W8 and W15 can be tried on our demo page only, the try-on address without `/c/primzee/`) | Next |
+| W22 | Tom Ford Square (G18), Black & Gold Clubmaster (G12) and the Carrera (G11): turn the head 30 to 45° each way, live, from a photo and in a saved picture | The name on the arm (TOM FORD, Ray-Ban, CARRERA) reads the right way round on both arms, in all three | Live |
+| W23 | The semi-rimless pair (G08), and G20, G32, G40 and G42, beside their shop photos: face front, turn 25 to 40° both ways, chin down | G08 is a metal brow over two bare lenses with a clear lower edge, with its own arms and nose pads, and sits a little higher on the nose than before. The others have clean edges: no slivers along the top, no bumps at the corners, whole lower rims | Live |
+| W24 | Look along the row of glasses, beside the shop's photos | Every small picture has the shop's colours: G37's lenses pink, not plum; gold, white and bright frames as bright as in the photo | Live |
+| W25 | Classic Black Wayfarer and the five Glossy Black pairs (G04, G19 to G22) | No lens colours to choose: the shop sells them clear. (W8 and W15 can be tried on our demo page only, the try-on address without `/c/primzee/`) | Live |
 
 ## F. Fit and size
 
@@ -165,10 +179,10 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | F4 | Start with your own glasses on | A message asks you to take them off | Live |
 | F5 | Hold one frame you own next to the screen while wearing it in the try-on | The same width against the face | Live |
 | F6 | Start with your own dark sunglasses on, or with a cap whose brim shades your eyes in the sun | With sunglasses the message often asks you to take them off (not for every pair); with a cap no message about glasses stays. The glasses find their size once and keep it | Live |
-| F7 | Use three or four photos of yourself taken on different days, with the same glasses | About the same size on your face in all of them. A photo with the eyes nearly shut, or the head turned or leaning far over, shows no size note | Next |
-| F8 | Start the camera and watch the glasses for the first seconds | They ease into their size, with no jump, and then keep it | Next |
-| F9 | Start again three or four times with the same frame, near and at arm's length, and watch the size note for a while each time | It nearly always says the same, and doesn't go back and forth while you look | Next |
-| F10 | Once the size note is there, tap **Fits me**; swipe the picture; go to Contacts and back; tap it again. In English and in Arabic | Only the glasses with a small tick are in the row, and each says it is a good fit; a swipe goes to the next of them; what you wear stays on. Tapped again, all are back. No **Fits me** on the other tabs, and with a low phone on its side only the ticks, with **Add to cart** in sight | Next |
+| F7 | Use three or four photos of yourself taken on different days, with the same glasses | About the same size on your face in all of them. A photo with the eyes nearly shut, or the head turned or leaning far over, shows no size note | Live |
+| F8 | Start the camera and watch the glasses for the first seconds | They ease into their size, with no jump, and then keep it | Live |
+| F9 | Start again three or four times with the same frame, near and at arm's length, and watch the size note for a while each time | It nearly always says the same, and doesn't go back and forth while you look | Live |
+| F10 | Once the size note is there, tap **Fits me**; swipe the picture; go to Contacts and back; tap it again. In English and in Arabic | Only the glasses with a small tick are in the row, and each says it is a good fit; a swipe goes to the next of them; what you wear stays on. Tapped again, all are back. No **Fits me** on the other tabs, and with a low phone on its side only the ticks, with **Add to cart** in sight | Live |
 
 ## S. Starting, and when things go wrong
 
@@ -180,20 +194,20 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | S4 | Allow the camera in settings, then come back | The try-on works after a reload | Live |
 | S5 | Switch to another app for a minute, then return | It carries on, with the same product | Live |
 | S6 | Lock the phone, take a call, or open another camera app, then return | It carries on, or offers "Try again" | Live |
-| S7 | Use slow internet on a first visit, in English and in Arabic | The progress bar keeps moving: it never stands still for long, goes back, or is full before the try-on is there | Next |
+| S7 | Use slow internet on a first visit, in English and in Arabic | The progress bar keeps moving: it never stands still for long, goes back, or is full before the try-on is there | Live |
 | S8 | Turn the internet off, then pick a new frame | A message; the frame loads when you tap it again online | Live |
 | S9 | If you see "The display was reset", tap it | The try-on comes back with the same product | Live |
 | S10 | Leave it open for 15 minutes | No freeze and no very hot phone (not tried yet) | Live |
 | S11 | On slow internet, tap **Agree & Try On** the moment the screen appears | A light runs along the button, and the camera comes on by itself when the try-on is ready | Live |
 | S12 | The same with **Maybe Later**, and with **Agree & Try On** and then **Maybe Later** | It closes, and the camera never comes on | Live |
 | S13 | iPhone, first time on mobile data, with the phone's data counter (Settings, Mobile Service) before and after | About 8 MB for the first visit (it was 18), and next to nothing for the second soon after | Live |
-| S14 | Refuse the camera, allow it in the browser's settings, then tap **Try again** | It starts without loading the page again. The message also offers a photo, and never blames the connection | Next |
-| S15 | Do the same where there is no camera: a computer without one, or with another program using it | "No camera is available", with **Try again** and **Use a photo**; never the connection | Next |
-| S16 | If you see "The display was reset", wait a little before you tap it | When the display comes back the message goes by itself, and the camera or the photo is there again | Next |
-| S17 | In the shop, tap Try on and start the camera; while the phone asks for it, close the try-on with its X. Open it again, start and allow | It asks once more and goes live. After the X the phone shows no camera in use | Next |
-| S18 | First visit where the internet comes and goes (a lift, a car park, flight mode on and off while it loads), with `?stats` | It starts, if need be after **Try again**, and the numbers then say "worker", not "main" | Next |
-| S19 | If the live picture ever stands still while the camera is on, wait 15 seconds | It goes on by itself, or says that the camera has stopped, with **Try again** | Next |
-| S20 | Flight mode as soon as the start screen is there, on a first visit; pick a photo, turn flight mode off, tap **Try again** | The photo opens, and every pair of glasses in the row has its picture | Next |
+| S14 | Refuse the camera, allow it in the browser's settings, then tap **Try again** | It starts without loading the page again. The message also offers a photo, and never blames the connection | Live |
+| S15 | Do the same where there is no camera: a computer without one, or with another program using it | "No camera is available", with **Try again** and **Use a photo**; never the connection | Live |
+| S16 | If you see "The display was reset", wait a little before you tap it | When the display comes back the message goes by itself, and the camera or the photo is there again | Live |
+| S17 | In the shop, tap Try on and start the camera; while the phone asks for it, close the try-on with its X. Open it again, start and allow | It asks once more and goes live. After the X the phone shows no camera in use | Live |
+| S18 | First visit where the internet comes and goes (a lift, a car park, flight mode on and off while it loads), with `?stats` | It starts, if need be after **Try again**, and the numbers then say "worker", not "main" | Live |
+| S19 | If the live picture ever stands still while the camera is on, wait 15 seconds | It goes on by itself, or says that the camera has stopped, with **Try again** | Live |
+| S20 | Flight mode as soon as the start screen is there, on a first visit; pick a photo, turn flight mode off, tap **Try again** | The photo opens, and every pair of glasses in the row has its picture | Live |
 
 ## P. Photos and the 180° view
 
@@ -207,14 +221,14 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | P6 | Go back to the camera from a photo | The live picture fills its place as before | Live |
 | P7 | Tap **Save picture** with glasses, lenses and lashes | The saved picture shows what you wore | Live |
 | P8 | Record a 180° view | It asks you to turn, then you can swipe through it | Live |
-| P9 | With the camera on, tap the photo button and take or choose a picture in an app that fills the screen (the camera, a file manager) | The picture you chose, with the glasses on it, and the camera off; it isn't replaced by the live picture | Next |
-| P10 | In flight mode, on a first visit, pick a photo. Then turn flight mode off and tap **Try again** | "Check your connection", not "couldn't be read as a photo"; then the same photo opens | Next |
-| P11 | Use a photo of somebody seen to the waist, and one of a group | The face is found, the largest one of a group, and shown as large and as sharp as in a close photo, with the glasses in place | Next |
-| P12 | Use such a photo, and tap **Back to camera** while "Finding your face…" is still there | The live picture, and the photo doesn't come back over it | Next |
-| P13 | Tap **180° view** and hardly turn your head | The live picture comes back and says for about 3 seconds "Turn your head a little further left and right, then try again" | Next |
-| P15 | With a photo up, turn the phone on its side, on a small and a large phone; zoom in | The face is in the middle of the part beside the buttons, not under them, and stays there as it grows | Next |
-| P16 | Tap **Save picture** on an Android phone, on a computer and on an iPhone | Android and computer: the picture is in Downloads. iPhone: the share sheet, with "Save Image" | Next |
-| P17 | With a photo up, pick another one of a face turned the other way, and tap other frames while "Finding your face…" is there | Both arms of the glasses are there on the new photo, as when nothing was tapped | Next |
+| P9 | With the camera on, tap the photo button and take or choose a picture in an app that fills the screen (the camera, a file manager) | The picture you chose, with the glasses on it, and the camera off; it isn't replaced by the live picture | Live |
+| P10 | In flight mode, on a first visit, pick a photo. Then turn flight mode off and tap **Try again** | "Check your connection", not "couldn't be read as a photo"; then the same photo opens | Live |
+| P11 | Use a photo of somebody seen to the waist, and one of a group | The face is found, the largest one of a group, and shown as large and as sharp as in a close photo, with the glasses in place | Live |
+| P12 | Use such a photo, and tap **Back to camera** while "Finding your face…" is still there | The live picture, and the photo doesn't come back over it | Live |
+| P13 | Tap **180° view** and hardly turn your head | The live picture comes back and says for about 3 seconds "Turn your head a little further left and right, then try again" | Live |
+| P15 | With a photo up, turn the phone on its side, on a small and a large phone; zoom in | The face is in the middle of the part beside the buttons, not under them, and stays there as it grows | Live |
+| P16 | Tap **Save picture** on an Android phone, on a computer and on an iPhone | Android and computer: the picture is in Downloads. iPhone: the share sheet, with "Save Image" | Live |
+| P17 | With a photo up, pick another one of a face turned the other way, and tap other frames while "Finding your face…" is there | Both arms of the glasses are there on the new photo, as when nothing was tapped | Live |
 
 ## D. Phones, computers and the shop
 
@@ -251,22 +265,22 @@ Then, in the shop on one phone:
 | D22 | On a phone, in English and in Arabic: use a photo, then drag the page sideways with a finger | The page stays put; every button is on the screen | Live |
 | D23 | On slow internet or in flight mode, tap Try on in the shop, in English and in Arabic, the phone upright and on its side | An X at once, where the try-on's own X comes later; one X, never two; it closes the try-on and you are back at the same place | Live |
 | D24 | An iPhone or iPad on iOS 17 to 18.2, upright and on its side: drag the zoom on each tab | The slider lies whole in its dark plate, above the products, and follows the finger to both ends | Live |
-| D25 | Hold the phone on its side, then open the try-on, in English and in Arabic. The same on a small phone, and with the page or the phone's text enlarged | The picture stands beside the words. Every button is in sight, or a short scroll away; the X is in its corner and covers nothing | Next |
-| D26 | An iPhone older than iOS 16.4: the shop, then the try-on's own address | No Try on buttons in the shop. The address says that this browser can't run the try-on, in the page's language | Next |
-| D27 | Open the shop from a link inside Instagram, Facebook, TikTok or Snapchat, and refuse the camera (or the app gives none) | The message says to open the page in the phone's browser from the app's menu, or to use a photo; the photo works. No "Open in a new tab" there | Next |
-| D28 | An iPhone in Lockdown Mode (Settings, Privacy & Security): tap Try on in the shop, in English and in Arabic | "This browser can't run the try-on", in the shop's language, with one X, which closes it | Next |
-| D29 | Two fingers apart and together: on the picture, on the rows and buttons, on the start screen, and on the picture after enlarging the start screen | The picture grows around your eyes, as with the zoom; nothing happens on the buttons; the start screen grows, and can be made small again later | Next |
-| D30 | iPhone: press a tab, a product and **Save picture** slowly, half a second or more | It is pressed, and no words turn blue | Next |
-| D31 | Stand in front of a white wall or a window | The messages, the round buttons and the lens colours can be read | Next |
-| D32 | Open the try-on's own address, not from the shop, in English and in Arabic | **Go to the shop** beside **Save picture**, and it opens the shop | Next |
-| D33 | A phone with its letters set to the largest size, on each tab | The X, the tabs (swipe them for the last) and **Add to cart** are all in reach, the words on the buttons on two lines | Next |
-| D34 | On a product page, pick another colour, then tap **Try on**. Again on weak internet | The try-on opens on the colour you picked. A colour it doesn't have shows no button. One lost request no longer hides the button until the next page | Next |
-| D35 | After a release, change one shade in the shop's admin and press Publish | It says "Live" within some minutes, and nothing else of the try-on has changed | Next |
-| D36 | In a shop's Android app that has the guide's new lines: **Use a photo**, then **Save picture** | The photo picker opens; the picture is in the phone's photos | Next |
-| D37 | A small phone (iPhone SE) on its side, on Contacts, with a lens on | The strength, the lenses, **Save picture** and **Add to cart** are all in sight, without scrolling | Next |
-| D38 | Start the camera on Glasses and tap **Compare** in the first seconds | The round buttons stay where they are as **Fits me** comes | Next |
-| D39 | On Glasses, swipe sideways just above the row of glasses, beside **Fits me** | The next pair comes on, as anywhere on the picture | Next |
-| D40 | Wear glasses, tap **No glasses**, turn the internet off and tap a pair not worn yet; hold **Compare** and let go | A message, and no glasses on the face: the pair taken off doesn't come back | Next |
+| D25 | Hold the phone on its side, then open the try-on, in English and in Arabic. The same on a small phone, and with the page or the phone's text enlarged | The picture stands beside the words. Every button is in sight, or a short scroll away; the X is in its corner and covers nothing | Live |
+| D26 | An iPhone older than iOS 16.4: the shop, then the try-on's own address | No Try on buttons in the shop. The address says that this browser can't run the try-on, in the page's language | Live |
+| D27 | Open the shop from a link inside Instagram, Facebook, TikTok or Snapchat, and refuse the camera (or the app gives none) | The message says to open the page in the phone's browser from the app's menu, or to use a photo; the photo works. No "Open in a new tab" there | Live |
+| D28 | An iPhone in Lockdown Mode (Settings, Privacy & Security): tap Try on in the shop, in English and in Arabic | "This browser can't run the try-on", in the shop's language, with one X, which closes it | Live |
+| D29 | Two fingers apart and together: on the picture, on the rows and buttons, on the start screen, and on the picture after enlarging the start screen | The picture grows around your eyes, as with the zoom; nothing happens on the buttons; the start screen grows, and can be made small again later | Live |
+| D30 | iPhone: press a tab, a product and **Save picture** slowly, half a second or more | It is pressed, and no words turn blue | Live |
+| D31 | Stand in front of a white wall or a window | The messages, the round buttons and the lens colours can be read | Live |
+| D32 | Open the try-on's own address, not from the shop, in English and in Arabic | **Go to the shop** beside **Save picture**, and it opens the shop | Live |
+| D33 | A phone with its letters set to the largest size, on each tab | The X, the tabs (swipe them for the last) and **Add to cart** are all in reach, the words on the buttons on two lines | Live |
+| D34 | On a product page, pick another colour, then tap **Try on**. Again on weak internet | The try-on opens on the colour you picked. A colour it doesn't have shows no button. One lost request no longer hides the button until the next page | Live |
+| D35 | After a release, change one shade in the shop's admin and press Publish | It says "Live" within some minutes, and nothing else of the try-on has changed | Live |
+| D36 | In a shop's Android app that has the guide's new lines: **Use a photo**, then **Save picture** | The photo picker opens; the picture is in the phone's photos | Live |
+| D37 | A small phone (iPhone SE) on its side, on Contacts, with a lens on | The strength, the lenses, **Save picture** and **Add to cart** are all in sight, without scrolling | Live |
+| D38 | Start the camera on Glasses and tap **Compare** in the first seconds | The round buttons stay where they are as **Fits me** comes | Live |
+| D39 | On Glasses, swipe sideways just above the row of glasses, beside **Fits me** | The next pair comes on, as anywhere on the picture | Live |
+| D40 | Wear glasses, tap **No glasses**, turn the internet off and tap a pair not worn yet; hold **Compare** and let go | A message, and no glasses on the face: the pair taken off doesn't come back | Live |
 
 ## Known limits
 
@@ -318,7 +332,13 @@ These are known, so they don't need a report unless they look worse than describ
 - With the phone held low and very close, a strip of your own iris can show above the lower lid. Mostly on a
   light or strongly patterned iris, or a narrow eye with thin eyeliner. A corner of the lens's lower edge can blink there.
 - Eyes looking down can show a little lens colour on the lashes.
-- On a very pale iris beside a shaded white, the lens can come out small and to one side.
+- On a very pale iris whose pupil the camera doesn't show, beside a shaded white, the lens can come out small and to one
+  side. Where the pupil shows, a thin strip of the iris can stay bare at the lower lid.
+- A dark iris in heavy kohl, seen from the side: in some pictures the lens still lies off it for a moment.
+- A window's reflection on your own glasses that leaves a dark part of the eye showing can still have a lens on it.
+- Head turned far to the side: where the far eye shows only its white, or is no more than a blur, its lens can go on and off.
+- In thick haze (a very smeared camera) a lens can go off one eye for a moment.
+- A wink behind your own glasses: the lens goes, the strip of lashes stays up. In a photo, a shut lid painted black keeps both.
 - Pearl Gray looks bright on a dark eye with a very white eyeball.
 
 **Lashes**
