@@ -175,7 +175,10 @@ function fail(text: Word, offerPhoto = false, action?: [label: Word, run: () => 
 /** What the try-on itself needs didn't come: the face model or its runtime (6 MB, usually a weak connection), which
  * getTracker() asks for again on the next try; or the product list, asked for once, with the page: that is loaded again. */
 const offline = (again: () => void) =>
-  fail("The try-on couldn't start. Check your connection and try again.", false, ['Try again', () => (bridge ? again() : location.reload())]);
+  fail("The try-on couldn't start. Check your connection and try again.", false, ['Try again', () => (bridge ? (askAgain(), again()) : location.reload())]);
+/** The strip's pictures that failed meanwhile, too: a browser never asks again by itself. */
+const askAgain = () => [...document.images].forEach((img) => img.complete && !img.naturalWidth && (img.src = img.src));
+addEventListener('online', askAgain);
 
 /** Carousel item: product thumbnail (or lens swatch); the chosen one's name shows above the strip. */
 function card(name: string, image: string | undefined, kind: 'card' | 'swatch', onclick: () => void) {
@@ -1325,6 +1328,7 @@ function endScan() {
 function guide(now: number) {
   if (scan) return guideScan(now);
   if (loadError) say(loadError);
+  else if (now < hintUntil) say('Turn your head a little further left and right, then try again');
   // Nobody there, or a face the finder misses: too far (a veiled one often from arm's length on), too near, half out of the
   // picture. Nothing tells which, so the words are right for each: "come closer" sent the last two the wrong way.
   else if (now - lastSeen > LOST_MS)
@@ -1415,6 +1419,7 @@ function recordTurn(m: number[], points: Point[]) {
   );
 }
 
+let hintUntil = 0; // "Turn your head a little further…" over the live picture (guide)
 async function finishTurn() {
   const mine = startNo;
   setMode('review');
@@ -1428,8 +1433,7 @@ async function finishTurn() {
   if (turnFrames.length < 6 || span < 20) {
     closeTurn();
     await startLive();
-    say('Turn your head a little further left and right, then try again');
-    setTimeout(() => say(), 3000);
+    hintUntil = performance.now() + 3000;
     return;
   }
   slider.max = String(turnFrames.length - 1);
@@ -1595,14 +1599,17 @@ async function closeUp(file: File, image: ImageBitmap, wanted: () => boolean) {
       piece.close();
       if (!points) continue;
       const [a, b] = toPx([points[33], points[263]], side, side), span = Math.hypot(a.x - b.x, a.y - b.y);
-      if (span > face.span) face = { span, x: left + (a.x + b.x) / 2, y: top + (a.y + b.y) / 2 + span / 2 };
+      // (One so large that its cut would be the whole photo again wasn't missed for being small. It is a head upside down, in a
+      // scan or a file that lost the note about its turn, on which the finder puts a face the right way up: it stays not found.)
+      if (span > face.span && 10 * span < Math.max(w, h)) face = { span, x: left + (a.x + b.x) / 2, y: top + (a.y + b.y) / 2 + span / 2 };
     }
   image.close();
   if (!face.span || !wanted()) return;
   const full = await createImageBitmap(file), k = full.width / w;
   const size = Math.round(Math.min(10 * face.span * k, full.width, full.height));
   const from = (middle: number, length: number) => Math.round(Math.min(Math.max(0, middle * k - size / 2), length - size));
-  const cut = await createImageBitmap(full, from(face.x, full.width), from(face.y, full.height), size, size);
+  const out = Math.min(size, MAX_PHOTO_PX); // (as usePhoto makes it: of 48 megapixels the cut alone was 52 MB)
+  const cut = await createImageBitmap(full, from(face.x, full.width), from(face.y, full.height), size, size, { resizeWidth: out, resizeHeight: out });
   full.close();
   return cut;
 }

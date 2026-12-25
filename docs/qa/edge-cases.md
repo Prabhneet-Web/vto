@@ -184,6 +184,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | S17 | In the shop, tap Try on and start the camera; while the phone asks for it, close the try-on with its X. Open it again, start and allow | It asks once more and goes live. After the X the phone shows no camera in use | Next |
 | S18 | First visit where the internet comes and goes (a lift, a car park, flight mode on and off while it loads), with `?stats` | It starts, if need be after **Try again**, and the numbers then say "worker", not "main" | Next |
 | S19 | If the live picture ever stands still while the camera is on, wait 15 seconds | It goes on by itself, or says that the camera has stopped, with **Try again** | Next |
+| S20 | Flight mode as soon as the start screen is there, on a first visit; pick a photo, turn flight mode off, tap **Try again** | The photo opens, and every pair of glasses in the row has its picture | Next |
 
 ## P. Photos and the 180° view
 
@@ -201,6 +202,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | P10 | In flight mode, on a first visit, pick a photo. Then turn flight mode off and tap **Try again** | "Check your connection", not "couldn't be read as a photo"; then the same photo opens | Next |
 | P11 | Use a photo of somebody seen to the waist, and one of a group | The face is found, the largest one of a group, and shown as large and as sharp as in a close photo, with the glasses in place | Next |
 | P12 | Use such a photo, and tap **Back to camera** while "Finding your face…" is still there | The live picture, and the photo doesn't come back over it | Next |
+| P13 | Tap **180° view** and hardly turn your head | The live picture comes back and says for about 3 seconds "Turn your head a little further left and right, then try again" | Next |
 
 ## D. Phones, computers and the shop
 
@@ -315,6 +317,8 @@ These are known, so they don't need a report unless they look worse than describ
   eye is guessed, a few.
 - The fit message can change between "Good" and "Wide" when a face is on the line between them.
 - On a photo, a face narrower than about a twelfth of the picture isn't always found (somebody standing far away).
+- A photo that is stored upside down or on its side, with no note about it in the file, can say "No face found" or show the glasses in the wrong
+  place. Turn it in the phone's photo app first.
 - In Arabic, a product added to the shop since the last names refresh shows its English name (the build lists it).
 - In dim light, the try-on can think you are wearing your own glasses.
 - After you allow the camera in settings, **Try again** isn't enough in every browser: then reload the page.
