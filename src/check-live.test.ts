@@ -44,4 +44,4 @@ test('a deploy stops when the shop has published since it was built, and a Publi
   } finally {
     server.close();
   }
-});
+}, 30_000); // it starts the tool 9 times: over the usual 5 s on a busy Mac

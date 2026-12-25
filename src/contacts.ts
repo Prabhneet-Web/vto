@@ -195,9 +195,10 @@ const findIris = /* glsl */ `
   // down it did so in single pictures of a half-shut eye, and the lens hopped.
   // How clearly: more so to leave the last picture's place (last, as findIris has it), less to stay there. A pupil that
   // was one in some pictures and not in others had the lens hop 0.3 of the radius and back on a face at rest (25 Dec 2026).
+  // Not in the first picture, nor on a photo (last 9): there is nothing to hop from, and the lens lay 0.4 of it off the pupil.
   // ponytail: only a pupil the camera shows can say anything. On a brown iris the edges are strong, and alone.
   void askPupil(float last, inout vec2 c, inout vec2 R) {
-    float need = 0.07 + 2.0 * pupilOf(c, R);
+    float need = (last < 9.0 ? 0.07 : 0.055) + 2.0 * pupilOf(c, R);
     if (need > 0.12) return;
     vec2 down = vec2(-uAxis.y, uAxis.x), at = vec2(0.0), R2 = uRadii * 0.91;
     float dark[45];
@@ -224,8 +225,8 @@ const findIris = /* glsl */ `
     c = mix(c, c2, t);
     R = mix(R, R2, t);
   }
-  // last: how far across from the start it lay in the picture before, in its radii (none: 9). Of two places that look nearly
-  // alike it is the nearer; where the edges are clear it says nothing, and so holds nothing back.
+  // last: how far across from the start it lay in the picture before, in its radii (6: not said, 9: there was none). Of two
+  // places that look nearly alike it is the nearer; where the edges are clear it says nothing, and so holds nothing back.
   void findIris(vec4 held, float last, out vec2 c, out vec2 R) {
     bool known = stays(held, c, R);
     if (!known) {
@@ -336,7 +337,7 @@ const vertexShader = /* glsl */ `
   }
   void main() {
     vec4 held = texelFetch(uCircle, ivec2(0), 0), was = texelFetch(uWas, ivec2(0), 0);
-    findIris(was.z > 0.0 ? mix(was, held, uGlide) : held, 9.0, vCenter, vRadii);
+    findIris(was.z > 0.0 ? mix(was, held, uGlide) : held, held.z > 0.0 ? 6.0 : 9.0, vCenter, vRadii);
     vUv = inside > 0.5 ? videoUv : lidPoint(videoUv * uVideoPx, vCenter, vRadii) / uVideoPx;
     vInside = inside;
     readLight(vCenter, vRadii);
@@ -359,7 +360,7 @@ const findShader = /* glsl */ `
     vec4 held = texelFetch(uCircle, ivec2(0), 0);
     vec2 c, R, from = uRadii * 0.91;
     bool kept = !uMoves && stays(held, c, R);
-    findIris(vec4(0.0), uMoves && held.z > 0.0 ? held.x : 9.0, c, R);
+    findIris(vec4(0.0), held.z > 0.0 ? uMoves ? held.x : 6.0 : 9.0, c, R);
     vec3 found = vec3(dot(c - uCenterPx, uAxis) / from.x, dot(c - uCenterPx, vec2(-uAxis.y, uAxis.x)) / from.y, R.y / from.y);
     if (kept) found = held.xyz + clamp(0.4 * (found - held.xyz), -0.15, 0.15);
     vCircle = vec4(found, edgeAt(vec4(found, 0.0), c, R));
