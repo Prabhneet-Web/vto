@@ -40,6 +40,8 @@
   let languages = []; // the try-on's languages for this client; the first is its address, the others /c/<id>/<lang>/
   /** @type {Record<string, string>} */
   let labels = {}; // its name for a screen reader (and the browser's tooltip) in those other than English
+  /** @type {Record<string, string>} */
+  let closeLabels = {}; // …and its X's
   const update = () => {
     document.querySelectorAll('[data-vto-sku]').forEach((el) => {
       if (el instanceof HTMLElement) el.hidden = !skus.has(el.dataset.vtoSku ?? '');
@@ -80,7 +82,7 @@
 
   fetch(`${page}catalog.json`)
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`no client "${script.dataset.client}" at ${base} (${r.status})`))))
-    .then((/** @type {{origins: string[], frames: {sku: string}[], contacts?: {sku: string}[], lashes?: {sku: string}[], warm?: string[], warmFrames?: string[], languages?: string[], labels?: Record<string, string>}} */ c) => {
+    .then((/** @type {{origins: string[], frames: {sku: string}[], contacts?: {sku: string}[], lashes?: {sku: string}[], warm?: string[], warmFrames?: string[], languages?: string[], labels?: Record<string, string>, closeLabels?: Record<string, string>}} */ c) => {
       // A site the client hasn't listed can't show the try-on (its page refuses to be framed there): no buttons,
       // rather than a blank overlay. Tells the developer why.
       if (location.origin !== base && !c.origins.includes(location.origin)) throw new Error(`${location.origin} is not on this client's list of sites`);
@@ -90,6 +92,7 @@
       frameSkus = new Set(c.frames.map((f) => f.sku));
       languages = c.languages ?? [];
       labels = c.labels ?? {};
+      closeLabels = c.closeLabels ?? {};
       update();
       new MutationObserver(update).observe(document.body, { childList: true, subtree: true }); // single-page shops
     })
@@ -109,7 +112,8 @@
     if (overlay) return send('vto:setFrame', { sku });
     opener = document.activeElement;
     const lang = document.documentElement.lang.slice(0, 2).toLowerCase(); // the shop page's language
-    const label = labels[languages.includes(lang) ? lang : languages[0]] ?? 'Virtual try-on';
+    const spoken = languages.includes(lang) ? lang : languages[0]; // the try-on's
+    const label = labels[spoken] ?? 'Virtual try-on';
     // A modal <dialog> sits above everything on the page (top layer: no z-index fights with chat widgets),
     // keeps keyboard focus inside the try-on, and hides the page behind it from screen readers.
     overlay = document.createElement('dialog');
@@ -118,8 +122,7 @@
       'position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#000';
     overlay.addEventListener('cancel', (e) => {
       e.preventDefault(); // Escape while focus is on the shop page
-      close();
-      dispatchEvent(new CustomEvent('vto:close', { detail: {} }));
+      dismiss();
     });
     frame = document.createElement('iframe');
     const list = only?.trim().split(/\s+/).join(',');
@@ -127,7 +130,8 @@
     frame.allow = 'camera; fullscreen; web-share';
     frame.title = label;
     frame.style.cssText = 'display:block;width:100%;height:100%;border:0';
-    overlay.append(frame);
+    cross = makeCross(closeLabels[spoken] ?? 'Close the try-on', spoken in labels && /^(ar|fa|he|ur)$/.test(spoken));
+    overlay.append(frame, cross);
     document.body.append(overlay);
     if (overlay.showModal) overlay.showModal();
     else {
@@ -179,6 +183,37 @@
     frame.focus();
   }
 
+  // An X of this script's own from the first moment: the try-on's comes with its product list, 7 to 30 s after the tap on
+  // a slow line, and never when its page can't load; the shopper had no way out but the phone's Back (review, Dec 2026).
+  // At the same place, of the same size and look (src/style.css #top, .icon, .glass), and taken away as that one comes
+  // (the try-on's first message), so nobody sees two, or one that jumps. `all: revert`: the shop's own button styles stay off it.
+  /** @type {HTMLButtonElement | undefined} */
+  let cross;
+  /** @param {string} name @param {boolean} rtl the try-on is read right to left: its X is on the right */
+  function makeCross(name, rtl) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('aria-label', name);
+    b.style.cssText =
+      'all:revert;box-sizing:border-box;position:absolute;top:max(12px,env(safe-area-inset-top));width:48px;height:48px;min-height:0;margin:0;padding:12px;' +
+      'border:0;border-radius:50%;background:rgb(30 30 32 / 0.45);box-shadow:inset 0 0 0 0.5px rgb(255 255 255 / 0.18);cursor:pointer;' +
+      '-webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%);-webkit-tap-highlight-color:transparent';
+    // On a phone on its side the right is the controls' (their column: 21rem of the try-on's page), and the X beside it.
+    const onSide = matchMedia('(orientation: landscape) and (max-height: 520px)');
+    const place = () => (b.style.right = onSide.matches ? 'calc(352px + env(safe-area-inset-right))' : '12px');
+    if (rtl) (place(), (onSide.onchange = place));
+    else b.style.left = '12px';
+    const [svg, path] = ['svg', 'path'].map((tag) => document.createElementNS('http://www.w3.org/2000/svg', tag));
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.style.cssText = 'display:block;width:24px;height:24px;fill:none;stroke:#fff;stroke-width:1.8;stroke-linecap:round';
+    path.setAttribute('d', 'M6 6l12 12M18 6 6 18');
+    svg.append(path);
+    b.append(svg);
+    b.onclick = dismiss;
+    return b;
+  }
+
   /** The shop's page drawn again, at its place: on close, or when the shop opens something over the try-on. Once. */
   function wake() {
     const still = scrollY === scrolled[1]; // read first: Safari moves the scroll as the parts come back
@@ -199,7 +234,7 @@
   // A browser whose <dialog> has no beforetoggle (older Safari) wakes on add to cart instead, which the shop may answer
   // with its cart. ponytail: once woken the page stays drawn till the try-on closes (rest it again when the shop's
   // dialog closes, if shops show one on every add).
-  const told = (() => { let t = false; const d = document.createElement('dialog'); d.addEventListener('beforetoggle', () => (t = true)); d.show(); d.close(); return t; })();
+  const told = (() => { let t = false; const d = document.createElement('dialog'); d.addEventListener('beforetoggle', () => (t = true)); d.show?.(); d.close?.(); return t; })();
 
   /** @returns {Promise<void>} once the try-on's history entry is gone */
   function close() {
@@ -207,7 +242,7 @@
     wake(); // (before the dialog goes: focus returns to the "Try on" button, which must be drawn to take it)
     overlay?.close?.();
     overlay?.remove();
-    overlay = frame = undefined;
+    overlay = frame = cross = undefined;
     ready = false;
     queue = [];
     document.documentElement.style.overflow = overflow;
@@ -219,11 +254,13 @@
     }));
   }
 
-  addEventListener('popstate', () => {
-    if (!overlay || history.state?.vto) return;
+  /** Closed by the shopper: the shop is told, as when the try-on's own X says so. */
+  function dismiss() {
     close();
     dispatchEvent(new CustomEvent('vto:close', { detail: {} }));
-  });
+  }
+
+  addEventListener('popstate', () => overlay && !history.state?.vto && dismiss());
 
   // Messages sent before the try-on has loaded (VTO.open(sku); VTO.setRx(-2.5) in one go) wait for its 'vto:ready':
   // they used to be dropped.
@@ -240,6 +277,14 @@
   addEventListener('message', (e) => {
     if (e.origin !== base || !frame || e.source !== frame.contentWindow || e.data?.v !== 1) return;
     const { type, v, ...detail } = e.data;
+    if (cross) { // it speaks: its own X is up, and drawn two frames from now (at once, Chrome showed a frame with neither)
+      const ours = cross;
+      cross = undefined;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (document.activeElement === ours) frame?.focus();
+        ours.remove();
+      }));
+    }
     if (type === 'vto:close') close();
     if (type === 'vto:addToCart' && !told) wake(); // the shop may show its cart: where <dialog> has no beforetoggle
     if (type === 'vto:ready') {

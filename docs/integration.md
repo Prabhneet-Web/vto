@@ -51,6 +51,10 @@ While the try-on is open, your page behind it is not drawn: scripts that watch i
 impression analytics, a sticky bar) see it leave, and come back when the try-on closes. A cart dialog or popover you
 open from `vto:addtocart` does show over the try-on (your page is drawn again for it).
 
+From the first moment the try-on has an X, in the shopper's language, also on a slow connection or when it can't load at
+all. The script shows it until the try-on's own is there; closing by it sends `vto:close` like any other close, so it can
+come before `vto:ready`.
+
 Optional API:
 - `VTO.open('SKU123')` opens the try-on; `VTO.open('SKU123', 'SKU123 SKU456')` opens it showing only those.
 - `VTO.setFrame('SKU456')` switches the frame while it's open.
@@ -72,7 +76,7 @@ Your app opens one URL in a WebView: `https://vto.example.com/c/your-id/?sku=SKU
 1. allows inline camera video;
 2. grants the camera only to the try-on;
 3. keeps the WebView on our address;
-4. receives messages as JSON `{ v: 1, type, ... }`, with the same types as the website events (`vto:addToCart`, `vto:close`, `vto:state`, `vto:ready`, `vto:unsupported`), plus `vto:privacy` when your start screen has a privacy link (below): show your own privacy page.
+4. receives messages as JSON `{ v: 1, type, ... }`, with the same types as the website events (`vto:addToCart`, `vto:close`, `vto:state`, `vto:ready`, `vto:unsupported`), plus `vto:privacy` when your start screen has a privacy link (below): show your own privacy page. In `vto:addToCart`, `lens` comes with glasses only, not with coloured lenses or lashes.
 
 To switch frames from the app, run this JavaScript in the WebView:
 ```js
@@ -105,7 +109,7 @@ class TryOnActivity : AppCompatActivity() {
                 val m = JSONObject(json)
                 runOnUiThread {
                     when (m.getString("type")) {
-                        "vto:addToCart" -> addToCart(m.getString("sku"), m.getString("lens"))
+                        "vto:addToCart" -> addToCart(m.getString("sku"), m.optString("lens"))
                         "vto:close" -> finish()
                     }
                 }

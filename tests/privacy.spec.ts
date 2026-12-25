@@ -28,6 +28,37 @@ test('loads only from our origin, uploads nothing, no CSP violations', async ({ 
   expect(outbound).toEqual([]);
 });
 
+// Asked on the page only, the test above never noticed that MediaPipe's two workers, each with a fetch of its own, sent
+// Google its statistics a minute after opening (review, Dec 2026). Here that minute passes in half a second: it tries,
+// and nothing leaves the browser. Nor could any other message: the workers' own policy (public/_headers) allows our
+// address alone.
+test('no message leaves the workers: usage statistics are refused, and so is any other address', async ({ page, baseURL }) => {
+  const left: string[] = [];
+  await page.route((u) => /^http/.test(u.protocol) && u.origin !== new URL(baseURL!).origin, (r) => (left.push(r.request().url()), r.abort()));
+  const spy = `{const every=self.setInterval,said=new BroadcastChannel('asked');self.setInterval=(f,ms)=>every(f,ms===6e4?500:ms);let f=self.fetch;
+Object.defineProperty(self,'fetch',{set:(v)=>(f=v),get:()=>((g)=>(a,b)=>(said.postMessage(String(a)),g.call(self,a,b)))(f)});}`;
+  await page.route(/track\.worker.*\.js/, async (route) => {
+    const r = await route.fetch();
+    await route.fulfill({ response: r, body: `${spy}\n${await r.text()}` });
+  });
+  await page.addInitScript(() => {
+    const asked: string[] = ((window as unknown as { asked: string[] }).asked = []);
+    new BroadcastChannel('asked').onmessage = (e) => asked.push(e.data);
+  });
+  await page.goto('/?delegate=CPU'); // opens on glasses: the hair and person models' worker too
+  const asked = () => page.evaluate(() => (window as unknown as { asked: string[] }).asked.filter((u) => u.includes('odml')).length);
+  await expect.poll(asked, { timeout: 60_000 }).toBeGreaterThan(0);
+  expect(left).toEqual([]);
+  const workers = () => page.workers().filter((w) => /track\.worker/.test(w.url()));
+  await expect.poll(() => workers().length, { timeout: 30_000 }).toBe(2);
+  for (const w of workers()) {
+    const answers = await w.evaluate(() => Promise.all(['https://odml.pa.googleapis.com/v1/log', 'https://elsewhere.example/'].map((u) => fetch(u, { method: 'POST' }).then(() => 'sent', (e) => String(e)))));
+    expect(answers[0]).toContain('usage statistics are not sent');
+    expect(answers[1]).toContain('Failed to fetch');
+  }
+  expect(left).toEqual([]);
+});
+
 // Every camera stream ever opened must be stopped when the shopper closes the try-on. A quality change opens none: a
 // slow phone tracks a half-size copy (re-opening the camera froze an iPhone's picture, then showed it without glasses).
 test('quality drops when slow and recovers; closing releases every camera stream', async ({ page, context }) => {
@@ -130,4 +161,60 @@ test('hidden while the face model loads: the camera stops at once; shown again, 
   release();
   await expect(page.locator('#stats')).toContainText('fps', { timeout: 60_000 });
   expect((await states()).at(-1)).toBe('live');
+});
+
+// Review (Dec 2026): an app may keep the page after a close. Closed while the try-on was still starting, the camera came on
+// after it (and once more, with the page hidden meanwhile, when it was shown again).
+test("closed while the runtime loads: the camera stays off, also when the app shows the page again", async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { streams: MediaStream[]; VTO: object };
+    w.streams = [];
+    w.VTO = { postMessage() {} }; // an app's window
+    const gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = (c) => gum(c).then((s) => (w.streams.push(s), s));
+  });
+  const states = () => page.evaluate(() => (window as unknown as { streams: MediaStream[] }).streams.map((s) => s.getTracks()[0].readyState));
+  const mode = () => page.evaluate(() => document.body.dataset.mode);
+  const close = () => page.evaluate(() => (window as unknown as { vto: { receive(m: object): void } }).vto.receive({ type: 'vto:close' }));
+  const setHidden = (hidden: boolean) =>
+    page.evaluate((h) => {
+      Object.defineProperty(document, 'hidden', { value: h, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+  let release = () => {}, held: Promise<void> | undefined;
+  await page.route('**/vision_wasm_internal.wasm', async (route) => (await held, route.continue()));
+  const start = async () => {
+    held = new Promise((r) => (release = r));
+    await page.goto('/?delegate=CPU');
+    await page.getByRole('button', { name: 'Start camera' }).click();
+    await expect.poll(states, { timeout: 30_000 }).toEqual(['live']); // the camera is on, the runtime still coming
+  };
+  await start();
+  await close();
+  release();
+  await page.waitForTimeout(4000);
+  expect(await states()).toEqual(['ended']);
+  await expect(page.locator('#prompt')).toBeHidden(); // no "Getting the try-on ready…" for good
+
+  await start();
+  await setHidden(true);
+  release();
+  await expect.poll(mode, { timeout: 60_000 }).toBe('off'); // ready, and waiting to be shown
+  await close();
+  await setHidden(false);
+  await page.waitForTimeout(1500);
+  expect(await states()).toEqual(['ended']);
+
+  // Closed while live, then hidden and shown: back at the start screen, where a tap starts it again.
+  await start();
+  release();
+  await expect.poll(mode, { timeout: 60_000 }).toBe('live');
+  await close();
+  await setHidden(true);
+  await setHidden(false);
+  await page.waitForTimeout(1500);
+  expect(await states()).toEqual(['ended']);
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  await expect.poll(mode, { timeout: 60_000 }).toBe('live');
+  expect(await states()).toEqual(['ended', 'live']);
 });

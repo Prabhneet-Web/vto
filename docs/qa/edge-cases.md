@@ -9,6 +9,7 @@ Started 22 Dec 2026. New cases are added here as the work turns them up.
 | Mark | Meaning |
 |---|---|
 | Live | Live now |
+| Next | In the next release, not live yet |
 
 "Not tried yet" means there is no record of anyone testing that case, so look at it closely.
 
@@ -36,7 +37,7 @@ Do these first, on your own iPhone: **G1, G2, A1, A2, A4, A5, C1, C3, L1, L2, W1
 | G8 | Cover half your face with a hand, then uncover it | They return to the same place (not tried yet) | Live |
 | G9 | Hand the phone to someone else | The size is measured again for the new face | Live |
 | G10 | Have a second person lean into the picture | The glasses stay on one face and don't jump (not tried yet) | Live |
-| G11 | Move from arm's length to very close | The size follows the face, with a hint if you are too close | Live |
+| G11 | Move from arm's length to very close, until the glasses go; then move half out of the picture, each side, and wait 5 seconds each time | The size follows the face, with a hint if you are too close. Once the face is lost: "Move your face into the frame", then "Keep your face in the middle, about 40 cm away". Do as it says and the glasses are back | Next |
 
 ## A. Arms of the glasses
 
@@ -61,7 +62,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | A15 | Dark hair in front of a dark wall; a bald head in front of a pale wall | The wall is not taken for hair | Live |
 | A16 | A thick beard or long sideburns, turned 60° | The near arm reaches the ear in one piece | Live |
 | A17 | Choose a strong prescription, for example −6, and turn | No stray piece of an arm inside the lens | Live |
-| A18 | Wear headphones, earbuds or a face mask | The arms stay whole and steady (not tried yet) | Live |
+| A18 | Wear headphones, earbuds, a face veil or a medical mask, phone about 40 cm away | With a veil or mask: within about 3 seconds the glasses have their size, the arms lie level to the ears, and no message or "Wide for your face" stays. Take the mask off: the note about the fit comes back. (Headphones and earbuds: not tried yet) | Next |
 | A19 | Record a 180° view and swipe through it | The arms end where they did live | Live |
 | A20 | First visit on slow internet, wearing a turban or cap, phone or laptop above you | The arms go in at its edge once loading ends; until then they may run over it | Live |
 | A21 | Phone held low, sway your head a few degrees from side to side | The far arm grows and shrinks smoothly, with no blinking | Live |
@@ -88,8 +89,8 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | C8 | Compare each shade with its close-up photo in the shop | Same colour, a soft darker rim, no pale ring at the pupil | Live |
 | C9 | Start C8 with Pearl Gray, Chestnut Brown, Silver Ocean, Soft Mocha, Desert Pearl and Emerald Hazel | The clear middle is centred on the pupil (these six were off-centre) | Live |
 | C10 | Sit facing a window or a ring light | The light's reflection in the eye stays; the lens has no grey patches | Live |
-| C11 | Move the intensity slider from end to end | It changes smoothly | Live |
-| C12 | Zoom in, then come close to the camera | The lens stays sharp enough and in place | Live |
+| C11 | Move the strength slider (now beside the shade's name) from end to end, in English and in Arabic | It changes smoothly; name, slider and percentage all fit on a small phone | Next |
+| C12 | On Contacts, pull the zoom at the picture's edge right up with your thumb, hold still, look around, then come close to the camera. Then try other shades | The picture grows around your eyes and then stays still; the lens stays sharp enough and in place; the zoom stays from shade to shade | Next |
 | C13 | Keep your own clear glasses on | The lenses are still on the irises (on photos and recordings they are) | Live |
 | C14 | Wear lenses and lashes together | Both show, and neither hides the other | Live |
 | C15 | Sit under a warm yellow bulb, then in a dim room | The lens keeps its brightness, and the two eyes match | Live |
@@ -98,6 +99,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | C18 | Wear a lens for 5 minutes on a phone, with `?stats` on | The phone gets no hotter and no slower than with glasses (**not yet on a real phone**) | Live |
 | C19 | Let a window or lamp reflect right beside the pupil and hold still for 10 seconds, then look aside and back. Again smiling, with narrow eyes, near and at arm's length | The lens stays on one circle while you hold still, that circle is your iris, with no strip of it bare at one side, and it goes with the eye the moment it moves | Live |
 | C20 | Hold the phone low and very close, tip the head back and to each side, in light from one side | The lens reaches the lower lid: no straight cut with your own iris bare below it, and no lens on the lid | Live |
+| C21 | Zoom in, move your head to another place, and move the zoom again, both ways. The same on Glasses and Lashes, and on a photo | The picture never follows your head and never jumps: closer goes towards your eyes, back goes the way it came, down to the whole view | Next |
 
 ## L. Lashes
 
@@ -106,7 +108,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | L1 | Open your eyes wide | Outer lashes point out to the temple, middle ones up; no crown shape | Live |
 | L2 | Blink slowly, then keep the eyes shut | The lashes close with the lid and hang down | Live |
 | L3 | Look closely where the strip meets the eye | No strip of skin between the lashes and the eye | Live |
-| L4 | Turn 30 to 45°, and tilt the head | The far eye's lashes stay on its lid | Live |
+| L4 | Turn slowly from the front to 45° and back, each way; again with a tilted head, with your eyes lowered and shut, and with the phone held low | The far eye's lashes stay on its lid, reach its outer corner and thin out softly towards the edge of the face. No straight cut, none on the nose or on the background, and nothing comes and goes | Next |
 | L5 | Try hooded or narrow eyes | The strip follows the lid and doesn't cover the iris | Live |
 | L6 | Wear mascara, or have thick lashes of your own | Still one clean lash line | Live |
 | L7 | Go through all 12 styles | Each looks like its product photo | Live |
@@ -133,7 +135,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | W5 | Tap ten frames quickly | The last one you tapped is worn and named | Live |
 | W6 | Go Glasses, Contacts, Lashes and back | Each tab comes back to what you last wore there | Live |
 | W7 | Swipe the picture left and right | The next or previous product is put on | Live |
-| W8 | Change lens colours: Clear, Brown, Grey, Green, Mirror | Only the colours that frame offers; the right one is worn | Live |
+| W8 | Change lens colours: Clear, Brown, Grey, Green, Mirror. Then wear dark sunglasses, and after them (tap and swipe) Classic Black Wayfarer; **Add to cart** | Only the colours that frame offers. After the sunglasses the glasses have the colour you last tapped, or clear if you tapped none, and the cart gets that one | Next |
 | W9 | Press and hold to compare | Everything comes off while held, and returns | Live |
 | W10 | Tap **Add to cart** on each tab | The product in view goes in; with nothing worn, the button is off | Live |
 | W11 | Go through all 23 frames | Each matches its shop photo in colour and shape | Live |
@@ -146,6 +148,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | W18 | The four rimless pairs (G15, G07, G25, G38) beside their shop photos: face front, turn 25 to 40° both ways, chin down, in dim light, on dark and light skin; then change to a rimmed frame and back | The lenses are round where the photo's are (G38, G15's corners), with no straight pieces; the lens edge is a fine pale line that never flickers or breaks up, with no line of shadow on the cheeks; bridge and mounts sit on the lens and move with it; G15's name reads the right way round; G25's stones show | Live |
 | W19 | The four with a one-piece front (G11, G16, G28, G43) beside their shop photos: face front, turn 25 to 40° both ways, chin down and up, in dim light, on dark and light skin; G43 on a child and on an adult; then change to a usual frame and back | Turned, the far side of G16, G28 and G43 goes back round the face and never stands off like a flat plate; nothing cuts into the brow, nose or cheeks; the arms start at the ends of the curve. G43's colours, G28's stripes, monogram and name are as in the photos, stay on the lens as the head turns, and read the right way round, in the saved picture too; no line down the middle of a lens. G43 says it is a kids' size on an adult; G16 shows no size note | Live |
 | W20 | Wear the white pair (G36) in bright light, then in a dim room, on dark and light skin | White, or white in shade; on a dark face in a warm room it can come out light grey (seen 23 Dec 2026) | Live |
+| W21 | Wear thin metal pairs (G05, G24, G12) live and on a photo, face front and turned, and zoom in beside the nose, under the bridge and on the cheek; then a thick black pair (G02) | One soft shade under the frame, with no broken lines, dots or saw teeth, that keeps still when you do; the thick pair as before | Next |
 
 ## F. Fit and size
 
@@ -156,6 +159,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | F3 | Try the same frame near and far from the camera | The same fit message | Live |
 | F4 | Start with your own glasses on | A message asks you to take them off | Live |
 | F5 | Hold one frame you own next to the screen while wearing it in the try-on | The same width against the face | Live |
+| F6 | Start with your own dark sunglasses on, or with a cap whose brim shades your eyes in the sun | With sunglasses the message often asks you to take them off (not for every pair); with a cap no message about glasses stays. The glasses find their size once and keep it | Next |
 
 ## S. Starting, and when things go wrong
 
@@ -171,6 +175,9 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | S8 | Turn the internet off, then pick a new frame | A message; the frame loads when you tap it again online | Live |
 | S9 | If you see "The display was reset", tap it | The try-on comes back with the same product | Live |
 | S10 | Leave it open for 15 minutes | No freeze and no very hot phone (not tried yet) | Live |
+| S11 | On slow internet, tap **Agree & Try On** the moment the screen appears | A light runs along the button, and the camera comes on by itself when the try-on is ready | Next |
+| S12 | The same with **Maybe Later**, and with **Agree & Try On** and then **Maybe Later** | It closes, and the camera never comes on | Next |
+| S13 | iPhone, first time on mobile data, with the phone's data counter (Settings, Mobile Service) before and after | About 8 MB for the first visit (it was 18), and next to nothing for the second soon after | Next |
 
 ## P. Photos and the 180° view
 
@@ -218,6 +225,8 @@ Then, in the shop on one phone:
 | D20 | In Arabic, refuse the camera, then pick a photo with no face | The message and its buttons are in Arabic (the browser's own question is in the phone's language) | Live |
 | D21 | Switch the shop back to English and open the try-on | Everything is in English, left to right, as before | Live |
 | D22 | On a phone, in English and in Arabic: use a photo, then drag the page sideways with a finger | The page stays put; every button is on the screen | Live |
+| D23 | On slow internet or in flight mode, tap Try on in the shop, in English and in Arabic, the phone upright and on its side | An X at once, where the try-on's own X comes later; one X, never two; it closes the try-on and you are back at the same place | Next |
+| D24 | An iPhone or iPad on iOS 17 to 18.2, upright and on its side: drag the zoom on each tab | The slider lies whole in its dark plate, above the products, and follows the finger to both ends | Next |
 
 ## Known limits
 
@@ -241,6 +250,20 @@ These are known, so they don't need a report unless they look worse than describ
   has lowered its quality, hair is not read at all.
 - Loose hair seen from the side that doesn't hang past the ear: the arm is drawn over the hair, down to the ear.
 - Facing front and looking down, short curls can be taken for full hair, so those arms end early.
+
+**A face veil or a mask**
+- The try-on sees only the eyes, so the size is less exact: usually within 5%, now and then 10% off. It doesn't say whether
+  a frame is wide or narrow.
+- The face is found only up close: about 40 to 60 cm away, some veils not at all. When no face has been found for a few
+  seconds it says "Keep your face in the middle, about 40 cm away" (the same words when it is too near or half out).
+- Looking well down or up, the glasses tilt less than the head does: with the phone held far below, up to about 15° less. It
+  asks you to hold the phone level then.
+- Cloth of nearly the skin's own colour, or light, warm-coloured cloth on brown or dark skin (cream, beige, pink, yellow,
+  orange; white in yellow lamp light), isn't noticed: the arms can stand up, and "Look straight at the camera", "Take off
+  your glasses" or "Wide for your face" can stay, as before.
+- A mask put on while the camera runs is noticed after about 3 to 4 seconds; until then the glasses can be up to a fifth too
+  small. Taken off, they can be too large for about 2 seconds.
+- Your own glasses worn over a veil are not mentioned.
 
 **Lenses**
 - A large reflection right beside the iris can pull the lens off centre. On a narrow eye with two reflections it can move
@@ -267,10 +290,16 @@ These are known, so they don't need a report unless they look worse than describ
 - Your own outer lashes can show under the strip's outer end.
 - Eyes looking down in a photo still get lashes that point up.
 - On half-shut eyes, the inner lashes lean towards the nose.
+- In a photo of a head turned 45° or more, or turned and seen from well below, the far eye's last hairs can show faintly
+  on the background: the tracker puts that eye past the face. Live, for a moment only (up to half a second), as it finds the
+  face again. Seen from well below, a few lashes can lie on a big nose that stands before that eye.
 
 **Other**
+- Zoomed in, the picture doesn't follow you: move your head away and you leave it, until you move the zoom again. **Save picture**
+  still saves the whole view.
+- Zoomed in, a lens on an eye in deep shade can be seen to tremble a little, up to about a pixel; behind dark sunglasses, where the
+  eye is guessed, a few.
 - The fit message can change between "Good" and "Wide" when a face is on the line between them.
-- In English on a narrow phone (360 px or less), a long glasses name beside the fit message pushes the buttons past the edge.
 - In Arabic, a product added to the shop since the last names refresh shows its English name (the build lists it).
 - In dim light, the try-on can think you are wearing your own glasses.
 - After you allow the camera in settings, you have to reload the page.

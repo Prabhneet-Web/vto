@@ -1,23 +1,15 @@
+import './no-statistics'; // first: before any of MediaPipe's code
 import type { FaceLandmarker, ImageSegmenter, ImageSegmenterResult } from '@mediapipe/tasks-vision';
-import { createBridge, type Message } from './bridge';
+import { closeNow, createBridge, type Message } from './bridge';
 import { type Contact, type Frame, type Lash, loadCatalog } from './catalog';
-import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceShape, nearPdMm, faceWidthMm, hairDown, steadyHead, type FitBand, fitBand, fitScale, median, type P, pdMm, project, TAN_HALF_FOV, tanHalfFov } from './fit';
+import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceShape, nearPdMm, faceWidthMm, hairDown, levelVeiled, steadyHead, veiledSize, type FitBand, fitBand, fitScale, median, type P, pdMm, project, TAN_HALF_FOV, tanHalfFov } from './fit';
 import { eyeMotion } from './flow';
-import { createScene, type Tint } from './scene';
+import { createScene, TINTS, type Tint } from './scene';
 import type { Ask, Delegate, Masks, Result, Running } from './track.worker';
 import { rtl, t, type Word } from './words';
 import './style.css';
 
 type Kind = 'frame' | 'contact' | 'lash'; // the product rows: Glasses, Contacts, Lashes
-
-// MediaPipe 1.2.2 posts usage statistics (task type, timings; no images) to Google every minute, with no option to
-// turn it off. The page's CSP already blocks it; refusing it here means nothing is even attempted, so "nothing leaves
-// the device" holds by design. ponytail: drop when MediaPipe gets a switch for it.
-const pageFetch = window.fetch.bind(window);
-window.fetch = (input, init) =>
-  /^https:\/\/odml\.pa\.googleapis\.com\//.test(input instanceof Request ? input.url : String(input))
-    ? Promise.reject(new TypeError('usage statistics are not sent'))
-    : pageFetch(input, init);
 
 // URL options: ?sku=… (first frame), ?stats (performance overlay), ?delegate=CPU (default GPU), ?res=480,
 // ?track=main (MediaPipe on the page's own thread, not its worker), ?bare (nothing drawn on the face, and once the camera runs nothing over it either: a phone's screen recording of it
@@ -32,6 +24,8 @@ const LOST_MS = 300; // hide the glasses after this long without a face
 // stays until the new one is in). A phone handed round a shop kept the first shopper's ears: the next one's arms
 // crossed the middle of the new shopper's ear, aimed where the first one's ear had been.
 const NEW_PERSON_MS = 2000;
+const WHERE_MS = 4000; // no face for this long: the hint says where to hold it
+const VEIL_MS = 1500; // a veiled head's glasses are brought level in this time, not in a jump
 const BUDGET_MS = 1000 / 24; // per-frame work (tracking + drawing) that still sustains 24 fps
 // The hair and person masks, every this many frames. Every 12th, on the CPU in their own worker, they cost the owner's
 // iPhone 11.2 ms of every picture (~300 ms a second; on the GPU beside tracking, the day before, 2.1) and an M1 131 ms
@@ -60,9 +54,10 @@ const slider = $<HTMLInputElement>('turn-slider');
 // further, they're asked to hold it level) (the head's forward axis: 3rd matrix column). Turning narrows the face in
 // the picture, tilting doesn't: the synthetic head's size read 1–4% off at 9° turned, ≤1% seen 27° from below, ≤3%
 // from 21° above. Within 10° in all, a shopper holding the phone above eye level lost 13 of 32 straight-on frames.
-const facingCamera = (m: Matrix) => {
+// Under a veil the turn is a guess too, up to 9° off, and there is no face's width to narrow: up to ~20° there.
+const facingCamera = (m: Matrix, veiled = false) => {
   const c = Math.hypot(m[8], m[9], m[10]);
-  return m[10] > 0 && Math.abs(m[8]) / c < 0.17 && Math.abs(m[9]) / c < 0.42;
+  return m[10] > 0 && Math.abs(m[8]) / c < (veiled ? 0.34 : 0.17) && Math.abs(m[9]) / c < 0.42;
 };
 const yawOf = (m: Matrix) => Math.atan2(m[8], m[10]);
 const toPx = (pts: readonly Point[], w: number, h: number) => pts.map((p) => ({ x: p.x * w, y: p.y * h }));
@@ -81,7 +76,8 @@ let faceMm = 0;
 // The shopper's PD from their prescription (?pd=63, vto:setPd): an exact ruler where the iris is only an average.
 let givenPd = 0;
 // By the iris (fit.ts IRIS_MM). frontal: a face turned away reads narrower or wider (a photo turned 30° read 133 to
-// 171 mm), so then the fit badge stays off; live sizing samples only frontal frames.
+// 171 mm), so then the fit badge stays off, as it does for a face measured under a veil; live sizing samples only frontal
+// frames.
 let measured: { scale: number; pd: number; face: number; m: number[]; frontal: boolean } | undefined;
 let photoFace: { x: number; y: number; span: number; w: number; h: number } | undefined; // photo px: between the outer eye corners
 // Quality, the dearest and least seen given up first: 0 full · 1 the canvas at the camera's own pixels, no contact
@@ -91,6 +87,8 @@ const samples = { scale: [] as number[], pd: [] as number[], face: [] as number[
 let shapeSum: Float32Array | undefined; // this person's face (fit.ts faceShape), summed over the measuring frames
 let shapeCount = 0;
 let glassesWorn = false; // as last seen by measure()
+let veil = 0; // likewise: a face veil or a mask on (scene.ts veil)
+let veilShare = 0; // 0–1, gliding: how far the head's tilt is held level for it (fit.ts levelVeiled)
 const drops: Record<number, number> = {}; // quality drops per level
 let goodSince = 0;
 let slowWindows = 0;
@@ -103,8 +101,18 @@ let tab: Kind = 'frame'; // the kind of product whose row is in view
 let lastFrame: Frame | undefined;
 let lastContact: Contact | undefined;
 let lastLash: Lash | undefined;
-let tint: Tint = 'clear';
+let tint: Tint = 'clear'; // the lens colour worn, and sent with the cart…
+let tapped: Tint | undefined; // …and the one asked for: a sunglass wears its own only lens, which nobody chose
 
+// Said before the scene is made: without WebGL 2 three.js throws there, and nothing below it runs (fail, at the end, is for
+// a browser that has it but not WebAssembly).
+const CANNOT = "This browser can't run the try-on. Please update it, or try another browser.";
+const unsupported = !document.createElement('canvas').getContext('webgl2') || typeof WebAssembly !== 'object';
+if (unsupported) {
+  $('consent').hidden = true;
+  $('message').textContent = t(CANNOT);
+  $('message').hidden = false;
+}
 const view = createScene(canvas, video);
 /** The scene's share of the quality level: px per camera px (a half-size picture at 1.5×, as it always was) and the
  * frame's contact shadow. On an M1 (Chrome, a 720×1280 camera) the scene took 5.88 ms of GPU a picture at 1.5×, 4.35 at
@@ -138,7 +146,7 @@ function fail(text: Word, offerPhoto = false, action?: [label: Word, run: () => 
   if (offerPhoto) actions.push(button(t('Use a photo'), () => $('photo-input').click()));
   actions[0]?.classList.add('primary');
   // Inside a client's site, the site may not allow the camera in frames; a top-level tab can still ask.
-  if (offerPhoto && !action && bridge?.embedded) actions.push(button(t('Open in a new tab'), () => open(location.href, '_blank')));
+  if (offerPhoto && !action && window.parent !== window) actions.push(button(t('Open in a new tab'), () => open(location.href, '_blank')));
   $('message').replaceChildren(p, ...actions);
   $('message').hidden = false;
   actions[0]?.focus(); // the way on, for keyboard users; the text itself is announced (role="alert")
@@ -152,10 +160,12 @@ function card(name: string, image: string | undefined, kind: 'card' | 'swatch', 
   b.setAttribute('aria-label', name);
   if (image) {
     const img = document.createElement('img');
+    // Only when on screen: hidden rows (lens swatches while trying glasses) and long carousels cost nothing. Said before
+    // the address: Safari starts the download as that is set (all 94 of PRIMZEE's, before the tracker was in: Dec 2026).
+    img.loading = 'lazy';
     img.src = image;
     img.alt = '';
     img.decoding = 'async';
-    img.loading = 'lazy'; // only when on screen: hidden rows (lens swatches while trying glasses) and long carousels cost nothing
     b.append(img);
   }
   // …and an iPhone, where Safari has no vibrate(): its switch control gives a tap when a finger moves it, and a tap on a
@@ -219,30 +229,53 @@ const startWorker = () =>
       workerHair = false;
       getTracker().then(() => frame && getHair()).catch(() => {});
     };
-    getModel()
-      .then((model) => askOf<{ delegate: Delegate }>(w, { type: 'init', mp: MP, model, delegate }, [model]))
-      .then((r) => ((trackDelegate = r.delegate), resolve(w)), (e) => (w.terminate(), reject(e)));
+    Promise.all([getModel(), getRuntime()])
+      .then(([model, wasm]) => askOf<{ delegate: Delegate }>(w, { type: 'init', mp: MP, wasm, model, delegate })) // (the model copied, not moved: if this worker can't track, this thread needs it)
+      .then((r) => ((trackDelegate = r.delegate), (modelPromise = undefined), resolve(w)), (e) => (w.terminate(), reject(e)));
   });
 
 let trackerPromise: Promise<unknown> | undefined;
 let tracker: FaceLandmarker | undefined; // on this thread
-// The face model (2.4 MB) is taken at once, from index.html's preload, alongside the runtime: MediaPipe itself would
+// The face model (2.4 MB) is taken at once (in Chrome from index.html's preload), alongside the runtime: MediaPipe itself would
 // only ask for it once its runtime (3.8 MB) is in. On 4G that brought glasses ~1.5 s sooner.
 let modelPromise: Promise<ArrayBuffer> | undefined;
 const getModel = () =>
-  (modelPromise ??= fetch(`${MP}/face_landmarker.task`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`face model: ${r.status}`)))));
+  (modelPromise ??= fetch(`${MP}/face_landmarker.task`)
+    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`face model: ${r.status}`))))
+    .catch((e) => {
+      modelPromise = undefined; // a network blip shouldn't break Start for good: the next try asks again
+      throw e;
+    }));
+// The runtime's address (14.6 MB, 4.1 on the line), for both workers and all three models. Where index.html preloads it, its
+// own: that browser has one download for whoever asks. Elsewhere the page fetches it, and they take it from the page as
+// a blob: Safari starts a second download while the first still runs, and on a Mac keeps no file this big, so each
+// worker and model fetched its own (review, Dec 2026).
+// ponytail: compiled again by each of the three, as before; hand the compiled module over (MediaPipe's instantiateWasm
+// hook, ~75 MB less) if memory is what a phone lacks
+let runtimePromise: Promise<string> | undefined;
+const getRuntime = () =>
+  (runtimePromise ??= (async () => {
+    const url = `${MP}/vision_wasm_internal.wasm`;
+    if (matchMedia(document.querySelector<HTMLLinkElement>('link[rel=preload]')!.media).matches) return url;
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`runtime: ${r.status}`);
+    return URL.createObjectURL(await r.blob());
+  })().catch((e) => {
+    runtimePromise = undefined; // (as getModel)
+    throw e;
+  }));
 const tasks = () => import('@mediapipe/tasks-vision'); // only without the worker, which carries its own copy
+const getFiles = async () => ({ ...(await (await tasks()).FilesetResolver.forVisionTasks(MP)), wasmBinaryPath: await getRuntime() });
 const getTracker = () =>
   (trackerPromise ??= startWorker()
     .then((w) => (worker = w), (e) => (console.warn('tracking worker', e), mainTracker()))
     .catch((e) => {
-      trackerPromise = modelPromise = undefined; // a network blip shouldn't break Start for good: the next tap retries
+      trackerPromise = undefined; // the next tap retries
       throw e;
     }));
 async function mainTracker() {
-  modelPromise = undefined; // a model handed to a worker that failed is gone from here: fetched again (the browser's cache)
-  const { FaceLandmarker, FilesetResolver } = await tasks();
-  const [files, model] = await Promise.all([FilesetResolver.forVisionTasks(MP), getModel()]);
+  const { FaceLandmarker } = await tasks();
+  const [files, model] = await Promise.all([getFiles(), getModel()]);
   return (tracker = await FaceLandmarker.createFromOptions(files, {
     baseOptions: { modelAssetBuffer: new Uint8Array(model), delegate },
     runningMode: 'VIDEO',
@@ -304,27 +337,28 @@ const second = () => {
 // 45–65 ms, not 30, which holds nothing.
 // ponytail: not measured on a phone, whose CPU may make them a few pictures late; the tracking worker's delegate there if
 // that is seen (hair in ?stats)
-const hairInto = (w: Worker, again = true): Promise<void> =>
-  askOf((masker = w), { type: 'hair', mp: MP, delegate: w === worker ? trackDelegate : 'CPU' }).then(
+const hairInto = (w: Worker, wasm: string, again = true): Promise<void> =>
+  askOf((masker = w), { type: 'hair', mp: MP, wasm, delegate: w === worker ? trackDelegate : 'CPU' }).then(
     () => void (workerHair = true),
     (e) => {
       if (!worker || w === worker) throw e; // (the tracking worker: asked again later, as before)
       // A download lost once on a weak connection is no worker that can't run them: asked once more (not if it crashed)
-      if (again && !secondOff) return hairInto(w, false);
+      if (again && !secondOff) return hairInto(w, wasm, false);
       noSecond(w, String(e));
-      return hairInto(worker);
+      return hairInto(worker, wasm);
     },
   );
 const getHair = () =>
   (hairPromise ??= getTracker()
-    .then(() => (worker ? hairInto(secondOff ? worker : second()) : mainHair()))
+    .then(getRuntime)
+    .then((wasm) => (worker ? hairInto(secondOff ? worker : second(), wasm) : mainHair()))
     .catch((e) => {
       hairPromise = undefined;
       throw e;
     }));
 async function mainHair() {
-  const { FilesetResolver, ImageSegmenter } = await tasks();
-  const files = await FilesetResolver.forVisionTasks(MP);
+  const { ImageSegmenter } = await tasks();
+  const files = await getFiles();
   [hair, person] = await Promise.all(['hair_segmenter.tflite', 'selfie_segmenter.tflite'].map((model) =>
     ImageSegmenter.createFromOptions(files, {
       baseOptions: { modelAssetPath: `${MP}/${model}`, delegate },
@@ -473,10 +507,14 @@ catalog.then(
 function onHostMessage(m: Message) {
   if (!m || typeof m !== 'object') return; // apps call vto.receive() directly: anything may arrive
   if (m.type === 'vto:setFrame' && typeof m.sku === 'string') selectProduct(m.sku);
-  if (m.type === 'vto:setLens' && frame?.lenses.includes(m.lens as Tint)) setTint(m.lens as Tint); // unknown names once threw
+  if (m.type === 'vto:setLens' && Object.keys(TINTS).includes(m.lens as string)) { // unknown names once threw
+    tapped = m.lens as Tint; // (asked for while a frame without it is worn: for the next one that has it)
+    if (frame?.lenses.includes(tapped)) setTint(tapped);
+  }
   if (m.type === 'vto:setRx' && typeof m.sph === 'number') setRx(m.sph);
   if (m.type === 'vto:setPd' && typeof m.mm === 'number') setPd(m.mm);
-  if (m.type === 'vto:close') stopCamera();
+  // An app may keep the page and show it again: it is back at its start screen, and the camera waits for a tap.
+  if (m.type === 'vto:close') shut(), ($('consent').hidden = !$('message').hidden);
 }
 
 /** Keeps the chosen product, and its collection, in the middle of its strip. A strip whose items all fit is centred
@@ -508,6 +546,9 @@ async function selectProduct(sku: string) {
     [frame, contact] = [c.frames[0], c.frames[0] ? undefined : contacts[0]];
   }
   [lastFrame, lastContact] = [frame ?? lastFrame, contact ?? lastContact];
+  // Its name and cart button are this frame's from here on, so its lens colour is too: the one asked for where it has it,
+  // else its first. A sunglass's grey stayed on the clear glasses after it, and went into the cart (review, Dec 2026).
+  if (frame) wearTint(tapped && frame.lenses.includes(tapped) ? tapped : frame.lenses[0]);
   showTab(frame ? 'frame' : 'contact');
   view.showGlasses(Boolean(frame));
   tune?.show(frame, contact);
@@ -519,9 +560,8 @@ async function selectProduct(sku: string) {
     if (!chosen) return;
     const i = c.frames.indexOf(chosen);
     for (const b of $('tints').querySelectorAll('button')) b.hidden = !chosen.lenses.includes(b.dataset.tint as Tint);
-    if (!chosen.lenses.includes(tint)) setTint(chosen.lenses[0]);
     getHair().catch(() => {}); // the first frame worn: its hair and person models (once)
-    await view.loadFrame(chosen.glb, chosen.fit);
+    await view.loadFrame(chosen.glb, chosen.fit, () => tint); // (in its colour from its first picture, the last frame in its own to its last)
     if (frame === chosen) view.showGlasses($('compare').getAttribute('aria-pressed') !== 'true'); // not while comparing
     // Instant swipes, once tracking is up: earlier, they compete with the tracker's 6 MB download.
     getTracker().then(() => [c.frames[i + 1], c.frames[i - 1]].forEach((f) => f && view.preload(f.glb)), () => {});
@@ -574,13 +614,17 @@ function ghost() {
   const on = Boolean(eyes && frame && late.worn && loadError === LOADING && (mode === 'live' || mode === 'photo'));
   $('ghost').toggleAttribute('hidden', !on);
   if (!on) return;
-  const r = canvas.getBoundingClientRect(), has = (c: string) => canvas.classList.contains(c);
-  const s = Math[has('whole') ? 'min' : 'max'](r.width / canvas.width, r.height / canvas.height); // object-fit
-  const [a, b] = eyes!
-    .map((p) => ({ x: r.left + r.width / 2 + (has('mirror') ? -1 : 1) * (p.x - 0.5) * canvas.width * s, y: r.top + r.height / 2 + (p.y - 0.5) * canvas.height * s }))
-    .sort((p, q) => p.x - q.x);
+  const [a, b] = eyesOnScreen(eyes!);
   $('ghost').style.width = `${1.55 * Math.hypot(b.x - a.x, b.y - a.y)}px`; // a frame against the eyes' outer corners
   $('ghost').style.transform = `translate(${(a.x + b.x) / 2}px, ${(a.y + b.y) / 2}px) translate(-50%, -45%) rotate(${Math.atan2(b.y - a.y, b.x - a.x)}rad)`;
+}
+/** The outer eye corners on the screen, left first, as the picture is shown: whole or cut to its box, mirrored, enlarged. */
+function eyesOnScreen(corners: Point[]) {
+  const r = canvas.getBoundingClientRect(), has = (c: string) => canvas.classList.contains(c);
+  const s = Math[has('whole') ? 'min' : 'max'](r.width / canvas.width, r.height / canvas.height); // object-fit
+  return corners
+    .map((p) => ({ x: r.left + r.width / 2 + (has('mirror') ? -1 : 1) * (p.x - 0.5) * canvas.width * s, y: r.top + r.height / 2 + (p.y - 0.5) * canvas.height * s }))
+    .sort((p, q) => p.x - q.x);
 }
 
 /** "No glasses" or "No lenses": off (one still downloading too), the lashes kept. */
@@ -632,10 +676,10 @@ function showTab(kind: Kind) {
     $('groups').hidden = kind !== 'contact' || !grouped;
     $('lashes').hidden = kind !== 'lash';
     $('kinds').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === kind)));
-    $('name').textContent = { lash: lash?.name ?? t('No lashes'), contact: contact?.name ?? t('No lenses'), frame: frame?.name ?? t('No glasses') }[kind];
+    // (a shade without its collection's name, which is marked above it: "Amber & Golden Amber Gold" left no room for its strength)
+    const shade = contact && (grouped && contact.name.startsWith(`${group} `) && contact.name.slice(group!.length).replace(/^[ ·]+/, '') || contact.name);
+    $('name').textContent = { lash: lash?.name ?? t('No lashes'), contact: shade ?? t('No lenses'), frame: frame?.name ?? t('No glasses') }[kind];
     $('intensity').hidden = !contact || kind !== 'contact';
-    $('zoom').hidden = !$('intensity').hidden; // one slider on the left…
-    if ($('zoom').hidden) setZoom(1); // …and no picture left enlarged without it
     $('rx').hidden = !frame || kind !== 'frame';
     showFit();
     $<HTMLButtonElement>('cart').disabled = !{ lash, contact, frame }[kind];
@@ -660,9 +704,12 @@ function setRx(sph: number) {
   refresh();
 }
 
-function setTint(name: Tint) {
+function wearTint(name: Tint) {
   tint = name;
   for (const b of $('tints').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.tint === name));
+}
+function setTint(name: Tint) {
+  wearTint(name);
   view.setTint(name);
   refresh();
 }
@@ -688,7 +735,8 @@ function setPd(mm: number) {
 function showFit() {
   // Only from a printed size: an assumed one can be a few mm off per lens, and the badge would say so with confidence.
   // And only beside the glasses' name: on the Lashes tab, glasses still worn, the lashes read "Wide for your face".
-  const known = tab === 'frame' && frame && !frame.size.assumed && measured?.frontal;
+  // Not with the face's edges under a veil, where the points are guesses, up to 18% too narrow ("Wide for your face").
+  const known = tab === 'frame' && frame && !frame.size.assumed && measured?.frontal && !view.veil;
   $('fit').hidden = !(faceMm && known);
   if (faceMm && frame && known) {
     const band = fitBand(frame.size, faceMm);
@@ -712,10 +760,13 @@ async function startCamera() {
   const asks = portrait ? [[short, long], [long, short]] : [[long, short], [short, long]];
   for (const [width, height] of asks) {
     stopCamera(); // asking again (or back from a photo) re-opens the camera: release the old stream first, or it stays on
-    video.srcObject = await navigator.mediaDevices.getUserMedia({
+    const stream = await navigator.mediaDevices.getUserMedia({
       audio: false,
       video: { facingMode: 'user', width: { ideal: width }, height: { ideal: height }, resizeMode: 'none' } as MediaTrackConstraints,
     });
+    stopCamera(); // another start's, opened meanwhile (closed by the app and started again): nothing else could stop it
+    video.srcObject = stream;
+    if (closed || !starting) return stopCamera(); // while it was asked for (startLive), or that failed: not behind its message
     // stopped meanwhile (the page was hidden: visibilitychange): no error, startLive takes it from there
     await video.play().catch((e) => { if (video.srcObject) throw e; });
     if (!video.srcObject) return;
@@ -755,7 +806,6 @@ function framePhoto() {
     height: `${h * s}px`,
     left: `${edge(w * s, W, W / 2 - x * s)}px`,
     top: `${edge(h * s, H, 0.38 * H - y * s)}px`,
-    transformOrigin: `${x * s}px ${y * s}px`, // (#zoom)
   });
 }
 
@@ -765,9 +815,11 @@ function stopCamera() {
 }
 
 let resumeOnShow = false; // the camera stopped as the page was hidden comes back when shown (visibilitychange)
-let starting = false; // startLive is waiting for the camera, the face model or the catalogue: it finishes the job
+let starting = false; // startLive is waiting for the camera, the face model or the catalogue: it finishes the job…
+let closed = false; // …unless the try-on was closed meanwhile (an app may keep its page): the camera came on after it
 async function startLive() {
   finding = 0;
+  closed = false;
   eyes = undefined; // a photo's: the outline of a frame still downloading comes back on the live face
   ghost();
   setScan('load', 0.1);
@@ -781,7 +833,7 @@ async function startLive() {
     const tracking = getTracker().then(() => ((loaded = true), setScan(scan, video.srcObject ? 0.5 : 0.3)));
     starting = true;
     // (a camera that comes on in a hidden page goes off at once; hidden later, visibilitychange stops it)
-    await Promise.all([startCamera().then(() => (document.hidden ? stopCamera() : (setScan(scan, loaded ? 0.5 : 0.3), loaded || say('Getting the try-on ready (first time only)…')))), tracking, catalog]);
+    await Promise.all([startCamera().then(() => (document.hidden || closed || !starting ? stopCamera() : (setScan(scan, loaded ? 0.5 : 0.3), loaded || say('Getting the try-on ready (first time only)…')))), tracking, catalog]);
     await setRunning('VIDEO'); // back from a photo
   } catch (e) {
     starting = false;
@@ -790,9 +842,11 @@ async function startLive() {
     if (name === 'NotFoundError' || name === 'NotReadableError') return fail('No camera is available. You can use a photo instead.', true, ['Try again', () => startLive()]); // another app may have it
     console.warn('start failed', e);
     // Usually the 6 MB tracker download failing on a weak connection: getTracker() starts over on the next try.
-    return fail("The try-on couldn't start. Check your connection and try again.", false, ['Try again', () => startLive()]);
+    // Without the product list (asked for once, with the page) it can't start: the page is loaded again.
+    return fail("The try-on couldn't start. Check your connection and try again.", false, ['Try again', () => (bridge ? startLive() : location.reload())]);
   }
   starting = false;
+  if (closed) return stopCamera();
   // Put in the background while starting (the face model can take ~35 s on a slow connection): the camera must not run
   // in a hidden page, so it was stopped, and comes on when the page is shown again; shown again already, now (QA and
   // review, Dec 2026).
@@ -809,6 +863,7 @@ async function startLive() {
   view.setSource(camFrame);
   canvas.classList.add('mirror');
   canvas.classList.remove('whole');
+  if (photoFace) setZoom(1); // enlarged about a face in another picture
   photoFace = undefined; // a photo's framing (framePhoto) is off: kept, it showed the camera zoomed into the photo's box
   canvas.removeAttribute('style');
   fitView();
@@ -1019,7 +1074,9 @@ function draw(taken: number, now: number, points: Point3[] | undefined, m: numbe
     if (move) win.moved++;
     if (points && m) {
       if (mode === 'live' && now - lastSeen > NEW_PERSON_MS) (forgetSize(), view.forgetCoverings());
-      lastM = params.has('raw') ? m : steady(raw!, px!, w, h, taken, move); // turn, distance and eye pin steadied (fit.ts), on the picture's time
+      veilShare = Math.min(1, Math.max(0, veilShare + ((view.veil === 2 ? 1 : -1) * (now - lastSeen)) / VEIL_MS));
+      // turn, distance and eye pin steadied (fit.ts), on the picture's time
+      lastM = levelVeiled(params.has('raw') ? m : steady(raw!, px!, w, h, taken, move), veilShare);
       lastSeen = now;
       win.found++;
       win.bridge.push(project(lastM, BRIDGE, w, h)); // steadiness of the glasses, in video pixels
@@ -1088,7 +1145,12 @@ function measure(points: Point3[], m: number[]) {
   const worn = view.glassesWorn;
   if (glassesWorn && !worn) forgetSize();
   glassesWorn = worn;
-  if (samples.scale.length >= MEASURE_FRAMES || !facingCamera(m)) return;
+  // A mask taken off, or what was measured under cloth. And one put on: the head reads further away there, and the glasses,
+  // at the size measured before it, came out a sixth too small.
+  if (veil && !view.veil && (veil === 2 || !measured?.frontal)) forgetSize();
+  if (view.veil === 2 && veil < 2 && measured?.frontal) forgetSize();
+  if (veil !== (veil = view.veil)) showFit();
+  if (samples.scale.length >= MEASURE_FRAMES || !facingCamera(m, veil === 2)) return;
   const { width: w, height: h } = camFrame; // the picture tracked
   const px = toPx(points, w, h);
   const s = fitScale(px, m, w, h);
@@ -1096,7 +1158,7 @@ function measure(points: Point3[], m: number[]) {
   samples.pd.push(pdMm(px));
   samples.face.push(faceWidthMm(px, m, w, h, s));
   const canon = view.canonicalFace();
-  if (canon) {
+  if (canon && !veil) { // (under a veil the nose is a guess, and the head's tilt no longer the points' own)
     const shape = faceShape(points, m, w, h, canon);
     shapeSum ??= new Float32Array(shape.length);
     shape.forEach((v, i) => (shapeSum![i] += v));
@@ -1105,9 +1167,11 @@ function measure(points: Point3[], m: number[]) {
   // Used from the first 10 (~⅓ s), refined at 20 and 30: the owner looked straight for 0.7 s, then turned for 8 s,
   // and was never sized (the frames drawn at an average head's size, no fit shown).
   if (samples.scale.length % 10 === 0) {
-    measured = { scale: median(samples.scale), pd: median(samples.pd), face: median(samples.face), m, frontal: true };
+    measured = { scale: median(samples.scale), pd: median(samples.pd), face: median(samples.face), m, frontal: !veil };
+    if (veil) measured = veiledSize(measured);
     applySize();
     if (shapeSum) view.setFaceShape(shapeSum.map((v) => v / shapeCount));
+    else if (canon) view.setFaceShape(canon); // veiled: an average one, not the last person's
   }
 }
 
@@ -1164,13 +1228,16 @@ function endScan() {
 function guide(now: number) {
   if (scan) return guideScan(now);
   if (loadError) say(loadError);
-  else if (now - lastSeen > LOST_MS) say('Move your face into the frame');
+  // Nobody there, or a face the finder misses: too far (a veiled one often from arm's length on), too near, half out of the
+  // picture. Nothing tells which, so the words are right for each: "come closer" sent the last two the wrong way.
+  else if (now - lastSeen > LOST_MS)
+    say(now - Math.max(lastSeen, liveSince) < WHERE_MS ? 'Move your face into the frame' : view.luma < 0.12 ? 'Find more light, facing a window or lamp' : 'Keep your face in the middle, about 40 cm away');
   else if (view.luma < 0.12) say('Find more light, facing a window or lamp');
   else if (view.glassesWorn) say('Take off your glasses for the best fit');
   // Frames only (coloured lenses look right from any angle, and best up close): from far below, any glasses ride up
   // above the eyes; closer than ~25 cm, the camera's perspective swells the nose and shrinks the face's edges, so
-  // frames look oversized.
-  else if (frame && lastM && Math.abs(cameraElevationDeg(lastM)) > 25) say('Hold your phone level with your eyes');
+  // frames look oversized. (Under a veil: held near level, 18° from below is 30° as read, and past that it is true.)
+  else if (frame && lastM && (cameraElevationDeg(lastM) > 25 || cameraElevationDeg(lastM) < -25 + 7 * veilShare)) say('Hold your phone level with your eyes');
   else if (frame && lastM && eyeDistanceCm(lastM, scale) < 25) say('Hold your phone a little further away');
   else if (!pd) say('Look straight at the camera');
   else say(level >= 4 ? 'Your phone is struggling. A photo works better.' : '');
@@ -1277,6 +1344,7 @@ function showTurn() {
   view.setSource(f.image);
   view.setHead(f.m, scale);
   view.setEyes(f.points);
+  eyes = [f.points[33], f.points[263]]; // (for the zoom)
   view.render();
 }
 
@@ -1371,12 +1439,20 @@ async function usePhoto(file: File) {
     photoFace = { x: (px[33].x + px[263].x) / 2, y: (px[33].y + px[263].y) / 2, span, w: image.width, h: image.height };
     framePhoto();
     eyes = [points[33], points[263]];
+    setZoom(1); // whole, as framed: the face enlarged before it was elsewhere
     view.setSource(image);
     view.setHead(m, scale);
     view.setEyes(points);
     if (cut) applyMasks(cut, points, m);
     else if (masks && hair) segmentHair(image, image.width, image.height, points, m);
-    view.render();
+    view.render(); // (reads the picture: glasses worn, a veil)
+    if (view.veil) {
+      measured = { ...veiledSize(measured), m: levelVeiled(m, 1), frontal: false };
+      applySize();
+      if (canon) view.setFaceShape(canon); // an average one, as live: this face's is a guess
+      view.setHead(measured.m, scale);
+      view.render();
+    }
     image.close();
     say(view.glassesWorn ? 'For the best fit, use a photo without glasses' : loadError); // (a frame still loading says so)
     ghost();
@@ -1431,11 +1507,43 @@ $<HTMLInputElement>('photo-input').onchange = (e) => {
 };
 $('live').onclick = () => startLive();
 // Closer, to look at a detail. ponytail: the picture on screen only; "Save picture" keeps the whole view
-$('zoom-slider').oninput = (e) => setZoom(Number((e.target as HTMLInputElement).value));
+// The picture grows about the shopper's eyes, brought to the middle of what the tabs and the products leave of it (they
+// lay at a fixed point of the screen: at 2x three faces in five had slid out of view, Dec 2026). They are looked at once,
+// when a finger starts to go closer, and never followed: a picture that moves with the face swims. Let go, and moved again
+// when the head is elsewhere, it goes on from where it is (`about` starts from the one shown): closer, towards the eyes
+// as they are now; back, the way it came. So it never jumps, and always covers its place (`about` stays inside it).
+const zoomer = $<HTMLInputElement>('zoom-slider');
+let zoom = 1;
+let about = [0.5, 0.38]; // the point it is enlarged about, 0–1 of the picture's place (style.css #canvas)
+let aim: number[] | undefined; // the same, wanted: for as long as the finger is on the slider
+zoomer.oninput = () => setZoom(Number(zoomer.value));
+zoomer.onpointerdown = zoomer.onchange = () => (aim = undefined);
 function setZoom(by: number) {
-  $<HTMLInputElement>('zoom-slider').value = String(by);
-  document.body.style.setProperty('--zoom', String(by));
+  if (by > zoom) {
+    aim ??= closerTo();
+    const k = by / zoom;
+    if (aim) about = about.map((at, i) => Math.min(1, Math.max(0, (aim![i] * (1 - k) + k * at * (1 - zoom)) / (1 - by))));
+    else if (zoom === 1) about = [0.5, 0.38]; // no face: the usual place of the eyes
+  }
+  zoom = by;
+  zoomer.value = String(by);
+  for (const [name, value] of [['', by], ['-x', `${about[0] * 100}%`], ['-y', `${about[1] * 100}%`]]) document.body.style.setProperty(`--zoom${name}`, String(value));
   ghost(); // (a photo has no frame loop to move the outline)
+}
+/** The point to enlarge about for the eyes to be, at twice the size, in the middle of the picture left free: between the
+ * tabs and the products, and clear of the zoom itself, which on a small phone is as high as they are. */
+function closerTo() {
+  if (!eyes) return;
+  const [a, b] = eyesOnScreen(eyes), corner = (b.x - a.x) / zoom; // from the middle to an outer corner, at twice the size
+  const [tabs, dock, controls, own] = ['kinds', 'dock', 'controls', 'zoom'].map((id) => $(id).getBoundingClientRect());
+  let [x, y] = [innerWidth / 2, (tabs.bottom + dock.top) / 2];
+  if (controls.left > 0) [x, y] = [controls.left / 2, innerHeight / 2]; // a phone on its side: they are a column
+  else if (own.top < y + corner / 4) {
+    const edge = rtl ? innerWidth - own.left : own.right; // from its side of the screen
+    const off = Math.max(x, Math.min(edge + 1.2 * corner, (edge + innerWidth) / 2)); // (1.2: the lashes too)
+    x = rtl ? innerWidth - off : off;
+  }
+  return [(a.x + b.x - x - canvas.offsetLeft) / canvas.offsetWidth, (a.y + b.y - y - canvas.offsetTop) / canvas.offsetHeight];
 }
 $('turn-start').onclick = () => {
   turnFrames = [];
@@ -1451,7 +1559,7 @@ $('turn-done').onclick = () => {
 };
 $('tints').onclick = (e) => {
   const b = (e.target as HTMLElement).closest('button');
-  if (b) setTint(b.dataset.tint as Tint);
+  if (b) setTint((tapped = b.dataset.tint as Tint));
 };
 // Hold to compare: yourself without the product, back on release.
 const compare = $('compare');
@@ -1499,13 +1607,18 @@ document.querySelector<HTMLAnchorElement>('#consent a')?.addEventListener('click
   e.preventDefault();
   bridge.send('vto:privacy');
 });
-$('close').onclick = () => {
+function shut() {
   finding = 0; // a photo still being found: not shown in a closed try-on
   say();
   stopCamera();
   closeTurn();
   setMode('off');
-  bridge?.send('vto:close');
+  closed = true;
+  resumeOnShow = false;
+}
+$('close').onclick = () => {
+  shut();
+  bridge ? bridge.send('vto:close') : closeNow();
 };
 $('save').onclick = async () => {
   $('flash').classList.remove('on');
@@ -1523,8 +1636,7 @@ $('save').onclick = async () => {
 };
 
 for (const id of ['start', 'photo-instead', 'later']) $<HTMLButtonElement>(id).disabled = false; // handlers are attached now
-const unsupported = !document.createElement('canvas').getContext('webgl2') || typeof WebAssembly !== 'object';
-if (unsupported) fail("This browser can't run the try-on. Please update it, or try another browser.");
+if (unsupported) fail(CANNOT);
 // Download and start MediaPipe (~6.5 MB, +1 MB of hair and person models when it opens on glasses) while the shopper reads the consent screen, not after they tap Start.
 // It only loads code and the model; the camera still waits for the tap.
 else getTracker().then(opensOnGlasses).then((yes) => (yes ? getHair() : undefined)).catch(() => {}); // a failure here is retried, and reported, by Start
@@ -1564,3 +1676,13 @@ document.addEventListener('visibilitychange', () => {
     startLive();
   }
 });
+
+// A tap from before this script was here, kept by the button's label (index.html): done now, once. Or in a moment, when
+// the finger went down before and comes up after. Not a start in a browser that can't run it, which has just been told.
+for (const kept of document.querySelectorAll<HTMLInputElement>('.early input')) {
+  kept.onchange = () => {
+    kept.checked = false;
+    $(kept.value).click();
+  };
+  if (kept.checked && !(unsupported && kept.value === 'start')) kept.onchange(new Event('change'));
+}

@@ -57,8 +57,10 @@ svg {
   height: 100%;
   object-fit: cover;
   touch-action: pan-y;
+  /* Enlarged about the point at --zoom-x, --zoom-y (main.ts setZoom). Not by transform-origin: mirrored, the picture would
+     be turned about it too, off its place. */
+  translate: calc((50% - var(--zoom-x, 50%)) * (var(--zoom, 1) - 1)) calc((50% - var(--zoom-y, 50%)) * (var(--zoom, 1) - 1));
   transform: scale(var(--zoom, 1));
-  transform-origin: 50% 38%; /* about the eyes (a photo's: main.ts framePhoto) */
 }
 #canvas.whole {
   object-fit: contain;
@@ -99,6 +101,28 @@ button.ghost {
 }
 button:disabled {
   opacity: 0.5;
+}
+/* The start screen's buttons before the app's script is here (index.html): lit, as a tap on them counts, and once
+   tapped a bar runs along the foot until it is done. */
+.early {
+  display: grid;
+  position: relative;
+}
+.early:has(> button[hidden]) {
+  display: none;
+}
+.early button:disabled {
+  opacity: 1;
+  pointer-events: none; /* the tap is the label's */
+}
+.early :checked + button::after {
+  content: '';
+  position: absolute;
+  inset: auto 24px 6px;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, #fff, transparent) 0 0 / 50% 100% no-repeat rgb(255 255 255 / 0.25);
+  animation: busy 1.2s ease-in-out infinite alternate;
 }
 .glass,
 #prompt {
@@ -263,6 +287,12 @@ select:focus-visible {
   font-weight: 500;
   text-align: center;
 }
+/* A short phone (a small one with its browser's bars): the zoom reaches up beside the message. */
+@media (orientation: portrait) and (max-height: 570px) {
+  body:not([data-scan]) #prompt {
+    max-width: calc(100% - 168px);
+  }
+}
 /* Waiting (the text ends in "…"): a bar runs under it. */
 #prompt[data-busy]::after {
   content: '';
@@ -409,13 +439,11 @@ select:focus-visible {
   pointer-events: none;
 }
 #controls > * > *,
-#zoom,
-#intensity {
+#zoom {
   pointer-events: auto;
 }
 #rail,
-#zoom,
-#intensity {
+#zoom {
   grid-area: side;
   align-self: end;
   margin: 0 max(12px, 50% - 17rem) 12px; /* at the edges of the dock's column on a wide screen */
@@ -447,27 +475,11 @@ select:focus-visible {
   background: #fff;
   color: #000;
 }
-#intensity {
-  justify-self: start;
-  display: grid;
-  justify-items: center;
-  gap: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  text-shadow: 0 1px 3px rgb(0 0 0 / 0.6);
-}
-#intensity-slider {
-  writing-mode: vertical-lr;
-  direction: rtl; /* up is stronger */
-  height: clamp(60px, 100dvh - 370px, 160px);
-  width: 44px;
-  margin: 0;
-  accent-color: #fff;
-}
 #zoom {
+  --length: clamp(60px, 100dvh - 390px, 120px); /* a small phone in Safari shows ~450 px: the dock must stay on screen */
   justify-self: start;
   display: grid;
+  grid-template-rows: 20px var(--length) 20px; /* named: up to iOS 18.2 a turned slider's row was as high as it is wide */
   justify-items: center;
   padding: 10px 0;
   border-radius: 14px;
@@ -480,10 +492,13 @@ select:focus-visible {
 #zoom-slider {
   writing-mode: vertical-lr;
   direction: rtl; /* up is closer */
-  height: clamp(60px, 100dvh - 390px, 120px); /* a small phone in Safari shows ~450 px: the dock must stay on screen */
+  height: var(--length);
   width: 44px;
   margin: 0;
   accent-color: #fff;
+}
+:where(#controls:has(#groups:not([hidden]))) #zoom {
+  --length: clamp(44px, 100dvh - 406px, 120px); /* (the collections make the dock higher) */
 }
 #dock {
   grid-area: dock;
@@ -526,6 +541,25 @@ select:focus-visible {
   gap: 6px;
   font-size: 13px;
   opacity: 0.9;
+}
+/* A coloured lens's strength, beside its name: off the picture, where the zoom is. */
+#intensity {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+#intensity output {
+  min-width: 2.7em; /* "100%": the slider keeps its place under the finger */
+}
+#intensity-slider {
+  width: 112px;
+  height: 44px;
+  margin: 0;
+  accent-color: #fff;
 }
 #fit::before {
   content: '';
@@ -668,6 +702,17 @@ select:focus-visible {
     padding: 0 8px;
   }
 }
+@media (max-width: 319px) {
+  /* a folded phone's outer screen (280 px), half of a split one: beside the close button still, not over it */
+  #kinds {
+    justify-self: end;
+    margin-inline-end: 12px;
+  }
+  #kinds:not(:has([hidden])) button {
+    padding: 0 3px;
+    font-size: 12px;
+  }
+}
 @media (orientation: portrait) and (max-height: 520px) {
   #rail {
     grid-template-columns: auto auto;
@@ -780,7 +825,7 @@ body[data-mode='turn'] #rec {
   display: block;
   animation: rec 3.5s linear forwards;
 }
-body[data-mode='turn'] :is(#kinds, #rail, #zoom, #intensity, #dock > :not(#actions), #photo, #cart) {
+body[data-mode='turn'] :is(#kinds, #rail, #zoom, #dock > :not(#actions), #photo, #cart) {
   display: none !important;
 }
 body[data-mode='turn'] #actions {
@@ -830,19 +875,20 @@ body[data-mode='turn'] #actions {
     justify-self: end;
     margin-inline-end: 12px;
   }
-  :is(#intensity, #zoom) {
+  #zoom {
+    --length: 44px;
     grid-area: rail;
+    grid-template-rows: var(--length);
     justify-self: start;
     align-items: center;
     margin: 8px 12px 0;
     padding: 0 8px;
     grid-auto-flow: column;
   }
-  :is(#intensity-slider, #zoom-slider) {
+  #zoom-slider {
     writing-mode: horizontal-tb;
     direction: ltr;
     width: 76px;
-    height: 44px;
   }
   #zoom svg:first-child {
     order: 1; /* closer on the right */
@@ -873,8 +919,15 @@ body[data-mode='turn'] #actions {
     width: calc(100% - var(--side));
   }
 }
-/* A page read right to left: all of it is mirrored but the picture and the sliders on it (the 180° one follows the head;
-   on a phone on its side, closer and stronger are to the right), and a prescription's sign stays before its number. */
+/* A small phone on its side: with collections the column scrolls, and a lens's strength should be in sight without it.
+   (Lower still, it would push the lenses themselves out of sight.) Worn or not: the lenses don't move under a finger. */
+@media (orientation: landscape) and (min-height: 290px) and (max-height: 330px) {
+  #dock:has(#groups:not([hidden])) #info {
+    order: -1;
+  }
+}
+/* A page read right to left: all of it is mirrored but the picture and the sliders (the 180° one follows the head;
+   stronger is to the right), and a prescription's sign stays before its number. */
 [dir='rtl'] :is(#turn-slider, #zoom, #intensity, #rx, #stats, #tune) {
   direction: ltr;
 }
@@ -884,9 +937,8 @@ body[data-mode='turn'] #actions {
 [dir='rtl'] :is(#consent h2, #name) {
   letter-spacing: normal; /* Arabic's letters are joined */
 }
-/* A long name is cut with "…" instead of pushing the controls off a narrow phone.
-   ponytail: here only, so that the English pages stay as they are; they have the same fault (320–360 px): drop the [dir] */
-[dir='rtl'] :is(#controls, #dock) {
+/* A long name is cut with "…" instead of pushing the controls off a narrow phone. */
+:is(#controls, #dock) {
   grid-template-columns: minmax(0, 1fr);
 }
 @media (max-width: 359px) {
@@ -907,7 +959,8 @@ body[data-mode='turn'] #actions {
 @media (prefers-reduced-motion: reduce) {
   #flash.on,
   #scan svg,
-  #prompt[data-busy]::after {
+  #prompt[data-busy]::after,
+  .early :checked + button::after {
     animation: none;
   }
 }

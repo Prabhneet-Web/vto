@@ -70,6 +70,14 @@ test('a shop with glasses, opened on a lens: the hair and person models wait for
   await hairRuns(page);
 });
 
+// The early start of index.html's preload lines: their media query lets Chrome take them and Safari not (webkit.spec.ts).
+test('the runtime and the face model are asked for with the page, not after the app has loaded', async ({ page }) => {
+  await page.route(/\/assets\/index-.*\.js/, () => {}); // the app never comes
+  const early = [/\.wasm$/, /face_landmarker\.task$/].map((f) => page.waitForRequest(f, { timeout: 15_000 }));
+  await page.goto('/c/demo/', { waitUntil: 'commit' });
+  await Promise.all(early);
+});
+
 // The shop page on the try-on's own address: Playwright's page.route turns the browser cache off, and a shop on
 // another origin of the same site (primzee.com and tryon.primzee.com) shares the cache the same way.
 async function shopPage(page: Page, sku = 'DEMO-OVAL-52') {

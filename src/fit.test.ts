@@ -1,6 +1,6 @@
 import { Euler, Matrix4 } from 'three';
 import { expect, test } from 'vitest';
-import { anchorToEyes, armSeen, cameraElevationDeg, cheekSkin, eyeDistanceCm, faceShape, nearPdMm, glassesEdges, glassesOnFace, hairAtTemple, hairDown, hairSeen, hairShown, hairSlot, noHairSide, steadyHead, sideOn, skinHue, skinTest, coverStart, coverEither, coverFresh, coverLook, earInPicture, earMoves, region, ycc, faceWidthMm, fitBand, fitScale, median, pdMm, project, tanHalfFov, type P } from './fit';
+import { anchorToEyes, armSeen, cameraElevationDeg, cheekSkin, eyeDistanceCm, faceShape, nearPdMm, glassesEdges, glassesOnFace, hairAtTemple, hairDown, hairSeen, hairShown, hairSlot, noHairSide, levelVeiled, steadyHead, veiledSize, veilHides, sideOn, skinHue, skinTest, coverStart, coverEither, coverFresh, coverLook, earInPicture, earMoves, region, ycc, faceWidthMm, fitBand, fitScale, median, pdMm, project, tanHalfFov, type P } from './fit';
 
 const W = 1280, H = 720;
 const AHEAD_60CM = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -60, 1]; // head 60 cm in front, facing the camera
@@ -475,4 +475,67 @@ test('earInPicture: the ear just outside the face outline, below a covering', ()
   const beanie = earInPicture(p, -1, (x, y) => face(x, y) || temple(x, y) || lowEar(x, y)) as { y: number; out: number };
   expect(Math.abs(beanie.y - 190)).toBeLessThanOrEqual(5);
   expect(beanie.out).toBeCloseTo(1.05); // the ear starts ~1 cm out, past the beard
+});
+
+// A face by its colours at the model's points: skin everywhere, then what lies over it (cloth folds dimmer and lighter).
+const NOSE = [1, 2, 4, 5, 45, 48, 275, 278], CHEEKS = [203, 205, 206, 423, 425, 426], MOUTH = [18, 164, 199, 200, 212, 432];
+const wears = (skin: number[], over: number[], where: number[] = []) => (i: number) => ycc(...((where.includes(i) ? over : skin).map((v) => v * (1 - 0.03 * (i % 4))) as [number, number, number]));
+test('veilHides: a face veil or a mask, of any colour, on any skin; not a beard, a scarf, a hand, a cup or a grey picture', () => {
+  const low = [...NOSE, ...CHEEKS, ...MOUTH];
+  for (const skin of [[224, 180, 160], [120, 80, 62], [70, 45, 36]]) {
+    for (const cloth of [[24, 24, 28], [190, 215, 235], [235, 235, 232], [150, 20, 40]]) expect(veilHides(wears(skin, cloth, low))).toBe(1);
+    expect(veilHides(wears(skin, skin))).toBe(0);
+    expect(veilHides(wears(skin, [30, 24, 22], [...CHEEKS, ...MOUTH]))).toBe(0); // a beard
+    expect(veilHides(wears(skin, [70, 72, 90], MOUTH))).toBe(0); // a scarf at the chin, a cup, a phone held low
+    expect(veilHides(wears(skin, skin.map((v) => v * 0.75), low))).toBe(0); // a hand before nose and mouth, in its own shade
+  }
+  // A dark face, half in deep shadow, in purple light (a real one, 24 Dec 2026): most points of each place don't pass for the
+  // skin by the eyes, but one of each does. Cloth hides them all.
+  expect(veilHides(wears([99, 58, 81], [0, 0, 0], [1, 2, 4, 5, 45, 48, 278, 203, 205, 206, 425, 426, 18, 164, 200, 212, 432]))).toBeLessThan(0.8);
+  // Black cloth over the nose's root too: that place is no skin, the others still are.
+  expect(veilHides(wears([224, 180, 160], [24, 24, 28], [6, 168, 193, 417, 122, 351, 245, 465, ...low]))).toBe(1);
+  // Sunglasses, or a brim's shade over the eyes: skin's red below, far brighter than by the eyes (24 Dec 2026: the glasses
+  // changed size on a bare face, and "Take off your glasses" didn't come).
+  expect(veilHides(wears([50, 35, 30], [210, 150, 125], low))).toBeUndefined();
+  // Can't be told: own glasses against a bright window, their rims and reflections over all but one of the places by the eyes
+  // (real ones, 24 Dec 2026); a grey picture, a chin out of the picture.
+  expect(veilHides(wears([42, 44, 46], [48, 40, 38], [23, 253, 22, 252, 24, 254, 110, 339, 230, 450, 229, 449]))).toBeUndefined();
+  expect(veilHides(wears([140, 140, 140], [30, 30, 30], low))).toBeUndefined();
+  expect(veilHides((i) => (MOUTH.includes(i) ? undefined : wears([224, 180, 160], [24, 24, 28], low)(i)))).toBeUndefined();
+});
+
+test('veiledSize: halves what the iris is off by under a veil, and leaves an average face alone', () => {
+  expect(veiledSize({ scale: 1.05, pd: 60, face: 145 })).toEqual({ scale: 1.05, pd: 60, face: 145 });
+  const read = { scale: 1.28, pd: 52, face: 118 }, s = veiledSize(read); // a real face, veiled; uncovered 1.08 and 60
+  expect(s.scale).toBeCloseTo(1.19, 2);
+  expect(s.pd).toBeCloseTo(55.9, 1);
+  expect(s.face * s.scale).toBeCloseTo(read.face * read.scale, 9); // the head stays as wide in the picture
+});
+
+test("levelVeiled: a veiled head's tilt is held near level about its eyes, in one glide; small tilts, turns and open faces stay", () => {
+  const head = (pitch: number, yaw = 0) => new Matrix4().makeRotationFromEuler(new Euler((pitch * Math.PI) / 180, (yaw * Math.PI) / 180, 0, 'YXZ')).setPosition(3, -4, -45).toArray();
+  const eyes = (m: ArrayLike<number>) => project(m, [0, 2.624618, 3.465663], W, H);
+  const horns = head(28); // looking straight at the phone, veiled: the model's guess (24 Dec 2026)
+  expect(levelVeiled(horns, 0)).toEqual(Array.from(horns)); // an open face: not a digit changes
+  expect(cameraElevationDeg(horns)).toBeGreaterThan(20);
+  expect(cameraElevationDeg(levelVeiled(horns, 1))).toBeLessThan(9); // the arms go in to the ears, not up past them
+  expect(cameraElevationDeg(levelVeiled(head(-22), 1))).toBeLessThan(-14); // a phone held low still shows
+  expect(cameraElevationDeg(levelVeiled(head(-40), 1))).toBeGreaterThan(-25);
+  for (const m of [horns, head(-40), head(20, 25)]) {
+    const [a, b] = [eyes(m), eyes(levelVeiled(m, 1))];
+    expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(1e-6); // it turns about the eyes: the lenses stay on them
+    expect(new Matrix4().fromArray(levelVeiled(m, 1)).determinant()).toBeCloseTo(1, 9); // a turn, no more
+  }
+  // Turned aside, its outline shows its tilt: let be.
+  const [seen, held] = [head(28, 60), levelVeiled(head(28, 60), 1)].map(cameraElevationDeg);
+  expect(seen - held).toBeLessThan(1);
+  // No step on the way, and never more movement out than in: it cannot shake more than the tracked head.
+  const tilt = (p: number, k = 1) => cameraElevationDeg(levelVeiled(head(p), k));
+  for (let k = 0; k < 1; k += 0.05) expect(Math.abs(tilt(28, k + 0.05) - tilt(28, k))).toBeLessThan(1.3); // of 24° in all
+  for (let p = -40; p < 40; p++) {
+    const [out, into] = [tilt(p + 1) - tilt(p), cameraElevationDeg(head(p + 1)) - cameraElevationDeg(head(p))];
+    expect(out * into).toBeGreaterThanOrEqual(0); // the same way
+    expect(Math.abs(out)).toBeLessThanOrEqual(Math.abs(into) + 1e-9);
+  }
+  expect(Math.abs(tilt(0) - cameraElevationDeg(head(0)))).toBeLessThan(1); // what it reads near level is kept
 });

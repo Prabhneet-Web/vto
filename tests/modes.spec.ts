@@ -205,6 +205,64 @@ test('on a photo: swipe to the next frame, hold to compare, lens intensity', asy
   await expect(slider).toHaveValue('20');
 });
 
+// A sunglass has one lens, which nobody chose: its grey stayed on the clear glasses tried after it, and went into the cart
+// (review, Dec 2026: 126 of PRIMZEE's 144 pairs of a sunglass and a frame with a choice).
+test("a sunglass's own lens does not stay on the glasses after it; a colour that was tapped does", async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { VTO: object; sent: { type: string; sku?: string; lens?: string }[] };
+    w.sent = [];
+    w.VTO = { postMessage: (m: string) => w.sent.push(JSON.parse(m)) }; // Flutter's JavaScriptChannel
+  });
+  await page.route('**/c/demo/catalog.json', async (r) => {
+    const c = await (await r.fetch()).json();
+    c.frames[1].lenses = ['grey'];
+    const { lashes } = await (await r.fetch({ url: new URL('/c/lashes/catalog.json', r.request().url()).href })).json(); // ("No glasses" comes with them)
+    await r.fulfill({ json: { ...c, lashes } });
+  });
+  await page.goto('/?stats&delegate=CPU');
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/portrait.jpg');
+  await expect(page.locator('#prompt')).toBeHidden({ timeout: 60_000 });
+  /** The lens worn: as the button says, as drawn (how dark it is under the eye), and as sent with the cart. */
+  const worn = async (name: string, lens: string) => {
+    await expect(page.locator('#canvas')).toHaveAttribute('aria-label', `Camera view, wearing ${name}`);
+    await page.waitForTimeout(300); // the frame is in
+    await expect(page.locator('#tints [aria-pressed="true"]')).toHaveAttribute('data-tint', lens);
+    await page.getByRole('button', { name: 'Add to cart' }).click();
+    expect(await page.evaluate(() => (window as unknown as { sent: { type: string; lens?: string }[] }).sent.at(-1))).toMatchObject({ type: 'vto:addToCart', lens });
+    return page.evaluate(() => {
+      const w = window as unknown as { vtoView: { eyesDrawn: number[][]; render(): void } }, c = document.getElementById('canvas') as HTMLCanvasElement;
+      const p = Object.assign(document.createElement('canvas'), { width: c.width, height: c.height }).getContext('2d')!;
+      w.vtoView.render(); // in this task: the canvas keeps no picture after it
+      p.drawImage(c, 0, 0);
+      const [[x, y], [x2]] = w.vtoView.eyesDrawn, d = p.getImageData(x * c.width, (y + 0.12 * Math.abs(x2 - x)) * c.height, 8, 8).data;
+      return d.reduce((s, v, i) => s + (i % 4 < 3 ? v / 192 : 0), 0);
+    });
+  };
+  const card = (name: string) => page.locator('#frames').getByRole('button', { name }).click();
+  const clear = await worn('Oval tortoise', 'clear');
+  await card('Rectangle black');
+  const dark = await worn('Rectangle black', 'grey');
+  console.log({ clear, dark });
+  expect(dark).toBeLessThan(0.7 * clear);
+  await card('Oval tortoise');
+  expect(Math.abs((await worn('Oval tortoise', 'clear')) - clear)).toBeLessThan(5);
+
+  // Tapped, or asked for by the shop's page: worn by every frame that has it, also after a sunglass and "No glasses".
+  await page.locator('[data-tint="brown"]').click();
+  await card('Rectangle black');
+  await worn('Rectangle black', 'grey');
+  await card('No glasses');
+  await expect(page.locator('#canvas')).toHaveAttribute('aria-label', 'Camera view, wearing nothing');
+  await card('Round gold');
+  await worn('Round gold', 'brown');
+  await card('Rectangle black');
+  await worn('Rectangle black', 'grey');
+  await page.evaluate(() => ['mirror', 'blah'].forEach((lens) => window.vto?.receive({ v: 1, type: 'vto:setLens', lens })));
+  await worn('Rectangle black', 'grey');
+  await card('Oval tortoise');
+  await worn('Oval tortoise', 'mirror');
+});
+
 test('tune panel (?tune): moving a slider changes the seating JSON for the current frame', async ({ page }) => {
   await page.goto('/?delegate=CPU&tune');
   await page.getByRole('button', { name: 'Start camera' }).click();

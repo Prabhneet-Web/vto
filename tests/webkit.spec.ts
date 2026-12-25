@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { expect, test, type Page } from '@playwright/test';
 
 // Safari's engine (WebKit): MediaPipe, WebGL drawing, the security policy, the catalogue and the contact-lens
@@ -38,6 +40,32 @@ test('WebKit: glasses and coloured contacts on a photo, no errors', async ({ pag
   await expect.poll(async () => Buffer.compare(before, await canvas())).not.toBe(0);
   await shot('test-results/webkit-contacts.png');
   expect(errors).toEqual([]);
+});
+
+// An iPhone's first visit, counted at the server: what really comes down the line. The page's early start was a second
+// download beside the app's own, each worker and model fetched the runtime again where it isn't kept, and every product
+// picture came at once: 18 MB instead of 8 (review, Dec 2026). If only the two big files come twice, Safari has
+// learned the media query on index.html's preload lines: find another that it doesn't know.
+test('WebKit: on a first visit each big file comes down once, and no picture that is not in view', async ({ page, baseURL }) => {
+  const down: string[] = [];
+  const line = createServer(async (ask, answer) => {
+    const r = await fetch(baseURL + ask.url!), body = Buffer.from(await r.arrayBuffer());
+    down.push(ask.url!.split('?')[0]);
+    if (/\.(wasm|task)$/.test(ask.url!)) await new Promise((done) => setTimeout(done, 1500)); // still coming when asked for again
+    const headers = ['content-type', 'cache-control', 'content-security-policy'].flatMap((h) => (r.headers.has(h) ? [[h, r.headers.get(h)!]] : []));
+    answer.writeHead(r.status, Object.fromEntries(headers)).end(body);
+  });
+  await new Promise<void>((up) => line.listen(0, up));
+  try {
+    await page.goto(`http://localhost:${(line.address() as AddressInfo).port}/c/demo/`); // opens on glasses: all three models
+    const came = (file: RegExp) => down.filter((f) => file.test(f));
+    await expect.poll(() => came(/_segmenter\.tflite$/).length, { timeout: 60_000 }).toBe(2); // the last to be asked for
+    expect(came(/\.(wasm|task)$/).sort()).toEqual(['/mediapipe/1.2.2/face_landmarker.task', '/mediapipe/1.2.2/vision_wasm_internal.wasm']);
+    expect(came(/\.(png|webp)$/)).toEqual([await page.locator('#hero img').getAttribute('src')]);
+  } finally {
+    line.closeAllConnections();
+    line.close();
+  }
 });
 
 // Lashes as on an iPhone: the photo's hairs traced in a module worker, what they miss drawn with textureGrad.
@@ -159,4 +187,27 @@ test('WebKit: back at the same place at the foot of a page that is shorter at re
   expect(await page.evaluate(() => scrollY)).toBeLessThan(at); // shorter at rest: the scroll was clamped
   await page.evaluate(() => (window as unknown as { VTO: { close(): Promise<void> } }).VTO.close());
   expect(await page.evaluate(() => scrollY)).toBe(at);
+});
+
+// tests/embed.spec.ts and start-screen.spec.ts, in the engine of the phones it is for.
+test("WebKit: the pop-up has an X from the first moment, and a tap before the script is there isn't lost", async ({ page, baseURL }) => {
+  await shopPage(page, baseURL!);
+  let come = () => {};
+  const held = new Promise<void>((done) => (come = done));
+  await page.route('**/assets/index-*.js', async (route) => (await held, route.fallback()));
+  await page.locator('[data-vto-sku="DEMO-OVAL-52"]').click();
+  const vto = page.frameLocator('dialog iframe'), ours = page.getByRole('button', { name: 'Close the try-on' });
+  await expect(vto.locator('.early').first()).toHaveCSS('display', 'grid'); // the styles are in: it is where it stays
+  const start = (await vto.getByRole('button', { name: 'Start camera' }).boundingBox())!;
+  const at = await ours.boundingBox();
+  await page.mouse.click(start.x + start.width / 2, start.y + start.height / 2);
+  await expect(vto.getByRole('button', { name: 'Start camera' })).toBeVisible();
+  come();
+  await expect(vto.locator('#consent')).toBeHidden({ timeout: 30_000 }); // started (there is no camera here: it says so)
+  const own = vto.getByRole('button', { name: 'Close the try-on' });
+  await expect(own).toBeVisible();
+  expect(await own.boundingBox()).toEqual(at);
+  await expect(ours).toHaveCount(0);
+  await own.click();
+  await expect(page.locator('dialog')).toHaveCount(0);
 });

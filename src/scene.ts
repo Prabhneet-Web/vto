@@ -4,14 +4,14 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createContacts } from './contacts';
 import { createLashes } from './lashes';
 import { fitLight, SKIN } from './light';
-import { type Arm, armSeen, cameraElevationDeg, coverEither, coverFresh, coverLook, coverStart, CHEEK, cheekSkin, EAR_OUTLINE, earInPicture, earMoves, glassesEdges, glassesOnFace, HAIR, hairAtTemple, hairSeen, hairShown, hairSlot, noHairSide, sideOn, skinHue, skinTest, tanHalfFov, ycc } from './fit';
+import { type Arm, armSeen, cameraElevationDeg, coverEither, coverFresh, coverLook, coverStart, CHEEK, cheekSkin, EAR_OUTLINE, earInPicture, earMoves, glassesEdges, glassesOnFace, HAIR, hairAtTemple, hairSeen, hairShown, hairSlot, noHairSide, sideOn, skinHue, skinTest, tanHalfFov, veilHides, ycc } from './fit';
 
 const OCCLUDER = '/models/face-occluder-v1.glb';
 
 // Lenses are drawn the way glass works: what's behind is multiplied by the lens's transmission (its tint), then
 // the lens's own reflection is added on top (Fresnel: faint face-on, stronger as the head turns away).
 // [transmission, reflection colour (linear RGB), reflection strength, metalness]
-const TINTS = {
+export const TINTS = {
   clear: [[0.99, 0.99, 0.99], [1, 1, 1], 0.25, 0], // coated glass: ~1% face-on, 25% at a grazing edge, neutral (a green veil looked fake on a phone; 0.97 drew a 3% step at the lens edge; 0.08 showed no glass at all on a black frame)
   grey: [[0.16, 0.16, 0.16], [1, 1, 1], 0.25, 0], // category 3 sunglasses, ~15% light; coated too: at 1 a turned head's far lens mirrored the walls whole along its outer edge, a pale upright strip
   brown: [[0.3, 0.17, 0.07], [1, 1, 1], 0.25, 0],
@@ -35,6 +35,9 @@ type Print = THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; // the m
 // Contact-hardening shadow for the shadow catchers, like broad room light: crisp where the frame nearly touches the
 // skin (nose), wider and fainter with distance (cheeks), gone by ~3.5 cm. A basic shadow map holds raw depth, so each
 // skin point finds the frame parts shading it and how far away they are (blocker search), then filters that wide.
+// The search is a small three-armed star, whose points leave no gap a thin wire fits through, whichever way it runs: 8 spread
+// over 0.9 cm missed a 1.2 mm wire at every other skin point, so thin metal frames threw torn, scratchy lines and specks (a
+// review, Dec 2026).
 const CONTACT_SHADOW = /* glsl */ `
 #define SHADOW_SPAN_CM 24.0  // key.shadow.camera: 24 cm square…
 #define SHADOW_DEPTH_CM 40.0 // …and 40 cm deep
@@ -51,13 +54,14 @@ float contactShadow() {
   float z = c.z + directionalLightShadows[ 0 ].shadowBias;
   if (c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || z > 1.0) return 0.0;
   float blocker = 0.0, found = 0.0;
-  for (int i = 0; i < 8; i++) {
-    float d = texture2D(directionalShadowMap[ 0 ], c.xy + disk(i, 8) * (0.9 / SHADOW_SPAN_CM)).r;
+  for (int i = 0; i < 10; i++) {
+    float a = float(i) * 2.1, r = (float(i) + 0.5) / 10.0 * (0.4 / SHADOW_SPAN_CM);
+    float d = texture2D(directionalShadowMap[ 0 ], c.xy + r * vec2(cos(a), sin(a))).r;
     if (d < z) { blocker += d; found += 1.0; }
   }
   if (found == 0.0) return 0.0;
   float gap = (z - blocker / found) * SHADOW_DEPTH_CM; // cm from the frame to this skin, along the light
-  float radius = clamp(gap * LIGHT_SPREAD, 0.06, 0.6) / SHADOW_SPAN_CM;
+  float radius = clamp(gap * LIGHT_SPREAD, 0.1, 0.6) / SHADOW_SPAN_CM; // two of the map's texels at least: at 0.06 cm they showed as saw teeth
   float lit = 0.0;
   for (int i = 0; i < 16; i++) lit += step(z, texture2D(directionalShadowMap[ 0 ], c.xy + disk(i, 16) * radius).r);
   // Contact (gone by 1.2 cm) plus the sky a brow bar blocks (a bar 2 cm off still darkens the socket ~30%, in any
@@ -191,7 +195,8 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   shell.renderOrder = -3;
   head.add(shell);
   // Where the frame's shadow lands: darkens the camera image towards a warm skin-shadow tone (skin scatters red light).
-  const skinShadow = new THREE.ShadowMaterial({ color: 0x2a0d04, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false });
+  // Back and front in one draw instead of two: one colour laid twice blends alike in either order.
+  const skinShadow = new THREE.ShadowMaterial({ color: 0x2a0d04, opacity: 0.3, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false });
   skinShadow.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader
       .replace('void main() {', `${CONTACT_SHADOW}\nvoid main() {`)
@@ -705,7 +710,6 @@ float templeFade() {
       t.quaternion.copy(rest).premultiply(new THREE.Quaternion().setFromAxisAngle(X, -a));
     }
   };
-  let tint: Tint = 'clear';
   // Prescription: the camera image behind each lens, redrawn scaled about the lens's optical centre by the lens's
   // spectacle magnification M = 1 / (1 − h·P), h ≈ 15 mm from lens to eye: −4 D shows the eyes ~6% smaller and steps
   // the face's outline at the lens edge, +3 D ~5% bigger. Thick minus edges add a faint light ring. Before the tint and
@@ -830,6 +834,10 @@ float templeFade() {
   let skinNormals: THREE.Vector3[] | undefined; // face-mesh normals at the SKIN points, canonical space, outwards
   let glassesSeen = 0; // consecutive light checks (twice a second) that saw real glasses on the face
   let glassesScore = { right: 0, left: 0, bridge: 0 }; // the last check's frame-edge contrasts (stats)
+  // A face veil or a mask (fit.ts veilHides): looks for it less looks against, −2 to 6. It seems so (1) from the first look on
+  // a new face, from the third on one seen bare (a single look gone wrong changes nothing there), and is sure (2) at 6, 2–3 s:
+  // a sleeve before the face for a moment is none. Then only bare looks count against, down to 0.
+  let veilSeen = 0, veil: 0 | 1 | 2 = 0;
   const toCamera = new THREE.Matrix3();
   const matchLight = (now: number, ease: number) => {
     if (now - lightCheckedAt < 500) return;
@@ -884,11 +892,18 @@ float templeFade() {
     const m = head.matrix.elements, mz = Math.hypot(m[8], m[9], m[10]);
     const frontal = m[10] > 0 && Math.abs(m[8]) / mz < 0.34 && Math.abs(m[9]) / mz < 0.57;
     if (frontal) {
+      const hides = veilHides((i) => {
+        const x = Math.round(e[i].x * (pw - 1)), y = Math.round(e[i].y * (ph - 1)), j = (y * pw + x) * 4;
+        return x < 0 || y < 0 || x >= pw || y >= ph ? undefined : ycc(img[j], img[j + 1], img[j + 2]);
+      }) ?? 0.5;
+      if (source === still) veilSeen = hides >= 0.8 ? 6 : 0; // one look decides, as below
+      else veilSeen = Math.min(6, Math.max(-2, veilSeen + (hides >= 0.8 ? 1 : veil === 2 && hides >= 0.35 ? 0 : -1)));
+      veil = veilSeen === 6 || (veil === 2 && veilSeen > 0) ? 2 : veilSeen > 0 ? 1 : 0;
       glassesScore = glassesEdges(lumaAt, e, w, h);
-      const worn = glassesOnFace(glassesScore);
+      const worn = glassesOnFace(glassesScore) && !veil; // (its edge over the nose reads as a rim)
       if (source === still) glassesSeen = worn ? 4 : 0; // a photo has no frame-to-frame noise: one look decides
       else glassesSeen = worn ? Math.min(glassesSeen + 1, 4) : Math.max(glassesSeen - 1, 0);
-    } else if (source === still) glassesSeen = 0; // a photo turned too far to tell
+    } else if (source === still) glassesSeen = veilSeen = veil = 0; // a photo turned too far to tell
     if (!skinNormals) {
       const geo = faceMesh.geometry;
       geo.computeVertexNormals();
@@ -1220,8 +1235,9 @@ float templeFade() {
   };
 
   return {
-    /** Show a frame. fit.offsetCm / tiltDeg are the per-frame seating values from the catalogue. */
-    async loadFrame(url: string, fit: { offsetCm: number[]; tiltDeg: number }) {
+    /** Show a frame. fit.offsetCm / tiltDeg are the per-frame seating values from the catalogue; tint: its lens colour
+     * when it is in. */
+    async loadFrame(url: string, fit: { offsetCm: number[]; tiltDeg: number }, tint: () => Tint) {
       const ticket = ++loading;
       const frame = await fetchFrame(url);
       if (ticket !== loading) return; // a later choice won the race
@@ -1273,7 +1289,7 @@ float templeFade() {
       });
       glasses.clear();
       glasses.add(frame);
-      this.setTint(tint); // at once: a frame without its own lens must not be drawn as the last one's (WORN), not for one picture
+      this.setTint(tint()); // at once: a frame without its own lens must not be drawn as the last one's (WORN), not for one picture
       this.setRx(rx);
       tilt(fit.tiltDeg);
       await faceReady();
@@ -1318,7 +1334,6 @@ float templeFade() {
     },
 
     setTint(name: Tint) {
-      tint = name;
       const [transmit, reflect, strength, metal] = TINTS[name];
       lensFilter.color.fromArray(transmit);
       mirrored.value = name === 'clear' ? 100 : name === 'mirror' ? 0.9 : 0.5; // everything; a soft bright sky (at 1.5 the window is a white disc again); or no more than the walls. No glint but on clear
@@ -1454,7 +1469,7 @@ float templeFade() {
     forgetCoverings() {
       for (const c of covers) Object.assign(c, coverFresh(false));
       for (const c of covering) Object.assign(c, coverFresh(true));
-      glassesSeen = 0;
+      glassesSeen = veilSeen = veil = 0;
       for (const e of [...ears, ...earGoal]) Object.assign(e, { y: EAR_Y, z: EAR_Z });
       for (const seen of earSeen) seen.length = 0;
       earLocked.fill(false);
@@ -1554,6 +1569,10 @@ float templeFade() {
     /** The shopper is wearing their own glasses (seen on two light checks in a row). */
     get glassesWorn() {
       return glassesSeen >= 3; // three checks in a row (1.5 s) live
+    },
+    /** Nose, cheeks and mouth are under a veil or a mask: 0 no, 1 it seems so, 2 for sure. */
+    get veil() {
+      return veil;
     },
     get glassesScore() {
       return glassesScore;

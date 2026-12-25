@@ -145,6 +145,56 @@ test('Back closes the try-on and stays on the page; after X, Back leaves the pag
   await expect(page).toHaveURL('https://shop.example/');
 });
 
+// Slow line, or no line: the try-on's own X comes with its product list, 7 to 30 s after the tap, or never, and there was
+// no way out but the phone's Back (review, Dec 2026). sdk.js shows one of its own until then.
+test('the pop-up has an X from the first moment, at the place of the one that takes over from it, and closes the same', async ({ page }) => {
+  await page.route('https://shop.example/**', (route) => route.fulfill({ contentType: 'text/html', body: shop }));
+  await page.route(`${VTO}/c/demo/?*`, (route) => route.abort()); // the page never comes
+  await page.goto(`https://shop.example/client-site.html?vto=${VTO}`);
+  await page.evaluate(() => {
+    const w = window as unknown as { closes: number };
+    w.closes = 0;
+    addEventListener('vto:close', () => w.closes++);
+  });
+  const closes = () => page.evaluate(() => [(window as unknown as { closes: number }).closes, !!history.state?.vto]);
+  const tryOn = page.locator('[data-vto-sku="DEMO-OVAL-52"]');
+  const dialog = page.getByRole('dialog', { name: 'Virtual try-on' });
+  const ours = page.getByRole('button', { name: 'Close the try-on' }); // (the shop's page, not the frame in it)
+  await tryOn.click();
+  await ours.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(tryOn).toBeFocused();
+  await expect.poll(closes).toEqual([1, false]); // and its history entry is gone
+
+  // The page comes, its script is on its way: by keyboard, from the frame, which has the focus.
+  await page.unroute(`${VTO}/c/demo/?*`);
+  let come = () => {};
+  const held = new Promise<void>((done) => (come = done));
+  await page.route('**/assets/index-*.js', async (route) => (await held, route.continue()));
+  await tryOn.click();
+  const vto = page.frameLocator('iframe[title="Virtual try-on"]');
+  await expect(vto.locator('#start')).toBeVisible();
+  await expect(async () => {
+    await page.keyboard.press('Tab');
+    await expect(ours).toBeFocused({ timeout: 200 });
+  }).toPass();
+  await page.keyboard.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(closes).toEqual([2, false]);
+
+  await tryOn.click();
+  await expect(vto.locator('#start')).toBeVisible();
+  const at = await ours.boundingBox();
+  come();
+  const own = vto.getByRole('button', { name: 'Close the try-on' });
+  await expect(own).toBeVisible({ timeout: 60_000 });
+  expect(await own.boundingBox()).toEqual(at);
+  await expect(ours).toHaveCount(0); // one X, not two
+  await own.click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(closes).toEqual([3, false]);
+});
+
 // Owner, Dec 2026: filters on the shop's list didn't reach the try-on, which still showed every frame, lens and lash.
 test('from a filtered list, the try-on shows only that list', async ({ page }) => {
   // (one SKU in lower case: shops type them either way; it was dropped: review, Dec 2026)

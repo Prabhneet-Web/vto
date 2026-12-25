@@ -24,11 +24,14 @@ const LOWER = [
   [133, 155, 154, 153, 145, 144, 163, 7, 33],
   [362, 382, 381, 380, 374, 373, 390, 249, 263],
 ];
-/** The face's outline beside each eye, top to bottom (MediaPipe's face oval): a turned head's far eye goes behind it. */
+/** Where a turned head's face ends beside each eye, at the lashes' height: the brow's end above them, the temple below, two
+ * points each, the outermost counting (farEdge). */
 const EDGES = [
-  [21, 162, 127, 234, 93, 132],
-  [251, 389, 356, 454, 323, 361],
+  [[70, 46], [34, 143]],
+  [[300, 276], [264, 372]],
 ];
+/** The side of the nose by its tip, towards each eye: seen from well below, it comes up over a turned head's far eye. */
+const NOSE_SIDE = [45, 275];
 /** The strip texture's ends past its band, as shares of the band (tools/import-lashes.mjs STRIP). */
 export const STRIP = { inner: 0.15, outer: 0.45 };
 // Calibration knobs, by eye against the styles' close-ups and portraits:
@@ -91,6 +94,11 @@ const SHADOW_EYE = 0.08; // its depth, as a share of the eye's width
 // they had to be gone by 45° (they stood out beside the nose); a phone at ~45° then showed that eye's lens, no lashes.
 const FADE_DEG = [38, 46];
 const HIDING_DEG = 8; // an eye turned away further than this goes behind the nose and the face's edge
+// Towards the face's edge (farEdge) the far eye's hairs thin out: whole EDGE.full of the band inside it, gone EDGE.gone
+// inside it. A line drawn there took them within a pixel: the strip ended as if snipped off (Dec 2026). Up to 30° the edge
+// lies no nearer the outer corner than EDGE.least, so the whole lid keeps its hairs: live, the tracker says 0.1 at
+// times, and on 47 real heads the picture showed 0.13 at the least, 0.3 mostly.
+const EDGE = { gone: 0.03, full: 0.18, least: 0.2 };
 // The lash line is held still point by point within this share of the iris's radius (holdStill): tracking noise
 // smaller than that is ignored, anything larger followed at once. A low-pass (contacts.ts steadyIris) trailed blinks
 // by 1.3 px on average; this never trails by more than the dead zone. Measured by tools/eval-eyes.mjs (blinks) and
@@ -492,6 +500,37 @@ export function halfPlane(a: number[], b: number[], inside: number[]) {
   const c = -(n[0] * a[0] + n[1] * a[1]), s = Math.sign(n[0] * inside[0] + n[1] * inside[1] + c) || 1;
   return [s * n[0], s * n[1], s * c];
 }
+/** uNose: the line of the nose's ridge, through two points of it; or, seen from well below, its side (NOSE_SIDE), which then
+ * stands over the eye with the ridge far above it: the lashes lay on the nose (the steep test clip; before 24 Dec 2026 a
+ * stump of them, the rest cut off by a wrong edge). It runs up the head, 0.15 of the band beyond the point, and slides in
+ * from out of the hairs' reach as the point comes up to the eye's inner corner: nothing pops, and on none of 4,245 far eyes
+ * of 65 other clips does it hide a hair. Up to the outer corner was not enough: that one lies lower on a head seen from
+ * below, by up to 0.45 of the band, and on real faces the inner half of the lashes went, over an eye in plain view.
+ * ponytail: where the point stands just under the inner corner, a big nose leaves a stump on it, as before (the steep clip,
+ * 6 pictures of a turn); those points lie the same on real faces whose eye is free. */
+export function noseEdge(ridge: number[][], side: number[], inner: number[], outer: number[], up: number[], band: number) {
+  const line = halfPlane(ridge[0], ridge[1], outer), [x, y] = side;
+  const high = smooth(-0.3, -0.1, ((x - inner[0]) * up[0] + (y - inner[1]) * up[1]) / (Math.hypot(up[0], up[1]) * band));
+  const by = halfPlane(side, [x + up[0], y + up[1]], [x + outer[0] - inner[0], y + outer[1] - inner[1]]);
+  by[2] += (1.5 * (1 - high) - 0.15) * band;
+  const from = (n: number[]) => n[0] * inner[0] + n[1] * inner[1] + n[2];
+  return high && from(by) < from(line) ? by : line;
+}
+/** uEdge, how much of the far eye's lashes is seen at a point p (px): n·p + c + 0.5, 0 at the face's edge, 1 well inside it
+ * (EDGE). The edge runs up the head (up, on screen), through the middle of the outermost of each group of points beside
+ * the eye (EDGES): the tracker's outermost points lie on the edge the picture shows, within 0.1 of the band on 8 in 10 of 47
+ * real heads turned 17–42°. Its face oval doesn't: that is where its mesh ends, behind the temple on the far side, on the
+ * eye's outer corner at 20–25° and a third of the eye inside it at 30°. And the two points of it beside the eye changed by
+ * turns: on lowered eyes at 12–17° the cut came and went. away: the sine of the eye's turn away; just past HIDING_DEG the
+ * edge lies out of any hair's reach (0.48 of the band past the corner), and closes in by 12°: nothing pops. */
+export function farEdge(inner: number[], outer: number[], up: number[], beside: number[][][], band: number, away: number) {
+  const [nx, ny, c] = halfPlane(outer, [outer[0] + up[0], outer[1] + up[1]], inner);
+  const past = beside.reduce((t, at) => t + Math.max(...at.map((p) => -(nx * p[0] + ny * p[1] + c))), 0) / beside.length;
+  const before = (from: number, to: number) => 1 - smooth(Math.sin(from * rad), Math.sin(to * rad), away);
+  const edge = Math.max(past, EDGE.least * band * before(30, FADE_DEG[0])) + 0.5 * band * before(HIDING_DEG, 12);
+  const fade = (EDGE.full - EDGE.gone) * band;
+  return [nx / fade, ny / fade, (c + edge - EDGE.gone * band) / fade - 0.5];
+}
 const f = (x: number) => x.toFixed(5); // a number in GLSL
 
 // Behind a prescription lens (scene.ts setRx), the eye is redrawn scaled about the lens's centre by uLensScale (1/M):
@@ -523,8 +562,8 @@ const picture = /* glsl */ `
   uniform vec2 uVideoPx;
   ${camera}
   uniform vec2 uSkin[3]; // three points of the lid's skin above the lash line: inner, middle, outer
-  uniform vec3 uNose, uEdge; // the far eye: px with dot(uNose, (px, 1)) < 0 are behind the nose, the same with uEdge
-                             // behind the face's far edge; else (0, 0, 1)
+  uniform vec3 uNose, uEdge; // the far eye: px with dot(uNose, (px, 1)) < 0 are behind the nose; towards the face's far
+                             // edge the lashes thin out by uEdge (farEdge); else (0, 0, 1)
   uniform float uOpacity;
   float seen(vec2 px) {
     vec3 p = vec3(px, 1.0);
@@ -941,16 +980,12 @@ export function createLashes(scene: THREE.Scene, anisotropy = 1) {
         const [x, y] = skin[Math.round(f * SEGMENTS)];
         shared.uSkin.value[j].set(x + (up[0] / upLen) * 0.4 * line.width, y + (up[1] / upLen) * 0.4 * line.width);
       });
-      // The far eye goes behind the nose, whose edge is its ridge (the landmarks between the eyes and down the bridge),
-      // and behind the face's far edge: at 30–45° the tracker puts its outer corner on or past the face's outline,
-      // and the strip's flare out on the background.
+      // The far eye goes behind the nose, whose edge is its ridge (the landmarks between the eyes and down the bridge;
+      // noseEdge), and behind the face's far edge, which the strip's flare would stand out past (farEdge).
       if (away > Math.sin(HIDING_DEG * rad)) {
-        const at = (i: number) => [points[i].x * w, points[i].y * h], nose = at(168);
-        const edge = EDGES[k].map(at);
-        let j = edge.findIndex((p, i) => i && (p[1] - outer[1]) * (edge[i - 1][1] - outer[1]) <= 0);
-        if (j < 1) j = edge[0][1] > outer[1] ? 1 : edge.length - 1; // above or below it all: its nearest end
-        shared.uNose.value.fromArray(halfPlane(nose, at(6), outer));
-        shared.uEdge.value.fromArray(halfPlane(edge[j - 1], edge[j], nose));
+        const at = (i: number) => [points[i].x * w, points[i].y * h];
+        shared.uNose.value.fromArray(noseEdge([at(168), at(6)], at(NOSE_SIDE[k]), inner, outer, up, line.band));
+        shared.uEdge.value.fromArray(farEdge(inner, outer, up, EDGES[k].map((g) => g.map(at)), line.band, away));
       } else [shared.uNose.value, shared.uEdge.value].forEach((v) => v.set(0, 0, 1));
       ru.uShadow.value = SHADOW * smooth(0.06, 0.16, open); // a shut eye has no eye to shade
       ru.uAlong.value.set(outer[0] - inner[0], outer[1] - inner[1]).normalize();

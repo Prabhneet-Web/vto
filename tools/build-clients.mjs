@@ -56,7 +56,7 @@ function startScreen(html, lang, t, where, words = {}) {
     ['</ul>', `</ul>\n        <p class="terms small">${terms}</p>`],
     [`>${w('Start camera')}</button>`, `>${esc(t.agree)}</button>`],
     ['<button id="photo-instead" class="ghost" disabled>', '<button id="photo-instead" class="ghost" disabled hidden>'],
-    [`<button id="later" class="ghost" disabled hidden>${w('Maybe Later')}</button>`, `<button id="later" class="ghost" disabled>${esc(t.later)}</button>`],
+    [`<button id="later" class="ghost" disabled hidden>${w('Maybe Later')}</button>`, `<label class="early"><input type="radio" name="early" value="later" autocomplete="off" hidden /><button id="later" class="ghost" disabled>${esc(t.later)}</button></label>`],
     ['<p id="size" class="small">', '<p id="size" class="small" hidden>'],
   ].reduce((page, [from, to]) => {
     check(page.split(from).length === 2, `dist/index.html: "${from}" not found once (${where})`);
@@ -296,7 +296,10 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
     writeFileSync(`${dir}/index.html`, startScreen(page, lang, consent[lang], `${at} consent.${lang}`, words || {}));
     const english = words ? unnamed([...(c.frames ?? []), ...(c.contacts ?? []), ...(c.lashes ?? [])], names, lang) : [];
     if (english.length) notes.push(`${at}: no ${lang} name, shown in English: ${english.join(', ')}. Run node tools/shop-names.mjs ${id} ${lang} <the shop's sitemap>, commit and deploy`);
-    if (words) c.labels = { ...c.labels, [lang]: words['Virtual try-on'] }; // sdk.js names its frame by it
+    if (words) { // sdk.js names its frame by it, and the X it shows until the page has its own
+      c.labels = { ...c.labels, [lang]: words['Virtual try-on'] };
+      c.closeLabels = { ...c.closeLabels, [lang]: words['Close the try-on'] };
+    }
   });
   if (languages.length) c.languages = languages;
   writeFileSync(`dist/c/${id}/brand.css`, `:root { --brand: ${c.brandColor}; }\n`);

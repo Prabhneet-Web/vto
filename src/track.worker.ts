@@ -1,3 +1,4 @@
+import './no-statistics'; // first: before any of MediaPipe's code
 import { FaceLandmarker, FilesetResolver, ImageSegmenter, type ImageSegmenterResult } from '@mediapipe/tasks-vision';
 import { eyeMotion } from './flow';
 
@@ -16,8 +17,8 @@ export type Mask = { mask: Float32Array; w: number; h: number };
  * to read the picture's own move at the eyes since the last one (flow.ts: for glasses, on live frames). */
 export type Frame = { type: 'frame'; image: ImageBitmap; w: number; h: number; bar: number; t: number; move: boolean };
 export type Ask =
-  | { type: 'init'; mp: string; model: ArrayBuffer; delegate: Delegate }
-  | { type: 'hair'; mp: string; delegate: Delegate }
+  | { type: 'init'; mp: string; wasm: string; model: ArrayBuffer; delegate: Delegate } // wasm: the runtime's address (main.ts getRuntime)
+  | { type: 'hair'; mp: string; wasm: string; delegate: Delegate }
   | { type: 'mode'; running: Running }
   | { type: 'masks'; image: ImageBitmap } // a picture's small copy (main.ts askMasks), which ends here
   | Frame;
@@ -30,6 +31,7 @@ export type Masks = { hair?: Mask; person?: Mask; ms: number };
 let delegate: Delegate = 'GPU';
 let running: Running = 'VIDEO';
 let files: Awaited<ReturnType<typeof FilesetResolver.forVisionTasks>>;
+const runtime = async ({ mp, wasm }: { mp: string; wasm: string }) => (files ??= { ...(await FilesetResolver.forVisionTasks(mp)), wasmBinaryPath: wasm });
 let tracker: FaceLandmarker;
 let hair: ImageSegmenter | undefined;
 let person: ImageSegmenter | undefined;
@@ -61,7 +63,7 @@ async function handle(m: Exclude<Ask, { type: 'hair' }>): Promise<[reply: object
     const gl = new OffscreenCanvas(1, 1);
     if (!(gl.getContext('webgl2') ?? gl.getContext('webgl'))) throw new Error('no WebGL in a worker');
     delegate = m.delegate;
-    files = await FilesetResolver.forVisionTasks(m.mp);
+    await runtime(m);
     tracker = await make((d) =>
       FaceLandmarker.createFromOptions(files, {
         baseOptions: { modelAssetBuffer: new Uint8Array(m.model), delegate: d },
@@ -157,9 +159,9 @@ onmessage = ({ data }: MessageEvent<Ask & { id: number }>) => {
   if (data.type !== 'hair') return void answer(data.id, () => handle(data));
   // Beside the queue, and only in it once they are in (waiting for them there held every frame behind them just the
   // same). Asked after init, and once at a time (main.ts getHair).
-  // The second worker had no 'init': it is told its delegate (main.ts hairInto), and finds MediaPipe's runtime itself.
+  // The second worker had no 'init': it is told its delegate (main.ts hairInto), and where MediaPipe's runtime is.
   delegate = data.delegate;
-  const made = Promise.resolve(files ?? FilesetResolver.forVisionTasks(data.mp)).then((f) => ((files = f), makeSegmenters(data.mp)));
+  const made = runtime(data).then(() => makeSegmenters(data.mp));
   const use = () =>
     answer(data.id, async () => {
       const s = await made; // (failed: answered as an error, and the page asks again)

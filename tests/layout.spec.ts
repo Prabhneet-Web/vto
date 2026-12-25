@@ -18,9 +18,10 @@ const PAGES = [
 for (const { url, kinds } of PAGES) test(`the controls fit the screen, whatever it is (${url})`, async ({ page, context }) => {
   await page.route(/\/c\/(demo|primzee)\/catalog\.json/, async (route) => {
     const c = await (await route.fetch({ url: new URL('/c/demo/catalog.json', route.request().url()).href })).json();
+    c.frames[0].name = 'Glossy Black Rectangular Sunglasses with Gold Inlay';
     c.frames[0].names = { ar: { name: 'نظارة شمسية مستطيلة سوداء لامعة بتطعيم ذهبي' } };
     const { lashes } = await (await route.fetch({ url: new URL('/c/lashes/catalog.json', route.request().url()).href })).json();
-    const contacts = c.contacts.map((l: object, i: number) => ({ ...l, group: i % 2 ? 'Blue & Aqua' : 'Brown & Hazel' }));
+    const contacts = c.contacts.map((l: object, i: number) => ({ ...l, name: 'Champagne Amber with a Golden Ring', group: i % 2 ? 'Blue & Aqua' : 'Brown & Hazel' }));
     await route.fulfill({ json: { ...c, contacts, lashes } });
   });
   await page.goto(`${url}?delegate=CPU`);
@@ -37,7 +38,7 @@ for (const { url, kinds } of PAGES) test(`the controls fit the screen, whatever 
       await expect(page.locator('#kinds [aria-pressed="true"]')).toHaveText(kind);
       await expect(page.locator('#fit'), `the glasses' fit, ${name}, ${kind}`).toBeVisible({ visible: kind === kinds[0] });
       const wrong = await page.evaluate(() => {
-        const seen = [...document.querySelectorAll<HTMLElement>('#close, #kinds, #rail > *, #zoom, #intensity, #tints, #groups, #frames, #contacts, #lashes, #info, #actions > button')]
+        const seen = [...document.querySelectorAll<HTMLElement>('#close, #kinds, #rail > *, #zoom, #tints, #groups, #frames, #contacts, #lashes, #info > *, #actions > button')]
           .filter((e) => e.offsetParent)
           .map((e) => [e.id, e.getBoundingClientRect()] as const);
         const off = seen.filter(([, r]) => r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1).map(([id]) => `${id} off the screen`);
@@ -49,10 +50,20 @@ for (const { url, kinds } of PAGES) test(`the controls fit the screen, whatever 
         canvas.style.cssText = '';
         const under = column.width < innerWidth && canvas.getBoundingClientRect().right > column.left + 1;
         canvas.style.cssText = own;
+        // Up to iOS 18.2 the zoom's slider hung out of its plate, under the products (its row not named; seen on 17.4 to 18.2).
+        const [plate, slider] = ['zoom', 'zoom-slider'].map((id) => document.getElementById(id)!.getBoundingClientRect());
+        const out = slider.top < plate.top - 1 || slider.bottom > plate.bottom + 1 || slider.left < plate.left - 1 || slider.right > plate.right + 1;
         const wide = document.documentElement.scrollWidth > innerWidth; // an enlarged photo widened it: the page slid sideways
-        return [...off, ...over, ...(under ? ['the picture under the controls'] : []), ...(wide ? ['the page wider than the screen'] : [])];
+        return [...off, ...over, ...(under ? ['the picture under the controls'] : []), ...(out ? ['the zoom out of its plate'] : []), ...(wide ? ['the page wider than the screen'] : [])];
       });
       expect(wrong, `${name}, ${kind}`).toEqual([]);
     }
+  }
+  // A folded phone's outer screen: not everything has room there, but the way out stays free, with two kinds or three.
+  await page.setViewportSize({ width: 280, height: 653 });
+  for (const three of [true, false]) {
+    if (!three) await page.locator('#kinds button').last().evaluate((b) => (b.hidden = true));
+    const [x, tabs] = await Promise.all(['#close', '#kinds'].map(async (id) => (await page.locator(id).boundingBox())!));
+    expect(Math.min(x.x + x.width, tabs.x + tabs.width) - Math.max(x.x, tabs.x), `the tabs over the X, 280 px wide, three kinds: ${three}`).toBeLessThanOrEqual(0);
   }
 });
