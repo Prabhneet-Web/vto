@@ -218,12 +218,13 @@ function button(text: string, onclick: () => void) {
 // never a queue). Where a worker can't run it (no OffscreenCanvas; `vite dev`; a crash), it runs here as before.
 let worker: Worker | undefined; // up, with the face model in
 let trackDelegate: Delegate = delegate; // as actually used: a worker without a GPU falls back to the CPU on its own
-const replies = new Map<number, [resolve: (r: unknown) => void, reject: (e: Error) => void, asked: Worker]>();
+const replies = new Map<number, [resolve: (r: unknown) => void, reject: (e: Error) => void, asked: Worker, what: Ask['type']]>();
 let askNo = 0;
 const askOf = <T extends object>(w: Worker, msg: Ask, transfer: Transferable[] = []) =>
   new Promise<T>((resolve, reject) => {
-    replies.set(++askNo, [resolve as (r: unknown) => void, reject, w]);
-    w.postMessage({ id: askNo, ...msg }, transfer);
+    if (!w.onmessage) return reject(new Error('stopped')); // (drop: it would never answer)
+    w.postMessage({ id: ++askNo, ...msg }, transfer);
+    replies.set(askNo, [resolve as (r: unknown) => void, reject, w, msg.type]);
   });
 const ask = <T extends object>(msg: Ask, transfer?: Transferable[]) => askOf<T>(worker!, msg, transfer);
 const spawn = () => {
@@ -238,6 +239,7 @@ const spawn = () => {
 /** A worker stopped: whatever was asked of it fails. */
 const drop = (w: Worker, why: string) => {
   w.terminate();
+  w.onmessage = null;
   for (const [id, r] of replies) if (r[2] === w) (replies.delete(id), r[1](new Error(why)));
 };
 let workerOff = params.get('track') === 'main' || typeof OffscreenCanvas === 'undefined'; // …or it crashed: not started again
@@ -246,17 +248,18 @@ const startWorker = () =>
     if (workerOff) return reject(new Error('tracking on the main thread'));
     const w = spawn();
     w.onerror = (e) => { // a crash: whatever was asked fails, and tracking comes back to this thread
-      workerOff = true;
+      workerOff = worker === w || Boolean(e.message); // (nothing said: its script never came, a download as any other)
       drop(w, e.message);
       if (worker !== w) return reject(new Error(e.message));
       if (masker) drop(masker, e.message); // (a second worker's models are made on this thread again, like the face model)
       worker = masker = trackerPromise = hairPromise = undefined;
       workerHair = false;
-      getTracker().then(() => frame && getHair()).catch(() => {});
+      if (mode === 'live') say('One moment…'); // the picture stands still until this thread can track (guide)
+      getTracker().then(() => frame && getHair().catch(() => {}), () => (mode === 'live' || mode === 'turn') && offline(() => startLive()));
     };
     Promise.all([getModel(), getRuntime()])
       .then(([model, wasm]) => askOf<{ delegate: Delegate }>(w, { type: 'init', mp: MP, wasm, model, delegate })) // (the model copied, not moved: if this worker can't track, this thread needs it)
-      .then((r) => ((trackDelegate = r.delegate), (modelPromise = undefined), resolve(w)), (e) => (w.terminate(), reject(e)));
+      .then((r) => ((trackDelegate = r.delegate), (modelPromise = undefined), resolve(w)), (e) => ((workerOff ||= e.message === 'no WebGL in a worker'), drop(w, e.message), reject(e)));
   });
 
 let trackerPromise: Promise<unknown> | undefined;
@@ -289,10 +292,14 @@ const getRuntime = () =>
     runtimePromise = undefined; // (as getModel)
     throw e;
   }));
+const runtimeIn = () => performance.getEntriesByName(new URL(`${MP}/vision_wasm_internal.wasm`, location.href).href).some((e) => (e as PerformanceResourceTiming).decodedBodySize > 0);
 const tasks = () => import('@mediapipe/tasks-vision'); // only without the worker, which carries its own copy
 const getFiles = async () => ({ ...(await (await tasks()).FilesetResolver.forVisionTasks(MP)), wasmBinaryPath: await getRuntime() });
 const getTracker = () =>
   (trackerPromise ??= startWorker()
+    // A download lost once on a weak connection is no worker that can't track: started once more. (Taken for one, the whole
+    // visit was tracked on this thread, 15 pictures a second on the owner's iPhone where the worker shows 25: review, Dec 2026.)
+    .catch((e) => (workerOff ? Promise.reject(e) : startWorker()))
     .then((w) => (worker = w), (e) => (console.warn('tracking worker', e), mainTracker()))
     .catch((e) => {
       trackerPromise = undefined; // the next tap retries
@@ -911,17 +918,31 @@ async function startLive() {
 // stalled page, a computer's sleep or a frame scrolled out of sight (which gets no camera pictures either) is not the
 // camera's silence. Nor is a camera taken away on purpose (the shop's vto:close): no stream, nothing missing.
 // ponytail: a camera the phone itself paused (muted) is said the same after 5 s; wait for its unmute if shoppers meet it
-// The graphics, taken by the browser, are waited for by the same clock (`lost`): see webglcontextlost.
+// Two more waits are counted by the same clock. The graphics, taken by the browser (`lost`): see webglcontextlost. And a
+// tracking worker that stops answering, never seen on a phone by itself, but the picture then froze for good with nothing
+// said (review, Dec 2026): it is given up as after a crash (its onerror), and this thread goes on. No slow phone's is: it is
+// one ask that must stand unanswered for 10 s without a break, where a picture takes 25 to 400 ms, or for 30 s until the
+// first picture is back, as its start and its first look at a face are the slow ones.
+// ponytail: two limits by judgement, there being no such phone to time; shorten them if one is seen
 let quiet = 0; // seconds without a picture from the camera
 let lost = 0; // seconds since the graphics were taken, from 1; 0: they are there
+let silent = 0; // seconds the tracking worker's oldest ask has waited…
+let asking: number | undefined; // …and which it is
 let drawn = true; // the page was drawn since the last tick counted
+/** The oldest ask the tracking worker owes an answer. Its start counts once the runtime, which in Chrome it fetches itself, is
+ * here; the hair and person models never (a download of their own, beside its other work). */
+const owed = () => [...replies].find(([, [, , w, what]]) => (w === worker ? what !== 'hair' : what === 'init' && runtimeIn()));
 setInterval(() => {
-  if (!drawn) return; // (one request waits)
+  if (!drawn) return void (silent = 0); // (one request waits)
   drawn = false;
   requestAnimationFrame(() => (drawn = true));
   if ((mode !== 'live' && mode !== 'turn') || !video.srcObject) quiet = 0;
   else if (++quiet > 4) fail('The camera has stopped. Try again, or use a photo instead.', true, ['Try again', () => startLive()]);
   if (lost && mode !== 'off' && !underway && ++lost > 4) goOn = displayReset();
+  const [id, ask] = owed() ?? [];
+  silent = id !== undefined && id === asking ? silent + 1 : 0;
+  asking = id;
+  if (ask && silent > (busy === Infinity ? 30 : 10)) ask[2].onerror!(new ErrorEvent('error', { message: 'the tracking worker stopped answering' }));
 }, 1000);
 
 const next = (f: () => void) =>
@@ -1435,9 +1456,10 @@ async function usePhoto(file: File) {
   $('consent').hidden = $('message').hidden = true;
   say('Finding your face…');
   let ready = false; // what the try-on itself needs is in: from here on it is the photo
+  let by: Worker | undefined; // who looks for its face (none: this thread)
   try {
     await Promise.all([getTracker(), catalog]);
-    ready = true;
+    [ready, by] = [true, worker];
     const masks = (await sellsGlasses()) && (await getHair().then(() => true, () => false)); // hair over the temples
     if (startNo !== mine) return;
     await setRunning('IMAGE');
@@ -1498,6 +1520,7 @@ async function usePhoto(file: File) {
     if (startNo !== mine) return;
     console.warn('photo failed', e);
     if (!ready) return offline(() => usePhoto(file));
+    if (by !== worker) return void usePhoto(file); // the worker stopped at it: once more, on this thread
     photoFailed("That file couldn't be read as a photo. Try another one.");
   } finally {
     if (startNo === mine) underway = false;

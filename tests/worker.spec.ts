@@ -221,3 +221,91 @@ test('a worker that stops answering with a face goes back to the page\'s own thr
   await expect(stats).toContainText('PD ', { timeout: 60_000 });
   expect(await stats.textContent()).toContain(' · main');
 });
+
+/** The page's own first fetch of such a file is lost. In Safari it fetches the runtime itself, not knowing the media query of
+ * index.html's early start (main.ts getRuntime): here the page comes with one that no browser knows. */
+const loseFetch = async (page: Page, file: string) => {
+  await page.route((u) => u.pathname === '/', async (route) => {
+    const r = await route.fetch();
+    await route.fulfill({ response: r, body: (await r.text()).replace(/media="[^"]*transparency[^"]*"/g, 'media="(unknown)"') });
+  });
+  await page.addInitScript((file) => {
+    const get = window.fetch;
+    let n = 0;
+    window.fetch = (a, b) => (String(a).endsWith(file) && !n++ ? Promise.reject(new TypeError('Failed to fetch')) : get(a, b));
+  }, file);
+};
+/** The first request for it is lost. */
+const once = (page: Page, url: string | RegExp) => {
+  let n = 0;
+  return page.route(url, (route) => (n++ ? route.fallback() : route.abort()));
+};
+
+// One download lost at the start is no worker that can't track: it was taken for one, and the whole visit then tracked on
+// the page's own thread (15 pictures a second on the owner's iPhone, not 25: review, Dec 2026). Only that thread asks for
+// MediaPipe's page copy (main.ts tasks); the hair models are asked for once the tracker is in, wherever it runs.
+for (const [what, lose] of [
+  ['the face model', (page: Page) => loseFetch(page, '.task')],
+  ['the runtime', (page: Page) => loseFetch(page, '.wasm')],
+  ["the runtime's loader", (page: Page) => once(page, '**/vision_wasm_internal.js')],
+  ["the worker's script", (page: Page) => once(page, /track\.worker.*\.js/)],
+] as [string, (page: Page) => Promise<unknown>][])
+  test(`${what} lost once at the start: asked for again, and tracking stays in the worker`, async ({ page }) => {
+    const asked: string[] = [];
+    page.on('request', (r) => asked.push(r.url()));
+    await lose(page);
+    await page.goto('/?delegate=CPU');
+    await expect.poll(() => asked.some((u) => u.includes('hair_segmenter')), { timeout: 60_000 }).toBe(true);
+    expect(asked.filter((u) => /vision_bundle/.test(u))).toEqual([]);
+  });
+
+// A tracking worker that stops answering: the last picture stood for good, with nothing said (review, Dec 2026). Here its
+// first picture takes 13 s, as a slow phone's first look at a face may (left alone), it goes on for a few seconds, then
+// says no more: the page's own thread takes over.
+test('a tracking worker that falls silent is given up, and one that is slow to begin is not', async ({ page }) => {
+  test.setTimeout(240_000);
+  await patchWorker(page, `{let first=0;const p=self.postMessage.bind(self);self.postMessage=(m,o)=>{if(!m.image)return p(m,o);const now=Date.now();if(!first)return(first=now),setTimeout(()=>p(m,o),13000);if(now-first<21000)p(m,o);};}`);
+  await page.goto('/?stats&delegate=CPU');
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  const stats = page.locator('#stats');
+  await expect(stats).toContainText(' · worker', { timeout: 90_000 });
+  await expect(stats).toContainText(' · main', { timeout: 90_000 });
+  await expect(page.locator('#message')).toBeHidden();
+  await expect(stats).toContainText('PD ', { timeout: 60_000 }); // and it goes on
+});
+
+/** The page's one-second clock (main.ts), five times as fast. */
+const quickClock = (page: Page) =>
+  page.addInitScript(() => {
+    const every = window.setInterval as (f: () => void, ms: number) => number;
+    window.setInterval = ((f: () => void, ms: number) => every(f, ms === 1000 ? 200 : ms)) as typeof setInterval;
+  });
+
+test('a worker that never gets ready is given up too, but not while its runtime is still coming down', async ({ page }) => {
+  const own: string[] = []; // the page's own copy of MediaPipe, asked for
+  page.on('request', (r) => /vision_bundle/.test(r.url()) && own.push(r.url()));
+  let release!: () => void;
+  const held = new Promise<void>((done) => (release = done));
+  await page.route('**/vision_wasm_internal.wasm', async (route) => (await held, route.continue()));
+  await patchWorker(page, `{const p=self.postMessage.bind(self);self.postMessage=(m,o)=>'delegate' in m||p(m,o);}`);
+  await quickClock(page);
+  await page.goto('/?delegate=CPU');
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  await page.waitForTimeout(12_000); // a minute, by that clock
+  expect(own).toEqual([]);
+  await expect(page.locator('#prompt')).toContainText('Getting the try-on ready');
+  release();
+  await expect(page.locator('#frames')).toBeVisible({ timeout: 90_000 }); // live, on the page's own thread
+  expect(own).toHaveLength(1);
+});
+
+test('a photo whose worker falls silent is looked at again on the page\'s own thread', async ({ page }) => {
+  await patchWorker(page, `{const p=self.postMessage.bind(self);self.postMessage=(m,o)=>m.image||p(m,o);}`);
+  await quickClock(page);
+  await page.goto('/?delegate=CPU');
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
+  await expect(page.locator('#prompt')).toHaveText('Finding your face…');
+  await expect(page.locator('#fit')).toBeVisible({ timeout: 90_000 });
+  await expect(page.locator('#prompt')).toBeHidden();
+  await expect(page.locator('#message')).toBeHidden();
+});
