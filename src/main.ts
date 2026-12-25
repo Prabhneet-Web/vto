@@ -906,7 +906,7 @@ let asked = ''; // for ?stats: what the camera was asked for
 // sends landscape frames, a 3:4 box at the top instead (CSS .boxed). Larger screens: fill the screen when that crops
 // little of the camera's view, otherwise show the whole picture.
 function fitView() {
-  if (cutAt) return; // (Compare's sections have a place of their own: placeSections)
+  if (cutAt) return; // (Compare's sections have a place of their own: cutSections)
   if (photoFace) return framePhoto(); // by what's shown, not the mode: back to the camera, it changes after this runs
   if (!video.videoWidth) return;
   const camera = video.videoWidth / video.videoHeight, screen = innerWidth / innerHeight;
