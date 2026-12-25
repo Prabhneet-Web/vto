@@ -1419,7 +1419,7 @@ canvas.onpointercancel = () => (drag = swipe = undefined);
 // It is the photo's number, and 0 once it is done with: a newer photo, or going back to the camera, takes over from one
 // still being found, which then stops. It used to finish anyway, over the live picture: a still photo, its glasses moving.
 let finding = 0, photos = 0;
-async function usePhoto(file: File) {
+async function usePhoto(file: File | ImageBitmap): Promise<void> {
   const mine = (finding = ++photos);
   stopCamera();
   view.forgetCoverings();
@@ -1451,7 +1451,11 @@ async function usePhoto(file: File) {
     } else found = track(image, image.width, image.height);
     if (finding !== mine) return image.close();
     const { points, m } = found;
-    if (!points || !m) return photoFailed('No face found in that photo. Try a clear, front-facing one.');
+    if (!points || !m) {
+      const closer = file instanceof File && (await closeUp(file, image, () => finding === mine));
+      if (finding !== mine) return;
+      return closer ? usePhoto(closer) : photoFailed('No face found in that photo. Try a clear, front-facing one.');
+    }
     const px = toPx(points, image.width, image.height);
     // Size comes from the iris: under ~40 px between the eyes' outer corners it is 5 px or less, and the same face
     // read as "narrow" at 60 px wide and "wide" at 800.
@@ -1492,6 +1496,40 @@ async function usePhoto(file: File) {
   } finally {
     if (finding === mine) finding = 0;
   }
+}
+/** No face in the whole photo, which the finder looks at made very small: it misses one under about an eighth of the
+ * photo's width, somebody seen to the waist (review, Dec 2026). So it looks again at overlapping pieces, half as long, and
+ * the largest face in them is cut from the file itself, with as much around it as a selfie held at arm's length has: a photo
+ * to try things on like any other, and as sharp as the file is. The file is opened in full once more, and only then. */
+async function closeUp(file: File, image: ImageBitmap, wanted: () => boolean) {
+  const { width: w, height: h } = image, side = Math.floor(Math.min(w, h, Math.max(w, h) / 2));
+  const steps = (length: number) => {
+    const n = Math.ceil((length - side) / (side / 2));
+    return Array.from({ length: n + 1 }, (_, i) => Math.round(((length - side) * i) / (n || 1)));
+  };
+  let face = { span: 0, x: 0, y: 0 }; // between its eyes' outer corners, px
+  for (const top of steps(h))
+    for (const left of steps(w)) {
+      if (!wanted()) return void image.close();
+      let piece = await createImageBitmap(image, left, top, side, side);
+      let points: Point3[] | undefined;
+      if (worker) {
+        const r = await ask<Result>({ type: 'frame', image: piece, w: side, h: side, bar: 0, t: 0, move: false }, [piece]);
+        [piece, points] = [r.image, unpack(r, side, side).points];
+      } else ({ points } = track(piece, side, side));
+      piece.close();
+      if (!points) continue;
+      const [a, b] = toPx([points[33], points[263]], side, side), span = Math.hypot(a.x - b.x, a.y - b.y);
+      if (span > face.span) face = { span, x: left + (a.x + b.x) / 2, y: top + (a.y + b.y) / 2 + span / 2 };
+    }
+  image.close();
+  if (!face.span) return;
+  const full = await createImageBitmap(file), k = full.width / w;
+  const size = Math.round(Math.min(10 * face.span * k, full.width, full.height));
+  const from = (middle: number, length: number) => Math.round(Math.min(Math.max(0, middle * k - size / 2), length - size));
+  const cut = await createImageBitmap(full, from(face.x, full.width), from(face.y, full.height), size, size);
+  full.close();
+  return cut;
 }
 /** A photo that can't be used: say why, with both ways on (not a blank picture with "Save picture" under it). */
 const photoFailed = (text: Word) => fail(text, true, ['Use the camera', () => startLive()]);
