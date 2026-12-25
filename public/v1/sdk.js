@@ -80,7 +80,11 @@
     }, 500);
   }
 
-  fetch(`${page}catalog.json`)
+  // Too old for the try-on (an iPhone before iOS 16.4: no SIMD, as public/old.js): the buttons stay hidden. Opened by the
+  // shop's own call all the same, the try-on says so itself.
+  const simd = [0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11];
+  const old = typeof WebAssembly === 'object' && !WebAssembly.validate(new Uint8Array(simd));
+  (old ? Promise.reject(new Error('this browser is too old for it')) : fetch(`${page}catalog.json`))
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`no client "${script.dataset.client}" at ${base} (${r.status})`))))
     .then((/** @type {{origins: string[], frames: {sku: string}[], contacts?: {sku: string}[], lashes?: {sku: string}[], warm?: string[], warmFrames?: string[], languages?: string[], labels?: Record<string, string>, closeLabels?: Record<string, string>}} */ c) => {
       // A site the client hasn't listed can't show the try-on (its page refuses to be framed there): no buttons,

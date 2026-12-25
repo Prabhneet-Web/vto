@@ -1,6 +1,6 @@
 import './no-statistics'; // first: before any of MediaPipe's code
 import type { FaceLandmarker, ImageSegmenter, ImageSegmenterResult } from '@mediapipe/tasks-vision';
-import { closeNow, createBridge, type Message } from './bridge';
+import { closeNow, createBridge, inApp, type Message } from './bridge';
 import { type Contact, type Frame, type Lash, loadCatalog } from './catalog';
 import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceShape, nearPdMm, faceWidthMm, hairDown, levelVeiled, steadyHead, veiledSize, type FitBand, fitBand, fitScale, median, type P, pdMm, project, TAN_HALF_FOV, tanHalfFov } from './fit';
 import { eyeMotion } from './flow';
@@ -146,7 +146,7 @@ function fail(text: Word, offerPhoto = false, action?: [label: Word, run: () => 
   if (offerPhoto) actions.push(button(t('Use a photo'), () => $('photo-input').click()));
   actions[0]?.classList.add('primary');
   // Inside a client's site, the site may not allow the camera in frames; a top-level tab can still ask.
-  if (offerPhoto && !action && window.parent !== window) actions.push(button(t('Open in a new tab'), () => open(location.href, '_blank')));
+  if (offerPhoto && !action && window.parent !== window && !inApp) actions.push(button(t('Open in a new tab'), () => open(location.href, '_blank')));
   $('message').replaceChildren(p, ...actions);
   $('message').hidden = false;
   actions[0]?.focus(); // the way on, for keyboard users; the text itself is announced (role="alert")
@@ -850,7 +850,8 @@ async function startLive() {
   } catch (e) {
     starting = false;
     const name = (e as Error).name;
-    if (name === 'NotAllowedError') return fail('Camera access was blocked. Allow the camera in your browser settings, or use a photo instead.', true);
+    // (an app's own browser has no such settings; the client's app is its own, and opens nothing elsewhere)
+    if (name === 'NotAllowedError') return fail(inApp && !bridge?.native ? "Camera access was blocked. Open this page in your phone's browser from this app's menu, or use a photo instead." : 'Camera access was blocked. Allow the camera in your browser settings, or use a photo instead.', true);
     if (name === 'NotFoundError' || name === 'NotReadableError') return fail('No camera is available. You can use a photo instead.', true, ['Try again', () => startLive()]); // another app may have it
     console.warn('start failed', e);
     // Usually the 6 MB tracker download failing on a weak connection: getTracker() starts over on the next try.

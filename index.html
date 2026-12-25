@@ -13,6 +13,8 @@
          getRuntime). tests/webkit.spec.ts fails if Safari learns the query. -->
     <link rel="preload" href="/mediapipe/1.2.2/vision_wasm_internal.wasm" as="fetch" crossorigin media="(prefers-reduced-transparency: no-preference), (prefers-reduced-transparency: reduce)" />
     <link rel="preload" href="/mediapipe/1.2.2/face_landmarker.task" as="fetch" crossorigin media="(prefers-reduced-transparency: no-preference), (prefers-reduced-transparency: reduce)" />
+    <!-- Says so in a browser too old to read the app's script, which then does nothing at all. Holds nothing up. -->
+    <script async src="/old.js"></script>
     <script type="module" src="/src/main.ts"></script>
   </head>
   <body>
