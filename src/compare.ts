@@ -1,0 +1,96 @@
+import { IRIS_MM, median } from './fit';
+
+// Compare (main.ts): 2 to 4 sections of the same camera picture at the same moment, each with a lens of its own. Here only its
+// arithmetic: how the sections lie on the screen, and which part of the picture all of them show.
+
+export const GAP = 4; // between the sections, px of the screen (style.css #sections)
+const LEAST = 24; // px: a lens can't be judged on a smaller iris, so a number of sections that makes it smaller isn't offered
+// What a section shows at least, mm: both eyes with the lashes past their corners, the lids, and a head held a little aslant.
+const WIDE = 130, HIGH = 36;
+const LARGE = 4; // px for a mm: an iris of 47, as large as today's zoom ever makes it; with more room a section shows more of the face
+const EYES_MM = 90; // between the eyes' outer corners
+const LID_MM = 9, LASH_MM = 7; // from the line between the corners to the edge of an open lid; from a corner to the end of its lashes
+
+export type Layout = { row: boolean; w: number; h: number; mm: number }; // a section, px of the screen; mm: how large a mm is in it
+/** n sections in a box w × h: side by side, or one above the other, whichever shows the eyes larger. Side by side if they are
+ * nearly as large so: on a laptop three strips had them 7% larger, each 1280 × 126 px, and a head at rest hardly room to move. */
+export function layout(n: number, w: number, h: number): Layout {
+  const part = (all: number, of: number) => Math.max(1, Math.floor((all - GAP * (of - 1)) / of));
+  const [stack, row] = [false, true].map((row) => {
+    const [pw, ph] = [part(w, row ? n : 1), part(h, row ? 1 : n)];
+    return { row, w: pw, h: ph, mm: Math.min(pw / WIDE, ph / HIGH, LARGE) };
+  });
+  return row.mm * 1.15 > stack.mm ? row : stack;
+}
+export const fits = (n: number, w: number, h: number) => layout(n, w, h).mm * IRIS_MM >= LEAST;
+
+/** One step, dt seconds, of a glide from x at speed v to `to`: a critically damped spring of w a second, which starts and ends
+ * softly. A speed that would carry it past is held: it never goes too far and back. */
+export function glide(x: number, v: number, to: number, w: number, dt: number) {
+  const d = x - to, s = d > 0 ? Math.max(v, -w * d) : Math.min(v, -w * d), a = s + w * d, e = Math.exp(-w * dt);
+  return [to + (d + a * dt) * e, (s - w * a * dt) * e];
+}
+
+type Corner = { x: number; y: number; z?: number }; // 0–1 of the picture; z as wide as x
+export type Cut = { x: number; y: number; zoom: number }; // the middle of what each section shows, px of the picture, and the screen's px for one of those
+// Calibration knobs, from moving clips. calm: how far of the way to the section's edge the eyes may go before the cut moves
+// after them, and home: how near its middle it then takes them; slow, fast: how quickly (a second), at first and with the eyes
+// at the edge; near, away: how much larger or smaller the face must have become for the cut's size to follow it, and size: how
+// quickly.
+export const CALM = { calm: 0.65, home: 0.45, slow: 2.5, fast: 12, near: 1.2, away: 0.8, size: 2 };
+const SIZED = 5, LAST = 9; // pictures: the size is known from so many, as the middle of the last so many
+
+/** The part of the picture that every section shows, so that the eyes stay in it and it is calm: it stands still while they are
+ * about its middle; when they leave that, it glides just far enough to have them there again, and faster only as they near its
+ * edge. Cut round the eyes of each picture, all sections swam with each move of the head. Its size is the face's, taken once
+ * and held. */
+export function calmCut(k = CALM) {
+  let eyes = [0, 0], lean = 0, size = [0, 0], spans: number[] = [], held = 0, grow = 0, resizing = false, now = 0, then = 0;
+  let at: { x: number; v: number; rest: number }[] | undefined; // the cut's middle, across and down, and where it is to stand
+  return {
+    /** Each picture with a face: its eyes' outer corners. still: a photo, known from the one look. */
+    see([a, b]: Corner[], w: number, h: number, t: number, still = false) {
+      if (still || size[0] !== w || size[1] !== h) [size, spans, held, at, resizing] = [[w, h], [], 0, undefined, false];
+      const [dx, dy, dz] = [(a.x - b.x) * w, (a.y - b.y) * h, ((a.z ?? 0) - (b.z ?? 0)) * w];
+      [eyes, lean, now] = [[((a.x + b.x) / 2) * w, ((a.y + b.y) / 2) * h], Math.abs(dy) / 2, t];
+      spans = [...spans, Math.hypot(dx, dy, dz)].slice(-LAST); // (in depth too: a turned head is no smaller)
+      if (still) spans = Array(SIZED).fill(spans[0]);
+    },
+    /** The face's size is known: until then there is no cut. */
+    get ready() {
+      return spans.length >= SIZED;
+    },
+    /** Other sections: the next cut starts with the eyes in the middle. */
+    fresh() {
+      at = undefined;
+    },
+    /** For the picture last seen. part: a section; most: the screen's px for one of the picture's, at most. */
+    cut(part: Layout, most: number): Cut {
+      const dt = at ? Math.max(0, now - then) / 1000 : 0, span = median(spans);
+      then = now;
+      held ||= span;
+      if (span > held * k.near || span < held * k.away) resizing = true;
+      if (resizing) {
+        const [to, by] = glide(Math.log(held), grow, Math.log(span), k.size, dt);
+        [held, grow] = [Math.exp(to), by];
+        if (Math.abs(to - Math.log(span)) < 0.01) [resizing, grow] = [false, 0];
+      }
+      const mm = held / EYES_MM, zoom = Math.max(Math.min(part.mm / mm, most), part.w / size[0], part.h / size[1]); // (never past the picture's edges)
+      const half = [part.w / zoom / 2, part.h / zoom / 2];
+      // How far the eyes may be from the cut's middle, their lids and lashes whole. 4 mm at least: on a head far aslant, whose
+      // eyes need all the height, it would shake with every point; an outer corner is cut off instead.
+      const free = [half[0] - (EYES_MM / 2 + LASH_MM) * mm, half[1] - lean - LID_MM * mm].map((v) => Math.max(v, 4 * mm));
+      const middle = eyes.map((v, i) => Math.min(Math.max(v, half[i]), size[i] - half[i]));
+      at ??= middle.map((x) => ({ x, v: 0, rest: x }));
+      at = at.map(({ x, v, rest }, i) => {
+        const [e, f] = [middle[i], free[i]];
+        if (Math.abs(e - rest) > k.calm * f) rest = e - Math.sign(e - rest) * k.home * f;
+        const hurry = Math.min(1, Math.max(0, (Math.abs(e - x) / f - k.calm) / (1 - k.calm)));
+        const [to, by] = glide(x, v, rest, k.slow + (k.fast - k.slow) * hurry * hurry, dt), kept = Math.min(Math.max(to, e - f), e + f);
+        if (kept !== to && dt) return { x: kept, v: (kept - x) / dt, rest }; // at the edge it goes with the eyes
+        return Math.abs(to - rest) * zoom < 0.05 ? { x: rest, v: 0, rest } : { x: to, v: by, rest };
+      });
+      return { x: at[0].x, y: at[1].x, zoom };
+    },
+  };
+}
