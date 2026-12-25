@@ -108,6 +108,14 @@ test('the circle is held only on an eye at rest: let go the frame it moves, its 
   const move = all.filter((r) => r.moves);
   expect(move.length).toBeGreaterThan(3);
   for (const r of move) expect(r.looked).toBe(true), expect(r.last).toBeTruthy(), expect(r.from).toBe(r.last), expect(r.glide).toBe(1);
+
+  // Taken off and another put on: nothing of the last one's circle, or of its light.
+  contacts.set(undefined).catch(() => {});
+  held(4), held(4);
+  contacts.set({ texture: '', opacity: 1 }).catch(() => {});
+  held(4);
+  expect(from.at(-1)).toBe(null);
+  expect(u.uKeep.value).toBe(0);
   clock.mockRestore();
 });
 
