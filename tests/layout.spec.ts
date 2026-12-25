@@ -38,7 +38,7 @@ for (const { url, kinds } of PAGES) test(`the controls fit the screen, whatever 
       await expect(page.locator('#kinds [aria-pressed="true"]')).toHaveText(kind);
       await expect(page.locator('#fit'), `the glasses' fit, ${name}, ${kind}`).toBeVisible({ visible: kind === kinds[0] });
       const wrong = await page.evaluate(() => {
-        const seen = [...document.querySelectorAll<HTMLElement>('#close, #kinds, #rail > *, #zoom, #tints, #groups, #frames, #contacts, #lashes, #info > *, #actions > button')]
+        const seen = [...document.querySelectorAll<HTMLElement>('#close, #kinds, #rail > *, #zoom, #chips, #groups, #frames, #contacts, #lashes, #info > *, #actions > button')]
           .filter((e) => e.offsetParent)
           .map((e) => [e.id, e.getBoundingClientRect()] as const);
         const off = seen.filter(([, r]) => r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1).map(([id]) => `${id} off the screen`);

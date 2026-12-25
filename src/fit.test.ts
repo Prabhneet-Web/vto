@@ -1,6 +1,6 @@
 import { Euler, Matrix4 } from 'three';
 import { expect, test } from 'vitest';
-import { anchorToEyes, armSeen, cameraElevationDeg, cheekSkin, eyeDistanceCm, faceShape, nearPdMm, glassesEdges, glassesOnFace, hairAtTemple, hairDown, hairSeen, hairShown, hairSlot, noHairSide, levelVeiled, steadyHead, veiledSize, veilHides, sideOn, skinHue, skinTest, coverStart, coverEither, coverFresh, coverLook, earInPicture, earMoves, region, ycc, faceWidthMm, fitBand, fitScale, median, pdMm, project, tanHalfFov, type P } from './fit';
+import { anchorToEyes, armSeen, cameraElevationDeg, cheekSkin, eyeDistanceCm, faceShape, nearPdMm, glassesEdges, glassesOnFace, hairAtTemple, hairDown, hairSeen, hairShown, hairSlot, noHairSide, levelVeiled, steadyHead, veiledSize, veilHides, sideOn, skinHue, skinTest, coverStart, coverEither, coverFresh, coverLook, earInPicture, earMoves, region, ycc, faceWidthMm, fitBand, fitScale, irisTrust, leanSize, median, noteWidthMm, pdMm, project, readSize, tanHalfFov, USUAL_SCALE, type P } from './fit';
 
 const W = 1280, H = 720;
 const AHEAD_60CM = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -60, 1]; // head 60 cm in front, facing the camera
@@ -96,6 +96,63 @@ test('fitBand: adult frames (130–140 mm) suit an adult face as measured here (
   // …and on a child's face (no adult arm needed): the front decides
   expect(fitBand({ total: 116, temple: 125 }, 128)).toBe('good');
   expect(fitBand(adult(140), 128)).toBe('wide');
+});
+
+test('fitBand: what it said stays until the face reads 2 mm past the line, on either side', () => {
+  const frame = { total: 140, temple: 145 }; // good from 143.8 mm of face to 158.9
+  const said = (faces: number[]) => faces.reduce<string[]>((a, mm) => [...a, fitBand(frame, mm, a.at(-1) as never)], []);
+  expect(said([143, 144.5, 143, 145, 142.5])).toEqual(['wide', 'wide', 'wide', 'wide', 'wide']); // one face, on the line
+  expect(said([145, 143, 142.5, 141, 143])).toEqual(['good', 'good', 'good', 'wide', 'wide']);
+  expect(said([143, 150, 165, 160])).toEqual(['wide', 'good', 'narrow', 'narrow']); // somebody else
+  expect(fitBand({ total: 126, temple: 125 }, 135, 'small')).toBe('small'); // (the kids' line too)
+});
+
+// A face seen by a camera whose lens is `zoom` times narrower than the one assumed: every point that much further out.
+const seen = (m: number[], zoom = 1, move: (x: number, i: number) => number = (x) => x) => {
+  const EDGES = [[234, 454, 7.664182, 0.673132, -2.435867], [127, 356, 7.743095, 2.364999, -2.005167], [93, 323, 7.542244, -1.049282, -2.431321], [132, 361, 7.270895, -2.890917, -2.252455], [58, 288, 6.719682, -4.788645, -1.745401]];
+  const true_ = [...m];
+  true_[14] *= zoom; // it is further away…
+  const p = face(0);
+  const put = (i: number, at: number[]) => { const q = project(true_, [move(at[0], i), at[1], at[2]], W, H); p[i] = { x: W / 2 + (q.x - W / 2) * zoom, y: H / 2 + (q.y - H / 2) * zoom }; }; // …and drawn as big
+  for (const [l, r, x, y, z] of EDGES) (put(l, [-x, y, z]), put(r, [x, y, z]));
+  for (const [s, c, a, b, n, u, d] of [[-1, 468, 33, 133, 469, 159, 145], [1, 473, 263, 362, 474, 386, 374]] as const) {
+    const at = (x: number, y: number) => [s * 3.15 + x, 2.62 + y, 3.47];
+    put(c, at(0, 0)); put(a, at(1.3 * s, 0)); put(b, at(-1.3 * s, 0)); put(n, at(0.55, 0)); put(n + 2, at(-0.55, 0)); put(u, at(0, 0.4)); put(d, at(0, -0.4));
+  }
+  return p;
+};
+
+test('the note width leans on the eye distance: a narrower lens or headphones move it less, and a good reading hardly', () => {
+  const note = (p: P[]) => noteWidthMm(readSize(p, AHEAD_60CM, W, H)), now = (p: P[]) => readSize(p, AHEAD_60CM, W, H).face;
+  const [plain, zoomed] = [seen(AHEAD_60CM), seen(AHEAD_60CM, 1.4)]; // (the clips read 135–153 mm for one face, over the lenses phones and laptops have)
+  expect(now(zoomed) - now(plain)).toBeGreaterThan(4); // the edges alone
+  expect(note(zoomed) - note(plain)).toBeLessThan(0.65 * (now(zoomed) - now(plain)));
+  // A pad before each ear hides two of the five pairs: the middle one doesn't move.
+  const padded = seen(AHEAD_60CM, 1, (x, i) => ([234, 454, 127, 356].includes(i) ? x * 0.9 : x));
+  expect(now(plain) - now(padded)).toBeGreaterThan(10);
+  expect(Math.abs(note(plain) - note(padded))).toBeLessThan(1);
+});
+
+test('irisTrust and leanSize: a clear look is taken as read; lids nearly shut, a turn or a side look lean to the usual adult', () => {
+  const p = seen(AHEAD_60CM), at = (deg: number, axis: 'y' | 'z' = 'y') => new Matrix4()[axis === 'y' ? 'makeRotationY' : 'makeRotationZ']((deg * Math.PI) / 180).setPosition(0, 0, -60).toArray();
+  expect(irisTrust(p, AHEAD_60CM)).toBe(1);
+  expect(irisTrust(p, at(10))).toBe(1);
+  const change = (points: Record<number, Partial<P>>) => p.map((q, i) => ({ ...q, ...points[i] }));
+  const trust = {
+    turned: irisTrust(p, at(25)),
+    'leaning over': irisTrust(p, at(30, 'z')),
+    'lids nearly shut': irisTrust(change({ 159: { y: p[145].y - 0.08 * (p[133].x - p[33].x) } }), AHEAD_60CM),
+    'looking aside': irisTrust(change({ 469: { x: p[469].x + 0.09 * (p[469].x - p[471].x) } }), AHEAD_60CM),
+  };
+  for (const [why, v] of Object.entries(trust)) (expect(v, why).toBeGreaterThan(0), expect(v, why).toBeLessThan(0.6));
+  expect(irisTrust(p, at(40))).toBe(0);
+  const read = { scale: 0.9, pd: 68, face: 176, edges: 175 }; // lids nearly shut, from life; the same face reads 1.02
+  expect(leanSize(read, 1)).toEqual(read);
+  expect(leanSize(read, 0).scale).toBeCloseTo(USUAL_SCALE, 9);
+  const half = leanSize(read, 0.5);
+  expect(half.scale).toBeCloseTo(Math.sqrt(0.9 * USUAL_SCALE), 9);
+  expect(half.pd * half.scale).toBeCloseTo(read.pd * read.scale, 9); // the head stays as wide in the picture
+  expect(half.face * half.scale).toBeCloseTo(read.face * read.scale, 9);
 });
 
 test('median ignores outliers', () => {
@@ -505,8 +562,8 @@ test('veilHides: a face veil or a mask, of any colour, on any skin; not a beard,
 });
 
 test('veiledSize: halves what the iris is off by under a veil, and leaves an average face alone', () => {
-  expect(veiledSize({ scale: 1.05, pd: 60, face: 145 })).toEqual({ scale: 1.05, pd: 60, face: 145 });
-  const read = { scale: 1.28, pd: 52, face: 118 }, s = veiledSize(read); // a real face, veiled; uncovered 1.08 and 60
+  expect(veiledSize({ scale: 1.05, pd: 60, face: 145, edges: 144 })).toEqual({ scale: 1.05, pd: 60, face: 145, edges: 144 });
+  const read = { scale: 1.28, pd: 52, face: 118, edges: 118 }, s = veiledSize(read); // a real face, veiled; uncovered 1.08 and 60
   expect(s.scale).toBeCloseTo(1.19, 2);
   expect(s.pd).toBeCloseTo(55.9, 1);
   expect(s.face * s.scale).toBeCloseTo(read.face * read.scale, 9); // the head stays as wide in the picture

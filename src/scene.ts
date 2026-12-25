@@ -1401,15 +1401,17 @@ float templeFade() {
       lightCheckedAt = -Infinity;
     },
 
-    setHead(matrix: ArrayLike<number>, fitScale: number) {
+    /** shown: the size drawn, while a new one is eased in (main.ts scaleAt). The glasses are seated once, for the new one. */
+    setHead(matrix: ArrayLike<number>, fitScale: number, shown = fitScale) {
       lastHead = [matrix, fitScale];
-      glasses.scale.setScalar(100 * fitScale); // GLB metres → MediaPipe cm, then true-to-size
       const key = `${glasses.children[0]?.uuid}:${fitScale.toFixed(3)}`;
       if (key !== seatedFor) {
         seatedFor = key;
         head.matrix.identity(); // seat in canonical head space
+        glasses.scale.setScalar(100 * fitScale);
         seat(seatFit);
       }
+      glasses.scale.setScalar(100 * shown); // GLB metres → MediaPipe cm, then true-to-size
       head.matrix.fromArray(matrix as number[]); // column-major, exactly as three.js's own MediaPipe example uses it
       head.matrixWorldNeedsUpdate = true;
       head.visible = true;
