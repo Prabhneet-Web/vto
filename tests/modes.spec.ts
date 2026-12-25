@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 // 180° view, save and photo mode. The fake camera plays a real 3D head turn
 // (tools/make-clips.mjs: MediaPipe's test portrait on its canonical face mesh, turning ±35°).
@@ -95,6 +96,55 @@ test('photo mode: a landscape photo is shown around the face, big', async ({ pag
   expect((r[0] - l[0]) / 390).toBeGreaterThan(0.25); // eye centres; ~0.1 shown whole
   expect(Math.abs((l[0] + r[0]) / 2 - 195)).toBeLessThan(20); // across the middle
   expect(Math.abs(l[1] / 844 - 0.38)).toBeLessThan(0.05); // 38% down, above the controls
+});
+
+// Somebody seen to the waist or in a group: the finder looks at the whole photo made very small, and said "No face found"
+// (review, Dec 2026). Now it looks closer. The phone's own files are 12 to 48 megapixels: opened in full twice at most.
+/** Picks such a photo. window.opened: how often its file was opened; at the piece `backAt` of it (1, 2…), "Back to camera". */
+const pickFar = (page: Page, backAt = 0) =>
+  page.evaluate(async ([data, backAt]) => {
+    const w = window as unknown as { opened: number }, { createImageBitmap: make } = window;
+    const face = await make(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))]));
+    const far = Object.assign(document.createElement('canvas'), { width: 3000, height: 4000 }), x = far.getContext('2d')!;
+    x.fillStyle = '#8a8f98';
+    x.fillRect(0, 0, 3000, 4000);
+    const width = 1280; // its face, 192 of 820 px, is then a tenth of the photo's width
+    x.drawImage(face, 1500, 900, width, (width * face.height) / face.width);
+    const file = new File([await new Promise<Blob>((done) => far.toBlob((b) => done(b!), 'image/jpeg', 0.92))], 'far.jpg', { type: 'image/jpeg' });
+    w.opened = 0;
+    let pieces = 0;
+    window.createImageBitmap = ((...a: Parameters<typeof make>) => {
+      w.opened += Number((a[0] as unknown) instanceof File);
+      if (a.length > 2 && ++pieces === backAt) document.getElementById('live')!.click();
+      return make(...a);
+    }) as typeof make;
+    const list = new DataTransfer(), input = document.getElementById('photo-input') as HTMLInputElement;
+    list.items.add(file);
+    input.files = list.files;
+    input.dispatchEvent(new Event('change'));
+  }, [readFileSync('tests/fixtures/portrait.jpg').toString('base64'), backAt] as const);
+test('photo mode: a face that is small in a big photo is found, and the glasses sit on it', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?stats&delegate=CPU');
+  await pickFar(page);
+  await expect(page.locator('#fit')).toHaveText(/ for your face$/, { timeout: 60_000 });
+  await expect(page.locator('#message')).toBeHidden();
+  await expect(page.locator('#canvas')).toHaveClass(/whole/);
+  const box = (await page.locator('#canvas').boundingBox())!;
+  const [l, r] = await page.evaluate(() => (window as unknown as { vtoView: { eyesDrawn: number[][] } }).vtoView.eyesDrawn);
+  expect(((r[0] - l[0]) * box.width) / 390).toBeGreaterThan(0.25); // as big as in any other photo
+  expect(await page.evaluate(() => (window as unknown as { opened: number }).opened)).toBeLessThanOrEqual(2);
+});
+// 3000 x 4000 is looked at in six pieces. Back to the camera at the last of them: the file (up to 48 megapixels) isn't
+// opened once more beside the camera's start, and the photo doesn't come back over the live picture.
+test('photo mode: back to the camera while a photo is looked at closer, and the photo is let go', async ({ page }) => {
+  await page.goto('/?delegate=CPU');
+  await pickFar(page, 6);
+  await expect.poll(() => page.evaluate(() => document.body.dataset.mode), { timeout: 60_000 }).toBe('live');
+  await page.waitForTimeout(2000);
+  expect(await page.evaluate(() => [(window as unknown as { opened: number }).opened, document.body.dataset.mode])).toEqual([1, 'live']);
+  await expect(page.locator('#canvas')).toHaveClass(/mirror/);
+  await expect(page.locator('#message')).toBeHidden();
 });
 
 // A frame arriving just after a photo (within the half second the ear check waits) was never checked for the photo

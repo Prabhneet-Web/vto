@@ -33,7 +33,7 @@ test('a first visit: the oval while it loads, the guided turn, then the controls
   await expect(page.locator('#prompt')).toContainText('Getting the try-on ready', { timeout: 15_000 });
   expect(await page.locator('#video').evaluate((v) => v.clientWidth)).toBe(390); // the camera's picture, behind the oval
   await expect(page.locator('#frames')).toBeHidden();
-  await expect.poll(() => page.locator('#progress').evaluate((p) => (p as HTMLProgressElement).value)).toBe(0.3); // the camera is on, the model is not in
+  await expect(page.locator('#progress')).toHaveAttribute('aria-valuenow', '0.3'); // the camera is on, the model is not in
 
   release();
   await expect.poll(() => stages(page), { timeout: 60_000 }).toContain('face');
@@ -45,6 +45,61 @@ test('a first visit: the oval while it loads, the guided turn, then the controls
   await page.getByRole('button', { name: 'Start camera' }).click();
   await expect(page.locator('#frames')).toBeVisible({ timeout: 60_000 });
   expect(await stages(page)).toEqual(['load', '']); // the oval while it starts, and nothing asked again
+});
+
+// On slow internet the bar stood at a third for half a minute to two, as if it had stopped (review, Dec 2026). It goes on
+// with the face model's bytes, and creeps on by itself while nothing can be counted; never back, never on to the next stage.
+test('while the downloads take long the bar goes on, and never back', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { give(share: number): void; at: number[] }, { fetch } = window;
+    w.at = [];
+    window.fetch = async (...a) => {
+      const r = await fetch(...a);
+      if (!String(a[0]).endsWith('face_landmarker.task')) return r;
+      const all = new Uint8Array(await r.arrayBuffer());
+      let given = 0;
+      return new Response(new ReadableStream({
+        start(c) {
+          w.give = (share) => {
+            const to = Math.round(share * all.length);
+            c.enqueue(all.slice(given, to));
+            if ((given = to) === all.length) c.close();
+          };
+        },
+      }));
+    };
+  });
+  await page.goto('/c/demo/?delegate=CPU');
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  const bar = page.locator('#progress');
+  await expect(bar).toHaveAttribute('aria-valuenow', '0.3', { timeout: 30_000 });
+  /** Where the white ends, 0–1 of the bar, as drawn. */
+  const filled = () => bar.evaluate((b) => {
+    const all = b.getBoundingClientRect(), white = b.querySelector('i i')!.getBoundingClientRect();
+    return (white.right - all.left) / all.width;
+  });
+  await page.waitForTimeout(3000);
+  const early = await filled();
+  await page.waitForTimeout(4000); // nothing comes
+  const late = await filled();
+  expect(late).toBeGreaterThan(early + 0.002);
+  await page.waitForFunction(() => 'give' in window);
+  await page.evaluate(() => {
+    const b = document.getElementById('progress')!, { at } = window as unknown as { at: number[] };
+    new MutationObserver(() => at.push(Number(b.getAttribute('aria-valuenow')))).observe(b, { attributeFilter: ['aria-valuenow'] });
+    (window as unknown as { give(share: number): void }).give(0.5);
+  });
+  await expect(bar).toHaveAttribute('aria-valuenow', /^0\.3[34]$/);
+  await expect.poll(filled).toBeGreaterThan(late + 0.03);
+  await page.evaluate(() => (window as unknown as { give(share: number): void }).give(0.98));
+  await expect(bar).toHaveAttribute('aria-valuenow', '0.37');
+  expect(await filled()).toBeLessThan(0.5); // the next stage: it is ready
+  await page.evaluate(() => (window as unknown as { give(share: number): void }).give(1));
+  await expect.poll(() => stages(page), { timeout: 60_000 }).toContain('face');
+  const at = await page.evaluate(() => (window as unknown as { at: number[] }).at);
+  const load = at.slice(0, at.findIndex((v) => v >= 0.5) + 1);
+  expect(load).toEqual([...load].sort((a, b) => a - b));
+  expect(load.at(-1)).toBeGreaterThanOrEqual(0.5);
 });
 
 // The outline of glasses sits on the eyes, not beside them, whatever the picture is cropped to.

@@ -1,6 +1,6 @@
 import './no-statistics'; // first: before any of MediaPipe's code
 import type { FaceLandmarker, ImageSegmenter, ImageSegmenterResult } from '@mediapipe/tasks-vision';
-import { closeNow, createBridge, type Message } from './bridge';
+import { closeNow, createBridge, holder, inApp, type Message } from './bridge';
 import { type Contact, type Frame, type Lash, loadCatalog } from './catalog';
 import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceShape, nearPdMm, faceWidthMm, hairDown, levelVeiled, steadyHead, veiledSize, type FitBand, fitBand, fitScale, median, type P, pdMm, project, TAN_HALF_FOV, tanHalfFov } from './fit';
 import { eyeMotion } from './flow';
@@ -122,8 +122,7 @@ const view = (() => {
     return createScene(canvas, video);
   } catch (e) {
     $('consent').hidden = true;
-    $('message').textContent = t("This browser can't run the try-on. Please update it, or try another browser.");
-    $('message').hidden = false;
+    $('message').hidden = false; // its first words, which public/old.js shows too (index.html)
     loadCatalog().then((c) => {
       const { hosted, send } = createBridge(c.origins, () => {});
       $('close').hidden = !hosted;
@@ -166,7 +165,8 @@ function fail(text: Word, offerPhoto = false, action?: [label: Word, run: () => 
   if (offerPhoto) actions[blocked ? 'unshift' : 'push'](button(t('Use a photo'), () => $('photo-input').click()));
   actions[0]?.classList.add('primary');
   // Inside a client's site, the site may not allow the camera in frames; a top-level tab can still ask.
-  if (blocked && window.parent !== window) actions.push(button(t('Open in a new tab'), () => open(location.href, '_blank')));
+  // (Not in an app's own browser: the tab would stay inside it.)
+  if (blocked && window.parent !== window && !inApp) actions.push(button(t('Open in a new tab'), () => open(location.href, '_blank')));
   $('message').replaceChildren(p, ...actions);
   $('message').onclick = null; // (displayReset's)
   $('message').hidden = false;
@@ -267,9 +267,21 @@ let tracker: FaceLandmarker | undefined; // on this thread
 // The face model (2.4 MB) is taken at once (in Chrome from index.html's preload), alongside the runtime: MediaPipe itself would
 // only ask for it once its runtime (3.8 MB) is in. On 4G that brought glasses ~1.5 s sooner.
 let modelPromise: Promise<ArrayBuffer> | undefined;
+const MODEL_BYTES = 2_803_162; // unpacked, as it is read (compressed on the line: its own length isn't sent)
+let modelIn = 0; // how much of it is in, 0–1, for the bar on the oval (setScan)
 const getModel = () =>
   (modelPromise ??= fetch(`${MP}/face_landmarker.task`)
-    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`face model: ${r.status}`))))
+    .then(async (r) => {
+      if (!r.ok) throw new Error(`face model: ${r.status}`);
+      const parts: Uint8Array<ArrayBuffer>[] = [], reader = r.body!.getReader();
+      for (let got = 0; ; ) {
+        const { done, value } = await reader.read();
+        if (done) return new Blob(parts).arrayBuffer();
+        parts.push(value);
+        modelIn = Math.min(1, Math.max(modelIn, (got += value.length) / MODEL_BYTES)); // (never back: asked for again after a failure)
+        if (scan === 'load') showDone();
+      }
+    })
     .catch((e) => {
       modelPromise = undefined; // a network blip shouldn't break Start for good: the next try asks again
       throw e;
@@ -882,8 +894,21 @@ async function startLive() {
     if (!noCamera) return offline(() => startLive());
     // Refused, or there is none to be had: another app has it, the phone's owner forbids it, the browser knows no cameras.
     // A photo works all the same, and it is worth another try (the connection had nothing to do with it).
-    const refused = (e as Error).name === 'NotAllowedError';
-    return fail(refused ? 'Camera access was blocked. Allow the camera in your browser settings, or use a photo instead.' : 'No camera is available. You can use a photo instead.', true, ['Try again', () => startLive()], refused);
+    // In another app's browser it is that app's doing, however it fails, and there are no settings for it: only the phone's
+    // own browser helps. (A client's app is no such: it opens nothing elsewhere. Asked here, not of the bridge, which waits
+    // for the product list: an app refuses at once.)
+    const elsewhere = inApp && !holder().native;
+    const refused = elsewhere || (e as Error).name === 'NotAllowedError';
+    return fail(
+      elsewhere
+        ? "Camera access was blocked. Open this page in your phone's browser from this app's menu, or use a photo instead."
+        : refused
+          ? 'Camera access was blocked. Allow the camera in your browser settings, or use a photo instead.'
+          : 'No camera is available. You can use a photo instead.',
+      true,
+      ['Try again', () => startLive()],
+      refused,
+    );
   }
   underway = false;
   // Put in the background while starting (the face model can take ~35 s on a slow connection): the camera must not run
@@ -1242,12 +1267,28 @@ const SCAN_TURN = 15; // degrees each way
 let scan: '' | 'load' | 'face' | 'turn' = '';
 let scanFrom = 0;
 let turned = [0, 0]; // degrees, the furthest each way
+let stage = 0; // of the bar, 0–1: what is done
+let modelThen = 0; // the face model's share that was in at the start: what comes of it from then on moves the bar
 function setScan(next: typeof scan, done = 0) {
-  scan = next;
+  if (next !== 'load' || scan !== 'load') modelThen = modelIn;
+  else done = Math.max(done, stage); // started again while it starts (the page was hidden): the bar never goes back
+  [scan, stage] = [next, done];
   document.body.toggleAttribute('data-scan', Boolean(next));
   if (next) document.body.dataset.scan = next;
   $('scan').hidden = !next;
-  $<HTMLProgressElement>('progress').value = done;
+  showDone();
+}
+/** The bar: the stage reached and, on a first visit, how much of the face model has come since: it stood at a third for as
+ * long as the 6 MB took, half a minute to two (review, Dec 2026). The runtime can't be seen coming; for it the bar creeps on by
+ * itself (style.css). The two together stay short of the next stage. */
+function showDone() {
+  const bar = $('progress'), waiting = scan === 'load' && stage < 0.5;
+  const came = waiting && modelThen < 1 ? (modelIn - modelThen) / (1 - modelThen) : 0;
+  const at = String(Math.round(100 * (stage + 0.07 * came)) / 100);
+  bar.style.setProperty('--at', at);
+  bar.setAttribute('aria-valuenow', at);
+  if (waiting && !('creep' in bar.dataset)) void bar.offsetWidth; // (it was hidden: from here, not at once to the end)
+  bar.toggleAttribute('data-creep', waiting);
 }
 const SCANNED = 'vto-scanned'; // kept on this device: that the guided measuring was done once, nothing about the face
 const firstVisit = () => {
@@ -1442,12 +1483,12 @@ canvas.onpointercancel = () => (drag = swipe = undefined);
 
 // ---------- photo mode ----------
 
-// A photo's face is being found: "Finding your face…" stays until it is (underway). A frame's model arriving meanwhile used to
-// blank it, seconds before the face was found (a photo picked on a cold start; GitHub's WebKit run looked for the fit
+// A photo's face is being found: "Finding your face…" stays until it is (underway). A frame's model arriving meanwhile
+// used to blank it, seconds before the face was found (a photo picked on a cold start; GitHub's WebKit run looked for the fit
 // note then, and failed on every first attempt).
 // A newer photo, or going back to the camera, takes over from one still being found, which then stops (startNo). It used to
 // finish anyway, over the live picture: a still photo, its glasses moving.
-async function usePhoto(file: File) {
+async function usePhoto(file: File | ImageBitmap): Promise<void> {
   const mine = takeOver(true);
   stopCamera();
   view.forgetCoverings();
@@ -1470,6 +1511,7 @@ async function usePhoto(file: File) {
       image.close();
       image = small;
     }
+    if (startNo !== mine) return image.close(); // (a big file takes a while to open: the camera may be back, its own pictures being tracked)
     let found: { points?: Point3[]; m?: number[] };
     let cut: Masks | undefined; // from the worker that has the hair and person models
     if (worker) {
@@ -1482,7 +1524,11 @@ async function usePhoto(file: File) {
     } else found = track(image, image.width, image.height);
     if (startNo !== mine) return image.close();
     const { points, m } = found;
-    if (!points || !m) return photoFailed('No face found in that photo. Try a clear, front-facing one.');
+    if (!points || !m) {
+      const closer = file instanceof File && (await closeUp(file, image, () => startNo === mine));
+      if (startNo !== mine) return;
+      return closer ? usePhoto(closer) : photoFailed('No face found in that photo. Try a clear, front-facing one.');
+    }
     const px = toPx(points, image.width, image.height);
     // Size comes from the iris: under ~40 px between the eyes' outer corners it is 5 px or less, and the same face
     // read as "narrow" at 60 px wide and "wide" at 800.
@@ -1525,6 +1571,40 @@ async function usePhoto(file: File) {
   } finally {
     if (startNo === mine) underway = false;
   }
+}
+/** No face in the whole photo, which the finder looks at made very small: it misses one under about an eighth of the
+ * photo's width, somebody seen to the waist (review, Dec 2026). So it looks again at overlapping pieces, half as long, and
+ * the largest face in them is cut from the file itself, with as much around it as a selfie held at arm's length has: a photo
+ * to try things on like any other, and as sharp as the file is. The file is opened in full once more, and only then. */
+async function closeUp(file: File, image: ImageBitmap, wanted: () => boolean) {
+  const { width: w, height: h } = image, side = Math.floor(Math.min(w, h, Math.max(w, h) / 2));
+  const steps = (length: number) => {
+    const n = Math.ceil((length - side) / (side / 2));
+    return Array.from({ length: n + 1 }, (_, i) => Math.round(((length - side) * i) / (n || 1)));
+  };
+  let face = { span: 0, x: 0, y: 0 }; // between its eyes' outer corners, px
+  for (const top of steps(h))
+    for (const left of steps(w)) {
+      let piece = await createImageBitmap(image, left, top, side, side);
+      if (!wanted()) return (image.close(), piece.close());
+      let points: Point3[] | undefined;
+      if (worker) {
+        const r = await ask<Result>({ type: 'frame', image: piece, w: side, h: side, bar: 0, t: 0, move: false }, [piece]);
+        [piece, points] = [r.image, unpack(r, side, side).points];
+      } else ({ points } = track(piece, side, side));
+      piece.close();
+      if (!points) continue;
+      const [a, b] = toPx([points[33], points[263]], side, side), span = Math.hypot(a.x - b.x, a.y - b.y);
+      if (span > face.span) face = { span, x: left + (a.x + b.x) / 2, y: top + (a.y + b.y) / 2 + span / 2 };
+    }
+  image.close();
+  if (!face.span || !wanted()) return;
+  const full = await createImageBitmap(file), k = full.width / w;
+  const size = Math.round(Math.min(10 * face.span * k, full.width, full.height));
+  const from = (middle: number, length: number) => Math.round(Math.min(Math.max(0, middle * k - size / 2), length - size));
+  const cut = await createImageBitmap(full, from(face.x, full.width), from(face.y, full.height), size, size);
+  full.close();
+  return cut;
 }
 /** A photo that can't be used: say why, with both ways on (not a blank picture with "Save picture" under it). */
 const photoFailed = (text: Word) => fail(text, true, ['Use the camera', () => startLive()]);
