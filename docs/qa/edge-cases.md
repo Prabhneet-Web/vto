@@ -180,6 +180,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | S13 | iPhone, first time on mobile data, with the phone's data counter (Settings, Mobile Service) before and after | About 8 MB for the first visit (it was 18), and next to nothing for the second soon after | Next |
 | S14 | Refuse the camera, allow it in the browser's settings, then tap **Try again** | It starts without loading the page again. The message also offers a photo, and never blames the connection | Next |
 | S15 | Do the same where no camera can be had: a computer without one, an app's built-in browser | "No camera is available", with **Try again** and **Use a photo** | Next |
+| S16 | If you see "The display was reset", wait a little before you tap it | When the display comes back the message goes by itself, and the camera or the photo is there again | Next |
 
 ## P. Photos and the 180° view
 

@@ -77,7 +77,8 @@ let mode: Mode = 'off';
 let startNo = 0;
 let underway = false; // it is still being waited for (a start, a photo): what it says stays until it is done
 let resumeOnShow = false; // the camera, stopped as the page was hidden, comes back when it is shown (visibilitychange)
-const takeOver = (wait = false) => (([underway, resumeOnShow] = [wait, false]), ++startNo);
+let goOn: (() => void) | undefined; // so does what "The display was reset" stands over, when the graphics do (displayReset)
+const takeOver = (wait = false) => (([underway, resumeOnShow, goOn] = [wait, false, undefined]), ++startNo);
 let scale = 1;
 let pd = 0;
 let faceMm = 0;
@@ -167,6 +168,7 @@ function fail(text: Word, offerPhoto = false, action?: [label: Word, run: () => 
   // Inside a client's site, the site may not allow the camera in frames; a top-level tab can still ask.
   if (blocked && window.parent !== window) actions.push(button(t('Open in a new tab'), () => open(location.href, '_blank')));
   $('message').replaceChildren(p, ...actions);
+  $('message').onclick = null; // (displayReset's)
   $('message').hidden = false;
   actions[0]?.focus(); // the way on, for keyboard users; the text itself is announced (role="alert")
 }
@@ -909,7 +911,9 @@ async function startLive() {
 // stalled page, a computer's sleep or a frame scrolled out of sight (which gets no camera pictures either) is not the
 // camera's silence. Nor is a camera taken away on purpose (the shop's vto:close): no stream, nothing missing.
 // ponytail: a camera the phone itself paused (muted) is said the same after 5 s; wait for its unmute if shoppers meet it
+// The graphics, taken by the browser, are waited for by the same clock (`lost`): see webglcontextlost.
 let quiet = 0; // seconds without a picture from the camera
+let lost = 0; // seconds since the graphics were taken, from 1; 0: they are there
 let drawn = true; // the page was drawn since the last tick counted
 setInterval(() => {
   if (!drawn) return; // (one request waits)
@@ -917,6 +921,7 @@ setInterval(() => {
   requestAnimationFrame(() => (drawn = true));
   if ((mode !== 'live' && mode !== 'turn') || !video.srcObject) quiet = 0;
   else if (++quiet > 4) fail('The camera has stopped. Try again, or use a photo instead.', true, ['Try again', () => startLive()]);
+  if (lost && mode !== 'off' && !underway && ++lost > 4) goOn = displayReset();
 }, 1000);
 
 const next = (f: () => void) =>
@@ -1673,26 +1678,40 @@ for (const id of ['start', 'photo-instead', 'later']) $<HTMLButtonElement>(id).d
 getTracker().then(opensOnGlasses).then((yes) => (yes ? getHair() : undefined)).catch(() => {}); // a failure here is retried, and reported, by Start
 // The browser can take the GPU back (memory, a GPU switch, its GPU process restarting: a shop's customer on a Mac's
 // Safari, 21 Dec 2026) and usually gives it back within a second; the try-on then goes on as it was (scene.ts draws
-// again what three.js can't). Only if it isn't given back, or is taken again within 10 s, ask for a restart.
-let lostAt = -Infinity, lostWait = 0;
+// again what three.js can't). Only if it isn't given back within 3 to 4 s of a picture shown (`lost`, counted above), or is
+// taken again within 10 s, ask for a restart. Taken in a hidden page says nothing: phones do that to whoever is away.
+let lostAt = -Infinity;
 canvas.addEventListener('webglcontextlost', (e) => {
   e.preventDefault();
-  const restart = () => {
-    fail('The display was reset. Tap here to restart.');
-    $('message').onclick = () => location.reload();
-  };
-  if (performance.now() - lostAt < 10_000) restart();
-  else {
-    say('One moment…');
-    lostWait = window.setTimeout(restart, 3000);
-  }
+  lost = 1;
+  if (document.hidden || mode === 'off' || underway) return; // (nothing is drawn yet)
+  const again = performance.now() - lostAt < 10_000;
   lostAt = performance.now();
+  if (again) displayReset(); // (and it stays: given back again, it may be taken again)
+  else say('One moment…');
 });
 canvas.addEventListener('webglcontextrestored', () => {
-  clearTimeout(lostWait);
-  say();
+  const go = goOn;
+  lost = 0;
+  goOn = undefined;
+  if (go) return go();
+  if (!underway) say();
   refresh(); // a photo isn't drawn again by itself
 });
+/** Says so, and returns how what it stands over goes on once the graphics are given back after all, as a phone may be slow
+ * to when its page is shown again: the message stayed over graphics that were back (review, Dec 2026). */
+function displayReset() {
+  const [was, at] = [mode, eyes];
+  fail('The display was reset. Tap here to restart.');
+  $('message').onclick = () => location.reload();
+  return () => {
+    if (was === 'live' || was === 'turn') return document.hidden ? void (resumeOnShow = true) : void startLive();
+    $('message').hidden = true;
+    setMode(was);
+    eyes = at;
+    refresh();
+  };
+}
 
 // Camera off whenever the page is hidden; back on when it returns.
 document.addEventListener('visibilitychange', () => {
