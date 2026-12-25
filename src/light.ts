@@ -32,6 +32,19 @@ export function backlit(face: readonly { x: number; y: number }[], at: (x: numbe
   return ramp(skin[Math.floor(0.75 * (skin.length - 1))] / Math.max(1e-6, mean), 0.58, 0.48) * ramp(behind.filter((v) => v > 0.95).length / behind.length, 0.1, 0.2);
 }
 
+/** The share of the room's light left on the glasses, 1 but before a window (backlit), from one look to the next (two a
+ * second); off: looks in a row it has been well off. A change counts once it has lasted 5 s: with a window partly beside
+ * the head, a sway of 2% of the picture took a column of its cells in and out, and a white rim pulsed between 170 and 187
+ * of 255 (review, Dec 2026). A new face's first look counts at once, a photo's too; the pictures of the 180° view are
+ * looks like live ones. */
+export type Shade = { share: number; off: number };
+export const LASTING = 10; // looks
+export const shadeFresh = (): Shade => ({ share: 1, off: LASTING });
+export function shadeLook({ share, off }: Shade, seen: number): Shade {
+  off = off >= LASTING || (seen === 1 ? share !== 1 : Math.abs(seen - share) > 0.15) ? off + 1 : 0;
+  return off >= LASTING ? { share: seen, off: 0 } : { share, off };
+}
+
 export type Light = { dir: [number, number, number]; directional: number };
 
 /**

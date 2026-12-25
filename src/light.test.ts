@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { backlit, fitLight, SKIN } from './light';
+import { backlit, fitLight, LASTING, shadeFresh, shadeLook, SKIN } from './light';
 
 test('fitLight: recovers a key light from shading on a face-like cap of normals, despite glare and noise', () => {
   const key = [0.5, 0.45, 0.74].map((v) => v / Math.hypot(0.5, 0.45, 0.74));
@@ -42,4 +42,26 @@ test('backlit: only a face much darker than the picture behind it, never dark sk
   expect(backlit(face.map((p) => ({ x: p.x, y: p.y + 0.3 })), () => 60 / 255, (_, y) => (y < 9 ? 1 : NaN))).toBe(1);
   // It fills the picture: nothing beside it to judge by.
   expect(backlit(face.map((p) => ({ x: (p.x - 0.5) * 3 + 0.5, y: (p.y - 0.5) * 2 + 0.5 })), () => 0.2, () => 1)).toBe(0);
+});
+
+// Review, Dec 2026: a window partly in the picture came in and out of what was judged with every sway of the head, and the
+// glasses pulsed darker and lighter for as long as the shopper stood there.
+test('shadeLook: a head swaying beside a window keeps the light it has; what lasts, and a new face, change it', () => {
+  // A white window over the last quarter of the picture, on a dark wall; a face half as wide as it, ±2% of the width in 5 s.
+  const cell = (x: number, y: number) => 0.3 + 0.7 * Math.min(1, Math.max(0, x + 1 - 12)) * Math.min(1, Math.max(0, 0.8 * 9 - y));
+  const seen = Array.from({ length: 60 }, (_, i) => {
+    const cx = 0.5 + 0.02 * Math.sin((2 * Math.PI * i) / 10);
+    const face = Array.from({ length: 468 }, () => ({ x: cx, y: 0.48 }));
+    [face[127], face[356], face[10], face[152]] = [{ x: cx - 0.25, y: 0.48 }, { x: cx + 0.25, y: 0.48 }, { x: cx, y: 0.25 }, { x: cx, y: 0.71 }];
+    return 1 - 0.7 * backlit(face, () => 0.3, cell);
+  });
+  const changes = (shares: number[]) => shares.filter((v, i) => i && Math.abs(v - shares[i - 1]) > 0.15).length;
+  expect(changes(seen)).toBeGreaterThan(5); // (one look alone: it goes to and fro)
+  let shade = shadeFresh();
+  expect(changes(seen.map((v) => (shade = shadeLook(shade, v)).share))).toBeLessThanOrEqual(1);
+
+  shade = shadeLook(shadeFresh(), 0.3);
+  expect(shade.share).toBe(0.3); // a new face before a window: at the first look
+  for (let i = 1; i < LASTING; i++) expect((shade = shadeLook(shade, 1)).share).toBe(0.3);
+  expect(shadeLook(shade, 1).share).toBe(1); // the window has gone for 5 s
 });

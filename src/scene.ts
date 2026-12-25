@@ -3,7 +3,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createContacts } from './contacts';
 import { createLashes } from './lashes';
-import { backlit, fitLight, SKIN } from './light';
+import { backlit, fitLight, shadeFresh, shadeLook, SKIN } from './light';
 import { type Arm, armSeen, cameraElevationDeg, coverEither, coverFresh, coverLook, coverStart, CHEEK, cheekSkin, EAR_OUTLINE, earInPicture, earMoves, glassesEdges, glassesOnFace, HAIR, hairAtTemple, hairSeen, hairShown, hairSlot, noHairSide, sideOn, skinHue, skinTest, tanHalfFov, veilHides, ycc } from './fit';
 
 const OCCLUDER = '/models/face-occluder-v1.glb';
@@ -857,7 +857,7 @@ float templeFade() {
   let lightCheckedAt = -Infinity;
   let paint = 0.5; // (matchLight)
   const SHADE = 0.7; // knob: how much of the light goes off the glasses with a window behind the face (light.ts backlit)
-  let shade = 1; // the share of the room's light that is on the face, so on the glasses: 1 but with a window behind it
+  let shade = shadeFresh(); // the share of the room's light that is on the face, so on the glasses: 1 but with a window behind it
   let luma = 0.5;
   let eyes: { x: number; y: number }[] | undefined; // latest landmarks (the skin is sampled for the light)
   const skinProbe = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
@@ -888,14 +888,12 @@ float templeFade() {
     const img = eyes && faceMesh && head.visible ? skinPixels() : undefined;
     if (eyes && img) {
       // A window or a lamp behind: the glasses are in the shade with the face. Lit as the whole picture is, a white rim
-      // stayed at 210–216 of 255 on a cheek at 60, like cut-out paper (24 Dec 2026). Live only a lasting change counts, so
-      // that nothing pulses.
-      const want = 1 - SHADE * backlit(eyes, (x, y) => lumaOf(img, (Math.round(y * (ph - 1)) * pw + Math.round(x * (pw - 1))) * 4), (x, y) => lumaOf(px, (y * 16 + x) * 4));
-      if (source === still || want === 1 || Math.abs(want - shade) > 0.15) shade = want;
+      // stayed at 210–216 of 255 on a cheek at 60, like cut-out paper (24 Dec 2026).
+      shade = shadeLook(shade, 1 - SHADE * backlit(eyes, (x, y) => lumaOf(img, (Math.round(y * (ph - 1)) * pw + Math.round(x * (pw - 1))) * 4), (x, y) => lumaOf(px, (y * 16 + x) * 4)));
     }
     const room = THREE.MathUtils.clamp(luma / 0.5, 0.2, 1) * 0.75; // mid-grey room → 0.75: a bright room once made the frames glow
-    const level = room * shade;
-    const lit = Math.max(0.6, room) * shade; // the studio is the frames' own: a dim room shouldn't turn gold to mud
+    const level = room * shade.share;
+    const lit = Math.max(0.6, room) * shade.share; // the studio is the frames' own: a dim room shouldn't turn gold to mud
     scene.environmentIntensity += (lit - scene.environmentIntensity) * ease; // eased, so no flicker
     grain.uRoom.value += (level - grain.uRoom.value) * ease; // the soft box: a dim room's is dim (floored, its line stayed white)
     lensGlare.envMapIntensity += (level - lensGlare.envMapIntensity) * ease; // its own map (three applies the scene's only to materials without one): the lenses mirror the room as it is
@@ -1510,12 +1508,13 @@ float templeFade() {
       seatedFor = '';
     },
 
-    /** A new person (a photo, the camera started again, a face back after a while): their head covering, ears and own
-     * glasses are checked afresh. */
+    /** A new person (a photo, the camera started again, a face back after a while): their head covering, ears, own
+     * glasses and the window behind them are checked afresh. */
     forgetCoverings() {
       for (const c of covers) Object.assign(c, coverFresh(false));
       for (const c of covering) Object.assign(c, coverFresh(true));
       glassesSeen = veilSeen = veil = 0;
+      shade = shadeFresh();
       for (const e of [...ears, ...earGoal]) Object.assign(e, { y: EAR_Y, z: EAR_Z });
       for (const seen of earSeen) seen.length = 0;
       earLocked.fill(false);
