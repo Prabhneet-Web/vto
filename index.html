@@ -90,7 +90,6 @@
         </label>
         <div id="dock">
           <div id="chips" class="chips">
-            <button id="fits-me" aria-pressed="false" hidden><i aria-hidden="true"></i>Fits me</button>
             <div id="tints" role="group" aria-label="Lens">
               <button data-tint="clear" aria-pressed="true"><i></i>Clear</button>
               <button data-tint="grey" aria-pressed="false"><i></i>Grey</button>
@@ -98,6 +97,8 @@
               <button data-tint="green" aria-pressed="false"><i></i>Green</button>
               <button data-tint="mirror" aria-pressed="false"><i></i>Mirror</button>
             </div>
+            <!-- After them: as it comes, no lens colour moves or goes off the edge of a phone. -->
+            <button id="fits-me" aria-pressed="false" hidden><i aria-hidden="true"></i>Fits me</button>
           </div>
           <div id="frames" class="carousel" role="group" aria-label="Frames"></div>
           <div id="groups" class="chips" role="group" aria-label="Collection" hidden></div>

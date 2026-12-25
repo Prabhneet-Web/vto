@@ -110,6 +110,7 @@ let turnFrames: TurnFrame[] = [];
 let pendingTurn: Promise<unknown>[] = [];
 let frame: Frame | undefined; // the glasses being tried on
 let contact: Contact | undefined; // or the coloured contacts…
+let onFace: Frame | undefined; // the glasses on the face…
 let onEyes: Contact | undefined; // …and those on the eyes: the last ones, while the ones chosen are on their way
 let lash: Lash | undefined; // strip lashes: worn with either, or alone
 let tab: Kind = 'frame'; // the kind of product whose row is in view
@@ -604,7 +605,8 @@ async function selectProduct(sku: string) {
   [lastFrame, lastContact] = [frame ?? lastFrame, contact ?? lastContact];
   // Its name and cart button are this frame's from here on, so its lens colour is too: the one asked for where it has it,
   // else its first. A sunglass's grey stayed on the clear glasses after it, and went into the cart (review, Dec 2026).
-  if (frame) wearTint(tapped && frame.lenses.includes(tapped) ? tapped : frame.lenses[0]);
+  if (frame) wearTint(tintOf(frame));
+  else onFace = undefined; // (a lens takes their place)
   showTab(frame ? 'frame' : 'contact');
   view.showGlasses(Boolean(frame));
   tune?.show(frame, contact);
@@ -616,15 +618,23 @@ async function selectProduct(sku: string) {
     if (lens === contact) (onEyes = lens), view.setContactOpacity(lensOpacity());
     if (!chosen) return;
     const i = c.frames.indexOf(chosen);
-    for (const b of $('tints').querySelectorAll('button')) b.hidden = !chosen.lenses.includes(b.dataset.tint as Tint);
     getHair().catch(() => {}); // the first frame worn: its hair and person models (once)
     await view.loadFrame(chosen.glb, chosen.fit, () => tint); // (in its colour from its first picture, the last frame in its own to its last)
-    if (frame === chosen) view.showGlasses($('compare').getAttribute('aria-pressed') !== 'true'); // not while comparing
+    if (frame === chosen) (onFace = chosen), view.showGlasses($('compare').getAttribute('aria-pressed') !== 'true'); // not while comparing
     // Instant swipes, once tracking is up: earlier, they compete with the tracker's 6 MB download.
     getTracker().then(() => [c.frames[i + 1], c.frames[i - 1]].forEach((f) => f && view.preload(f.glb)), () => {});
   }, () => (chosen ? view.showGlasses(false) : view.setContactOpacity(0)));
-  // A lens that could not be loaded: the one on the eyes stays, so its name, button and cart are back too (as wearLash).
-  if (on || !lens || lens !== contact) return;
+  if (on) return;
+  // Glasses that could not be loaded: the pair on the face stays, so its name, button, lens colour and cart are back too (as
+  // wearLash). With none on, those that failed keep them: they are what "tap it again" is about.
+  if (chosen && chosen === frame && onFace) {
+    frame = lastFrame = onFace;
+    view.showGlasses($('compare').getAttribute('aria-pressed') !== 'true');
+    setTint(tintOf(frame));
+    return showTab(tab);
+  }
+  // A lens: the one on the eyes, in the same way.
+  if (!lens || lens !== contact) return;
   contact = onEyes;
   if (!onEyes) void view.setContacts(undefined);
   view.setContactOpacity(lensOpacity());
@@ -693,7 +703,7 @@ function eyesOnScreen(corners: Point[]) {
 
 /** "No glasses" or "No lenses": off (one still downloading too), the lashes kept. */
 async function takeOff(kind: 'frame' | 'contact') {
-  frame = contact = onEyes = undefined;
+  frame = contact = onFace = onEyes = undefined;
   view.showGlasses(false);
   showTab(kind);
   await wear('worn', () => view.setContacts(undefined));
@@ -734,6 +744,7 @@ function showTab(kind: Kind) {
       b.hidden = grouped && !!l && l.group !== group; // only the chosen collection's shades
     });
     $('lashes').querySelectorAll('button').forEach((b, j) => b.setAttribute('aria-pressed', String((j ? lashes[j - 1] : undefined) === lash)));
+    for (const b of $('tints').querySelectorAll('button')) b.hidden = !frame?.lenses.includes(b.dataset.tint as Tint);
     $('tints').hidden = !frame || kind !== 'frame' || frame.lenses.length < 2; // one lens (sunglasses, a shop's clear demo lens): no choice
     $('frames').hidden = kind !== 'frame' || $('frames').childElementCount < 2;
     $('contacts').hidden = kind !== 'contact' || $('contacts').childElementCount < 2;
@@ -768,6 +779,8 @@ function setRx(sph: number) {
   refresh();
 }
 
+/** The lens colour a frame is worn in: the one asked for where it has it, else its first. */
+const tintOf = (f: Frame) => (tapped && f.lenses.includes(tapped) ? tapped : f.lenses[0]);
 function wearTint(name: Tint) {
   tint = name;
   for (const b of $('tints').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.tint === name));
@@ -826,7 +839,10 @@ function showFit() {
     cards[i].hidden = fitsOnly && some && !good[i];
   });
   $('fits-me').setAttribute('aria-pressed', String(fitsOnly));
-  $('fits-me').hidden = !some || tab !== 'frame';
+  // Its place is kept from the first picture on where the marks can come: as it came, seconds later, all above it went up by
+  // a row, and a finger on its way to one round button pressed the next (review, Dec 2026).
+  $('fits-me').hidden = tab !== 'frame' || frames.length < 2 || frames.every((f) => f.size.assumed);
+  $('fits-me').style.visibility = some ? '' : 'hidden';
   $('chips').hidden = $('fits-me').hidden && $('tints').hidden;
 }
 $('fits-me').onclick = () => {

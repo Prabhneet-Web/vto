@@ -125,6 +125,7 @@ test('a lens can be looked at up close: the zoom beside its strength, kept from 
   await page.getByRole('button', { name: 'Contacts', exact: true }).click();
   await page.setViewportSize({ width: 568, height: 320 });
   await expect(page.locator('#intensity')).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('#save')).toBeInViewport({ ratio: 1 }); // (below the edge, partly or all of it, up to 372 px)
   const row = () => page.locator('#contacts').evaluate((e) => e.getBoundingClientRect().y), worn = await row();
   await page.getByRole('button', { name: 'No lenses' }).click();
   await expect(strength).toBeHidden();
@@ -183,6 +184,14 @@ test.describe('with two fingers', () => {
       expect(await enlarged(), id).toBe(1);
     }
     await expect(page.locator('#canvas')).toHaveAttribute('aria-label', /wearing Oval tortoise/); // no finger was a swipe or a tap
+    // Safari asks each thing that scrolls anew, whatever it is in: all of them are named in style.css.
+    const unnamed = () => page.evaluate(() => [...document.querySelectorAll('#controls, #controls *')].filter((e) => {
+      const s = getComputedStyle(e);
+      return /auto|scroll/.test(s.overflowX + s.overflowY) && s.touchAction !== 'pan-x pan-y';
+    }).map((e) => e.id || e.className));
+    expect(await unnamed()).toEqual([]);
+    await page.setViewportSize({ width: 640, height: 320 }); // on its side they are a column, which scrolls too
+    expect(await unnamed()).toEqual([]);
   });
 });
 

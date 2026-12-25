@@ -109,6 +109,33 @@ test('"Fits me": the frames that fit are marked, and it shows only those', async
   await expect(chip).toBeVisible();
 });
 
+// It came seconds after the first picture and lifted the round buttons by a row: a finger on its way to Compare pressed the
+// next one. And before the lens colours it moved those along, the last one off the edge of a phone (review, Dec 2026).
+for (const colours of [1, 4])
+  test(`live, "Fits me" comes without moving a button (${colours} lens colour${colours > 1 ? 's' : ''})`, async ({ page }) => {
+    await page.route(/\/c\/demo\/catalog\.json/, async (route) => {
+      const c = await (await route.fetch()).json();
+      await route.fulfill({ json: { ...c, frames: c.frames.map((f: { lenses: string[] }) => ({ ...f, lenses: f.lenses.slice(0, colours) })) } });
+    });
+    await page.goto('/c/demo/?delegate=CPU&pd=61');
+    await page.evaluate(() => {
+      const w = window as unknown as { places: string[] };
+      w.places = [];
+      const look = () => {
+        requestAnimationFrame(look);
+        if (document.body.dataset.mode !== 'live') return;
+        const at = ['#compare', '#zoom', '[data-tint=clear]', '[data-tint=mirror]'].map((s) => document.querySelector(s)!.getBoundingClientRect()).map((r) => `${Math.round(r.x)},${Math.round(r.y)}`).join(' ');
+        if (at !== w.places.at(-1)) w.places.push(at);
+      };
+      look();
+    });
+    await page.getByRole('button', { name: 'Start camera' }).click();
+    await expect(page.locator('#fits-me')).toBeVisible({ timeout: process.env.CI ? 180_000 : 60_000 });
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => (window as unknown as { places: string[] }).places)).toHaveLength(1);
+    if (colours > 1) await expect(page.locator('[data-tint=mirror]')).toBeInViewport({ ratio: 1 });
+  });
+
 test('no "Fits me" in a shop whose frames have no printed sizes', async ({ page }) => {
   await page.route(/\/c\/demo\/catalog\.json/, async (route) => {
     const c = await (await route.fetch()).json();
