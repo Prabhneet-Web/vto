@@ -45,7 +45,7 @@ Other events on `window`:
 - `vto:ready`: the try-on loaded.
 - `vto:state`: `detail.state` is `live`, `photo`, `review` or `off`.
 - `vto:close`: the shopper closed it.
-- `vto:unsupported`: the browser can't run it, so keep showing your product photos.
+- `vto:unsupported`: the browser can't run it, so keep showing your product photos. The try-on says so too, and stays open until it is closed.
 
 While the try-on is open, your page behind it is not drawn: scripts that watch it (an IntersectionObserver,
 impression analytics, a sticky bar) see it leave, and come back when the try-on closes. A cart dialog or popover you

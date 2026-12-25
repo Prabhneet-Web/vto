@@ -104,16 +104,26 @@ let lastLash: Lash | undefined;
 let tint: Tint = 'clear'; // the lens colour worn, and sent with the cart…
 let tapped: Tint | undefined; // …and the one asked for: a sunglass wears its own only lens, which nobody chose
 
-// Said before the scene is made: without WebGL 2 three.js throws there, and nothing below it runs (fail, at the end, is for
-// a browser that has it but not WebAssembly).
-const CANNOT = "This browser can't run the try-on. Please update it, or try another browser.";
-const unsupported = !document.createElement('canvas').getContext('webgl2') || typeof WebAssembly !== 'object';
-if (unsupported) {
-  $('consent').hidden = true;
-  $('message').textContent = t(CANNOT);
-  $('message').hidden = false;
-}
-const view = createScene(canvas, video);
+addEventListener('keydown', (e) => e.key === 'Escape' && !$('close').hidden && $('close').click());
+// Without WebGL 2 three.js throws here, and nothing below can run: said here, and once the client's list of sites is in,
+// its page is told and the X closes (the page never heard, and the script's own X was all there was: review, Dec 2026).
+const view = (() => {
+  try {
+    if (typeof WebAssembly !== 'object') throw new Error('no WebAssembly');
+    return createScene(canvas, video);
+  } catch (e) {
+    $('consent').hidden = true;
+    $('message').textContent = t("This browser can't run the try-on. Please update it, or try another browser.");
+    $('message').hidden = false;
+    loadCatalog().then((c) => {
+      const { hosted, send } = createBridge(c.origins, () => {});
+      $('close').hidden = !hosted;
+      $('close').onclick = () => send('vto:close');
+      send('vto:unsupported'); // the client shows its product photos
+    }, () => {});
+    throw e;
+  }
+})();
 /** The scene's share of the quality level: px per camera px (a half-size picture at 1.5×, as it always was) and the
  * frame's contact shadow. On an M1 (Chrome, a 720×1280 camera) the scene took 5.88 ms of GPU a picture at 1.5×, 4.35 at
  * 1.25×, 2.11 at 1× without the shadow; the glasses' hop the same (20 Dec 2026). */
@@ -499,7 +509,7 @@ catalog.then(
       if (kind === 'lash') lash ? showTab('lash') : selectProduct((lastLash ?? lashes[0]).sku);
     };
     selectProduct(params.get('sku') ?? (c.frames[0] ?? lashes[0] ?? contacts[0]).sku); // and the start screen's picture (showTab)
-    bridge.send(unsupported ? 'vto:unsupported' : 'vto:ready'); // unsupported: the client shows its product photos
+    bridge.send('vto:ready');
   },
   () => fail('This try-on is not available right now. Please try again later.', false, ['Try again', () => location.reload()]),
 );
@@ -1636,11 +1646,9 @@ $('save').onclick = async () => {
 };
 
 for (const id of ['start', 'photo-instead', 'later']) $<HTMLButtonElement>(id).disabled = false; // handlers are attached now
-if (unsupported) fail(CANNOT);
 // Download and start MediaPipe (~6.5 MB, +1 MB of hair and person models when it opens on glasses) while the shopper reads the consent screen, not after they tap Start.
 // It only loads code and the model; the camera still waits for the tap.
-else getTracker().then(opensOnGlasses).then((yes) => (yes ? getHair() : undefined)).catch(() => {}); // a failure here is retried, and reported, by Start
-addEventListener('keydown', (e) => e.key === 'Escape' && bridge?.hosted && $('close').click());
+getTracker().then(opensOnGlasses).then((yes) => (yes ? getHair() : undefined)).catch(() => {}); // a failure here is retried, and reported, by Start
 // The browser can take the GPU back (memory, a GPU switch, its GPU process restarting: a shop's customer on a Mac's
 // Safari, 21 Dec 2026) and usually gives it back within a second; the try-on then goes on as it was (scene.ts draws
 // again what three.js can't). Only if it isn't given back, or is taken again within 10 s, ask for a restart.
@@ -1678,11 +1686,11 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // A tap from before this script was here, kept by the button's label (index.html): done now, once. Or in a moment, when
-// the finger went down before and comes up after. Not a start in a browser that can't run it, which has just been told.
+// the finger went down before and comes up after.
 for (const kept of document.querySelectorAll<HTMLInputElement>('.early input')) {
   kept.onchange = () => {
     kept.checked = false;
     $(kept.value).click();
   };
-  if (kept.checked && !(unsupported && kept.value === 'start')) kept.onchange(new Event('change'));
+  if (kept.checked) kept.onchange(new Event('change'));
 }
