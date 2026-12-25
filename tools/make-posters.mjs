@@ -31,6 +31,12 @@ const images = await page.evaluate(async (count) => {
   renderer.toneMapping = THREE.NeutralToneMapping;
   const scene = new THREE.Scene();
   scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+  // The shop's own colours: the room alone paled bright paint (an orange went salmon) and left the arms' outer sides in its dark
+  // half. So half of its light is even, and one more light is on the side we see of the arms.
+  scene.environmentIntensity = 0.45;
+  const side = new THREE.DirectionalLight(0xffffff, 2.5);
+  side.position.set(3, 1, 0);
+  scene.add(new THREE.AmbientLight(0xffffff, 1.6), side);
   const camera = new THREE.PerspectiveCamera(22, 2, 0.01, 10);
   camera.position.set(0.085, 0.032, 0.25); // three-quarter view from the wearer's left, slightly above
   camera.lookAt(0, -0.004, -0.03);
@@ -39,6 +45,16 @@ const images = await page.evaluate(async (count) => {
   for (let i = 0; i < count; i++) {
     const { scene: frame } = await loader.loadAsync(`http://posters.local/frame${i}.glb`);
     frame.getObjectByName('mark')?.traverse((o) => (o.renderOrder = 1)); // the maker's name is printed on the lens: drawn after it (scene.ts)
+    const metals = new Set();
+    frame.traverse((o) => {
+      // A coloured lens is the colour the importer read off the photo: lit, it was a dark mirror of the room (a pink one plum).
+      if (o.geometry?.getAttribute('color')) o.material = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, transparent: true, depthWrite: false });
+      else if (o.material?.metalness === 1) metals.add(o.material);
+    });
+    for (const m of metals) { // all reflection: the whole room, and a lighter colour (not more room: a black brow in the same material went grey)
+      m.envMap = scene.environment;
+      m.color.multiplyScalar(1.6);
+    }
     scene.add(frame);
     renderer.render(scene, camera);
     out.push(renderer.domElement.toDataURL('image/png').split(',')[1]);
