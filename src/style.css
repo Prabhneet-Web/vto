@@ -1057,6 +1057,13 @@ body[data-mode='turn'] #actions {
     order: -1;
   }
 }
+/* Lower than the column with "Fits me" in a row of its own (370 px), that row would push Add to cart below the edge: the marks
+   on the cards say it there. Pressed, it stays, or the other frames could not be brought back. */
+@media (orientation: landscape) and (max-height: 369px) {
+  #chips:has(#tints[hidden]):has(#fits-me[aria-pressed='false']) {
+    display: none;
+  }
+}
 /* A page read right to left: all of it is mirrored but the picture and the sliders (the 180° one follows the head;
    stronger is to the right), and a prescription's sign stays before its number. */
 [dir='rtl'] :is(#turn-slider, #zoom, #intensity, #rx, #stats, #tune) {

@@ -72,6 +72,10 @@ test('a photo the size can’t be read from has no size note, and none of the ma
 test('"Fits me": the frames that fit are marked, and it shows only those', async ({ page }) => {
   // By the PD given the face reads 148 mm, well off the lines: the oval (132 mm) and the rectangle (140) fit, the round
   // one (124), worn, is narrow.
+  await page.route(/\/c\/demo\/catalog\.json/, async (route) => { // (one lens each, as most of a shop's: "Fits me" has a row of its own)
+    const c = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...c, frames: c.frames.map((f: object) => ({ ...f, lenses: ['clear'] })) } });
+  });
   await page.goto('/c/demo/?delegate=CPU&sku=DEMO-ROUND-49&pd=61');
   const chip = page.getByRole('button', { name: 'Fits me' }), cards = page.locator('#frames button:visible');
   await expect(chip).toBeHidden();
@@ -94,8 +98,15 @@ test('"Fits me": the frames that fit are marked, and it shows only those', async
   await expect(chip).toBeHidden();
   await page.getByRole('button', { name: 'Glasses', exact: true }).click();
   await expect(cards).toHaveCount(2);
+  await page.setViewportSize({ width: 667, height: 331 }); // an iPhone SE on its side, in Safari: pressed, it can be let go there
   await chip.click();
   await expect(cards).toHaveCount(3);
+  await page.evaluate(() => (document.getElementById('cart')!.hidden = false, document.getElementById('shop')!.hidden = true)); // as in a shop
+  for (const height of [331, 340, 366, 375, 390]) { // it pushed Add to cart below the edge of a low one
+    await page.setViewportSize({ width: 667, height });
+    await expect(page.locator('#cart'), `${height} px high`).toBeInViewport({ ratio: 1 });
+  }
+  await expect(chip).toBeVisible();
 });
 
 test('no "Fits me" in a shop whose frames have no printed sizes', async ({ page }) => {
