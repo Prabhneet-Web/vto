@@ -72,11 +72,11 @@ const picture = /* glsl */ `
 // On an eye at rest the circle is held (createContacts): found afresh in every picture, a catchlight or a window beside the
 // pupil or the iris's edge gave it two circles to fall into, and the lens jumped between them several times a second (1
 // resting eye in 20). Each picture's circle is then fitted close by the held one, as long as that has its edge (stays).
-// ponytail: each of a fan's 17 corners works out the same circle and light: 0.3-0.4 ms of GPU a picture on an M1 (both
-// eyes, close up; 23 Dec 2026), no phone measured. The time is 600 readings one after another, so fewer of them is the way
-// down; worked out once an eye into a target of its own, a picture took 1 ms longer (one thread doing it all).
-// ponytail: a circle that most pictures find wrong is held wrong (a very pale iris beside a shaded white, a big reflection
-// over the iris's edge): the hold only keeps out what a few pictures find.
+// ponytail: each of a fan's 17 corners works out the same circle and light: 0.2-0.3 ms of GPU a picture on an M1 at rest (both
+// eyes, close up; 25 Dec 2026), 1.3 while an eye moves and is looked for in a target of its own too (findShader); no phone
+// measured. The time is 600-900 readings one after another: fewer of them, or both eyes in one target, is the way down.
+// ponytail: a circle that most pictures find wrong is held wrong (a big reflection over the iris's edge where no pupil can
+// be seen): the hold only keeps out what a few pictures find.
 const findIris = /* glsl */ `
   #include <colorspace_pars_fragment>
   ${picture}
@@ -100,13 +100,18 @@ const findIris = /* glsl */ `
   // How much paler it is just outside a circle than just inside, where no lid covers it; each step capped: a catchlight's
   // edge outdid a light iris's own. On 16 rays: of 8, a narrow eye's lids left two, one of them from the pupil into a
   // reflection, and the lens lay a quarter of the iris to one side (23 Dec 2026).
+  // No ray counts for more than 0.1 above the better of its two neighbours, read under the lids too: the white lies beside
+  // several, a reflection beside one. In dark liner, which leaves an iris little edge of its own, one such ray took the
+  // lens 0.4 of the radius off, into the liner (25 Dec 2026).
   float edgeOf(vec2 c, vec2 R) {
-    float edge = 0.0;
+    float edge = 0.0, paler[RAYS], bare[RAYS];
     for (int i = 0; i < RAYS; i++) {
       float a = float(i) * 6.2831853 / float(RAYS);
       vec2 ray = uAxis * cos(a) * R.x + vec2(-uAxis.y, uAxis.x) * sin(a) * R.y;
-      edge += min(0.2, max(0.0, luma(c + ray * 1.15) - luma(c + ray * 0.85))) * clamp((lidAlong(c, ray) - 0.95) / 0.2, 0.0, 1.0);
+      paler[i] = min(0.2, max(0.0, luma(c + ray * 1.15) - luma(c + ray * 0.85)));
+      bare[i] = clamp((lidAlong(c, ray) - 0.95) / 0.2, 0.0, 1.0);
     }
+    for (int i = 0; i < RAYS; i++) edge += bare[i] * min(paler[i], 0.1 + max(paler[(i + 1) % RAYS], paler[(i + RAYS - 1) % RAYS]));
     return 0.5 * edge;
   }
   // A circle held: its place across and down from the start and its size, in the start's radii (none: 0), and its edge when
@@ -123,17 +128,9 @@ const findIris = /* glsl */ `
   bool stays(vec4 held, out vec2 c, out vec2 R) {
     return held.z > 0.0 && edgeAt(held, c, R) > held.w - max(0.3 * held.w, 0.08);
   }
-  void findIris(vec4 held, out vec2 c, out vec2 R) {
-    vec2 down = vec2(-uAxis.y, uAxis.x), slide = vec2(0.0);
-    bool known = stays(held, c, R);
-    if (!known) {
-      R = uRadii * 0.91;
-      for (int x = -3; x <= 3; x++) {
-        float at = 0.2 * float(x), edge = edgeOf(uCenterPx + uAxis * at * R.x, R);
-        slide += vec2(at, 1.0) * exp(11.0 * edge - 6.0 * at * at); // a soft pick, pulled to the start: else it flips between two on a still eye
-      }
-      c = uCenterPx + uAxis * slide.x / slide.y * R.x;
-    }
+  // The least-squares circle, from the one given. pull: of that one, on the size, across, down; back: how far across it is pulled to.
+  void fitIris(bool known, vec3 pull, float back, inout vec2 c, inout vec2 R) {
+    vec2 down = vec2(-uAxis.y, uAxis.x);
     // How much paler the picture gets along each ray, 0.68 to 1.34 of the start's radius out: read once, fitted six times.
     float rise[RAYS * STEPS];
     for (int i = 0; i < RAYS; i++) {
@@ -149,9 +146,7 @@ const findIris = /* glsl */ `
     }
     // The first fit takes every step alike: weighed from the start, an eye with a window's streaks in it had two circles
     // to fall into, and the lens jumped between them on a face at rest.
-    float back = known ? 0.0 : dot(uCenterPx - c, uAxis) / R.x;
     vec3 fit = vec3(0.0); // the circle's size, its place across and down, in shares of the start's radius
-    vec3 pull = known ? vec3(4.0) : vec3(1.0, 0.05, 0.12); // of the start or the held circle: on the size, across, down
     for (int pass = 0; pass < 6; pass++) {
       mat3 M = mat3(pull.x, 0.0, 0.0, 0.0, pull.y, 0.0, 0.0, 0.0, pull.z);
       vec3 b = pull * vec3(-fit.x, back - fit.y, -fit.z);
@@ -173,6 +168,68 @@ const findIris = /* glsl */ `
     }
     c += uAxis * fit.y * R.x + down * fit.z * R.y;
     R *= 1.0 + fit.x;
+  }
+  // How clearly a circle's middle is a pupil: how much darker it is 0.15 of the radius out than 0.72, 0.12 at most a ray and
+  // in a harmonic mean, so that it has to be darker on every side. Too few of the 16 rays clear of the lids: none.
+  float pupilOf(vec2 c, vec2 R) {
+    float n = 0.0, sum = 0.0;
+    for (int i = 0; i < RAYS; i++) {
+      float a = float(i) * 6.2831853 / float(RAYS);
+      vec2 ray = uAxis * cos(a) * R.x + vec2(-uAxis.y, uAxis.x) * sin(a) * R.y;
+      float w = clamp((lidAlong(c, ray) - 0.72) / 0.1, 0.0, 1.0);
+      n += w;
+      sum += w / (clamp(luma(c + ray * 0.72) - luma(c + ray * 0.15), 0.0, 0.12) + 0.03);
+    }
+    return n < 5.0 ? 0.0 : n / sum - 0.03;
+  }
+  // The pupil's say. A pale iris looking aside is hardly darker than the white in its shade, and a window on it is paler:
+  // the edges put the lens half off the iris, its pupil at the lens's rim (0.5 of the radius; 25 Dec 2026). So where the
+  // middle of the circle found is no pupil, one is fitted round the darkest place near it, and taken if that is one, clearly.
+  // The kohl on a lid is as dark and its middle no less a spot, but the iris's own edge is then far the stronger: that circle
+  // needs about as much edge as the other, unless the other's is faint too. And only a lens off to one side is moved: up or
+  // down it did so in single pictures of a half-shut eye, and the lens hopped.
+  // ponytail: only a pupil the camera shows can say anything. On a brown iris the edges are strong, and alone.
+  void askPupil(inout vec2 c, inout vec2 R) {
+    float need = 0.055 + 2.0 * pupilOf(c, R);
+    if (need > 0.12) return;
+    vec2 down = vec2(-uAxis.y, uAxis.x), at = vec2(0.0), R2 = uRadii * 0.91;
+    float dark[45];
+    for (int i = 0; i < 45; i++) {
+      vec2 ray = uAxis * 0.18 * float(i % 9 - 4) * R.x + down * 0.2 * float(i / 9 - 2) * R.y;
+      dark[i] = pow(luma(c + ray) + 0.03, -3.0) * clamp((lidAlong(c, ray) - 1.0) / 0.2, 0.0, 1.0);
+    }
+    for (int k = 0; k < 3; k++) { // to the middle of the dark round the last place, not to one dark lash
+      vec3 sum = vec3(0.0, 0.0, 1e-9);
+      for (int i = 0; i < 45; i++) {
+        vec2 p = vec2(0.18, 0.2) * vec2(i % 9 - 4, i / 9 - 2), off = p - at;
+        sum += vec3(p, 1.0) * dark[i] * exp(-4.0 * dot(off, off));
+      }
+      at = sum.xy / sum.z;
+    }
+    vec2 c2 = c + uAxis * at.x * R.x + down * at.y * R.y;
+    if (pupilOf(c2, R2) < need) return;
+    fitIris(false, vec3(1.0), 0.0, c2, R2);
+    float edge = edgeOf(c, R), t = smoothstep(need, need + 0.03, pupilOf(c2, R2))
+      * smoothstep(0.15, 0.3, abs(dot(c2 - c, uAxis)) / R.x)
+      * max(smoothstep(0.65, 0.8, edgeOf(c2, R2) / max(edge, 0.01)), 1.0 - smoothstep(0.3, 0.4, edge));
+    c = mix(c, c2, t);
+    R = mix(R, R2, t);
+  }
+  // last: how far across from the start it lay in the picture before, in its radii (none: 9). Of two places that look nearly
+  // alike it is the nearer; where the edges are clear it says nothing, and so holds nothing back.
+  void findIris(vec4 held, float last, out vec2 c, out vec2 R) {
+    bool known = stays(held, c, R);
+    if (!known) {
+      vec2 slide = vec2(0.0);
+      R = uRadii * 0.91;
+      for (int x = -3; x <= 3; x++) {
+        float at = 0.2 * float(x), edge = edgeOf(uCenterPx + uAxis * at * R.x, R);
+        slide += vec2(at, 1.0) * exp(11.0 * edge - 6.0 * at * at + exp(-12.5 * (at - last) * (at - last))); // a soft pick, pulled to the start: else it flips between two on a still eye
+      }
+      c = uCenterPx + uAxis * slide.x / slide.y * R.x;
+    }
+    fitIris(known, known ? vec3(4.0) : vec3(1.0, 0.05, 0.12), known ? 0.0 : dot(uCenterPx - c, uAxis) / R.x, c, R);
+    if (!known) askPupil(c, R);
   }
   // A lid contour point, for the clip. MediaPipe's lower lid runs 0.1 of the iris's radius above the real one (77 eyes),
   // so each point there goes to the step from iris to lid along its ray, and one past the iris gets out of its way.
@@ -252,7 +309,7 @@ const vertexShader = /* glsl */ `
   }
   void main() {
     vec4 held = texelFetch(uCircle, ivec2(0), 0), was = texelFetch(uWas, ivec2(0), 0);
-    findIris(was.z > 0.0 ? mix(was, held, uGlide) : held, vCenter, vRadii);
+    findIris(was.z > 0.0 ? mix(was, held, uGlide) : held, 9.0, vCenter, vRadii);
     vUv = inside > 0.5 ? videoUv : lidPoint(videoUv * uVideoPx, vCenter, vRadii) / uVideoPx;
     vInside = inside;
     readLight(vCenter, vRadii);
@@ -261,16 +318,21 @@ const vertexShader = /* glsl */ `
 
 // The circle an eye at rest is held on: the one found as it came to rest, then every few pictures a step from there towards
 // the one found afresh, so that it ends where most pictures have it. Put half a radius wrong at first, on 30 faces, it was
-// back on the iris 0.9 s later (median; 90%: 1.1), at a glide. In every picture this took 1 ms of GPU more on an M1.
+// back on the iris 0.9 s later (median; 90%: 1.1), at a glide. Only every few pictures: each look costs a pass of its own.
+// While an eye moves it is found afresh in every picture, here too, since only here is the last picture's place known: without
+// it a pale or shaded iris looking aside had two places to lie, and the lens went to and fro between them (32 moving eyes, 5969
+// pictures: 72 jumps of over 0.3 of the radius, now 46; quick looks followed as before; 25 Dec 2026). Leaning twice as hard, it
+// also kept to a wrong place for 0.3 s.
 const findShader = /* glsl */ `
   ${findIris}
-  uniform sampler2D uCircle; // as held so far, empty at first
+  uniform sampler2D uCircle; // as held so far, or as the last picture had it; empty at first
+  uniform bool uMoves;
   varying vec4 vCircle;
   void main() {
     vec4 held = texelFetch(uCircle, ivec2(0), 0);
     vec2 c, R, from = uRadii * 0.91;
-    bool kept = stays(held, c, R);
-    findIris(vec4(0.0), c, R);
+    bool kept = !uMoves && stays(held, c, R);
+    findIris(vec4(0.0), uMoves && held.z > 0.0 ? held.x : 9.0, c, R);
     vec3 found = vec3(dot(c - uCenterPx, uAxis) / from.x, dot(c - uCenterPx, vec2(-uAxis.y, uAxis.x)) / from.y, R.y / from.y);
     if (kept) found = held.xyz + clamp(0.4 * (found - held.xyz), -0.15, 0.15);
     vCircle = vec4(found, edgeAt(vec4(found, 0.0), c, R));
@@ -362,7 +424,7 @@ export function createContacts(scene: THREE.Scene) {
     finders.push(new THREE.Points(point, new THREE.ShaderMaterial({
       vertexShader: findShader,
       fragmentShader: 'varying vec4 vCircle; void main() { gl_FragColor = vCircle; }',
-      uniforms: { ...uniforms, uCircle: { value: null } },
+      uniforms: { ...uniforms, uCircle: { value: null }, uMoves: { value: true } },
       depthTest: false,
     })));
     const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
@@ -383,11 +445,11 @@ export function createContacts(scene: THREE.Scene) {
   // How each eye stood when its circle was last looked for (iris across and down from the middle between the corners, lid
   // gap, the iris's radii; all in eye widths), and for how many pictures it has rested there.
   const stands = EYES.map(() => ({ at: [0, 0, 0, 0, 0], rest: 0, t: -1e9 }));
-  const toHold = new Set<number>(); // the eyes at rest: looked at again as the next picture is drawn
+  const toFind = new Set<number>(); // the eyes to look at as the next picture is drawn
   scene.onBeforeRender = (renderer) => {
-    const eyes = [...toHold];
-    toHold.clear();
-    // Without half-float targets the texel stays empty and the circle is found afresh in every picture.
+    const eyes = [...toFind];
+    toFind.clear();
+    // Without half-float targets the texel stays empty: the lens finds its circle itself, afresh in every picture.
     if (!eyes.length || !(renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'))) return;
     const to = renderer.getRenderTarget();
     for (const k of eyes) {
@@ -468,13 +530,15 @@ export function createContacts(scene: THREE.Scene) {
         const [a, b] = [lid[0], lid[8]], wide = Math.hypot(b[0] - a[0], b[1] - a[1]), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
         const now = [x - mid[0], y - mid[1], Math.hypot(lid[12][0] - lid[4][0], lid[12][1] - lid[4][1]), (iris.radii[0] * size) / iris.radii[1], size].map((v) => v / wide);
         const s = stands[k], off = Math.hypot(...[0, 1, 2].map((z) => now[z] - s.at[z])) / now[4]; // in iris radii
-        s.rest = m.visible && t - s.t < 1000 && off < (s.rest < REST ? 0.08 : 0.15) ? s.rest + 1 : 0;
+        const f = (finders[k].material as THREE.ShaderMaterial).uniforms, seen = t - s.t < 1000;
+        s.rest = m.visible && seen && off < (s.rest < REST ? 0.08 : 0.15) ? s.rest + 1 : 0;
         s.t = t;
         if (s.rest === 0 || s.rest === REST) s.at = now;
         const held = s.rest >= REST, from = held ? s.at : now, looked = (s.rest - REST) % (s.rest - REST < 10 * LOOK ? LOOK : 5 * LOOK); // less often once it has settled
-        if (held && looked === 0) toHold.add(k);
-        if (s.rest === REST) (finders[k].material as THREE.ShaderMaterial).uniforms.uCircle.value = null; // starts anew
-        u.uGlide.value = Math.min(1, (looked + 1) / LOOK);
+        if (m.visible && (!held || looked === 0)) toFind.add(k);
+        if (s.rest === REST || !seen) f.uCircle.value = null; // starts anew
+        f.uMoves.value = !held;
+        u.uGlide.value = held ? Math.min(1, (looked + 1) / LOOK) : 1;
         if (!held) u.uCircle.value = u.uWas.value = null;
         u.uCenterPx.value.set(mid[0] + from[0] * wide, mid[1] + from[1] * wide);
         u.uRadii.value.set(from[3] * wide, from[4] * wide);

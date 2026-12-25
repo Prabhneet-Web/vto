@@ -111,11 +111,13 @@ const POINTS: Record<string, number[]> = JSON.parse(readFileSync('tests/fixtures
  * MediaPipe's own lid points can be moved: `open` = brought together to that share of the eye's width, `lift` = the lower
  * lid's raised by that many iris radii; `aside` = its iris moved right by as much, in each picture of a run 33 ms apart.
  * `look`: how far right the painted irises are in the last of them. `liner`: a dull waterline and dark liner under it;
- * `iris`: its colour; `glints`: square reflections on it (left, top, size); `dim`: how light the eyes are.
+ * `kohl`: dark liner all round, over the outer half of the white too.
+ * `iris`, `pupil`, `white`: their colours; `glints`: reflections on the iris (left, top, width, height if not as wide), `shine`
+ * their colour; `dim`: how light the eyes are.
  * `portrait`: not painted at all, but the camera's test portrait at so many times 720 px: small smiling eyes, two
  * reflections on each iris.
  * Returns what the lens changes at each eye in each picture, in iris radii from the iris's centre. */
-async function paintedRun(page: Page, lids: number, { open, lift = 0, aside = [0], look = 0, liner = false, iris = '#3a281e', glints = [], dim = 1, portrait }: { open?: number; lift?: number; aside?: number[]; look?: number; liner?: boolean; iris?: string; glints?: number[][]; dim?: number; portrait?: number } = {}) {
+async function paintedRun(page: Page, lids: number, { open, lift = 0, aside = [0], look = 0, liner = false, kohl = false, iris = '#3a281e', pupil = '#0c0a0a', white = '#e4dcd8', glints = [], shine = '#fff', dim = 1, portrait }: { open?: number; lift?: number; aside?: number[]; look?: number; liner?: boolean; kohl?: boolean; iris?: string; pupil?: string; white?: string; glints?: number[][]; shine?: string; dim?: number; portrait?: number } = {}) {
   const at = portrait ? PORTRAIT : IRIS, wide = portrait ? 720 : 1620;
   type P = { x: number; y: number }[];
   type W = { vtoView: { render(): void; setEyes(p?: P): void; setSource(b: ImageBitmap): void; setContactOpacity(a: number): void }; points?: P; aside: number; paint(look: number, grain?: number): HTMLCanvasElement };
@@ -123,7 +125,7 @@ async function paintedRun(page: Page, lids: number, { open, lift = 0, aside = [0
   await page.goto('/c/lashes/?stats&delegate=CPU&sku=LS-CL-02');
   await page.waitForFunction(() => (window as unknown as Partial<W>).vtoView);
   const jpg = readFileSync(`tests/fixtures/${portrait ? 'portrait' : 'head-shot'}.jpg`).toString('base64');
-  const png = await page.evaluate(async ({ jpg, lids, liner, iris, glints, dim, portrait, EYES, IRIS }) => {
+  const png = await page.evaluate(async ({ jpg, lids, liner, kohl, iris, pupil, white, glints, shine, dim, portrait, EYES, IRIS }) => {
     const im = Object.assign(new Image(), { src: `data:image/jpeg;base64,${jpg}` });
     await im.decode();
     const paint = ((window as unknown as W).paint = (look, grain) => {
@@ -137,10 +139,12 @@ async function paintedRun(page: Page, lids: number, { open, lift = 0, aside = [0
         const fill = (colour: string) => ((g.fillStyle = colour), g.fill());
         almond(1.9), fill('#c4977c'); // skin over the photo's own eye
         if (liner) almond(lids + 0.3), fill('#2a1c18'), almond(lids + 0.15), fill('#94725f');
-        almond(lids), fill('#e4dcd8');
+        if (kohl) almond(lids + 0.3), fill('#2a1c18');
+        almond(lids), fill(white);
         g.save(), g.clip();
-        for (const [size, colour] of [[1, iris], [0.4, '#0c0a0a']] as const) g.beginPath(), g.arc(x + look * r, y, size * r, 0, 7), fill(colour);
-        for (const [left, top, size] of glints) (g.fillStyle = '#fff'), g.fillRect(x + (look + left) * r, y + top * r, size * r, size * r);
+        if (kohl) (g.fillStyle = '#2a1c18'), g.fillRect(k ? x : x - 4 * r, y - 4 * r, 4 * r, 8 * r);
+        for (const [size, colour] of [[1, iris], [0.4, pupil]] as const) g.beginPath(), g.arc(x + look * r, y, size * r, 0, 7), fill(colour);
+        for (const [left, top, size, high = size] of glints) (g.fillStyle = shine), g.fillRect(x + (look + left) * r, y + top * r, size * r, high * r);
         g.restore();
         g.beginPath(), g.moveTo(ax, ay), g.quadraticCurveTo(x, y - 2 * lids * r, bx, by), (g.strokeStyle = '#33211c'), (g.lineWidth = 0.25 * r), g.stroke(); // lashes
       });
@@ -156,7 +160,7 @@ async function paintedRun(page: Page, lids: number, { open, lift = 0, aside = [0
       return c;
     });
     return paint(0).toDataURL('image/png').split(',')[1];
-  }, { jpg, lids, liner, iris, glints, dim, portrait, EYES, IRIS });
+  }, { jpg, lids, liner, kohl, iris, pupil, white, glints, shine, dim, portrait, EYES, IRIS });
 
   await page.evaluate(({ open, lift, aside, POINTS }) => {
     const w = window as unknown as W, v = w.vtoView, set = v.setEyes.bind(v);
@@ -221,6 +225,30 @@ for (const aside of [0, 0.7])
     }
   });
 
+// A pale iris in a shaded white, a window over half of it: the window's edge along the pupil was the strongest there is, and
+// where MediaPipe was a little off the lens lay half off the iris (25 Dec 2026). Its pupil is plain to see.
+const pale = { iris: '#7d8a8c', white: '#a5a5a8', glints: [[-0.95, -0.6, 0.6, 1.1]], shine: '#c0c8cc' };
+for (const aside of [-0.5, 0.35])
+  test(`a pale iris beside a shaded white, a window over half of it (MediaPipe ${aside} aside): the lens is round its pupil`, async ({ page }) => {
+    for (const e of await paintedEyes(page, 0.85, { ...pale, aside })) expect(Math.abs(e.left + e.right) / 2).toBeLessThan(0.4); // 0.7-0.8 by its edges alone
+  });
+
+// Dark liner leaves an iris little edge of its own, and here no pupil can be seen either: a small reflection was taken for
+// the white beside the iris, and the lens lay half off it.
+test('dark liner round the eye, two small reflections: the lens is on the iris', async ({ page }) => {
+  const [, e] = await paintedEyes(page, 0.6, { kohl: true, iris: '#383c40', pupil: '#383c40', white: '#9a9692', glints: [[0.5, -0.2, 0.4], [-0.9, -0.2, 0.4]], aside: -0.4 });
+  expect(Math.abs(e.left + e.right) / 2).toBeLessThan(0.35); // 0.6 while one ray alone could count in full
+});
+
+// While an eye moves its circle is found afresh in every picture, and where two places look nearly alike it was now the one,
+// now the other: the lens jumped off the iris and back as the eye looked aside. It leans to the last picture's place.
+const lined = { kohl: true, iris: '#5a6470', white: '#c8bcb6', glints: [[0.35, -0.2, 0.4]] };
+for (const [eyes, o, aside, seen] of [['a pale iris, a window over half of it', pale, [0, -0.25, -0.5], [0, 1]], ['an iris in dark liner, a window at its edge', lined, [0, 0.15, 0.35], [1]]] as const)
+  test(`MediaPipe going to and fro over ${eyes}: the lens does not jump off the iris and back`, async ({ page }) => {
+    const run = await paintedRun(page, 0.85, { ...o, aside: [0, 1, 2, 1, 2, 1, 2, 1].map((i) => aside[i]) });
+    for (const k of seen) for (const e of run) expect(Math.abs(e[k].left + e[k].right) / 2).toBeLessThan(0.5); // 0.7-0.8 in half the pictures
+  });
+
 // MediaPipe has the painted eye's lower lid 0.15 of the iris's radius low, so 0.4 up is 0.25 too high: on 68 marked eyes
 // 0.27 at most.
 test('lids over the iris: the lens ends at the lids in the picture, the lower one where MediaPipe has it too high', async ({ page }) => {
@@ -275,7 +303,7 @@ test('a circle held half a radius to one side: the lens is back on the iris with
   await page.addInitScript(() => {
     const source = WebGL2RenderingContext.prototype.shaderSource;
     WebGL2RenderingContext.prototype.shaderSource = function (shader, text) {
-      source.call(this, shader, text.replace('if (kept) found =', 'if (held.z == 0.0) found.x += 0.5; if (kept) found =')); // the first one held
+      source.call(this, shader, text.replace('if (kept) found =', 'if (!uMoves && held.z == 0.0) found.x += 0.5; if (kept) found =')); // the first one held
     };
   });
   const run = await paintedRun(page, 0, { portrait: 1, aside: Array(36).fill(0) });
@@ -298,7 +326,7 @@ test('a light eye at rest in shade: the lens stays on one circle', async ({ page
   }
 });
 
-// The shader that writes down an eye's circle (contacts.ts finders) is first needed ~5 pictures after a lens goes on:
+// The shader that writes down an eye's circle (contacts.ts finders) is first needed as a lens goes on:
 // compiled then, it froze the picture for 0.2–0.4 s (an M1, 23 Dec 2026). So it is compiled and drawn with the camera's
 // start, before any lens is worn.
 test('live: the shader that holds a circle is ready before any lens is worn', async ({ page }) => {
