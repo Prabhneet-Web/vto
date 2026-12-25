@@ -35,14 +35,14 @@ export function backlit(face: readonly { x: number; y: number }[], at: (x: numbe
 /** The share of the room's light left on the glasses, 1 but before a window (backlit), from one look to the next (two a
  * second); off: looks in a row it has been well off. A change counts once it has lasted 5 s: with a window partly beside
  * the head, a sway of 2% of the picture took a column of its cells in and out, and a white rim pulsed between 170 and 187
- * of 255 (review, Dec 2026). A new face's first look counts at once, a photo's too; the pictures of the 180° view are
- * looks like live ones. */
-export type Shade = { share: number; off: number };
-export const LASTING = 10; // looks
-export const shadeFresh = (): Shade => ({ share: 1, off: LASTING });
-export function shadeLook({ share, off }: Shade, seen: number): Shade {
-  off = off >= LASTING || (seen === 1 ? share !== 1 : Math.abs(seen - share) > 0.15) ? off + 1 : 0;
-  return off >= LASTING ? { share: seen, off: 0 } : { share, off };
+ * of 255 (review, Dec 2026). A new face's first looks (2 s) count at once: a photo's, and a camera's whose first pictures
+ * are dark until its exposure settles. The pictures of the 180° view are looks like live ones. */
+export type Shade = { share: number; off: number; looks: number };
+export const FIRST = 5, LASTING = 10; // looks
+export const shadeFresh = (): Shade => ({ share: 1, off: 0, looks: 0 });
+export function shadeLook({ share, off, looks }: Shade, seen: number): Shade {
+  off = (seen === 1 ? share !== 1 : Math.abs(seen - share) > 0.15) ? off + 1 : 0;
+  return looks < FIRST || off >= LASTING ? { share: seen, off: 0, looks: looks + 1 } : { share, off, looks };
 }
 
 export type Light = { dir: [number, number, number]; directional: number };

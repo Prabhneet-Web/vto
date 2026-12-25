@@ -134,6 +134,14 @@ for (const colours of [1, 4])
     await page.waitForTimeout(500);
     expect(await page.evaluate(() => (window as unknown as { places: string[] }).places)).toHaveLength(1);
     if (colours > 1) await expect(page.locator('[data-tint=mirror]')).toBeInViewport({ ratio: 1 });
+    else { // beside the chip a finger is on the picture: a swipe there tries the next pair (the row took it)
+      const chip = (await page.locator('#fits-me').boundingBox())!, y = chip.y + chip.height / 2, worn = await page.locator('#name').textContent();
+      await page.mouse.move(chip.x - 15, y);
+      await page.mouse.down();
+      await page.mouse.move(chip.x - 135, y, { steps: 5 });
+      await page.mouse.up();
+      await expect(page.locator('#name')).not.toHaveText(worn!);
+    }
   });
 
 test('no "Fits me" in a shop whose frames have no printed sizes', async ({ page }) => {

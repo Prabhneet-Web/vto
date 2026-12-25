@@ -21,7 +21,7 @@ if (process.env.WRANGLER_COMMAND === 'deploy') {
     // (Not the shop's own Publish: they go one after another, and a shop whose database is new counts from 1 again.)
     if (id === process.env.VTO_PUBLISH_CLIENT) continue;
     const catalog = `/c/${id}/catalog.json`, [ours, theirs] = [readFileSync(`dist${catalog}`, 'utf8'), await live(catalog)].map(published);
-    if (theirs > ours) newer.push(`${id}: its shop published list ${theirs} after this build, which has ${ours}. Run VTO_DEPLOY=1 npm run build && npx wrangler deploy`);
+    if (theirs !== ours) newer.push(`${id}: its shop published list ${theirs} after this build, which has ${ours}. Run VTO_DEPLOY=1 npm run build && npx wrangler deploy`);
   }
   if (process.env.VTO_PUBLISH_CLIENT) {
     const [ours, theirs] = [readFileSync('dist/index.html', 'utf8'), await live('/')].map(commit);

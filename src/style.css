@@ -683,6 +683,14 @@ select:focus-visible {
   content: '';
   margin: auto; /* centred, as above, whichever of them are hidden */
 }
+/* The row lies over the picture as wide as the phone, empty until the face is measured: beside its chips a finger is on the
+   picture (a swipe there tries the next pair). */
+#chips {
+  pointer-events: none;
+}
+#chips button {
+  pointer-events: auto;
+}
 #chips > button {
   margin: 0;
 }

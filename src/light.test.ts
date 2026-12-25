@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { backlit, fitLight, LASTING, shadeFresh, shadeLook, SKIN } from './light';
+import { backlit, fitLight, FIRST, LASTING, shadeFresh, shadeLook, SKIN } from './light';
 
 test('fitLight: recovers a key light from shading on a face-like cap of normals, despite glare and noise', () => {
   const key = [0.5, 0.45, 0.74].map((v) => v / Math.hypot(0.5, 0.45, 0.74));
@@ -58,10 +58,12 @@ test('shadeLook: a head swaying beside a window keeps the light it has; what las
   const changes = (shares: number[]) => shares.filter((v, i) => i && Math.abs(v - shares[i - 1]) > 0.15).length;
   expect(changes(seen)).toBeGreaterThan(5); // (one look alone: it goes to and fro)
   let shade = shadeFresh();
-  expect(changes(seen.map((v) => (shade = shadeLook(shade, v)).share))).toBeLessThanOrEqual(1);
+  expect(changes(seen.map((v) => (shade = shadeLook(shade, v)).share).slice(FIRST - 1))).toBe(0);
 
   shade = shadeLook(shadeFresh(), 0.3);
   expect(shade.share).toBe(0.3); // a new face before a window: at the first look
+  expect(shadeLook(shade, 1).share).toBe(1); // (it was the camera's first picture, dark until its exposure settled)
+  for (let i = 1; i < FIRST; i++) shade = shadeLook(shade, 0.3);
   for (let i = 1; i < LASTING; i++) expect((shade = shadeLook(shade, 1)).share).toBe(0.3);
   expect(shadeLook(shade, 1).share).toBe(1); // the window has gone for 5 s
 });

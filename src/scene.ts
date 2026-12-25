@@ -857,6 +857,17 @@ float templeFade() {
   let lightCheckedAt = -Infinity;
   let paint = 0.5; // (matchLight)
   const SHADE = 0.7; // knob: how much of the light goes off the glasses with a window behind the face (light.ts backlit)
+  // The light on the glasses: where it goes, set at each look (matchLight, two a second), and the way there, a part of it with
+  // each picture: moved at the looks, glasses coming out of the shade of a window went a third brighter from one picture to
+  // the next (review, Dec 2026).
+  const room = { lit: scene.environmentIntensity, level: 0.75, key: key.intensity };
+  const glideLight = (by: number) => {
+    scene.environmentIntensity += (room.lit - scene.environmentIntensity) * by;
+    grain.uRoom.value += (room.level - grain.uRoom.value) * by; // the soft box: a dim room's is dim (floored, its line stayed white)
+    lensGlare.envMapIntensity += (room.level - lensGlare.envMapIntensity) * by; // its own map (three applies the scene's only to materials without one): the lenses mirror the room as it is
+    fill.intensity = 0.5 * grain.uRoom.value;
+    key.intensity += (room.key - key.intensity) * by;
+  };
   let shade = shadeFresh(); // the share of the room's light that is on the face, so on the glasses: 1 but with a window behind it
   let luma = 0.5;
   let eyes: { x: number; y: number }[] | undefined; // latest landmarks (the skin is sampled for the light)
@@ -891,15 +902,11 @@ float templeFade() {
       // stayed at 210–216 of 255 on a cheek at 60, like cut-out paper (24 Dec 2026).
       shade = shadeLook(shade, 1 - SHADE * backlit(eyes, (x, y) => lumaOf(img, (Math.round(y * (ph - 1)) * pw + Math.round(x * (pw - 1))) * 4), (x, y) => lumaOf(px, (y * 16 + x) * 4)));
     }
-    const room = THREE.MathUtils.clamp(luma / 0.5, 0.2, 1) * 0.75; // mid-grey room → 0.75: a bright room once made the frames glow
-    const level = room * shade.share;
-    const lit = Math.max(0.6, room) * shade.share; // the studio is the frames' own: a dim room shouldn't turn gold to mud
-    scene.environmentIntensity += (lit - scene.environmentIntensity) * ease; // eased, so no flicker
-    grain.uRoom.value += (level - grain.uRoom.value) * ease; // the soft box: a dim room's is dim (floored, its line stayed white)
-    lensGlare.envMapIntensity += (level - lensGlare.envMapIntensity) * ease; // its own map (three applies the scene's only to materials without one): the lenses mirror the room as it is
+    const bright = THREE.MathUtils.clamp(luma / 0.5, 0.2, 1) * 0.75; // mid-grey room → 0.75: a bright room once made the frames glow
+    room.level = bright * shade.share;
+    room.lit = Math.max(0.6, bright) * shade.share; // the studio is the frames' own: a dim room shouldn't turn gold to mud
     fill.color.lerp(colourOf(px, 0, 16 * 4 * 4), ease); // top 4 rows of the probe
     fill.groundColor.lerp(colourOf(px, 16 * 5 * 4, px.length), ease); // bottom 4 rows
-    fill.intensity = 0.5 * level;
     if (!eyes || !faceMesh || !img) return;
     // Real glasses: the eyes and nose at full camera resolution (the light probe can't tell a rim from eyelashes).
     const e = eyes;
@@ -963,8 +970,8 @@ float templeFade() {
     });
     // White paint in this light (the name on a lens): as light as the room's level, but at least 2.5 times as light as the
     // skin beside it, as white paint is, nor over 4 times (a face in shadow before a window: the name would glow).
-    const skin = median(lumas) ?? level;
-    paint += (THREE.MathUtils.clamp(level, 2.5 * skin, 4 * skin) - paint) * ease;
+    const skin = median(lumas) ?? room.level;
+    paint += (THREE.MathUtils.clamp(room.level, 2.5 * skin, 4 * skin) - paint) * ease;
     const fit = normals.length > 20 ? fitLight(normals, lumas) : undefined;
     if (!fit) return;
     // Held in front of the face (within ~55° of the camera) and not from below, so even a poor fit casts plausible shadows.
@@ -972,7 +979,7 @@ float templeFade() {
     dir.y = Math.max(dir.y, 0.35); // lights are above faces: the brow's shadow falls on the cheek, never up
     dir.z = Math.max(dir.z, 0.6);
     keyDir.lerp(dir.normalize(), ease);
-    key.intensity += (level * (0.3 + 0.9 * fit.directional) - key.intensity) * ease;
+    room.key = room.level * (0.3 + 0.9 * fit.directional);
     skinShadow.opacity += (0.3 + 0.25 * fit.directional - skinShadow.opacity) * ease; // harder light, darker shadow
     glint.value += (THREE.MathUtils.smoothstep(fit.directional, 0.6, 0.9) - glint.value) * ease;
   };
@@ -1228,6 +1235,7 @@ float templeFade() {
     }
     if (source !== still && !(source instanceof HTMLVideoElement)) (scene.background as THREE.Texture).needsUpdate = true; // live frame
     matchLight(now, source === still ? 1 : 0.3);
+    glideLight(source === still ? 1 : 1 - Math.exp(-Math.min(1, (now - renderedAt) / 1000) / 1.4)); // a photo's at once
     // temples glide to where the ear was last found (~0.5 s), a photo's at once
     const glide = source === still ? 1 : 1 - Math.exp(-Math.min(0.2, (now - renderedAt) / 1000) / 0.5);
     renderedAt = now;

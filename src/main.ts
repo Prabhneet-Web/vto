@@ -611,7 +611,7 @@ async function selectProduct(sku: string) {
   if (frame) wearTint(tintOf(frame));
   else onFace = undefined; // (a lens takes their place)
   showTab(frame ? 'frame' : 'contact');
-  view.showGlasses(Boolean(frame));
+  view.showGlasses(Boolean(frame && onFace)); // (with none on, the pair taken off is still in the scene)
   tune?.show(frame, contact);
   showFit();
   const chosen = frame, lens = contact;
@@ -1804,7 +1804,7 @@ const peek = (on: boolean) => {
   compare.setAttribute('aria-pressed', String(on));
   if (on) (wornLabel = canvas.getAttribute('aria-label') ?? ''), canvas.setAttribute('aria-label', t('Camera view, wearing nothing'));
   else canvas.setAttribute('aria-label', wornLabel);
-  view.showGlasses(!on && Boolean(frame));
+  view.showGlasses(!on && Boolean(frame) && frame === onFace);
   view.setContactOpacity(on ? 0 : lensOpacity());
   view.showLashes(!on);
   refresh();

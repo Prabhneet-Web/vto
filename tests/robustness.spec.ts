@@ -35,8 +35,8 @@ test('a frame that fails to download says so, keeps saying so, and loads on the 
 // 2026; the lenses and lashes: loading.spec.ts, lashes.spec.ts).
 test('a second frame that fails to download: the one worn stays, named, pressed and in its own lens colour', async ({ page }) => {
   await page.route(/\/c\/demo\/catalog\.json/, async (route) => {
-    const c = await (await route.fetch()).json();
-    await route.fulfill({ json: { ...c, frames: c.frames.map((f: { sku: string }) => (f.sku === 'DEMO-ROUND-49' ? { ...f, lenses: ['grey'] } : f)) } });
+    const c = await (await route.fetch()).json(), { lashes } = await (await route.fetch({ url: new URL('/c/lashes/catalog.json', route.request().url()).href })).json(); // ("No glasses" comes with them)
+    await route.fulfill({ json: { ...c, lashes, frames: c.frames.map((f: { sku: string }) => (f.sku === 'DEMO-ROUND-49' ? { ...f, lenses: ['grey'] } : f)) } });
   });
   let come = () => {};
   const held = new Promise<void>((r) => (come = r));
@@ -73,6 +73,13 @@ test('a second frame that fails to download: the one worn stays, named, pressed 
   await expect(page.locator('#tints button:visible')).toHaveCount(4);
   await expect(page.locator('[data-tint="clear"]')).toHaveAttribute('aria-pressed', 'true');
   expect(Math.abs((await glasses()) - oval)).toBeLessThan(oval / 20);
+
+  // Taken off, then a pair that fails: the one taken off came back on, under the other's name.
+  await page.getByRole('button', { name: 'No glasses' }).click();
+  await page.getByRole('button', { name: 'Round gold' }).click();
+  await expect(page.locator('#prompt')).toContainText("couldn't be loaded");
+  await expect(page.locator('#name')).toHaveText('Round gold'); // ("tap it again" is about this one)
+  expect(await glasses()).toBe(0);
 });
 
 test('the tracker failing to download offers "Try again", which works once the connection is back', async ({ page }) => {

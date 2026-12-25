@@ -67,7 +67,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | A20 | First visit on slow internet, wearing a turban or cap, phone or laptop above you | The arms go in at its edge once loading ends; until then they may run over it | Live |
 | A21 | Phone held low, sway your head a few degrees from side to side | The far arm grows and shrinks smoothly, with no blinking | Live |
 | A22 | Sit with window light from one side; turn both ways, a few times | The near arm reaches the ear each time, on the bright side and on the dark side | Live |
-| A23 | The same in direct sun, and with the window behind you | Same as A22. With a bright window behind and your face dark, white, coloured and gold glasses are in the shade with your face (they glowed until 25 Dec 2026); turned back to the light they brighten once, within some 7 s. With the window beside you, partly in the picture, sway a little for a minute: they keep the light they have, no pulsing | Next |
+| A23 | The same in direct sun, and with the window behind you | Same as A22. With a bright window behind and your face dark, white, coloured and gold glasses are in the shade with your face (they glowed until 25 Dec 2026); turned back to the light they brighten once, smoothly, within some 7 s. With the window beside you, partly in the picture, sway a little for a minute: they keep the light they have, no pulsing | Next |
 | A24 | The same in a dim room, lit by a lamp or the screen alone | Same as A22; the arms don't switch between short and long while you hold still | Live |
 | A25 | Cap on, window light from one side | The arms still go in at its edge, on both sides | Live |
 | A26 | Look straight ahead and check the outer edge of each lens | A small piece of arm at the very outer edge, beside the face, is normal | Live |
@@ -265,6 +265,8 @@ Then, in the shop on one phone:
 | D36 | In a shop's Android app that has the guide's new lines: **Use a photo**, then **Save picture** | The photo picker opens; the picture is in the phone's photos | Next |
 | D37 | A small phone (iPhone SE) on its side, on Contacts, with a lens on | The strength, the lenses, **Save picture** and **Add to cart** are all in sight, without scrolling | Next |
 | D38 | Start the camera on Glasses and tap **Compare** in the first seconds | The round buttons stay where they are as **Fits me** comes | Next |
+| D39 | On Glasses, swipe sideways just above the row of glasses, beside **Fits me** | The next pair comes on, as anywhere on the picture | Next |
+| D40 | Wear glasses, tap **No glasses**, turn the internet off and tap a pair not worn yet; hold **Compare** and let go | A message, and no glasses on the face: the pair taken off doesn't come back | Next |
 
 ## Known limits
 

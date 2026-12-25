@@ -37,7 +37,8 @@ test('a deploy stops when the shop has published since it was built, and a Publi
     expect(await stops({ WRANGLER_COMMAND: 'dev' })).toBe('');
     version = 96; // (a Publish: its own list is newer)
     expect(await stops({ VTO_PUBLISH_CLIENT: 'shop' })).toBe('');
-    commit = 'bbbbbbb';
+    expect(await stops()).toContain('published list 96'); // (a release: the shop's database is new, so its newest list has the lower number)
+    [version, commit] = [97, 'bbbbbbb'];
     expect(await stops()).toBe(''); // a release: always another commit
     expect(await stops({ VTO_PUBLISH_CLIENT: 'shop' })).toContain('release bbbbbbb went live');
   } finally {
