@@ -2,7 +2,7 @@
 //   node tools/import-catalog.mjs <client-id> <frames.csv>
 //   sku,name,size,material,photo[,side]
 //   ACME-101,Ava round,49-21-145,metal,https://shop.example/images/ava-front.jpg,https://shop.example/images/ava-arm.jpg
-// size: lens-bridge-temple from the inside of the arm · material: acetate, metal, browline, rimless, faceted (acetate cut in planes) or shield (its cut-out made ready first: photo-to-frame.mjs) · photo: a straight-on front shot on
+// size: lens-bridge-temple from the inside of the arm · material: acetate, metal, browline, rimless, faceted (acetate cut in planes), semi-rimless or shield (their cut-outs made ready first: photo-to-frame.mjs) · photo: a straight-on front shot on
 // a plain background (link or file) · side (optional): one arm from the outside, hinge on the left, for its real
 // shape and colours (otherwise a standard arm). Each frame is built by tools/photo-to-frame.mjs, gets a thumbnail, and is added to
 // (or updated in) data/clients/<client-id>.json. Rows it can't build are listed for a 3D artist; nothing else changes.

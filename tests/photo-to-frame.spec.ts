@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { getBounds, NodeIO, type Root } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { expect, test } from '@playwright/test';
@@ -125,7 +125,8 @@ test('photo to frame: a black arm keeps its steel bar, joined to the front\'s, a
 // Four more fronts a shop sells, drawn (10 px a mm). A heart lens keeps its notch: an opening is filled out to its convex
 // outline to take out the arms seen through it, but not across the background outside the frame. A gold strip down a black
 // front's end is a part however long it is; the lighter planes of a `faceted` one stay. A white front stays white (its colour was taken for the studio's sheen).
-test('photo to frame: a heart lens keeps its notch, a black front its long gold strip and its cut planes, a white front its white', async () => {
+// The small pictures of the row (make-posters.mjs) show them in their own colours too: the pink lens pink (it was a dark plum), the white pair's arm white (grey).
+test('photo to frame: a heart lens keeps its notch, a black front its long gold strip and its cut planes, a white front its white', async ({ page }) => {
   test.setTimeout(240_000); // five models
   const box = (x: number, y: number, x0: number, x1: number, y0: number, y1: number) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
   const run = (name: string, material: string, at: (ax: number, y: number) => number[]) => {
@@ -153,6 +154,27 @@ test('photo to frame: a heart lens keeps its notch, a black front its long gold 
   expect(run('facets', 'faceted', front([18, 20, 25, 255], [75, 77, 83, 255]))).toContain('→ the photo'); // a black cut in planes (G35): its lighter ones stay
   const pale = front([238, 237, 230, 255], [225, 224, 216, 255]); // on grey-blue, as docs/upload-guide.md asks of a pale frame
   expect(Number(run('white-front', 'acetate', (ax, y) => { const c = pale(ax, y); return c[3] ? c : [120, 135, 150, 255]; }).match(/middle ([\d.]+) .*→ one colour/)?.[1])).toBeGreaterThan(0.8); // its own 0.85; 0.30 with the sheen taken off
+  execFileSync('node', ['tools/make-posters.mjs', 'test-results/heart.glb', 'test-results/white-front.glb']);
+  // The usual colour, on white as the row shows it, of what is drawn right of `from` (0 to 1 across the glasses).
+  const usual = (name: string, from: number) => page.evaluate(async ([src, from]) => {
+    const img = new Image();
+    img.src = src as string;
+    await img.decode();
+    const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height }), ctx = c.getContext('2d')!;
+    ctx.drawImage(img, 0, 0);
+    const alpha = ctx.getImageData(0, 0, c.width, c.height).data.filter((_, i) => i % 4 === 3);
+    ctx.globalCompositeOperation = 'destination-over';
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, c.width, c.height);
+    const d = ctx.getImageData(0, 0, c.width, c.height).data, drawn = [...alpha.keys()].filter((i) => alpha[i] > 128), xs = drawn.map((i) => i % c.width);
+    const [l, r] = [xs.reduce((a, b) => Math.min(a, b)), xs.reduce((a, b) => Math.max(a, b))];
+    const px = drawn.filter((i) => i % c.width > l + (from as number) * (r - l));
+    return [0, 1, 2].map((k) => px.map((i) => d[i * 4 + k]).sort((a, b) => a - b)[px.length >> 1]);
+  }, [`data:image/png;base64,${readFileSync(`test-results/${name}.png`).toString('base64')}`, from]);
+  const [lens, arm] = [await usual('heart', 0), await usual('white-front', 0.93)];
+  console.log({ lens, arm });
+  [245, 165, 190].forEach((v, k) => expect(Math.abs(lens[k] - v)).toBeLessThan(25)); // of 255
+  expect(Math.min(...arm)).toBeGreaterThan(190);
 });
 
 // A rimless pair, drawn (10 px a mm): 52 × 36 mm grey lenses with 8 mm corners and a glint along the top edge, a gold bar
@@ -192,6 +214,33 @@ test('photo to frame: a rimless pair is two whole lenses with a thin clear edge,
   console.log({ bend, pieces: sides.length, arm });
   expect(bend).toBeLessThan(10); // 7.8; 13 traced as coarsely as a rim, 12 with the corners beside the glint taken off as metal
   expect(arm).toBeGreaterThan(8); // 10 mm drawn; 3 with its block cut off
+});
+
+// A semi-rimless pair, drawn (10 px a mm): 52 × 34 mm clear lenses under a 2 mm steel brow that goes round their upper half,
+// with a bridge and black end pieces. The front is the brow alone, one piece from end to end; each lens is whole, runs on under
+// the brow and has the thin clear edge of a bare one; what is metal is said per texel (the try-on draws any other metal front as
+// one plain colour: src/scene.ts flatMetal), so the black ends stay black.
+test('photo to frame: a semi-rimless pair is a metal brow over two bare lenses', async () => {
+  const box = (x: number, y: number, x0: number, x1: number, y0: number, y1: number) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
+  mkdirSync('test-results', { recursive: true });
+  writeFileSync('test-results/semi.png', png(1600, 600, 4, (u: number, v: number) => {
+    const [x, y] = [Math.abs(u * 160 - 80), v * 60 - 30], corner = Math.hypot(Math.max(0, Math.abs(x - 35) - 18), Math.max(0, Math.abs(y - 1) - 9)); // mm from the middle; from a lens's core
+    if (box(x, y, 60, 67, -10, -3)) return [10, 10, 12, 255];
+    if (box(x, y, 0, 11, -8, -6) || (corner > 6 && corner <= 8 && y < 0)) return [95, 95, 100, 255];
+    return corner <= 8 ? [246, 246, 246, 255] : [0, 0, 0, 0];
+  }));
+  console.log(execFileSync('node', ['tools/photo-to-frame.mjs', 'test-results/semi.png', '52-18-140', 'semi-rimless', 'test-results/semi.glb'], { encoding: 'utf8' }).trim());
+  await MeshoptDecoder.ready;
+  const root = (await new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder }).read('test-results/semi.glb')).getRoot();
+  const node = (name: string) => root.listNodes().find((n) => n.getName() === name)!, box3 = (name: string) => getBounds(node(name));
+  const size = (name: string) => [0, 1].map((k) => (box3(name).max[k] - box3(name).min[k]) * 1000); // mm
+  const [front, lens, edges] = ['front', 'lens_L', 'edges'].map(size), under = (box3('lens_L').max[1] - (box3('front').max[1] - 0.002)) * 1000;
+  console.log({ front, lens, edges, under });
+  for (const [got, want] of [[front, [134, 16]], [lens, [52, 32.6]], [edges, [122, 32.6]]]) for (const k of [0, 1]) expect(Math.abs(got[k] - want[k])).toBeLessThan(0.8);
+  expect(under).toBeGreaterThan(0.2); // 0.6 mm drawn: no gap between the brow and its lens
+  expect(node('edges').getExtras().glass).toBe(true); // it casts no shadow (src/scene.ts)
+  expect(node('pads')).toBeTruthy();
+  expect(root.listMaterials().find((m) => m.getName() === 'frame')!.getMetallicRoughnessTexture()).toBeTruthy();
 });
 
 // A shield, drawn (10 px a mm): a 132 × 48 mm black front with a cream emblem at each end, one lens across both eyes over
