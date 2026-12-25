@@ -64,6 +64,23 @@ const CLOSING = [0.04, 0.17];
 const OPEN_EYE = 0.3, NARROW_OPEN = 0.18;
 /** An eye's openness as an eye that opens OPEN_EYE wide would read it (wide: its own open; wider eyes unchanged). */
 export const ownOpen = (open: number, wide: number) => open * Math.max(1, OPEN_EYE / Math.max(NARROW_OPEN, wide));
+/** A wink: how much of its openness an eye keeps, open so far beside the other (beside) and beside its own widest lately
+ * (own). MediaPipe has both eyes nearly alike, so a shut one beside an open one reads 0.13, half open, and its strip stood
+ * up on the closed lid (24 Dec 2026). Both must be low: a drooping eye is always the smaller, and both go down in a blink.
+ * On 25 faces with both eyes open they are within 0.75 of each other in 98 pictures of 100, turned away or not.
+ * ponytail: a wink read above 0.7 of the other eye (behind glasses, a painted lid in a photo) still stands. */
+export const winked = (beside: number, own: number) => Math.max(...[beside, own].map((v) => smooth(0.45, 0.7, v)));
+/** An eye's openness as its strip follows it: down at once, up only to the least of the last UP_MS (three pictures at
+ * 30 a second). Near shut, or looking down, the tracker's gap swings between 0.05 and 0.2, and the strip stood up over a
+ * lowered lid and lay down again several times a second (Dec 2026). */
+export function slowUp() {
+  let last: { t: number; open: number }[] = [];
+  return (open: number, t: number) => {
+    last = [...last.filter((l) => t - l.t < UP_MS && l.t < t), { t, open }];
+    return Math.min(...last.map((l) => l.open));
+  };
+}
+const UP_MS = 80;
 const OUTER_UP_DEG = 45; // the flare past the outer corner: up from the eye's corner-to-corner line (12 lay it flat along the lid, a winged liner; at 35 the wings of Cat Eye, Classic and Wispy still ran flat, the close-ups' rise 40–50°)
 // And only this share as far as the strip's photo has it: worn, those hairs are already as long as any (WORN). Whole, Cat
 // Eye, Classic and Wispy (their photos flare 0.20–0.26 of the band past it) reached 0.50 of the eye's width up and out
@@ -857,7 +874,7 @@ export function createLashes(scene: THREE.Scene, anisotropy = 1) {
   // magnify its noise: 0.8 px unheld), within the same few px at the tips.
   const steady = LIDS.map((lid) => lid.map(() => holdStill()));
   const steadyLine = EYES.map(() => Array.from({ length: cols }, () => holdStill(Infinity))); // and again as drawn
-  const steadyHair = EYES.map(() => holdStill()), steadyOpen = EYES.map(() => holdStill());
+  const steadyHair = EYES.map(() => holdStill()), steadyOpen = EYES.map(() => holdStill()), rising = EYES.map(() => slowUp());
   // Each eye's seat (seatOf), read from the picture: a still's every time it's drawn; live as SEAT_MS says, while the
   // eye is open (a blink has no opening to find) and seated (not a far eye), worn through blinks (holdSeat).
   const seats = EYES.map(() => holdSeat()), turned: number[][] = [[], []]; // and the way each was last read at
@@ -901,6 +918,11 @@ export function createLashes(scene: THREE.Scene, anisotropy = 1) {
     const now = performance.now();
     if (points && now - seenAt > SEAT_NEW_MS) [seats[0], seats[1], turned[0], turned[1], seatAt, nearAt[0], nearAt[1]] = [holdSeat(), holdSeat(), [], [], -Infinity, NaN, NaN];
     if (points) seenAt = now;
+    // Each eye's openness against its width in depth, so that a turned head's two eyes still read alike.
+    const gaps = points ? EYES.map((e) => {
+      const [a, b] = e.corners.map((i) => points[i]), [x, y] = [(a.x - b.x) * w, (a.y - b.y) * h];
+      return (irisShape(points, e, w, h).open * Math.hypot(x, y)) / (Math.hypot(x, y, ((a.z ?? 0) - (b.z ?? 0)) * w) || 1);
+    }) : [];
     eyes.forEach(({ ribbon, hairs, shared, ru, su }, k) => {
       ribbon.visible = hairs.visible = false;
       drawn[k] = 0;
@@ -920,7 +942,7 @@ export function createLashes(scene: THREE.Scene, anisotropy = 1) {
       const facing = 1 - smooth(Math.sin(FADE_DEG[0] * rad), Math.sin(FADE_DEG[1] * rad), away);
       if (facing <= 0) return;
       wide[k] = live ? Math.max(iris.open, wide[k] * 0.999) : iris.open;
-      const open = ownOpen(iris.open, wide[k]);
+      const own = ownOpen(iris.open, wide[k]) * winked(gaps[k] / (gaps[1 - k] || 1), iris.open / (wide[k] || 1)), open = live ? rising[k](own, now) : own;
       // Seated on the eye opening; as the lid shuts its edge meets the lower lid's, where the points already are.
       const lower = LOWER[k].map((i) => [points[i].x * w, points[i].y * h]);
       const guess = seats[1 - k].goal ?? lid.map((_, j) => (j && j < lid.length - 1 ? SEAT_GUESS : 0));

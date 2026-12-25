@@ -60,7 +60,7 @@ test('the circle is held only on an eye at rest: let go the frame it moves, its 
   const u = (mesh.material as ShaderMaterial).uniforms, clock = vi.spyOn(performance, 'now');
   contacts.set({ texture: '', opacity: 1 }).catch(() => {}); // worn (its picture can't load here)
   // The GPU, standing in: from which held circle each look at the eye started.
-  const from: unknown[] = [], gpu = { extensions: new Set(['EXT_color_buffer_float']), getRenderTarget: () => null, setRenderTarget: () => {}, render: (f: { material: ShaderMaterial }) => from.push(f.material.uniforms.uCircle.value) };
+  const from: unknown[] = [], gpu = { extensions: new Set(['EXT_color_buffer_float']), getRenderTarget: () => null, setRenderTarget: () => {}, render: (f: { material: ShaderMaterial }) => f.material.vertexShader.includes('found') && from.push(f.material.uniforms.uCircle.value) }; // (the light is read too)
   let t = 0;
   // An eye 90 px wide, its iris 32 px across and `look` px right of the middle, `lid` = its half height; the head `head` px on.
   const held = (look: number, lid = 15, head = 0) => {
@@ -99,5 +99,40 @@ test('the circle is held only on an eye at rest: let go the frame it moves, its 
   expect(at.slice(1, 6).map((i, n) => i - at[n])).toEqual([6, 6, 6, 6, 6]);
   expect(at.at(-1)! - at.at(-2)!).toBe(30);
   expect(rest.slice(at[1], at[1] + 6).map((r) => Math.round(6 * r.glide))).toEqual([1, 2, 3, 4, 5, 6]);
+  clock.mockRestore();
+});
+
+// A lid that comes down hides the lens in time: against the eye's own usual opening, not one number for every eye (24 Dec
+// 2026: in 13 of 15 clips a bright box of it lay on the closing lid, an eye mostly 0.4 open looking shut at 0.17).
+test('a lens is gone on a lid coming down, not on an eye that is narrow or stays half shut; its light is smoothed live only', () => {
+  const scene = new Scene(), contacts = createContacts(scene), eye = EYES[0], clock = vi.spyOn(performance, 'now');
+  const u = ((scene.children[0] as Mesh).material as ShaderMaterial).uniforms;
+  let t = 0;
+  const seen = (open: number, n = 1, live = true) => {
+    for (let i = 0; i < n; i++) {
+      const p = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5 })), set = (i: number, x: number, y: number) => (p[i] = { x: (500 + x) / 1000, y: (500 + y) / 1000 });
+      eye.contour.forEach((i, j) => set(i, -45 * Math.cos((j * Math.PI) / 8), 45 * open * Math.sin((j * Math.PI) / 8)));
+      set(469, -16, 0), set(471, 16, 0), set(470, 0, -16), set(472, 0, 16);
+      clock.mockReturnValue((t += 33));
+      contacts.update(p, new Texture(), 1000, 1000, live);
+    }
+    return u.uOpen.value as number;
+  };
+  expect(seen(0.4, 60)).toBe(1);
+  expect(seen(0.17)).toBeLessThan(0.05); // 1 before
+  expect(seen(0.05, 2)).toBe(0);
+  expect(seen(0.3)).toBe(1); // open again: back at once
+  seen(0.4, 60);
+  expect(seen(0.24, 1)).toBe(1); // squinting, smiling
+  expect(seen(0.17, 45)).toBeGreaterThan(0.95); // looking down for a while: its usual now
+  t += 5000;
+  expect(seen(0.18, 30)).toBe(1); // a narrow eye…
+  expect(seen(0.15)).toBeGreaterThan(0.95); // …as before
+  expect(u.uKeep.value).toBeGreaterThan(0.8);
+  t += 1000;
+  seen(0.4);
+  expect(u.uKeep.value).toBe(0); // a face seen again is read afresh…
+  expect(seen(0.17, 1, false)).toBe(1); // …and every photo by itself
+  expect(u.uKeep.value).toBe(0);
   clock.mockRestore();
 });

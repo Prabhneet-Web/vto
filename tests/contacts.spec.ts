@@ -110,15 +110,16 @@ const POINTS: Record<string, number[]> = JSON.parse(readFileSync('tests/fixtures
 /** Photo mode with a solid lens on, both eyes painted, their lids `lids` iris radii above and below the iris's centre.
  * MediaPipe's own lid points can be moved: `open` = brought together to that share of the eye's width, `lift` = the lower
  * lid's raised by that many iris radii; `aside` = its iris moved right by as much, in each picture of a run 33 ms apart.
- * `look`: how far right the painted irises are in the last of them. `liner`: a dull waterline and dark liner under it;
+ * `look`: how far right the painted irises are in the last of them, or in each. `liner`: a dull waterline and dark liner under it;
  * `iris`: its colour; `glints`: square reflections on it (left, top, size); `dim`: how light the eyes are.
+ * `live`: as a camera's pictures, not photos.
  * `portrait`: not painted at all, but the camera's test portrait at so many times 720 px: small smiling eyes, two
  * reflections on each iris.
  * Returns what the lens changes at each eye in each picture, in iris radii from the iris's centre. */
-async function paintedRun(page: Page, lids: number, { open, lift = 0, aside = [0], look = 0, liner = false, iris = '#3a281e', glints = [], dim = 1, portrait }: { open?: number; lift?: number; aside?: number[]; look?: number; liner?: boolean; iris?: string; glints?: number[][]; dim?: number; portrait?: number } = {}) {
+async function paintedRun(page: Page, lids: number, { open, lift = 0, aside = [0], look = 0, liner = false, iris = '#3a281e', glints = [], dim = 1, live = false, portrait }: { open?: number; lift?: number; aside?: number[]; look?: number | number[]; liner?: boolean; iris?: string; glints?: number[][]; dim?: number; live?: boolean; portrait?: number } = {}) {
   const at = portrait ? PORTRAIT : IRIS, wide = portrait ? 720 : 1620;
   type P = { x: number; y: number }[];
-  type W = { vtoView: { render(): void; setEyes(p?: P): void; setSource(b: ImageBitmap): void; setContactOpacity(a: number): void }; points?: P; aside: number; paint(look: number, grain?: number): HTMLCanvasElement };
+  type W = { vtoView: { render(): void; setEyes(p?: P): void; setSource(b: ImageBitmap | HTMLCanvasElement): void; setContactOpacity(a: number): void }; points?: P; aside: number; paint(look: number, grain?: number): HTMLCanvasElement };
   await page.setViewportSize({ width: 1280, height: 800 }); // an iris ~40 px across as drawn
   await page.goto('/c/lashes/?stats&delegate=CPU&sku=LS-CL-02');
   await page.waitForFunction(() => (window as unknown as Partial<W>).vtoView);
@@ -178,21 +179,22 @@ async function paintedRun(page: Page, lids: number, { open, lift = 0, aside = [0
   await page.getByRole('button', { name: 'Back to camera' }).waitFor();
   await page.locator('#prompt').waitFor({ state: 'hidden', timeout: 60_000 }); // "Finding your face…" done: drawn
   await expect(page.getByRole('button', { name: 'Sky Blue' })).toHaveAttribute('aria-pressed', 'true');
-  return page.evaluate(async ({ at: IRIS, wide, aside, look }) => {
+  return page.evaluate(async ({ at: IRIS, wide, aside, look, live }) => {
     const w = window as unknown as W, v = w.vtoView, c = document.querySelector('canvas')!, k = c.width / wide; // canvas px a photo px
     const g = Object.assign(document.createElement('canvas'), { width: c.width, height: c.height }).getContext('2d', { willReadFrequently: true })!;
     const shoot = (opacity: number) => {
       v.setContactOpacity(opacity);
       v.render(); // read straight after drawing (the canvas doesn't keep its picture)
-      g.drawImage(c, 0, 0);
-      return g.getImageData(0, 0, c.width, c.height);
+      g.drawImage(c, 0, 0, g.canvas.width, g.canvas.height); // live it is drawn smaller
+      return g.getImageData(0, 0, g.canvas.width, g.canvas.height);
     };
     const run = [];
     for (const [i, at] of aside.entries()) {
       if (aside.length > 1) {
         w.aside = at;
         performance.now = () => 1e7 + 33 * i; // CI draws ~2 pictures a second
-        v.setSource(await createImageBitmap(w.paint(i === aside.length - 1 ? look : 0, i + 1)));
+        const c = w.paint(typeof look !== 'number' ? look[i] : i === aside.length - 1 ? look : 0, i + 1);
+        v.setSource(live ? c : await createImageBitmap(c));
         v.setEyes(w.points);
       }
       const a = shoot(0.9), b = shoot(0);
@@ -208,7 +210,7 @@ async function paintedRun(page: Page, lids: number, { open, lift = 0, aside = [0
       }));
     }
     return run;
-  }, { at, wide, aside, look });
+  }, { at, wide, aside, look, live });
 }
 const paintedEyes = async (page: Page, lids: number, { aside = 0, ...o }: Omit<NonNullable<Parameters<typeof paintedRun>[2]>, 'aside'> & { aside?: number } = {}) => (await paintedRun(page, lids, { ...o, aside: [aside] }))[0];
 
@@ -237,6 +239,24 @@ test('the lower lid far too high in MediaPipe: the lens still ends at the lid in
 
 test('eyeliner under the lower lid: the lens ends at the lid, not at the liner', async ({ page }) => {
   for (const e of await paintedEyes(page, 0.8, { lift: 0.1, liner: true })) expect(e.bottom).toBeLessThan(0.9); // 0.83 and 0.81; at the strongest step 0.91 and 0.97
+});
+
+// Eyes rolled up, or a window's reflection over them: a coloured ring lay on the white (24 Dec 2026).
+test('no iris to be seen, only white: the lens fades out over a few pictures, and is back with the iris', async ({ page }) => {
+  const look = [...Array(8).fill(0), ...Array(10).fill(6), ...Array(10).fill(0)]; // 6 radii to one side: out of the eye
+  const run = await paintedRun(page, 0.85, { aside: look.map(() => 0), look, live: true });
+  for (const k of [0, 1]) {
+    const seen = run.map((e) => e[k].n / run[7][k].n);
+    console.log(seen.map((n) => n.toFixed(2)).join(' '));
+    expect(seen[8]).toBeGreaterThan(0.5); // not switched off by one picture
+    expect(seen[17]).toBe(0);
+    expect(seen[27]).toBeGreaterThan(0.95);
+  }
+});
+
+// A wink: MediaPipe has both eyes alike, so the shut one reads half open, and a bright box of the lens lay on its lid.
+test('a shut eye whose points are half open: no lens on the lid', async ({ page }) => {
+  for (const e of await paintedEyes(page, 0, { open: 0.3 })) expect(e.n).toBe(0);
 });
 
 test('eyes all but shut: no lens at all', async ({ page }) => {
@@ -307,11 +327,11 @@ test('live: the shader that holds a circle is ready before any lens is worn', as
     let now: WebGLProgram | null;
     gl.useProgram = function (p) { return useProgram.call(this, (now = p)); };
     gl.drawArrays = function (...a) {
-      if (now && this.getAttachedShaders(now)!.some((s) => this.getShaderSource(s)!.includes('vCircle = vec4('))) (window as unknown as { found: number }).found = 1;
+      if (now && this.getAttachedShaders(now)!.some((s) => this.getShaderSource(s)!.includes('vCircle = vec4('))) ((window as unknown as { found?: Set<WebGLProgram> }).found ??= new Set()).add(now);
       return drawArrays.apply(this, a);
     };
   });
   await page.goto('/c/demo/?stats&delegate=CPU&sku=DEMO-RECT-54');
   await page.getByRole('button', { name: 'Start camera' }).click();
-  await expect.poll(() => page.evaluate(() => (window as unknown as { found?: number }).found), { timeout: 60_000 }).toBe(1);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { found?: Set<WebGLProgram> }).found?.size), { timeout: 60_000 }).toBe(2); // and the one that reads the light
 });
