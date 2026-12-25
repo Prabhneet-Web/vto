@@ -59,4 +59,8 @@ for (const { url, kinds } of PAGES) test(`the controls fit the screen, whatever 
       expect(wrong, `${name}, ${kind}`).toEqual([]);
     }
   }
+  // A sliver of a window: not everything has room there, but the way out stays free.
+  await page.setViewportSize({ width: 260, height: 568 });
+  const [x, tabs] = await Promise.all(['#close', '#kinds'].map(async (id) => (await page.locator(id).boundingBox())!));
+  expect(Math.min(x.x + x.width, tabs.x + tabs.width) - Math.max(x.x, tabs.x), 'the tabs over the X, 260 px wide').toBeLessThanOrEqual(0);
 });

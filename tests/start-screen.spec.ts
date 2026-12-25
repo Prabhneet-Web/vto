@@ -232,3 +232,16 @@ test('with the product list still on its way, Maybe Later closes at once; the X 
   await expect(page.locator('dialog[open]')).toHaveCount(0);
   expect(lists).toBe(2);
 });
+
+// Without WebGL 2 the script stops where the scene is made: Start stayed lit and its bar ran for ever (review, Dec 2026).
+test('a browser that cannot run the try-on says so, with no Start to tap', async ({ page }) => {
+  await page.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext as (...a: unknown[]) => unknown;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...a: unknown[]) {
+      return a[0] === 'webgl2' ? null : get.apply(this, a);
+    } as typeof HTMLCanvasElement.prototype.getContext;
+  });
+  await page.goto('/c/demo/');
+  await expect(page.locator('#message')).toContainText("can't run the try-on");
+  await expect(page.locator('#start')).toBeHidden();
+});

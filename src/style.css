@@ -702,6 +702,13 @@ select:focus-visible {
     padding: 0 8px;
   }
 }
+@media (max-width: 279px) {
+  /* a sliver of a window (a small phone's screen split in two): beside the close button still, not over it */
+  #kinds:not(:has([hidden])) button {
+    padding: 0 3px;
+    font-size: 12px;
+  }
+}
 @media (orientation: portrait) and (max-height: 520px) {
   #rail {
     grid-template-columns: auto auto;

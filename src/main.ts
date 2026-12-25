@@ -104,6 +104,15 @@ let lastLash: Lash | undefined;
 let tint: Tint = 'clear'; // the lens colour worn, and sent with the cart…
 let tapped: Tint | undefined; // …and the one asked for: a sunglass wears its own only lens, which nobody chose
 
+// Said before the scene is made: without WebGL 2 three.js throws there, and nothing below it runs (fail, at the end, is for
+// a browser that has it but not WebAssembly).
+const CANNOT = "This browser can't run the try-on. Please update it, or try another browser.";
+const unsupported = !document.createElement('canvas').getContext('webgl2') || typeof WebAssembly !== 'object';
+if (unsupported) {
+  $('consent').hidden = true;
+  $('message').textContent = t(CANNOT);
+  $('message').hidden = false;
+}
 const view = createScene(canvas, video);
 /** The scene's share of the quality level: px per camera px (a half-size picture at 1.5×, as it always was) and the
  * frame's contact shadow. On an M1 (Chrome, a 720×1280 camera) the scene took 5.88 ms of GPU a picture at 1.5×, 4.35 at
@@ -1627,8 +1636,7 @@ $('save').onclick = async () => {
 };
 
 for (const id of ['start', 'photo-instead', 'later']) $<HTMLButtonElement>(id).disabled = false; // handlers are attached now
-const unsupported = !document.createElement('canvas').getContext('webgl2') || typeof WebAssembly !== 'object';
-if (unsupported) fail("This browser can't run the try-on. Please update it, or try another browser.");
+if (unsupported) fail(CANNOT);
 // Download and start MediaPipe (~6.5 MB, +1 MB of hair and person models when it opens on glasses) while the shopper reads the consent screen, not after they tap Start.
 // It only loads code and the model; the camera still waits for the tap.
 else getTracker().then(opensOnGlasses).then((yes) => (yes ? getHair() : undefined)).catch(() => {}); // a failure here is retried, and reported, by Start
