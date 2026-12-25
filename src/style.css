@@ -4,7 +4,7 @@
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   --brand: #1a73e8; /* the client's colour (catalog brandColor) */
-  --glass: rgb(30 30 32 / 0.45);
+  --glass: rgb(30 30 32 / 0.62); /* white words on it read before a white wall too: 4.5:1 (sdk.js's own X is the same) */
   --line: rgb(255 255 255 / 0.18);
   --good: #34c759;
   --warn: #ffcc00;
@@ -76,7 +76,26 @@ svg {
   transform: scaleX(-1) scale(var(--zoom, 1)); /* selfie view; the maths stays unmirrored */
 }
 
+/* Two fingers move the picture's zoom (main.ts); on the controls, nothing: they blew up the whole page. The start screen and
+   the messages keep the browser's zoom, and a page enlarged there keeps it everywhere, to be made small again. (Named one by
+   one: what scrolls doesn't take it from what it is in.) */
+body[data-mode]:not([data-mode='off'], [data-enlarged]) :is(main, #controls, .carousel, .chips) {
+  touch-action: pan-x pan-y;
+}
+body[data-enlarged] #canvas {
+  touch-action: auto;
+}
+
 /* ---------- buttons ---------- */
+/* A slow press on an iPhone selected the page's words instead of pressing the button (review, Dec 2026). */
+button,
+label,
+#prompt,
+#controls {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
 button,
 select {
   min-height: 44px;
@@ -467,9 +486,6 @@ select:focus-visible {
 }
 #compare {
   touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
 }
 #compare[aria-pressed='true'] {
   background: #fff;
@@ -581,15 +597,25 @@ select:focus-visible {
   border-radius: 12px;
 }
 #save,
-#cart {
+#cart,
+#shop {
   flex: 1;
   min-height: 48px;
-  padding: 0 6px;
-  font-size: clamp(14px, 4vw, 16px); /* one line on the smallest phones */
-  white-space: nowrap;
+  padding: 0 4px;
+  font-size: clamp(14px, 4vw, 16px); /* one line on the smallest phones… */
+  text-align: center; /* …and two with a phone's letters set twice as big: Add to cart was off the screen */
 }
 #save {
   background: #26262a;
+}
+#shop {
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--brand);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
 }
 #photo {
   flex: none;
@@ -668,6 +694,11 @@ select:focus-visible {
   justify-self: center;
   display: flex;
   gap: 2px;
+  box-sizing: border-box;
+  max-width: calc(100% - 24px); /* letters twice as big (a phone's own setting): what has no room is a swipe away */
+  overflow-x: auto;
+  scrollbar-width: none;
+  min-height: 48px; /* (what scrolls has no least height of its own: a low screen squeezed it) */
   margin-top: max(12px, env(safe-area-inset-top));
   padding: 4px;
   border-radius: 14px;
@@ -690,6 +721,7 @@ select:focus-visible {
    (GitHub's did at 390 px); on a narrow one, at the far end and closer together. */
 @media (max-width: 479px) {
   #top:has(#close:not([hidden])) ~ #controls > #kinds:not(:has([hidden])) {
+    max-width: calc(100% - 76px);
     margin-inline: 64px 12px;
   }
 }
@@ -711,6 +743,9 @@ select:focus-visible {
   #kinds:not(:has([hidden])) button {
     padding: 0 3px;
     font-size: 12px;
+  }
+  #actions {
+    gap: 4px;
   }
 }
 @media (orientation: portrait) and (max-height: 520px) {
@@ -825,7 +860,7 @@ body[data-mode='turn'] #rec {
   display: block;
   animation: rec 3.5s linear forwards;
 }
-body[data-mode='turn'] :is(#kinds, #rail, #zoom, #dock > :not(#actions), #photo, #cart) {
+body[data-mode='turn'] :is(#kinds, #rail, #zoom, #dock > :not(#actions), #photo, #cart, #shop) {
   display: none !important;
 }
 body[data-mode='turn'] #actions {
@@ -900,7 +935,8 @@ body[data-mode='turn'] #actions {
     background: none;
   }
   #save,
-  #cart {
+  #cart,
+  #shop {
     font-size: 15px;
   }
   #prompt,
@@ -942,7 +978,7 @@ body[data-mode='turn'] #actions {
   grid-template-columns: minmax(0, 1fr);
 }
 @media (max-width: 359px) {
-  [dir='rtl'] :is(#save, #cart) {
+  [dir='rtl'] :is(#save, #cart, #shop) {
     flex-basis: auto;
     white-space: normal; /* two lines where the system's Arabic letters are wide (DejaVu, on Linux) */
     line-height: 1.2;

@@ -100,6 +100,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | C19 | Let a window or lamp reflect right beside the pupil and hold still for 10 seconds, then look aside and back. Again smiling, with narrow eyes, near and at arm's length | The lens stays on one circle while you hold still, that circle is your iris, with no strip of it bare at one side, and it goes with the eye the moment it moves | Live |
 | C20 | Hold the phone low and very close, tip the head back and to each side, in light from one side | The lens reaches the lower lid: no straight cut with your own iris bare below it, and no lens on the lid | Live |
 | C21 | Zoom in, move your head to another place, and move the zoom again, both ways. The same on Glasses and Lashes, and on a photo | The picture never follows your head and never jumps: closer goes towards your eyes, back goes the way it came, down to the whole view | Next |
+| C22 | On slow internet, wear a shade, then tap another; then turn the internet off and tap a third | The old shade comes off while the new one is on its way. With no internet: a message, and the shade you had stays on, with its own name and ring | Next |
 
 ## L. Lashes
 
@@ -149,6 +150,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | W19 | The four with a one-piece front (G11, G16, G28, G43) beside their shop photos: face front, turn 25 to 40° both ways, chin down and up, in dim light, on dark and light skin; G43 on a child and on an adult; then change to a usual frame and back | Turned, the far side of G16, G28 and G43 goes back round the face and never stands off like a flat plate; nothing cuts into the brow, nose or cheeks; the arms start at the ends of the curve. G43's colours, G28's stripes, monogram and name are as in the photos, stay on the lens as the head turns, and read the right way round, in the saved picture too; no line down the middle of a lens. G43 says it is a kids' size on an adult; G16 shows no size note | Live |
 | W20 | Wear the white pair (G36) in bright light, then in a dim room, on dark and light skin | White, or white in shade; on a dark face in a warm room it can come out light grey (seen 23 Dec 2026) | Live |
 | W21 | Wear thin metal pairs (G05, G24, G12) live and on a photo, face front and turned, and zoom in beside the nose, under the bridge and on the cheek; then a thick black pair (G02) | One soft shade under the frame, with no broken lines, dots or saw teeth, that keeps still when you do; the thick pair as before | Next |
+| W25 | Classic Black Wayfarer and the five Glossy Black pairs (G04, G19 to G22) | No lens colours to choose: the shop sells them clear. (W8 and W15 can be tried on our demo page only, the try-on address without `/c/primzee/`) | Next |
 
 ## F. Fit and size
 
@@ -191,6 +193,8 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | P6 | Go back to the camera from a photo | The live picture fills its place as before | Live |
 | P7 | Tap **Save picture** with glasses, lenses and lashes | The saved picture shows what you wore | Live |
 | P8 | Record a 180° view | It asks you to turn, then you can swipe through it | Live |
+| P15 | With a photo up, turn the phone on its side, on a small and a large phone; zoom in | The face is in the middle of the part beside the buttons, not under them, and stays there as it grows | Next |
+| P16 | Tap **Save picture** on an Android phone, on a computer and on an iPhone | Android and computer: the picture is in Downloads. iPhone: the share sheet, with "Save Image" | Next |
 
 ## D. Phones, computers and the shop
 
@@ -227,6 +231,11 @@ Then, in the shop on one phone:
 | D22 | On a phone, in English and in Arabic: use a photo, then drag the page sideways with a finger | The page stays put; every button is on the screen | Live |
 | D23 | On slow internet or in flight mode, tap Try on in the shop, in English and in Arabic, the phone upright and on its side | An X at once, where the try-on's own X comes later; one X, never two; it closes the try-on and you are back at the same place | Next |
 | D24 | An iPhone or iPad on iOS 17 to 18.2, upright and on its side: drag the zoom on each tab | The slider lies whole in its dark plate, above the products, and follows the finger to both ends | Next |
+| D29 | Two fingers apart and together: on the picture, on the rows and buttons, on the start screen, and on the picture after enlarging the start screen | The picture grows around your eyes, as with the zoom; nothing happens on the buttons; the start screen grows, and can be made small again later | Next |
+| D30 | iPhone: press a tab, a product and **Save picture** slowly, half a second or more | It is pressed, and no words turn blue | Next |
+| D31 | Stand in front of a white wall or a window | The messages, the round buttons and the lens colours can be read | Next |
+| D32 | Open the try-on's own address, not from the shop, in English and in Arabic | **Go to the shop** beside **Save picture**, and it opens the shop | Next |
+| D33 | A phone with its letters set to the largest size, on each tab | The X, the tabs (swipe them for the last) and **Add to cart** are all in reach, the words on the buttons on two lines | Next |
 
 ## Known limits
 

@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:gal/gal.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
@@ -42,22 +44,31 @@ class _TryOnPageState extends State<TryOnPage> {
           r.types.contains(WebViewPermissionResourceType.camera) ? r.grant() : r.deny(),
     )
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      // Messages from the try-on: {v: 1, type: 'vto:ready' | 'vto:state' | 'vto:addToCart' | 'vto:close', ...}
+      // Messages from the try-on: {v: 1, type: 'vto:ready' | 'vto:state' | 'vto:addToCart' | 'vto:savePicture' | 'vto:close', ...}
       ..addJavaScriptChannel('VTO', onMessageReceived: (m) => _onMessage(jsonDecode(m.message) as Map<String, dynamic>))
       ..setNavigationDelegate(NavigationDelegate(
         onNavigationRequest: (r) =>
             Uri.parse(r.url).host == uri.host ? NavigationDecision.navigate : NavigationDecision.prevent,
       ));
     final platform = controller.platform;
-    if (platform is AndroidWebViewController) platform.setMediaPlaybackRequiresUserGesture(false);
+    if (platform is AndroidWebViewController) {
+      platform.setMediaPlaybackRequiresUserGesture(false);
+      // Android's WebView opens no photo picker of its own: without this "Use a photo" does nothing.
+      platform.setOnShowFileSelector((_) async {
+        final photo = await ImagePicker().pickImage(source: ImageSource.gallery);
+        return [if (photo != null) Uri.file(photo.path).toString()];
+      });
+    }
     controller.loadRequest(uri); // Android's OS camera permission is requested in MainActivity.kt
   }
 
   void _onMessage(Map<String, dynamic> m) {
-    debugPrint('VTO message: $m');
+    debugPrint('VTO message: ${m['type']} ${m['sku'] ?? m['state'] ?? ''}');
     if (m['type'] == 'vto:addToCart') {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Added ${m['sku']} (${m['lens']} lenses)')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Added ${m['sku']}${m['lens'] == null ? '' : ' (${m['lens']} lenses)'}'))); // (no lens with contact lenses and lashes)
     }
+    // "Save picture" on Android, where a page in an app can't save a file (on iPhones its share sheet does).
+    if (m['type'] == 'vto:savePicture') Gal.putImageBytes(base64Decode((m['picture'] as String).split(',').last));
     if (m['type'] == 'vto:close') Navigator.of(context).maybePop();
   }
 

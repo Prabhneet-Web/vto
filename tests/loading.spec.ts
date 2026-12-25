@@ -84,6 +84,51 @@ test('only the newest choice ends the loading; a lens says it too', async ({ pag
   await expect(prompt).toBeHidden();
 });
 
+// Review, Dec 2026: the old shade stayed on the eyes under the new one's name while that was on its way, and for good when it
+// didn't come; the cart took the one nobody saw.
+test('a lens on its way takes the old one off; one that does not come leaves the old one on, under its own name', async ({ page }) => {
+  await page.goto('/c/demo/?stats&delegate=CPU&sku=DEMO-CL-HAZEL');
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/portrait.jpg');
+  const prompt = page.locator('#prompt'), name = page.locator('#name');
+  await prompt.waitFor({ state: 'hidden', timeout: 60_000 });
+  await expect(name).toHaveText('Hazel');
+  /** The iris, as drawn: r, g, b of a ring around the pupil. */
+  const iris = () => page.evaluate(() => {
+    const w = window as unknown as { vtoView: { eyesDrawn: number[][]; render(): void } }, c = document.getElementById('canvas') as HTMLCanvasElement;
+    const p = Object.assign(document.createElement('canvas'), { width: c.width, height: c.height }).getContext('2d')!;
+    w.vtoView.render(); // in this task: the canvas keeps no picture after it
+    p.drawImage(c, 0, 0);
+    const [[x, y], [x2]] = w.vtoView.eyesDrawn, r = 0.055 * Math.abs(x2 - x) * c.width;
+    const at = [[-1, 0], [1, 0], [-0.8, 0.5], [0.8, 0.5]].map(([a, b]) => p.getImageData(x * c.width + a * r, y * c.height + b * r, 1, 1).data);
+    return [0, 1, 2].map((i) => at.reduce((s, d) => s + d[i], 0) / at.length);
+  });
+  const far = (a: number[], b: number[]) => Math.hypot(...a.map((v, i) => v - b[i]));
+  const hazel = await iris();
+  const compare = page.locator('#compare');
+  await compare.hover();
+  await page.mouse.down();
+  const bare = await iris();
+  await page.mouse.up();
+  expect(far(hazel, bare)).toBeGreaterThan(8); // (brown eyes: 15)
+
+  const come = await hold(page, '**/contacts/blue/**');
+  await page.getByRole('button', { name: 'Blue' }).click();
+  await expect(prompt).toHaveText('Loading…');
+  expect(far(await iris(), bare)).toBeLessThan(3);
+  come();
+  await expect(prompt).toBeHidden();
+  const blue = await iris();
+  expect(far(blue, bare)).toBeGreaterThan(15);
+  expect(far(blue, hazel)).toBeGreaterThan(15);
+
+  await page.route('**/contacts/green/**', (r) => r.abort());
+  await page.getByRole('button', { name: 'Green' }).click();
+  await expect(prompt).toContainText("couldn't be loaded");
+  await expect(name).toHaveText('Blue');
+  await expect(page.locator('#contacts [aria-pressed="true"]')).toHaveAttribute('aria-label', 'Blue');
+  expect(far(await iris(), blue)).toBeLessThan(3);
+});
+
 // A camera that stops giving pictures: the last one stood there for good, with nothing said (19 Dec 2026).
 test('a camera that stops is said, and Try again brings it back; a page not drawn or a camera the shop took is not missed', async ({ page }) => {
   test.setTimeout(150_000);

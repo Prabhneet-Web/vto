@@ -15,8 +15,8 @@
   const script = /** @type {HTMLScriptElement} */ (document.currentScript);
   const base = new URL(script.src).origin;
   const page = `${base}/c/${script.dataset.client}/`;
-  /** @type {Set<string>} */
-  let skus = new Set();
+  /** @type {Set<string> | undefined} */
+  let skus; // once the list is in
   /** @type {HTMLDialogElement | undefined} */
   let overlay;
   /** @type {Promise<void> | undefined} */ let closing; // a close() whose history entry is still being dropped
@@ -44,7 +44,7 @@
   let closeLabels = {}; // …and its X's
   const update = () => {
     document.querySelectorAll('[data-vto-sku]').forEach((el) => {
-      if (el instanceof HTMLElement) el.hidden = !skus.has(el.dataset.vtoSku ?? '');
+      if (el instanceof HTMLElement) el.hidden = !skus?.has(el.dataset.vtoSku ?? '');
     });
     headStart();
   };
@@ -80,8 +80,10 @@
     }, 500);
   }
 
-  fetch(`${page}catalog.json`)
-    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`no client "${script.dataset.client}" at ${base} (${r.status})`))))
+  const list = () =>
+    fetch(`${page}catalog.json`).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`no client "${script.dataset.client}" at ${base} (${r.status})`))));
+  list()
+    .catch(() => new Promise((wait) => setTimeout(wait, 3000)).then(list)) // once more: one request lost on the move hid every button until the next page
     .then((/** @type {{origins: string[], frames: {sku: string}[], contacts?: {sku: string}[], lashes?: {sku: string}[], warm?: string[], warmFrames?: string[], languages?: string[], labels?: Record<string, string>, closeLabels?: Record<string, string>}} */ c) => {
       // A site the client hasn't listed can't show the try-on (its page refuses to be framed there): no buttons,
       // rather than a blank overlay. Tells the developer why.
@@ -94,13 +96,14 @@
       labels = c.labels ?? {};
       closeLabels = c.closeLabels ?? {};
       update();
-      new MutationObserver(update).observe(document.body, { childList: true, subtree: true }); // single-page shops
+      new MutationObserver(update).observe(document.body, { childList: true, subtree: true, attributeFilter: ['data-vto-sku'] }); // single-page shops: buttons added, or given another SKU
     })
     .catch((e) => console.warn(`Virtual try-on unavailable: ${e.message}. Try-on buttons stay hidden.`));
 
   document.addEventListener('click', (e) => {
     const el = e.target instanceof Element ? e.target.closest('[data-vto-sku]') : null;
-    if (el instanceof HTMLElement && el.dataset.vtoSku) {
+    // (not for a SKU the try-on doesn't have, on a button the shop's own styles show all the same: it opened the first product)
+    if (el instanceof HTMLElement && el.dataset.vtoSku && (!skus || skus.has(el.dataset.vtoSku))) {
       e.preventDefault();
       open(el.dataset.vtoSku, /** @type {HTMLElement | null} */ (el.closest('[data-vto-only]'))?.dataset.vtoOnly);
     }
@@ -181,6 +184,8 @@
       scrolled[1] = scrollY;
     }
     frame.focus();
+    big = false;
+    enlarged();
   }
 
   // An X of this script's own from the first moment: the try-on's comes with its product list, 7 to 30 s after the tap on
@@ -196,7 +201,7 @@
     b.setAttribute('aria-label', name);
     b.style.cssText =
       'all:revert;box-sizing:border-box;position:absolute;top:max(12px,env(safe-area-inset-top));width:48px;height:48px;min-height:0;margin:0;padding:12px;' +
-      'border:0;border-radius:50%;background:rgb(30 30 32 / 0.45);box-shadow:inset 0 0 0 0.5px rgb(255 255 255 / 0.18);cursor:pointer;' +
+      'border:0;border-radius:50%;background:rgb(30 30 32 / 0.62);box-shadow:inset 0 0 0 0.5px rgb(255 255 255 / 0.18);cursor:pointer;' +
       '-webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%);-webkit-tap-highlight-color:transparent';
     // On a phone on its side the right is the controls' (their column: 21rem of the try-on's page), and the X beside it.
     const onSide = matchMedia('(orientation: landscape) and (max-height: 520px)');
@@ -266,6 +271,13 @@
   // they used to be dropped.
   let ready = false;
   /** @type {object[]} */ let queue = [];
+  // The page enlarged with two fingers (at the start screen, to read it): the try-on is told, it can't see that from its frame.
+  let big = false; // as told
+  function enlarged() {
+    const now = (window.visualViewport?.scale ?? 1) > 1.01;
+    if (frame && now !== big) send('vto:enlarged', { on: (big = now) });
+  }
+  window.visualViewport?.addEventListener('resize', enlarged);
   /** @param {string} type @param {Record<string, unknown>} [data] */
   function send(type, data = {}) {
     if (closing) return void closing.then(() => send(type, data)); // after the open() waiting on the same close

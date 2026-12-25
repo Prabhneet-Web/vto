@@ -17,7 +17,8 @@ test.use({
 });
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => Object.defineProperty(navigator, 'canShare', { value: undefined })); // force the download path
+  // As Chrome on Android, whose share sheet can't save a picture: it opened, and nothing was saved (review, Dec 2026).
+  await page.addInitScript(() => Object.defineProperties(navigator, { canShare: { value: () => true }, share: { value: async (d: ShareData) => void ((window as unknown as { shared: ShareData }).shared = d) } }));
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && !m.text().startsWith('INFO:') && errors.push(m.text()));
@@ -67,6 +68,7 @@ test('photo mode: glasses on an uploaded photo, shown unmirrored', async ({ page
   await expect(page.getByRole('button', { name: 'Back to camera' })).toBeVisible();
   await expect(page.locator('#canvas')).not.toHaveClass(/mirror/, { timeout: 30_000 }); // read and framed
   await expect(page.locator('#prompt')).toBeHidden({ timeout: 30_000 });
+  await expect(page.getByRole('link', { name: 'Go to the shop' })).toHaveAttribute('href', 'https://vto.imailcode.workers.dev'); // a page of its own: no cart, no X
   // Re-renders must keep working after the first one (the photo bitmap is freed): a tint changes the picture.
   const before = await page.locator('#canvas').screenshot();
   await page.getByRole('button', { name: 'Mirror' }).click();
@@ -95,6 +97,28 @@ test('photo mode: a landscape photo is shown around the face, big', async ({ pag
   expect((r[0] - l[0]) / 390).toBeGreaterThan(0.25); // eye centres; ~0.1 shown whole
   expect(Math.abs((l[0] + r[0]) / 2 - 195)).toBeLessThan(20); // across the middle
   expect(Math.abs(l[1] / 844 - 0.38)).toBeLessThan(0.05); // 38% down, above the controls
+});
+
+// Framed by the whole screen, it lay half under the buttons beside it (review, Dec 2026).
+test('photo mode on a phone on its side: the face is in the part left free, whole and enlarged', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?stats&delegate=CPU');
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/portrait.jpg');
+  await expect(page.locator('#canvas')).toHaveClass(/whole/, { timeout: 60_000 });
+  await expect(page.locator('#prompt')).toBeHidden({ timeout: 30_000 });
+  for (const [width, height] of [[667, 375], [844, 390]]) {
+    await page.setViewportSize({ width, height }); // turned with the photo up
+    for (const zoom of ['1', '2']) {
+      await page.locator('#zoom-slider').fill(zoom);
+      const aside = () => page.evaluate(() => {
+        const c = document.getElementById('canvas')!.getBoundingClientRect(), eyes = (window as unknown as { vtoView: { eyesDrawn: number[][] } }).vtoView.eyesDrawn;
+        const free = document.getElementById('controls')!.getBoundingClientRect().left; // (0: not beside it)
+        return Math.abs(c.left + ((eyes[0][0] + eyes[1][0]) / 2) * c.width - free / 2) + (free ? 0 : 1000);
+      });
+      await expect.poll(aside, `${width}x${height}, ${zoom}x`).toBeLessThan(25);
+    }
+    await page.locator('#zoom-slider').fill('1');
+  }
 });
 
 // A frame arriving just after a photo (within the half second the ear check waits) was never checked for the photo
@@ -203,6 +227,29 @@ test('on a photo: swipe to the next frame, hold to compare, lens intensity', asy
   expect(await changed(full, await picture())).toBeGreaterThan(10); // two small irises (~20 px across, soft-edged at the lids)
   await page.getByRole('button', { name: 'Blue' }).click(); // kept for the next lens
   await expect(slider).toHaveValue('20');
+});
+
+test('Save picture: an iPhone shares it, its sheet saves it; an Android app gets it, a page in one can\'t save a file', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { VTO: object; sent: { type: string; picture?: string }[] };
+    w.sent = [];
+    w.VTO = { postMessage: (m: string) => w.sent.push(JSON.parse(m)) }; // Flutter's JavaScriptChannel
+  });
+  await page.goto('/?delegate=CPU');
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/portrait.jpg');
+  await expect(page.locator('#prompt')).toBeHidden({ timeout: 60_000 });
+  const save = page.getByRole('button', { name: 'Save picture' });
+  await save.click();
+  const sent = () => page.evaluate(() => (window as unknown as { sent: { type: string; picture?: string }[] }).sent.filter((m) => m.type === 'vto:savePicture'));
+  await expect.poll(async () => (await sent()).length).toBe(1);
+  expect((await sent())[0].picture).toMatch(/^data:image\/jpeg;base64,.{10000}/);
+  await page.evaluate(() => {
+    const { supports } = CSS;
+    CSS.supports = (...a: string[]) => a[0] === '-webkit-touch-callout' || supports.apply(CSS, a as [string]); // as Safari on an iPhone or iPad
+  });
+  await save.click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { shared?: ShareData }).shared?.files?.[0]?.name)).toBe('try-on.jpg');
+  expect(await sent()).toHaveLength(1);
 });
 
 // A sunglass has one lens, which nobody chose: its grey stayed on the clear glasses tried after it, and went into the cart

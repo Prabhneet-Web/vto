@@ -1,6 +1,7 @@
 {
   "name": "Demo Optics",
   "origins": [
+    "https://vto.imailcode.workers.dev",
     "https://shop.example",
     "https://vto-demo-client.imailcode.workers.dev"
   ],

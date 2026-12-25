@@ -27,7 +27,7 @@ for (const { url, kinds } of PAGES) test(`the controls fit the screen, whatever 
   await page.goto(`${url}?delegate=CPU`);
   await page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
   await expect(page.locator('#prompt')).toBeHidden({ timeout: 60_000 });
-  await page.evaluate(() => (document.getElementById('cart')!.hidden = document.getElementById('close')!.hidden = false)); // as in a shop
+  await page.evaluate(() => (document.getElementById('cart')!.hidden = document.getElementById('close')!.hidden = false, document.getElementById('shop')!.hidden = true)); // as in a shop
   const cdp = await context.newCDPSession(page);
   for (const { name, width, height, notch = 0, font = '' } of SCREENS) {
     await page.setViewportSize({ width, height });
@@ -66,4 +66,38 @@ for (const { url, kinds } of PAGES) test(`the controls fit the screen, whatever 
     const [x, tabs] = await Promise.all(['#close', '#kinds'].map(async (id) => (await page.locator(id).boundingBox())!));
     expect(Math.min(x.x + x.width, tabs.x + tabs.width) - Math.max(x.x, tabs.x), `the tabs over the X, 280 px wide, three kinds: ${three}`).toBeLessThanOrEqual(0);
   }
+  await page.setViewportSize({ width: 280, height: 490 }); // a page enlarged on a small phone: nothing squeezed flat, Add to cart whole
+  expect((await page.locator('#kinds').boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  await expect(page.locator('#cart')).toBeInViewport({ ratio: 1 });
+  // Letters twice as big (a phone's own setting): the way out and Add to cart stay in reach (review, Dec 2026).
+  await page.setViewportSize({ width: 390, height: 844 });
+  const lost = await page.evaluate(() => {
+    document.querySelectorAll<HTMLElement>('#kinds [hidden]').forEach((b) => (b.hidden = false));
+    const all = [...document.querySelectorAll<HTMLElement>('#controls *')].map((e) => [e, parseFloat(getComputedStyle(e).fontSize)] as const);
+    all.forEach(([e, size]) => (e.style.fontSize = `${2 * size}px`));
+    const [x, ...rest] = ['close', 'kinds', 'photo', 'save', 'cart'].map((id) => document.getElementById(id)!.getBoundingClientRect());
+    return [...rest.map((r) => r.left < 0 || r.right > innerWidth || r.bottom > innerHeight), rest[0].left < x.right && rest[0].right > x.left];
+  });
+  expect(lost, 'letters twice as big: tabs, photo, save, cart; the tabs over the X').toEqual([false, false, false, false, false]);
+});
+
+// Review, Dec 2026: white words on the buttons' grey glass were 2.8:1 before a white wall, where 4.5 is the least that reads.
+// And a slow press on an iPhone selected the page's words, from "Glasses" to "Save picture", instead of pressing the button.
+test('the words over the picture read before a white wall, and no press selects them', async ({ page }) => {
+  await page.goto('/c/demo/?delegate=CPU');
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
+  await expect(page.locator('#prompt')).toBeHidden({ timeout: 60_000 });
+  const found = await page.evaluate(() => {
+    const faint = ['#prompt', '#turn-start', '#compare', '#rx', '#tints button[aria-pressed="false"]'].filter((id) => {
+      const [r, g, b, a = 1] = getComputedStyle(document.querySelector(id)!).backgroundColor.match(/[\d.]+/g)!.map(Number);
+      const seen = [r, g, b].map((v) => (v * a + 255 * (1 - a)) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+      return 1.05 / (0.2126 * seen[0] + 0.7152 * seen[1] + 0.0722 * seen[2] + 0.05) < 4.5;
+    });
+    getSelection()!.selectAllChildren(document.querySelector('main')!);
+    const words = getSelection()!.toString();
+    getSelection()!.removeAllRanges();
+    const pressed = [...document.querySelectorAll('button, label, #name, #fit')].filter((e) => getComputedStyle(e).userSelect !== 'none').map((e) => e.id || e.textContent);
+    return { faint, pressed, words: /Glasses|Save picture|Oval tortoise/.test(words) };
+  });
+  expect(found).toEqual({ faint: [], pressed: [], words: false });
 });

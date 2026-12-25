@@ -3,7 +3,8 @@
 ## Releasing
 
 1. Commit to `main` and push. GitHub Actions runs the type check, unit tests and browser tests on every push.
-2. `npm run deploy` on a developer machine (Node 22 or newer). It runs the unit and browser tests, deploys only if they pass, then runs a smoke test against the live site.
+2. `npm run deploy` on a developer machine (Node 22 or newer). It runs the unit and browser tests, deploys only if they pass, then runs a smoke test against the live site. Only from a commit that is on GitHub: a shop's Publish builds the commit that is live again.
+   - Every `wrangler deploy` first compares the shops' lists with the live ones (`tools/check-live.mjs`). If a shop pressed Publish since the build, it stops: run `npm run build` and `npx wrangler deploy` again.
 3. Open `https://<try-on address>/c/<client>/?stats` and check the `build` line shows the new commit.
 
 Models, textures and scripts are cached for a year under versioned names (`v7.glb`, hashed script names). A changed file must get a new name; the build refuses unversioned model paths.
@@ -15,7 +16,9 @@ npx wrangler deployments list     # find the last good version
 npx wrangler rollback <version>   # live within seconds
 ```
 
-Then fix forward on `main`. A rollback also restores that version's client catalogues.
+Then fix forward on `main`. Until that fix is released, a shop's Publish is safe: it builds the commit that is live, not `main`.
+
+A rollback also restores that version's client catalogues. If a shop has published since that version, ask them to press Publish again (their admin shows it is not live).
 
 ## Adding or changing a client
 
@@ -42,6 +45,7 @@ Removing a client: delete the file and deploy. Their pages then answer "not set 
 - **Publish:**
   - Pressing Publish starts `.github/workflows/publish.yml`, using a GitHub token limited to this repository with Actions read and write.
   - The request carries the list (`client`, `version`, `contacts`), so the shop needs no public address. A request is limited to about 65 KB, roughly 400 shades. Past that, the shop serves the list at `contactsUrl` instead.
+  - It builds the release that is live (the commit in the live page's `vto-version`), not `main`, and fails if a release goes live meanwhile: press Publish again. New textures, strips and models can be published once they are released.
   - The build checks each lens like a hand-written one. A lens may only use the client's own textures, under `/contacts/<id>/`.
   - The workflow then deploys, with the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
   - The shop's admin shows "Live" once `/c/<id>/catalog.json` has `contactsVersion` equal to what it published.

@@ -95,7 +95,8 @@ let slowWindows = 0;
 let turnFrames: TurnFrame[] = [];
 let pendingTurn: Promise<unknown>[] = [];
 let frame: Frame | undefined; // the glasses being tried on
-let contact: Contact | undefined; // or the coloured contacts
+let contact: Contact | undefined; // or the coloured contacts…
+let onEyes: Contact | undefined; // …and those on the eyes: the last ones, while the ones chosen are on their way
 let lash: Lash | undefined; // strip lashes: worn with either, or alone
 let tab: Kind = 'frame'; // the kind of product whose row is in view
 let lastFrame: Frame | undefined;
@@ -460,6 +461,9 @@ catalog.then(
     document.documentElement.style.setProperty('--brand', c.brandColor);
     bridge = createBridge(c.origins, onHostMessage);
     $('close').hidden = $('cart').hidden = !bridge.hosted;
+    // Opened by itself (a link sent on, "Open in a new tab"): nothing to buy with, so the way to the shop is there.
+    $<HTMLAnchorElement>('shop').href = c.origins[0];
+    $('shop').hidden = bridge.hosted || c.origins[0] === location.origin; // (our own test customers have no shop)
     if (!bridge.hosted) $('later').hidden = true; // "Maybe Later" closes the try-on: nothing to close to
     const contacts = c.contacts ?? [];
     const lashes = c.lashes ?? [];
@@ -513,6 +517,7 @@ function onHostMessage(m: Message) {
   }
   if (m.type === 'vto:setRx' && typeof m.sph === 'number') setRx(m.sph);
   if (m.type === 'vto:setPd' && typeof m.mm === 'number') setPd(m.mm);
+  if (m.type === 'vto:enlarged') setEnlarged(m.on === true);
   // An app may keep the page and show it again: it is back at its start screen, and the camera waits for a tap.
   if (m.type === 'vto:close') shut(), ($('consent').hidden = !$('message').hidden);
 }
@@ -553,10 +558,11 @@ async function selectProduct(sku: string) {
   view.showGlasses(Boolean(frame));
   tune?.show(frame, contact);
   showFit();
-  const chosen = frame;
-  await wear('worn', async () => {
-    await view.setContacts(contact);
-    view.setContactOpacity(lensOpacity());
+  const chosen = frame, lens = contact;
+  if (!onEyes) view.setContactOpacity(0); // (the last lens worn would be back until this one is here)
+  const on = await wear('worn', async () => {
+    await view.setContacts(lens);
+    if (lens === contact) (onEyes = lens), view.setContactOpacity(lensOpacity());
     if (!chosen) return;
     const i = c.frames.indexOf(chosen);
     for (const b of $('tints').querySelectorAll('button')) b.hidden = !chosen.lenses.includes(b.dataset.tint as Tint);
@@ -565,7 +571,14 @@ async function selectProduct(sku: string) {
     if (frame === chosen) view.showGlasses($('compare').getAttribute('aria-pressed') !== 'true'); // not while comparing
     // Instant swipes, once tracking is up: earlier, they compete with the tracker's 6 MB download.
     getTracker().then(() => [c.frames[i + 1], c.frames[i - 1]].forEach((f) => f && view.preload(f.glb)), () => {});
-  }, () => chosen && view.showGlasses(false));
+  }, () => (chosen ? view.showGlasses(false) : view.setContactOpacity(0)));
+  // A lens that could not be loaded: the one on the eyes stays, so its name, button and cart are back too (as wearLash).
+  if (on || !lens || lens !== contact) return;
+  contact = onEyes;
+  if (!onEyes) void view.setContacts(undefined);
+  view.setContactOpacity(lensOpacity());
+  refresh();
+  showTab(tab);
 }
 
 /** Something chosen goes on: a frame or a lens ('worn'), or lashes. Not downloaded within 250 ms, the shopper is told,
@@ -629,7 +642,7 @@ function eyesOnScreen(corners: Point[]) {
 
 /** "No glasses" or "No lenses": off (one still downloading too), the lashes kept. */
 async function takeOff(kind: 'frame' | 'contact') {
-  frame = contact = undefined;
+  frame = contact = onEyes = undefined;
   view.showGlasses(false);
   showTab(kind);
   await wear('worn', () => view.setContacts(undefined));
@@ -796,8 +809,9 @@ video.addEventListener('resize', fitView); // the stream's size is known (or cha
 // landscape portrait was a strip across a phone's middle, the face a third of its width, the glasses tiny (Nov 2026).
 function framePhoto() {
   if (!photoFace) return;
-  const { x, y, span, w, h } = photoFace, [W, H] = [innerWidth, innerHeight];
-  const s = Math.max(Math.min(W / w, H / h), Math.min(0.4 * W, 0.2 * H) / span); // screen px per photo px
+  const { x, y, span, w, h } = photoFace, H = innerHeight;
+  const W = $('controls').getBoundingClientRect().left || innerWidth; // beside them on a phone on its side: half the face was under them
+  const s = Math.max(Math.min(innerWidth / w, H / h), Math.min(0.4 * W, 0.2 * H) / span); // screen px per photo px
   // Eyes at the middle across and 38% down (the controls cover the bottom third), the photo kept on screen.
   const edge = (size: number, screen: number, want: number) => Math.min(Math.max(want, Math.min(0, screen - size)), Math.max(0, screen - size));
   Object.assign(canvas.style, {
@@ -1357,11 +1371,30 @@ slider.oninput = showTurn;
 // Swipe on the picture as well as the slider, like turning a product photo.
 let drag: { x: number; i: number } | undefined;
 let swipe: { x: number; y: number } | undefined; // live and photo: a sideways swipe tries the next product
+// Two fingers on the picture move its zoom, as the slider does (setZoom). They did nothing, and on the buttons they blew up
+// the whole page, which could then not be made small again on the picture (review, Dec 2026): there they do nothing now
+// (style.css). The start screen and the messages keep the browser's own, for who needs big letters; on a page enlarged so,
+// two fingers are the browser's everywhere, to make it small again. In a shop's page only sdk.js can see that, and says it.
+const setEnlarged = (on: boolean) => document.body.toggleAttribute('data-enlarged', on);
+if (window.parent === window) window.visualViewport?.addEventListener('resize', () => setEnlarged(visualViewport!.scale > 1.01));
+const fingers = new Map<number, PointerEvent>(); // on the picture
+let pinch = 0; // the zoom for each px they are apart; 0: not two
+const apart = () => {
+  const [a, b] = [...fingers.values()];
+  return Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY));
+};
 canvas.onpointerdown = (e) => {
+  if (e.pointerType === 'touch') fingers.set(e.pointerId, e);
+  pinch = fingers.size === 2 && mode !== 'turn' && !scan && !document.body.hasAttribute('data-enlarged') ? zoom / apart() : 0;
+  if (fingers.size > 1) return void (aim = drag = swipe = undefined);
   drag = mode === 'review' ? { x: e.clientX, i: Number(slider.value) } : undefined;
   swipe = mode === 'live' || mode === 'photo' ? { x: e.clientX, y: e.clientY } : undefined;
 };
+// (Safari would take two fingers that go up or down for a scroll, and the picture would hear no more of them.)
+canvas.addEventListener('touchstart', (e) => e.touches.length > 1 && !document.body.hasAttribute('data-enlarged') && e.cancelable && e.preventDefault(), { passive: false });
 canvas.onpointermove = (e) => {
+  if (fingers.has(e.pointerId)) fingers.set(e.pointerId, e);
+  if (pinch) setZoom(Math.min(2, Math.max(1, pinch * apart())));
   if (!drag) return;
   const i = Math.round(drag.i + ((e.clientX - drag.x) / canvas.clientWidth) * 1.5 * turnFrames.length);
   const clamped = String(Math.max(0, Math.min(turnFrames.length - 1, i)));
@@ -1370,7 +1403,9 @@ canvas.onpointermove = (e) => {
     showTurn();
   }
 };
+const lift = (e: PointerEvent) => (fingers.delete(e.pointerId), (pinch = 0));
 canvas.onpointerup = (e) => {
+  lift(e);
   const [dx, dy] = swipe ? [e.clientX - swipe.x, e.clientY - swipe.y] : [0, 0];
   drag = swipe = undefined;
   if (Math.abs(dx) < 50 || Math.abs(dx) < 2 * Math.abs(dy)) return;
@@ -1380,7 +1415,7 @@ canvas.onpointerup = (e) => {
   if (!to) return;
   to.click();
 };
-canvas.onpointercancel = () => (drag = swipe = undefined);
+canvas.onpointercancel = (e) => (lift(e), (drag = swipe = undefined));
 
 // ---------- photo mode ----------
 
@@ -1588,7 +1623,7 @@ compare.oncontextmenu = (e) => e.preventDefault(); // a long press on Android wo
 
 // Coloured lenses: how strongly the pattern shows, as a share of the client's own opacity.
 const intensity = $<HTMLInputElement>('intensity-slider');
-const lensOpacity = () => ((contact?.opacity ?? 0) * Number(intensity.value)) / 100;
+const lensOpacity = () => (contact === onEyes ? ((contact?.opacity ?? 0) * Number(intensity.value)) / 100 : 0);
 intensity.oninput = () => {
   $('intensity-value').textContent = `${intensity.value}%`;
   view.setContactOpacity(lensOpacity());
@@ -1627,7 +1662,16 @@ $('save').onclick = async () => {
   navigator.vibrate?.(10);
   const blob = await view.snapshot(canvas.classList.contains('mirror'));
   const file = new File([blob], 'try-on.jpg', { type: 'image/jpeg' });
-  if (navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] }).catch(() => {});
+  // The share sheet only on an iPhone or iPad, whose sheet has "Save Image" (known by a style no other browser has):
+  // Android's and a Mac's offer apps to send it to, and nothing was saved (review, Dec 2026).
+  if (CSS.supports('-webkit-touch-callout', 'none') && navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] }).catch(() => {});
+  // In a client's Android app a page can't save a file: the app does (docs/integration.md). Not from a frame in it, where the
+  // page around would be sent the picture too.
+  if (bridge?.native && window.parent === window) {
+    const reader = new FileReader();
+    reader.onload = () => bridge?.send('vto:savePicture', { picture: reader.result });
+    return reader.readAsDataURL(blob);
+  }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = file.name;
