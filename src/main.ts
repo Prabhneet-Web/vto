@@ -650,10 +650,10 @@ async function selectProduct(sku: string) {
   showTab(tab);
 }
 
-/** Something chosen goes on: a frame or a lens (layers.worn), lashes, or a lens in a section of Compare. Not downloaded within 250 ms, the shopper is told,
- * and what it replaces comes off (`off`), so it never shows under the new one's name (a frame stayed on 3 s on a slow
- * network, Dec 2026). Only the newest choice of each speaks: an earlier one arriving took the message off while the one
- * chosen was still downloading. False when it could not be loaded. */
+/** Something chosen goes on: a frame or a lens (layers.worn), lashes, or a lens in a section of Compare. Not downloaded
+ * within 250 ms, the shopper is told, and what it replaces comes off (`off`), so it never shows under the new one's name (a
+ * frame stayed on 3 s on a slow network, Dec 2026). Only the newest choice of each speaks: an earlier one arriving took the
+ * message off while the one chosen was still downloading. False when it could not be loaded. */
 type Layer = { pick: number; late: boolean }; // the newest choice for it, by number, and that it is still downloading (known after 250 ms)
 const layers = { worn: { pick: 0, late: false }, lash: { pick: 0, late: false } };
 const waiting = () => ([...Object.values(layers), ...parts].some((l) => l.late) ? LOADING : '');
@@ -1549,7 +1549,7 @@ function closeTurn() {
 slider.oninput = showTurn;
 // Swipe on the picture as well as the slider, like turning a product photo.
 let drag: { x: number; i: number } | undefined;
-let swiped = false; // the finger's last move was one: no tap on the section of Compare it ended on
+let swiped = false; // one has just ended: the click that a mouse then makes is no tap on that section of Compare
 let swipe: { x: number; y: number } | undefined; // live and photo: a sideways swipe tries the next product
 // Two fingers on the picture move its zoom, as the slider does (setZoom). They did nothing, and on the buttons they blew up
 // the whole page, which could then not be made small again on the picture (review, Dec 2026): there they do nothing now
@@ -1565,7 +1565,6 @@ const apart = () => {
 };
 canvas.onpointerdown = (e) => {
   if (e.pointerType === 'touch') fingers.set(e.pointerId, e);
-  swiped = false;
   pinch = fingers.size === 2 && mode !== 'turn' && !parts.length && !scan && !document.body.hasAttribute('data-enlarged') ? zoom / apart() : 0;
   if (fingers.size > 1) return void (aim = drag = swipe = undefined);
   drag = mode === 'review' ? { x: e.clientX, i: Number(slider.value) } : undefined;
@@ -1591,6 +1590,7 @@ canvas.onpointerup = (e) => {
   drag = swipe = undefined;
   if (Math.abs(dx) < 50 || Math.abs(dx) < 2 * Math.abs(dy)) return;
   swiped = true;
+  setTimeout(() => (swiped = false));
   const items = [...$(tab === 'frame' ? 'frames' : tab === 'lash' ? 'lashes' : 'contacts').querySelectorAll('button')], shown = (b: HTMLElement) => !b.hidden;
   const i = items.findIndex((b) => b.getAttribute('aria-pressed') === 'true'); // (hidden itself, a frame that doesn't fit while "Fits me" is on)
   const to = dx < 0 !== rtl ? items.slice(i + 1).find(shown) : items.slice(0, Math.max(i, 0)).filter(shown).at(-1); // swipe left: the next one, as the strip below moves (right to left: swipe right)

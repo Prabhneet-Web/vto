@@ -109,6 +109,21 @@ test('a lens that downloads is not lost to another section\'s, and one that fail
   expect((await look(page, 'after', 'both')).whole).toBe(0);
 });
 
+test('a swipe over the sections tries the next shade on the marked one, and is no tap on the one under it', async ({ page }) => {
+  await open(page, '/c/demo/?stats&delegate=CPU&sku=DEMO-CL-BLUE');
+  await page.locator('#split').click();
+  await section(page, 2).click();
+  const { x, y, width } = (await section(page, 1).boundingBox())!;
+  await page.mouse.move(x + 0.8 * width, y + 20);
+  await page.mouse.down();
+  await page.mouse.move(x + 0.3 * width, y + 24, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(() => worn(page)).toEqual(['1: Blue', expect.stringMatching(/^2: (?!No lenses).* ✓$/)]);
+  await page.waitForTimeout(300);
+  await section(page, 1).press('Enter'); // (the keys' click comes with no pointer down: it was taken for the swipe's)
+  expect((await worn(page))[0]).toBe('1: Blue ✓');
+});
+
 test('the shop asks for glasses, or closes the try-on: Compare is over, not half open', async ({ page }) => {
   await open(page, '/c/demo/?stats&delegate=CPU&sku=DEMO-CL-BLUE');
   const box = await page.locator('#canvas').boundingBox();
