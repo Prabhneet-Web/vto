@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { follow } from './fit';
 import { holdStill, LID_STEADY } from './lashes';
+import { smooth } from './strands';
 
 // Coloured contact lenses, drawn straight onto the camera image (screen space, no 3D needed).
 // Each eye is a fan of triangles over its 16 eyelid-contour landmarks, so the lens can never cover the
@@ -259,38 +260,56 @@ const findIris = /* glsl */ `
     t = mix(t, at / sum, low * smoothstep(0.03, 0.08, most));
     return c + ray * (t + 0.25 * low * smoothstep(0.7, 1.15, t));
   }`;
-// The light on the eye, read once per corner of the fan and not per pixel. Many small readings and no single brightest
-// one: the lens's brightness stepped with the camera's noise (five resting faces: 0.92 of 255 a picture, now 0.51).
-const vertexShader = /* glsl */ `
-  ${findIris}
-  attribute vec2 videoUv; // MediaPipe normalised image coords (y down)
-  attribute float inside; // 1 at the fan's centre, 0 on the lid contour
-  varying vec2 vUv, vCenter, vRadii;
-  varying float vInside, vIris, vPupil;
-  varying vec3 vWhite;
-  uniform sampler2D uCircle, uWas; // the circle held (createContacts) and the one before it, empty where there is none
-  uniform float uGlide; // how far it is from that one to this
-  void readLight(vec2 center, vec2 radii) {
-    vec2 down = vec2(-uAxis.y, uAxis.x);
+// The light on the eye. Many small readings and no single brightest one: the lens's brightness stepped with the camera's
+// noise (five resting faces: 0.92 of 255 a picture, now 0.51).
+const readWhite = /* glsl */ `
+  // The white of the eye, 1.28 to 1.56 radii out: of 24 directions those light in every colour count most, so lids and
+  // lashes hardly do, by a power, which weighs them alike in any light. Weighed by how grey they are, a yellow bulb
+  // left the white no better than the lids: the lens drew 0.55-0.95 as bright as it should, each eye its own way.
+  // between: the same from the directions alone that end well between the lids, a: how many those are.
+  vec3 whiteAt(vec2 center, vec2 radii, out vec4 between) {
     vec4 white = vec4(0.0);
-    float dark = 0.0;
+    between = vec4(0.0);
+    float some = 0.0;
     for (int i = 0; i < 24; i++) {
-      // The white of the eye, 1.28 to 1.56 radii out: of 24 directions those light in every colour count most, so lids and
-      // lashes hardly do, by a power, which weighs them alike in any light. Weighed by how grey they are, a yellow bulb
-      // left the white no better than the lids: the lens drew 0.55-0.95 as bright as it should, each eye its own way.
       vec3 c = vec3(0.0);
       for (int k = 0; k < 3; k++) {
         float a = float(i) * 0.2618 + (mod(float(k), 2.0) - 0.5) * 0.12;
-        c += quick(center + (uAxis * cos(a) * radii.x + down * sin(a) * radii.y) * (1.28 + 0.14 * float(k))) / 3.0;
+        c += quick(center + (uAxis * cos(a) * radii.x + vec2(-uAxis.y, uAxis.x) * sin(a) * radii.y) * (1.28 + 0.14 * float(k))) / 3.0;
       }
-      white += vec4(c, 1.0) * pow(min(c.r, min(c.g, c.b)) + 0.004, 5.0);
+      float a = float(i) * 0.2618, clear = smoothstep(1.6, 1.9, lidAlong(center, uAxis * cos(a) * radii.x + vec2(-uAxis.y, uAxis.x) * sin(a) * radii.y));
+      vec4 w = vec4(c, 1.0) * pow(min(c.r, min(c.g, c.b)) + 0.004, 5.0);
+      white += w;
+      between += w * clear;
+      some += clear;
+    }
+    between = vec4(max(between.rgb / max(between.a, 1e-12), 0.03), some);
+    return max(white.rgb / white.a, 0.03);
+  }`;
+const vertexShader = /* glsl */ `
+  ${findIris}
+  ${readWhite}
+  attribute vec2 videoUv; // MediaPipe normalised image coords (y down)
+  attribute float inside; // 1 at the fan's centre, 0 on the lid contour
+  varying vec2 vUv, vCenter, vRadii;
+  varying float vInside, vIris, vPupil, vSeen;
+  varying vec3 vWhite;
+  uniform sampler2D uCircle, uWas; // the circle held (createContacts) and the one before it, empty where there is none
+  uniform float uGlide; // how far it is from that one to this
+  uniform sampler2D uLight; // the light on the eye and whether an iris is seen (lightShader), empty where there is none
+  void readLight(vec2 center, vec2 radii) {
+    vec2 down = vec2(-uAxis.y, uAxis.x);
+    vec4 known = texelFetch(uLight, ivec2(0), 0), between;
+    vWhite = known.r > 0.0 ? known.rgb : whiteAt(center, radii, between);
+    vSeen = known.r > 0.0 ? smoothstep(0.5, 0.9, known.a) : 1.0;
+    float dark = 0.0;
+    for (int i = 0; i < 24; i++) {
       // The iris's own brightness, on its lower half (the upper lies in the lid's shade): a harmonic mean, which neither a
       // reflection nor a sliver of the white can lift. Eight points averaged plainly, a window in a black eye made the
       // rest of the iris read as pupil, and the lens fell apart in patches.
       float b = float(i) * 0.1366;
       for (int k = i % 2; k < 5; k += 2) dark += 1.0 / (luma(center + (uAxis * cos(b) * radii.x + down * sin(b) * radii.y) * (0.6 + 0.05 * float(k))) + 0.05);
     }
-    vWhite = max(white.rgb / white.a, 0.03);
     vIris = 60.0 / dark - 0.05;
     // The wearer's pupil: how many rings from the middle out are much darker than the iris, on the same lower half and in
     // the same mean, so that one half under a window's reflection still counts. Pixel by pixel, that half was printed over
@@ -340,17 +359,64 @@ const findShader = /* glsl */ `
     gl_PointSize = 1.0;
   }`;
 
+// The light on the eye, and how much of an iris is seen there, once a picture into a texel per eye, live a fifth of a
+// second behind (uKeep: how much of the last picture's stays): read afresh in each, it jumped with the lids and the head.
+// Read all round the iris it is the skin's as often as the eye's, which in even light makes no odds, and the lenses were
+// tuned to it, so it stays. Only where that is far brighter than the white between the lids (an eye shaded beside a sunlit
+// nose: the lens lit up to 1.7 times as bright and back as the head turned; 24 Dec 2026) is the white's taken; with too
+// little of it showing (narrow, looking sideways, closing) the light is what it was. Never under 0.6 of the light all round:
+// in a small dark eye the lens was as good as gone. What lies between the lids counts as
+// white by how far it outshines the iris: a narrow, blurred or turned eye has lashes and the iris's own rim there.
+// An iris is what is darker than that light inside its circle. Rolled up, shut (MediaPipe has a winking eye half open) or
+// behind a window's reflection there is none, and a coloured ring lay on the white or the lid. By a fifth darker counts
+// whole, and four tenths of it are enough: a pale iris, or one behind glasses with a veil of light on them, has little more
+// (35 faces: 0.39 and up; shut 0.31 at most, rolled up below 0.1).
+const lightShader = /* glsl */ `
+  ${findIris}
+  ${readWhite}
+  uniform sampler2D uCircle, uLight;
+  uniform float uKeep;
+  varying vec4 vCircle;
+  void main() {
+    vec4 was = texelFetch(uLight, ivec2(0), 0), between;
+    vec2 c, R, slide = vec2(0.0);
+    if (!stays(texelFetch(uCircle, ivec2(0), 0), c, R)) { // slid along the eye as findIris starts, without its fit: near enough
+      R = uRadii * 0.91;
+      for (int x = -3; x <= 3; x++) {
+        float at = 0.2 * float(x);
+        slide += vec2(at, 1.0) * exp(11.0 * edgeOf(uCenterPx + uAxis * at * R.x, R) - 6.0 * at * at);
+      }
+      c = uCenterPx + uAxis * slide.x / slide.y * R.x;
+    }
+    vec3 white = whiteAt(c, R, between);
+    float all = luma(white), own = luma(between.rgb), sure = smoothstep(1.0, 2.0, between.a), lit = mix(all, own, sure);
+    float seen = 1e-3, dark = 0.0, iris = 1e-3;
+    for (int i = 0; i < 36; i++) { // evenly over it, in a spiral
+      float a = float(i) * 2.4, r = 0.85 * sqrt((float(i) + 0.5) / 36.0);
+      vec2 ray = uAxis * cos(a) * R.x + vec2(-uAxis.y, uAxis.x) * sin(a) * R.y;
+      float w = smoothstep(r, r + 0.15, lidAlong(c, ray)), v = luma(c + ray * r);
+      seen += w;
+      dark += w * (1.0 - smoothstep(0.8, 0.92, v / lit));
+      iris += w / (v + 0.05); // a harmonic mean, as readLight's
+    }
+    white = mix(white, mix(was.r > 0.0 ? was.rgb : white, between.rgb * max(1.0, 0.6 * all / own), sure), smoothstep(1.5, 1.9, all / own) * smoothstep(1.8, 3.0, own / max(seen / iris - 0.05, 0.01)));
+    vCircle = vec4(white, mix(was.r > 0.0 ? was.a : 1.0, smoothstep(0.2, 0.4, dark / seen), smoothstep(4.0, 8.0, seen)));
+    if (was.r > 0.0) vCircle = mix(vCircle, was, vec4(vec3(uKeep), vCircle.a > was.a ? pow(uKeep, 4.0) : uKeep)); // an eye that opens again has its lens back in 2-3 pictures
+    gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
+    gl_PointSize = 1.0;
+  }`;
+
 // Blend: the lens's colours (its picture holds them as worn, dark ring and clear middle included) lit by the light on
 // this eye and shaded by the iris under them and by the upper lid; the wearer's pupil and catchlights show through.
 // Works on sRGB values and writes them as they are: three keeps video textures sRGB-encoded, while stills decode to linear.
-// The lens follows the iris as an ellipse (irisShape) and fades as the lids close, so a blink never leaves a
+// The lens follows the iris as an ellipse (irisShape) and fades as the lids close (uOpen), so a blink never leaves a
 // coloured sliver on the lash line; the fan over the lid contour keeps it off the lids at all times.
 const fragmentShader = /* glsl */ `
   ${picture}
   uniform sampler2D uLens;
   uniform float uOpacity, uOpen;
   varying vec2 vUv, vCenter, vRadii;
-  varying float vInside, vIris, vPupil;
+  varying float vInside, vIris, vPupil, vSeen;
   varying vec3 vWhite;
   void main() {
     vec2 px = vUv * uVideoPx;
@@ -384,9 +450,7 @@ const fragmentShader = /* glsl */ `
     // Under the lids: the lens fades out over the last 2 screen pixels before the lid margin (vInside is 0 on it and
     // linear within each triangle, so value / gradient = distance in pixels), not cut off along a jagged line.
     float lid = vInside / max(fwidth(vInside), 1e-5);
-    // Shut eyes: the lid contour still leaves a 1–5 px slit along the lashes (0.01–0.05 of the eye's width on real
-    // blink footage, a shut lid with long lashes up to 0.1; the narrowest eye held open, 0.14, still shows the lens).
-    lens.a *= smoothstep(0.0, 2.0, lid) * uOpacity * smoothstep(0.1, 0.15, uOpen);
+    lens.a *= smoothstep(0.0, 2.0, lid) * uOpacity * vSeen * uOpen;
     // The upper lid's shade over the top of the iris, half a radius deep: without it the lens lay on the lid, not under it.
     float shade = mix(1.0, mix(0.55, 1.2, smoothstep(0.0, 0.5 * vRadii.y, lid * pixel)), smoothstep(0.1, -0.2, q.y));
     // Printed pigment is only as bright as the light on it (0.76: an eye's white in good light), and takes half its tint.
@@ -397,9 +461,16 @@ const fragmentShader = /* glsl */ `
 
 export function createContacts(scene: THREE.Scene) {
   const lens = new THREE.Texture(); // replaced per product
+  // Shut eyes: the lid contour still leaves a 1–5 px slit along the lashes (0.01–0.05 of the eye's width on real blink
+  // footage, a shut lid with long lashes up to 0.1; the narrowest eye held open, 0.14, still shows the lens). And a lid on
+  // its way down hides it against how far this eye was open over the last second or so: one eye reads 0.17 nearly shut
+  // where another reads it wide open, and the lens lay on the closing lid as a bright box (13 of 15 clips, 24 Dec 2026).
+  // No longer than that: an eye looking down for a while keeps its lens.
+  const SHUT = [0.1, 0.15], CLOSED = [0.42, 0.55], USUAL_MS = 1000;
   const REST = 5, LOOK = 6; // pictures an eye stays put before its circle is held, and from one look at it to the next
-  const circles = EYES.map(() => [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }))); // the newest first
-  const finders: THREE.Points[] = [], point = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3()]), flat = new THREE.Camera();
+  const texels = () => EYES.map(() => [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }))); // the newest first
+  const circles = texels(), lights = texels();
+  const finders: THREE.Points[] = [], lighters: THREE.Points[] = [], point = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3()]), flat = new THREE.Camera();
   const meshes = EYES.map(() => {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('videoUv', new THREE.BufferAttribute(new Float32Array(17 * 2), 2));
@@ -417,16 +488,20 @@ export function createContacts(scene: THREE.Scene) {
       uCircle: { value: null as THREE.Texture | null },
       uWas: { value: null as THREE.Texture | null },
       uGlide: { value: 1 },
+      uLight: { value: null as THREE.Texture | null },
+      uKeep: { value: 0 },
       uRaw: { value: false },
-      uOpen: { value: 1 },
+      uOpen: { value: 1 }, // 0: shut
       uOpacity: { value: 0.85 },
     };
-    finders.push(new THREE.Points(point, new THREE.ShaderMaterial({
-      vertexShader: findShader,
+    const texel = (vertexShader: string, own: Record<string, THREE.IUniform>) => new THREE.Points(point, new THREE.ShaderMaterial({
+      vertexShader,
       fragmentShader: 'varying vec4 vCircle; void main() { gl_FragColor = vCircle; }',
-      uniforms: { ...uniforms, uCircle: { value: null }, uMoves: { value: true } },
+      uniforms: { ...uniforms, ...own },
       depthTest: false,
-    })));
+    }));
+    finders.push(texel(findShader, { uCircle: { value: null }, uMoves: { value: true } }));
+    lighters.push(texel(lightShader, { uLight: { value: null } }));
     const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
       vertexShader,
       fragmentShader,
@@ -444,13 +519,14 @@ export function createContacts(scene: THREE.Scene) {
   });
   // How each eye stood when its circle was last looked for (iris across and down from the middle between the corners, lid
   // gap, the iris's radii; all in eye widths), and for how many pictures it has rested there.
-  const stands = EYES.map(() => ({ at: [0, 0, 0, 0, 0], rest: 0, t: -1e9 }));
+  const stands = EYES.map(() => ({ at: [0, 0, 0, 0, 0], rest: 0, t: -1e9, usual: 0 }));
   const toFind = new Set<number>(); // the eyes to look at as the next picture is drawn
+  const toLight = new Set<number>(); // and those with a new picture, whose light is read
   scene.onBeforeRender = (renderer) => {
-    const eyes = [...toFind];
+    const eyes = [...toFind], lit = [...toLight].filter((k) => meshes[k].visible);
     toFind.clear();
-    // Without half-float targets the texel stays empty: the lens finds its circle itself, afresh in every picture.
-    if (!eyes.length || !(renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'))) return;
+    // Without half-float targets the texels stay empty: the lens finds its circle and its light itself, afresh in every picture.
+    if (!(eyes.length || lit.length) || !(renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'))) return;
     const to = renderer.getRenderTarget();
     for (const k of eyes) {
       const held = (finders[k].material as THREE.ShaderMaterial).uniforms.uCircle, u = (meshes[k].material as THREE.ShaderMaterial).uniforms, next = circles[k].reverse()[0];
@@ -458,6 +534,13 @@ export function createContacts(scene: THREE.Scene) {
       renderer.render(finders[k], flat);
       u.uWas.value = held.value;
       held.value = u.uCircle.value = next.texture;
+    }
+    for (const k of lit) {
+      const last = (lighters[k].material as THREE.ShaderMaterial).uniforms.uLight, next = lights[k].reverse()[0];
+      renderer.setRenderTarget(next);
+      renderer.render(lighters[k], flat);
+      last.value = (meshes[k].material as THREE.ShaderMaterial).uniforms.uLight.value = next.texture;
+      toLight.delete(k);
     }
     renderer.setRenderTarget(to);
   };
@@ -469,7 +552,7 @@ export function createContacts(scene: THREE.Scene) {
   let chosen: unknown; // the lens last asked for
 
   return {
-    /** The finder compiled, and drawn once, ahead (scene.ts warm): at the first eye held it froze the picture for 0.2–0.4 s
+    /** The finder and the light's reader compiled, and drawn once, ahead (scene.ts warm): at the first eye held it froze the picture for 0.2–0.4 s
      * (an M1, 23 Dec 2026), and compiled only for 0.1–0.2 s. Into a target of its own: the circles may be in use. */
     async warm(renderer: THREE.WebGLRenderer) {
       const spare = circles[0][0].clone(), into = <T>(f: () => T) => { // (a program is for its target's kind)
@@ -479,8 +562,10 @@ export function createContacts(scene: THREE.Scene) {
         renderer.setRenderTarget(to);
         return r;
       };
-      await into(() => renderer.compileAsync(finders[0], flat));
-      into(() => renderer.render(finders[0], flat));
+      for (const f of [finders[0], lighters[0]]) {
+        await into(() => renderer.compileAsync(f, flat));
+        into(() => renderer.render(f, flat));
+      }
       spare.dispose();
     },
 
@@ -505,7 +590,7 @@ export function createContacts(scene: THREE.Scene) {
     },
 
     /** Follow the eyes. points: MediaPipe normalised landmarks; video: the current background texture. */
-    update(points: { x: number; y: number }[] | undefined, video: THREE.Texture, w: number, h: number) {
+    update(points: { x: number; y: number }[] | undefined, video: THREE.Texture, w: number, h: number, live = true) {
       hasEyes = Boolean(points);
       EYES.forEach((eye, k) => {
         const m = meshes[k];
@@ -530,9 +615,11 @@ export function createContacts(scene: THREE.Scene) {
         const [a, b] = [lid[0], lid[8]], wide = Math.hypot(b[0] - a[0], b[1] - a[1]), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
         const now = [x - mid[0], y - mid[1], Math.hypot(lid[12][0] - lid[4][0], lid[12][1] - lid[4][1]), (iris.radii[0] * size) / iris.radii[1], size].map((v) => v / wide);
         const s = stands[k], off = Math.hypot(...[0, 1, 2].map((z) => now[z] - s.at[z])) / now[4]; // in iris radii
-        const f = (finders[k].material as THREE.ShaderMaterial).uniforms, seen = t - s.t < 1000;
+        const f = (finders[k].material as THREE.ShaderMaterial).uniforms, last = s.t, seen = t - last < 1000;
         s.rest = m.visible && seen && off < (s.rest < REST ? 0.08 : 0.15) ? s.rest + 1 : 0;
-        s.t = t;
+        u.uKeep.value = live && t - last < 300 ? Math.exp((last - t) / 200) : 0;
+        toLight.add(k);
+        s.t = m.visible ? t : -1e9; // a lens put on later starts afresh: its circle, its light
         if (s.rest === 0 || s.rest === REST) s.at = now;
         const held = s.rest >= REST, from = held ? s.at : now, looked = (s.rest - REST) % (s.rest - REST < 10 * LOOK ? LOOK : 5 * LOOK); // less often once it has settled
         if (m.visible && (!held || looked === 0)) toFind.add(k);
@@ -543,7 +630,8 @@ export function createContacts(scene: THREE.Scene) {
         u.uCenterPx.value.set(mid[0] + from[0] * wide, mid[1] + from[1] * wide);
         u.uRadii.value.set(from[3] * wide, from[4] * wide);
         u.uAxis.value.fromArray(iris.axis).multiplyScalar(Math.sign(iris.axis[0]) || 1); // left to right (one eye's ring runs the other way), so its normal points down the eye
-        u.uOpen.value = iris.open;
+        s.usual = live && seen ? s.usual + (iris.open - s.usual) * (1 - Math.exp((last - t) / USUAL_MS)) : iris.open;
+        u.uOpen.value = smooth(SHUT[0], SHUT[1], iris.open) * smooth(CLOSED[0], CLOSED[1], iris.open / s.usual);
       });
     },
   };

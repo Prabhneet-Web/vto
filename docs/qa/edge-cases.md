@@ -100,6 +100,14 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | C19 | Let a window or lamp reflect right beside the pupil and hold still for 10 seconds, then look aside and back. Again smiling, with narrow eyes, near and at arm's length | The lens stays on one circle while you hold still, that circle is your iris, with no strip of it bare at one side, and it goes with the eye the moment it moves | Live |
 | C20 | Hold the phone low and very close, tip the head back and to each side, in light from one side | The lens reaches the lower lid: no straight cut with your own iris bare below it, and no lens on the lid | Live |
 | C21 | Zoom in, move your head to another place, and move the zoom again, both ways. The same on Glasses and Lashes, and on a photo | The picture never follows your head and never jumps: closer goes towards your eyes, back goes the way it came, down to the whole view | Next |
+| C22 | Light eyes (grey, blue, green): sit beside a window so that it reflects in the iris, and look a little to each side | The lens is round your pupil, not half on the white | Next |
+| C23 | Kohl or dark liner all round the eyes, with a lamp in front of you: face front and look aside, near and at arm's length | The lens is on the iris, never half in the liner | Next |
+| C24 | Follow a finger slowly from side to side, more so with light eyes or beside a window | The lens goes with the iris all the way and never jumps off it and back | Next |
+| C25 | Stand with the sun or a lamp on one side, so that your nose is bright and one eye in shade, and turn the head slowly | The lens in the shaded eye is as dark as that eye: it doesn't glow, and doesn't flash as you turn | Next |
+| C26 | Switch a lamp on and off, and pass a hand's shadow over your face | The lens gets lighter and darker with the room within about half a second, in one go, with no flicker | Next |
+| C27 | Roll your eyes right up, then look at the camera again. With your own glasses on, let a window's reflection cover one eye | No coloured ring on the white or on the reflection; the lens is back at once with the iris | Next |
+| C28 | Blink ten times at your usual speed, slowly and fast. The same with narrow eyes and while smiling | No bright spot of lens on the closing lid, and the lens is there again as the eye opens. Narrow and smiling eyes keep it | Next |
+| C29 | Wink with one eye and hold it, wearing lenses and lashes, without your own glasses | No lens on the shut lid; its strip lies down with the lid and is up again as the eye opens. The other eye keeps both | Next |
 
 ## L. Lashes
 
@@ -123,6 +131,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | L16 | Go from bright light to a dim room | Black in both, not grey-brown, and not darker than your pupils | Live |
 | L17 | Compare the lashes of your two eyes, more so with light eyes or a lamp in front of you | Both equally black, with no glasses on | Live |
 | L18 | Wear Mega Volume and look closely at the lid, in bright light | One black line into the roots, no thin light line above it | Live |
+| L19 | Look down at the keyboard for 5 seconds and up again, three times | The strip goes down with the lid and stays down: it doesn't stand up and lie down again in between | Next |
 
 ## W. Choosing and switching
 
@@ -278,7 +287,11 @@ These are known, so they don't need a report unless they look worse than describ
 - With the phone held low and very close, a strip of your own iris can show above the lower lid. Mostly on a
   light or strongly patterned iris, or a narrow eye with thin eyeliner. A corner of the lens's lower edge can blink there.
 - Eyes looking down can show a little lens colour on the lashes.
-- On a very pale iris beside a shaded white, the lens can come out small and to one side.
+- On a very pale iris whose pupil the camera doesn't show, beside a shaded white, the lens can come out small and to one
+  side. Where the pupil shows, a thin strip of the iris can stay bare at the lower lid.
+- A dark iris in heavy kohl, seen from the side: in some pictures the lens still lies off it for a moment.
+- A window's reflection on your own glasses that leaves a dark part of the eye showing can still have a lens on it.
+- A wink behind your own glasses: the lens goes, the strip of lashes stays up. In a photo, a shut lid painted black keeps both.
 - Pearl Gray looks bright on a dark eye with a very white eyeball.
 
 **Lashes**
