@@ -133,8 +133,12 @@ for (const colours of [1, 4])
     await expect(page.locator('#fits-me')).toBeVisible({ timeout: process.env.CI ? 180_000 : 60_000 });
     await page.waitForTimeout(500);
     expect(await page.evaluate(() => (window as unknown as { places: string[] }).places)).toHaveLength(1);
-    if (colours > 1) await expect(page.locator('[data-tint=mirror]')).toBeInViewport({ ratio: 1 });
-    else { // beside the chip a finger is on the picture: a swipe there tries the next pair (the row took it)
+    if (colours > 1) {
+      await expect(page.locator('[data-tint=mirror]')).toBeInViewport({ ratio: 1 });
+      // a finger between two colours is on their row, which it pushes along: not on the picture (review, Dec 2026)
+      const [a, b] = (await Promise.all(['clear', 'grey'].map((c) => page.locator(`[data-tint=${c}]`).boundingBox()))) as { x: number; y: number; width: number; height: number }[];
+      expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)!.closest('#chips') !== null, [(a.x + a.width + b.x) / 2, a.y + a.height / 2])).toBe(true);
+    } else { // beside the chip a finger is on the picture: a swipe there tries the next pair (the row took it)
       const chip = (await page.locator('#fits-me').boundingBox())!, y = chip.y + chip.height / 2, worn = await page.locator('#name').textContent();
       await page.mouse.move(chip.x - 15, y);
       await page.mouse.down();

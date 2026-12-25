@@ -868,6 +868,7 @@ float templeFade() {
     fill.intensity = 0.5 * grain.uRoom.value;
     key.intensity += (room.key - key.intensity) * by;
   };
+  let shadedAt = -Infinity; // the last look at it: a new person mask brings matchLight forward, and five looks took 0.7 s
   let shade = shadeFresh(); // the share of the room's light that is on the face, so on the glasses: 1 but with a window behind it
   let luma = 0.5;
   let eyes: { x: number; y: number }[] | undefined; // latest landmarks (the skin is sampled for the light)
@@ -897,7 +898,8 @@ float templeFade() {
       return skinProbe.getImageData(0, 0, pw, ph).data;
     };
     const img = eyes && faceMesh && head.visible ? skinPixels() : undefined;
-    if (eyes && img) {
+    if (eyes && img && (source === still || now - shadedAt > 450)) {
+      shadedAt = now;
       // A window or a lamp behind: the glasses are in the shade with the face. Lit as the whole picture is, a white rim
       // stayed at 210–216 of 255 on a cheek at 60, like cut-out paper (24 Dec 2026).
       shade = shadeLook(shade, 1 - SHADE * backlit(eyes, (x, y) => lumaOf(img, (Math.round(y * (ph - 1)) * pw + Math.round(x * (pw - 1))) * 4), (x, y) => lumaOf(px, (y * 16 + x) * 4)));
@@ -1523,6 +1525,7 @@ float templeFade() {
       for (const c of covering) Object.assign(c, coverFresh(true));
       glassesSeen = veilSeen = veil = 0;
       shade = shadeFresh();
+      shadedAt = -Infinity;
       for (const e of [...ears, ...earGoal]) Object.assign(e, { y: EAR_Y, z: EAR_Z });
       for (const seen of earSeen) seen.length = 0;
       earLocked.fill(false);

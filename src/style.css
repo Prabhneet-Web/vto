@@ -684,8 +684,8 @@ select:focus-visible {
   margin: auto; /* centred, as above, whichever of them are hidden */
 }
 /* The row lies over the picture as wide as the phone, empty until the face is measured: beside its chips a finger is on the
-   picture (a swipe there tries the next pair). */
-#chips {
+   picture (a swipe there tries the next pair). Not with lens colours, which fill the row and are pushed along by a finger. */
+#chips:has(#tints[hidden]) {
   pointer-events: none;
 }
 #chips button {
