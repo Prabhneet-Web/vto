@@ -105,12 +105,12 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | C24 | Follow a finger slowly from side to side, more so with light eyes or beside a window | The lens goes with the iris all the way and never jumps off it and back | Next |
 | C25 | Stand with the sun or a lamp on one side, so that your nose is bright and one eye in shade, and turn the head slowly | The lens in the shaded eye is as dark as that eye: it doesn't glow, and doesn't flash as you turn | Next |
 | C26 | Switch a lamp on and off, and pass a hand's shadow over your face | The lens gets lighter and darker with the room within about half a second, in one go, with no flicker | Next |
-| C27 | Roll your eyes right up, then look at the camera again. With your own glasses on, let a window's reflection cover one eye | No coloured ring on the white or on the reflection; the lens is back at once with the iris | Next |
+| C27 | In good light: roll your eyes right up for 2 seconds, then look at the camera again | The coloured ring on the white fades away within about a second; the lens is back at once with the iris | Next |
 | C28 | Blink ten times at your usual speed, slowly and fast. The same with narrow eyes and while smiling | No bright spot of lens on the closing lid, and the lens is there again as the eye opens. Narrow and smiling eyes keep it | Next |
-| C29 | Wink with one eye and hold it, wearing lenses and lashes, without your own glasses | No lens on the shut lid; its strip lies down with the lid and is up again as the eye opens. The other eye keeps both | Next |
+| C29 | In good light: wink with one eye and hold it, wearing lenses and lashes, without your own glasses | The lens goes from the shut lid within about a second; its strip lies down with the lid and is up again as the eye opens. The other eye keeps both | Next |
 | C30 | Turn your head right to the side, stay there for two seconds and turn back, both ways, quickly and slowly | Both eyes have their lens as soon as you face the camera again | Next |
 | C31 | On a photo: open a dark one, a bright one, then the first again. The same after a break in front of the camera, and with another person | A photo looks the same whichever was open before it, both eyes in the same colour | Next |
-| C32 | Light eyes, or a picture with a veil of light over it (a window behind you, a smeared camera): look at the camera for 10 seconds, then a little aside | The lens stays on, on both eyes; it never goes off an open eye | Next |
+| C32 | Light eyes, a dim room, or a picture with a veil of light over it (a window behind you, a smeared camera): look at the camera for 10 seconds, then a little aside | The lens stays on, on both eyes; it never goes off an open eye | Next |
 | C33 | Move out of the picture at one side until one eye is outside, and come back | That eye's lens has its right colour at once | Next |
 
 ## L. Lashes
@@ -295,7 +295,8 @@ These are known, so they don't need a report unless they look worse than describ
 - On a very pale iris whose pupil the camera doesn't show, beside a shaded white, the lens can come out small and to one
   side. Where the pupil shows, a thin strip of the iris can stay bare at the lower lid.
 - A dark iris in heavy kohl, seen from the side: in some pictures the lens still lies off it for a moment.
-- A window's reflection on your own glasses that leaves a dark part of the eye showing can still have a lens on it.
+- In dim light a coloured ring can stay on the white of rolled-up eyes and on the lid of a winking one.
+- A window's reflection on your own glasses that covers the eye can still have a lens on it.
 - Head turned far to the side: where the far eye shows only its white, or is no more than a blur, its lens can go on and off.
 - In thick haze (a very smeared camera) a lens can go off one eye for a moment.
 - A wink behind your own glasses: the lens goes, the strip of lashes stays up. In a photo, a shut lid painted black keeps both.
