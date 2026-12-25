@@ -1684,8 +1684,8 @@ float templeFade() {
       return luma;
     },
 
-    /** JPEG of exactly what is on screen (mirrored like the selfie view if asked). */
-    /** larger: this wide (Compare's canvas is a phone's screen at its least), and what goes over it. */
+    /** JPEG of exactly what is on screen (mirrored like the selfie view if asked). larger: this wide (Compare's canvas is a
+     * phone's screen at its least), and what goes over it. */
     snapshot(mirror: boolean, larger?: { width: number; over(ctx: CanvasRenderingContext2D): void }): Promise<Blob> {
       render();
       const out = document.createElement('canvas'), k = larger ? larger.width / canvas.width : 1;
