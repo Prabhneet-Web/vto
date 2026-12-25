@@ -67,7 +67,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | A20 | First visit on slow internet, wearing a turban or cap, phone or laptop above you | The arms go in at its edge once loading ends; until then they may run over it | Live |
 | A21 | Phone held low, sway your head a few degrees from side to side | The far arm grows and shrinks smoothly, with no blinking | Live |
 | A22 | Sit with window light from one side; turn both ways, a few times | The near arm reaches the ear each time, on the bright side and on the dark side | Live |
-| A23 | The same in direct sun, and with the window behind you | Same as A22. With a bright window behind and your face dark, white, coloured and gold glasses are in the shade with your face (they glowed until 25 Dec 2026); turned back to the light they brighten within 2–3 s, with no pulsing | Next |
+| A23 | The same in direct sun, and with the window behind you | Same as A22. With a bright window behind and your face dark, white, coloured and gold glasses are in the shade with your face (they glowed until 25 Dec 2026); turned back to the light they brighten once, within some 7 s. With the window beside you, partly in the picture, sway a little for a minute: they keep the light they have, no pulsing | Next |
 | A24 | The same in a dim room, lit by a lamp or the screen alone | Same as A22; the arms don't switch between short and long while you hold still | Live |
 | A25 | Cap on, window light from one side | The arms still go in at its edge, on both sides | Live |
 | A26 | Look straight ahead and check the outer edge of each lens | A small piece of arm at the very outer edge, beside the face, is normal | Live |
@@ -100,7 +100,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | C19 | Let a window or lamp reflect right beside the pupil and hold still for 10 seconds, then look aside and back. Again smiling, with narrow eyes, near and at arm's length | The lens stays on one circle while you hold still, that circle is your iris, with no strip of it bare at one side, and it goes with the eye the moment it moves | Live |
 | C20 | Hold the phone low and very close, tip the head back and to each side, in light from one side | The lens reaches the lower lid: no straight cut with your own iris bare below it, and no lens on the lid | Live |
 | C21 | Zoom in, move your head to another place, and move the zoom again, both ways. The same on Glasses and Lashes, and on a photo | The picture never follows your head and never jumps: closer goes towards your eyes, back goes the way it came, down to the whole view | Live |
-| C30 | On slow internet, wear a shade, then tap another; then turn the internet off and tap a third | The old shade comes off while the new one is on its way. With no internet: a message, and the shade you had stays on, with its own name and ring | Next |
+| C30 | On slow internet, wear a shade (and again with glasses), then tap another; then turn the internet off and tap a third | The old shade comes off while the new one is on its way. With no internet: a message, and what you had stays on, with its own name and ring, and goes into the cart | Next |
 
 ## L. Lashes
 
@@ -261,6 +261,8 @@ Then, in the shop on one phone:
 | D34 | On a product page, pick another colour, then tap **Try on**. Again on weak internet | The try-on opens on the colour you picked. A colour it doesn't have shows no button. One lost request no longer hides the button until the next page | Next |
 | D35 | After a release, change one shade in the shop's admin and press Publish | It says "Live" within some minutes, and nothing else of the try-on has changed | Next |
 | D36 | In a shop's Android app that has the guide's new lines: **Use a photo**, then **Save picture** | The photo picker opens; the picture is in the phone's photos | Next |
+| D37 | A small phone (iPhone SE) on its side, on Contacts, with a lens on | The strength, the lenses, **Save picture** and **Add to cart** are all in sight, without scrolling | Next |
+| D38 | Start the camera on Glasses and tap **Compare** in the first seconds | The round buttons stay where they are as **Fits me** comes | Next |
 
 ## Known limits
 
