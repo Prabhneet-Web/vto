@@ -59,8 +59,11 @@ for (const { url, kinds } of PAGES) test(`the controls fit the screen, whatever 
       expect(wrong, `${name}, ${kind}`).toEqual([]);
     }
   }
-  // A sliver of a window: not everything has room there, but the way out stays free.
-  await page.setViewportSize({ width: 260, height: 568 });
-  const [x, tabs] = await Promise.all(['#close', '#kinds'].map(async (id) => (await page.locator(id).boundingBox())!));
-  expect(Math.min(x.x + x.width, tabs.x + tabs.width) - Math.max(x.x, tabs.x), 'the tabs over the X, 260 px wide').toBeLessThanOrEqual(0);
+  // A folded phone's outer screen: not everything has room there, but the way out stays free, with two kinds or three.
+  await page.setViewportSize({ width: 280, height: 653 });
+  for (const three of [true, false]) {
+    if (!three) await page.locator('#kinds button').last().evaluate((b) => (b.hidden = true));
+    const [x, tabs] = await Promise.all(['#close', '#kinds'].map(async (id) => (await page.locator(id).boundingBox())!));
+    expect(Math.min(x.x + x.width, tabs.x + tabs.width) - Math.max(x.x, tabs.x), `the tabs over the X, 280 px wide, three kinds: ${three}`).toBeLessThanOrEqual(0);
+  }
 });

@@ -120,6 +120,17 @@ test('a lens can be looked at up close: the zoom beside its strength, kept from 
     const [words, bar] = await page.evaluate(() => ['prompt', 'zoom'].map((id) => document.getElementById(id)!.getBoundingClientRect().toJSON()));
     expect(words.left >= bar.right || words.bottom <= bar.top, tab).toBe(true);
   }
+  // A small phone on its side: the strength in sight, and the lenses where they were as one goes off or on (a second quick
+  // tap on the same spot took a collection's name, and another lens; review, Dec 2026).
+  await page.getByRole('button', { name: 'Contacts', exact: true }).click();
+  await page.setViewportSize({ width: 667, height: 325 });
+  await expect(page.locator('#intensity')).toBeInViewport({ ratio: 1 });
+  const row = () => page.locator('#contacts').evaluate((e) => e.getBoundingClientRect().y), worn = await row();
+  await page.getByRole('button', { name: 'No lenses' }).click();
+  await expect(strength).toBeHidden();
+  expect(await row()).toBe(worn);
+  await page.getByRole('button', { name: 'Sky Blue' }).click();
+  await expect(strength).toBeVisible();
 });
 
 test('on a photo the zoom keeps the eyes in view; another picture starts whole', async ({ page }) => {

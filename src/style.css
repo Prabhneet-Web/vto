@@ -702,8 +702,12 @@ select:focus-visible {
     padding: 0 8px;
   }
 }
-@media (max-width: 279px) {
-  /* a sliver of a window (a small phone's screen split in two): beside the close button still, not over it */
+@media (max-width: 319px) {
+  /* a folded phone's outer screen (280 px), half of a split one: beside the close button still, not over it */
+  #kinds {
+    justify-self: end;
+    margin-inline-end: 12px;
+  }
   #kinds:not(:has([hidden])) button {
     padding: 0 3px;
     font-size: 12px;
@@ -915,10 +919,10 @@ body[data-mode='turn'] #actions {
     width: calc(100% - var(--side));
   }
 }
-/* A small phone on its side: the column scrolls, and a lens's strength should be in sight without it. (Lower still, it
-   would push the lenses themselves out of sight.) */
+/* A small phone on its side: with collections the column scrolls, and a lens's strength should be in sight without it.
+   (Lower still, it would push the lenses themselves out of sight.) Worn or not: the lenses don't move under a finger. */
 @media (orientation: landscape) and (min-height: 290px) and (max-height: 330px) {
-  #info:has(#intensity:not([hidden])) {
+  #dock:has(#groups:not([hidden])) #info {
     order: -1;
   }
 }

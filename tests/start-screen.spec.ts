@@ -242,6 +242,7 @@ test('a browser that cannot run the try-on says so, with no Start to tap', async
     } as typeof HTMLCanvasElement.prototype.getContext;
   });
   await page.goto('/c/demo/');
+  await expect(page.locator('#message')).toBeVisible();
   await expect(page.locator('#message')).toContainText("can't run the try-on");
   await expect(page.locator('#start')).toBeHidden();
 });
