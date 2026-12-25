@@ -89,12 +89,15 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6" /><path d="m20 20-4.5-4.5M8.5 11h5" /></svg>
         </label>
         <div id="dock">
-          <div id="tints" class="chips" role="group" aria-label="Lens">
-            <button data-tint="clear" aria-pressed="true"><i></i>Clear</button>
-            <button data-tint="grey" aria-pressed="false"><i></i>Grey</button>
-            <button data-tint="brown" aria-pressed="false"><i></i>Brown</button>
-            <button data-tint="green" aria-pressed="false"><i></i>Green</button>
-            <button data-tint="mirror" aria-pressed="false"><i></i>Mirror</button>
+          <div id="chips" class="chips">
+            <button id="fits-me" aria-pressed="false" hidden><i aria-hidden="true"></i>Fits me</button>
+            <div id="tints" role="group" aria-label="Lens">
+              <button data-tint="clear" aria-pressed="true"><i></i>Clear</button>
+              <button data-tint="grey" aria-pressed="false"><i></i>Grey</button>
+              <button data-tint="brown" aria-pressed="false"><i></i>Brown</button>
+              <button data-tint="green" aria-pressed="false"><i></i>Green</button>
+              <button data-tint="mirror" aria-pressed="false"><i></i>Mirror</button>
+            </div>
           </div>
           <div id="frames" class="carousel" role="group" aria-label="Frames"></div>
           <div id="groups" class="chips" role="group" aria-label="Collection" hidden></div>

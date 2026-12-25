@@ -123,27 +123,63 @@ export const nearPdMm = (farPdMm: number, eyesCm: number) => farPdMm * (1 - 1 / 
 /** Pupillary distance at near (the shopper is looking at the screen), in mm. Appearance only, never for orders. */
 export const pdMm = (p: P[]) => (dist(p[468], p[473]) * IRIS_MM) / irisPx(p);
 
+/** Sizes as one picture gives them, all by the iris. face: the head's width as drawn (scene.ts setHeadWidth); edges: the
+ * same from five pairs of points, for the size note. */
+export type Size = { scale: number; pd: number; face: number; edges: number };
+/** The same, for an iris read k times too big. */
+export const resize = <S extends Size>(s: S, k: number): S => ({ ...s, scale: s.scale / k, pd: s.pd * k, face: s.face * k, edges: s.edges * k });
+
+export function readSize(p: P[], m: ArrayLike<number>, w: number, h: number): Size {
+  const scale = fitScale(p, m, w, h);
+  return { scale, pd: pdMm(p), face: faceWidthMm(p, m, w, h, scale), edges: median(EDGES.map((e) => faceWidthMm(p, m, w, h, scale, e))) };
+}
+
 /**
  * A size read by the iris under a veil or a mask, where the model draws it too big, by 4% as a rule and by up to 15% (52 mm
  * between eyes 60 mm apart: the glasses came out as much too wide). So the PD is taken halfway to an average adult's as
  * read here, and the rest with it: on 98 faces with veils drawn on, the size was off by 2.6%, not 4.4% (median).
  */
-export function veiledSize<S extends { scale: number; pd: number; face: number }>(s: S): S {
-  const k = Math.sqrt(60 / s.pd);
-  return { ...s, scale: s.scale / k, pd: s.pd * k, face: s.face * k };
-}
+export const veiledSize = <S extends Size>(s: S): S => resize(s, Math.sqrt(60 / s.pd));
 
-const CANON_EDGES = [
-  [-7.664182, 0.673132, -2.435867], // face contour points 234/454 on the canonical face, cm
-  [7.664182, 0.673132, -2.435867],
-] as const;
+/** What most faces read (fitScale; the middle of 55 people on video and in photos, nine in ten within 0.97–1.18): the size
+ * drawn until a face is measured, and what a reading that can't be trusted leans to. */
+export const USUAL_SCALE = 1.08;
+
+/**
+ * How far the iris in one picture can be trusted as the ruler, 0–1. Against the same people looking straight at the camera
+ * (24 on video), it read 10–14% too small with the lids nearly shut, 5–10% off where one iris read over 6–10% bigger than
+ * the other (a look to the side, blur), 7% too big on a head turned 20°, and up to 7% too small under 5 px wide.
+ */
+export function irisTrust(p: P[], m: ArrayLike<number>): number {
+  const part = (v: number, all: number, none: number) => Math.min(1, Math.max(0, (v - none) / (all - none)));
+  const lids = Math.min(dist(p[159], p[145]) / dist(p[33], p[133]), dist(p[386], p[374]) / dist(p[263], p[362])); // open: 0.2–0.4
+  const turned = Math.acos(Math.min(1, Math.max(-1, (m[0] + m[5] + m[10] - 1) / 2))) * (180 / Math.PI); // any way: turned, tipped, leaning over
+  const uneven = Math.abs(dist(p[469], p[471]) / dist(p[474], p[476]) - 1);
+  return part(lids, 0.16, 0.06) * part(turned, 15, 35) * part(uneven, 0.04, 0.12) * part(irisPx(p), 12, 4);
+}
+/** A reading as far as it is trusted, the rest of the way the usual adult's: photos of one person gave sizes 17% apart
+ * (the middle of 24 people), and now 8%; the size taken from ~30 live pictures was off by up to 13%, and now 7%. */
+export const leanSize = <S extends Size>(s: S, trust: number): S => resize(s, (s.scale / USUAL_SCALE) ** (1 - trust));
+
+// Points on the face's outline, left and right, from the temple down to the jaw, on the canonical face (cm).
+const CANON_EDGES = [234, 454, 7.664182, 0.673132, -2.435867] as const; // before the ears
+const EDGES = [CANON_EDGES, [127, 356, 7.743095, 2.364999, -2.005167], [93, 323, 7.542244, -1.049282, -2.431321], [132, 361, 7.270895, -2.890917, -2.252455], [58, 288, 6.719682, -4.788645, -1.745401]] as const;
 export const CANON_FACE_MM = 153.28;
 
-/** Face width at the 234/454 contour points, mm. Live vs projected canonical points sit at the same depth, so perspective cancels. */
-export function faceWidthMm(p: P[], m: ArrayLike<number>, w: number, h: number, scale: number): number {
-  const ratio = dist(p[234], p[454]) / dist(project(m, CANON_EDGES[0], w, h), project(m, CANON_EDGES[1], w, h));
+/** Face width at the 234/454 contour points (or another pair), mm. Live vs projected canonical points sit at the same depth, so perspective cancels. */
+export function faceWidthMm(p: P[], m: ArrayLike<number>, w: number, h: number, scale: number, [l, r, x, y, z]: readonly [number, number, number, number, number] = CANON_EDGES): number {
+  const ratio = dist(p[l], p[r]) / dist(project(m, [-x, y, z], w, h), project(m, [x, y, z], w, h));
   return (CANON_FACE_MM * ratio) / scale;
 }
+
+/**
+ * The face width the size note goes by. The edges alone move with the camera: a lens narrower or wider than the angle
+ * assumed (tanHalfFov) read one face as 141–153 mm, and headphones or a wrong iris 7–10 mm off. So it leans on the usual
+ * width for the distance between the eyes, which the camera hardly moves: 145 mm at 60, and 1.45 more for each mm (55
+ * people: 0.6; a face simply larger all over: 2.4). Over the cameras phones and laptops have, one face now reads within
+ * 3.7 mm, not 6.3, and 28% of PRIMZEE's frames change their note between them, not 40%.
+ */
+export const noteWidthMm = ({ edges, pd }: { edges: number; pd: number }) => 0.6 * edges + 0.4 * (145 + 1.45 * (pd - 60));
 
 // Fit from the frame's printed size (lens-bridge-arm, and the front's width) against the face measured here.
 // Front: a well-fitting frame is about 0.925 × the face width, ±7 mm. Calibrated on measured faces, not the canonical
@@ -157,11 +193,16 @@ const FRAME_TO_FACE = 0.925;
 const FIT_TOLERANCE_MM = 7;
 const KIDS_ARM_MM = 133;
 const ADULT_FACE_MM = 136;
+const KEEP_MM = 2;
 export type FitBand = 'narrow' | 'good' | 'wide' | 'small';
-export function fitBand(size: { total: number; temple: number }, faceMm: number): FitBand {
-  if (size.temple < KIDS_ARM_MM && faceMm >= ADULT_FACE_MM) return 'small';
-  const diff = size.total - FRAME_TO_FACE * faceMm;
-  return diff < -FIT_TOLERANCE_MM ? 'narrow' : diff > FIT_TOLERANCE_MM ? 'wide' : 'good';
+/** was: what it said before. Kept until the face reads KEEP_MM past the line: on it, the note went back and forth. */
+export function fitBand(size: { total: number; temple: number }, faceMm: number, was?: FitBand): FitBand {
+  const at = (mm: number): FitBand => {
+    if (size.temple < KIDS_ARM_MM && mm >= ADULT_FACE_MM) return 'small';
+    const diff = size.total - FRAME_TO_FACE * mm;
+    return diff < -FIT_TOLERANCE_MM ? 'narrow' : diff > FIT_TOLERANCE_MM ? 'wide' : 'good';
+  };
+  return was && [-KEEP_MM, KEEP_MM].some((d) => at(faceMm + d) === was) ? was : at(faceMm);
 }
 
 export const median = (a: number[]) => [...a].sort((x, y) => x - y)[a.length >> 1];

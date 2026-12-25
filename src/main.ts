@@ -2,7 +2,7 @@ import './no-statistics'; // first: before any of MediaPipe's code
 import type { FaceLandmarker, ImageSegmenter, ImageSegmenterResult } from '@mediapipe/tasks-vision';
 import { closeNow, createBridge, holder, inApp, type Message } from './bridge';
 import { type Contact, type Frame, type Lash, loadCatalog } from './catalog';
-import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceShape, nearPdMm, faceWidthMm, hairDown, levelVeiled, steadyHead, veiledSize, type FitBand, fitBand, fitScale, median, type P, pdMm, project, TAN_HALF_FOV, tanHalfFov } from './fit';
+import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceShape, irisTrust, leanSize, nearPdMm, noteWidthMm, hairDown, levelVeiled, readSize, resize, steadyHead, veiledSize, type FitBand, fitBand, median, type P, project, type Size, TAN_HALF_FOV, tanHalfFov, USUAL_SCALE } from './fit';
 import { eyeMotion } from './flow';
 import { createScene, TINTS, type Tint } from './scene';
 import type { Ask, Delegate, Masks, Result, Running } from './track.worker';
@@ -19,6 +19,7 @@ if (params.has('bare')) document.body.dataset.bare = '';
 const delegate = params.get('delegate') === 'CPU' ? 'CPU' : 'GPU';
 const MP = '/mediapipe/1.2.2';
 const MEASURE_FRAMES = 30; // ~1 s facing the camera (in use from 10), then the size is locked so expressions can't change it
+const SIZE_MS = 300; // a new size is eased in over this (scaleAt)
 const LOST_MS = 300; // hide the glasses after this long without a face
 // No face for this long, and whoever comes back is fitted afresh: their size and ears are found again (the last size
 // stays until the new one is in). A phone handed round a shop kept the first shopper's ears: the next one's arms
@@ -79,20 +80,24 @@ let underway = false; // it is still being waited for (a start, a photo): what i
 let resumeOnShow = false; // the camera, stopped as the page was hidden, comes back when it is shown (visibilitychange)
 let goOn: (() => void) | undefined; // so does what "The display was reset" stands over, when the graphics do (displayReset)
 const takeOver = (wait = false) => (([underway, resumeOnShow, goOn] = [wait, false, undefined]), ++startNo);
-let scale = 1;
+let scale = USUAL_SCALE; // until a face is measured
+let sizeFrom = scale, sizeAt = -Infinity; // …and the size it is eased in from, since when
 let pd = 0;
-let faceMm = 0;
+let faceMm = 0; // the face's width, as the size notes go by it (fit.ts noteWidthMm)
 // The shopper's PD from their prescription (?pd=63, vto:setPd): an exact ruler where the iris is only an average.
 let givenPd = 0;
 // By the iris (fit.ts IRIS_MM). frontal: a face turned away reads narrower or wider (a photo turned 30° read 133 to
 // 171 mm), so then the fit badge stays off, as it does for a face measured under a veil; live sizing samples only frontal
 // frames.
-let measured: { scale: number; pd: number; face: number; m: number[]; frontal: boolean } | undefined;
+let measured: (Size & { m: number[]; frontal: boolean }) | undefined;
+let frames: Frame[] = []; // the shop's…
+const notes = new Map<string, FitBand>(); // …and what the size note says of each, by SKU (none of an assumed size)
+let fitsOnly = false; // "Fits me" is on: the strip has only the frames that do
 let photoFace: { x: number; y: number; span: number; w: number; h: number } | undefined; // photo px: between the outer eye corners
 // Quality, the dearest and least seen given up first: 0 full · 1 the canvas at the camera's own pixels, no contact
 // shadow · 2 no hair or person masks · 3 a half-size picture · 4 suggest a photo
 let level = params.get('res') === '480' ? 3 : 0;
-const samples = { scale: [] as number[], pd: [] as number[], face: [] as number[] };
+let samples: Size[] = [];
 let shapeSum: Float32Array | undefined; // this person's face (fit.ts faceShape), summed over the measuring frames
 let shapeCount = 0;
 let glassesWorn = false; // as last seen by measure()
@@ -534,6 +539,7 @@ catalog.then(
         return b;
       }),
     );
+    frames = c.frames;
     const kinds = { frame: c.frames.length, contact: contacts.length, lash: lashes.length };
     $('kinds').querySelectorAll('button').forEach((b) => (b.hidden = !kinds[b.dataset.kind as Kind]));
     $('kinds').hidden = Object.values(kinds).filter(Boolean).length < 2;
@@ -575,7 +581,7 @@ function centreChosen(behavior: ScrollBehavior) {
       strip.classList.add('fits');
       strip.classList.toggle('fits', strip.scrollWidth <= strip.clientWidth);
     }
-    const chosen = strip.querySelector<HTMLElement>('[aria-pressed="true"]');
+    const chosen = strip.querySelector<HTMLElement>('[aria-pressed="true"]:not([hidden])') ?? strip.querySelector<HTMLElement>('[data-fits]'); // (what is worn need not fit: then the first that does)
     if (chosen) strip.scrollTo({ left: chosen.offsetLeft - (strip.clientWidth - chosen.offsetWidth) / 2, behavior });
   }
 }
@@ -772,13 +778,23 @@ function setTint(name: Tint) {
   refresh();
 }
 
+/** The size drawn `now`: on its way to the one measured, then exactly that. Set in one step, as it was, the glasses jumped
+ * by 5% or more, up to 19%, on 20 of 29 clips, just after they appeared (review, Dec 2026). */
+function scaleAt(now: number) {
+  const k = Math.max(0, (now - sizeAt) / SIZE_MS);
+  return k < 1 ? sizeFrom + (scale - sizeFrom) * k * k * (3 - 2 * k) : scale;
+}
+
 /** Sizes as measured by the iris, rescaled to the given PD if there is one: k is how far the iris was off. */
 function applySize() {
   if (!measured) return;
   let k = 1; // the true distance depends on k too: a few rounds settle it
   for (let i = 0; givenPd && i < 3; i++) k = nearPdMm(givenPd, eyeDistanceCm(measured.m, measured.scale / k)) / measured.pd;
-  [scale, pd, faceMm] = [measured.scale / k, measured.pd * k, measured.face * k];
-  view.setHeadWidth((faceMm * scale) / CANON_FACE_MM); // k cancels: the head's size in the scene stays as seen
+  const now = performance.now(), size = resize(measured, k);
+  [sizeFrom, sizeAt] = [scaleAt(now), now];
+  [scale, pd, faceMm] = [size.scale, size.pd, noteWidthMm(size)];
+  view.setHeadWidth((size.face * scale) / CANON_FACE_MM); // k cancels: the head's size in the scene stays as seen
+  if (measured.frontal) for (const f of frames) if (!f.size.assumed) notes.set(f.sku, fitBand(f.size, faceMm, notes.get(f.sku)));
   showFit();
 }
 
@@ -794,14 +810,30 @@ function showFit() {
   // Only from a printed size: an assumed one can be a few mm off per lens, and the badge would say so with confidence.
   // And only beside the glasses' name: on the Lashes tab, glasses still worn, the lashes read "Wide for your face".
   // Not with the face's edges under a veil, where the points are guesses, up to 18% too narrow ("Wide for your face").
-  const known = tab === 'frame' && frame && !frame.size.assumed && measured?.frontal && !view.veil;
-  $('fit').hidden = !(faceMm && known);
-  if (faceMm && frame && known) {
-    const band = fitBand(frame.size, faceMm);
+  const known = Boolean(faceMm && measured?.frontal && !view.veil);
+  const band = known && tab === 'frame' && frame ? notes.get(frame.sku) : undefined;
+  $('fit').hidden = !band;
+  if (band) {
     $('fit').textContent = t(FIT_TEXT[band]);
     $('fit').dataset.band = band;
   }
+  // …and the way on from "Wide for your face": the frames that do fit are marked, and "Fits me" shows only those.
+  const good = frames.map((f) => known && notes.get(f.sku) === 'good'), some = good.includes(true) && good.includes(false);
+  const cards = [...$('frames').querySelectorAll('button')].slice(-frames.length); // (after "No glasses")
+  frames.forEach((f, i) => {
+    cards[i].toggleAttribute('data-fits', good[i]);
+    cards[i].setAttribute('aria-label', f.name + (good[i] ? `, ${t(FIT_TEXT.good)}` : ''));
+    cards[i].hidden = fitsOnly && some && !good[i];
+  });
+  $('fits-me').setAttribute('aria-pressed', String(fitsOnly));
+  $('fits-me').hidden = !some || tab !== 'frame';
+  $('chips').hidden = $('fits-me').hidden && $('tints').hidden;
 }
+$('fits-me').onclick = () => {
+  fitsOnly = !fitsOnly;
+  showFit();
+  centreChosen('smooth');
+};
 
 // ---------- live camera ----------
 
@@ -1208,7 +1240,7 @@ function draw(taken: number, now: number, points: Point3[] | undefined, m: numbe
     if (points && lash) (win.lash.push(lash), win.lid.push({ x: points[159].x * w, y: points[159].y * h }));
   }
   view.expectMasks(Boolean(frame && hairPromise) && level < 2); // (its models still loading: they will come)
-  if (lastM && now - lastSeen < LOST_MS && !params.has('bare')) view.setHead(lastM, scale);
+  if (lastM && now - lastSeen < LOST_MS && !params.has('bare')) view.setHead(lastM, scale, scaleAt(now));
   else view.hideHead();
   const t = performance.now();
   view.render(now);
@@ -1231,7 +1263,7 @@ function rms(points: P[]) {
 }
 
 function forgetSize() {
-  [samples.scale, samples.pd, samples.face, shapeSum, shapeCount] = [[], [], [], undefined, 0];
+  [samples, shapeSum, shapeCount] = [[], undefined, 0];
 }
 
 function measure(points: Point3[], m: number[]) {
@@ -1245,13 +1277,11 @@ function measure(points: Point3[], m: number[]) {
   if (veil && !view.veil && (veil === 2 || !measured?.frontal)) forgetSize();
   if (view.veil === 2 && veil < 2 && measured?.frontal) forgetSize();
   if (veil !== (veil = view.veil)) showFit();
-  if (samples.scale.length >= MEASURE_FRAMES || !facingCamera(m, veil === 2)) return;
+  if (samples.length >= MEASURE_FRAMES || !facingCamera(m, veil === 2)) return;
   const { width: w, height: h } = camFrame; // the picture tracked
   const px = toPx(points, w, h);
-  const s = fitScale(px, m, w, h);
-  samples.scale.push(s);
-  samples.pd.push(pdMm(px));
-  samples.face.push(faceWidthMm(px, m, w, h, s));
+  const read = readSize(px, m, w, h);
+  samples.push(veil ? read : leanSize(read, irisTrust(px, m))); // (under a veil veiledSize leans it, below)
   const canon = view.canonicalFace();
   if (canon && !veil) { // (under a veil the nose is a guess, and the head's tilt no longer the points' own)
     const shape = faceShape(points, m, w, h, canon);
@@ -1261,8 +1291,9 @@ function measure(points: Point3[], m: number[]) {
   }
   // Used from the first 10 (~⅓ s), refined at 20 and 30: the owner looked straight for 0.7 s, then turned for 8 s,
   // and was never sized (the frames drawn at an average head's size, no fit shown).
-  if (samples.scale.length % 10 === 0) {
-    measured = { scale: median(samples.scale), pd: median(samples.pd), face: median(samples.face), m, frontal: !veil };
+  if (samples.length % 10 === 0) {
+    const middle = (k: keyof Size) => median(samples.map((s) => s[k]));
+    measured = { scale: middle('scale'), pd: middle('pd'), face: middle('face'), edges: middle('edges'), m, frontal: !veil };
     if (veil) measured = veiledSize(measured);
     applySize();
     if (shapeSum) view.setFaceShape(shapeSum.map((v) => v / shapeCount));
@@ -1320,7 +1351,7 @@ function guideScan(now: number) {
   const seen = lastM && now - lastSeen <= LOST_MS;
   const yaw = seen ? (yawOf(lastM!) * 180) / Math.PI : 0;
   turned = [Math.max(turned[0], yaw), Math.max(turned[1], -yaw)];
-  const measuredBy = pd ? 1 : Math.min(samples.scale.length / 10, 1);
+  const measuredBy = pd ? 1 : Math.min(samples.length / 10, 1);
   const turnedBy = frame ? turned.reduce((s, d) => s + Math.min(d / SCAN_TURN, 1), 0) / 2 : 1;
   if (now - scanFrom > SCAN_MS || (pd && turnedBy === 1)) return endScan();
   setScan(pd ? 'turn' : 'face', 0.5 + 0.25 * measuredBy + (pd ? 0.25 * turnedBy : 0));
@@ -1508,9 +1539,9 @@ canvas.onpointerup = (e) => {
   const [dx, dy] = swipe ? [e.clientX - swipe.x, e.clientY - swipe.y] : [0, 0];
   drag = swipe = undefined;
   if (Math.abs(dx) < 50 || Math.abs(dx) < 2 * Math.abs(dy)) return;
-  const items = [...$(tab === 'frame' ? 'frames' : tab === 'lash' ? 'lashes' : 'contacts').querySelectorAll('button')].filter((b) => !b.hidden);
-  const i = items.findIndex((b) => b.getAttribute('aria-pressed') === 'true');
-  const to = items[i + (dx < 0 !== rtl ? 1 : -1)]; // swipe left: the next one, as the strip below moves (right to left: swipe right)
+  const items = [...$(tab === 'frame' ? 'frames' : tab === 'lash' ? 'lashes' : 'contacts').querySelectorAll('button')], shown = (b: HTMLElement) => !b.hidden;
+  const i = items.findIndex((b) => b.getAttribute('aria-pressed') === 'true'); // (hidden itself, a frame that doesn't fit while "Fits me" is on)
+  const to = dx < 0 !== rtl ? items.slice(i + 1).find(shown) : items.slice(0, Math.max(i, 0)).filter(shown).at(-1); // swipe left: the next one, as the strip below moves (right to left: swipe right)
   if (!to) return;
   to.click();
 };
@@ -1569,8 +1600,10 @@ async function usePhoto(file: File | ImageBitmap): Promise<void> {
     // read as "narrow" at 60 px wide and "wide" at 800.
     const span = Math.hypot(px[33].x - px[263].x, px[33].y - px[263].y);
     if (span < 40) return photoFailed('The face in that photo is too small. Try a closer or larger photo.');
-    const s = fitScale(px, m, image.width, image.height);
-    measured = { scale: s, pd: pdMm(px), face: faceWidthMm(px, m, image.width, image.height, s), m, frontal: facingCamera(m) };
+    // One look, where live takes the middle of 30: leaned on the usual adult's as far as the eyes can't be trusted, and
+    // then there is no size note either (it said Narrow, Good and Wide of one frame on one face: review, Dec 2026).
+    const read = readSize(px, m, image.width, image.height), trust = irisTrust(px, m);
+    measured = { ...leanSize(read, trust), m, frontal: facingCamera(m) && trust > 0.5 };
     applySize();
     const canon = view.canonicalFace();
     if (canon) view.setFaceShape(faceShape(points, m, image.width, image.height, canon));
@@ -1588,7 +1621,7 @@ async function usePhoto(file: File | ImageBitmap): Promise<void> {
     else if (masks && hair) segmentHair(image, image.width, image.height, points, m);
     view.render(); // (reads the picture: glasses worn, a veil)
     if (view.veil) {
-      measured = { ...veiledSize(measured), m: levelVeiled(m, 1), frontal: false };
+      measured = { ...veiledSize(read), m: levelVeiled(m, 1), frontal: false };
       applySize();
       if (canon) view.setFaceShape(canon); // an average one, as live: this face's is a guess
       view.setHead(measured.m, scale);
