@@ -175,7 +175,10 @@ test("closed while the runtime loads: the camera stays off, also when the app sh
   });
   const states = () => page.evaluate(() => (window as unknown as { streams: MediaStream[] }).streams.map((s) => s.getTracks()[0].readyState));
   const mode = () => page.evaluate(() => document.body.dataset.mode);
-  const close = () => page.evaluate(() => (window as unknown as { vto: { receive(m: object): void } }).vto.receive({ type: 'vto:close' }));
+  const close = async () => {
+    await page.waitForFunction(() => 'vto' in window); // (the product list is in, on the live site a moment after the camera)
+    await page.evaluate(() => (window as unknown as { vto: { receive(m: object): void } }).vto.receive({ type: 'vto:close' }));
+  };
   const setHidden = (hidden: boolean) =>
     page.evaluate((h) => {
       Object.defineProperty(document, 'hidden', { value: h, configurable: true });
