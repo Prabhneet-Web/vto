@@ -115,3 +115,41 @@ test('a client with coloured lenses and no frames: lenses only, no glasses contr
   await expect(page.locator('#canvas')).toHaveAttribute('aria-label', /wearing Blue/);
   expect(errors).toEqual([]);
 });
+
+// Review, Dec 2026: every camera failure but two said "Check your connection", with nothing but a Try again that failed the
+// same way: in apps whose browser gives no camera, on phones where a parent or an employer forbids it.
+test('a camera that cannot be had never blames the connection, and always offers a photo and Try again', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { how: string };
+    w.how = 'AbortError';
+    const gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    const md = navigator.mediaDevices;
+    md.getUserMedia = (c) => (w.how ? Promise.reject(new DOMException('no', w.how)) : gum(c));
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, get: () => (w.how === 'none' ? undefined : md) }); // (a browser that knows none)
+  });
+  const how = (h: string) => page.evaluate((h) => ((window as unknown as { how: string }).how = h), h);
+  await page.goto('/?delegate=CPU');
+  const said = page.getByRole('alert'), again = said.getByRole('button', { name: 'Try again' }), photo = said.getByRole('button', { name: 'Use a photo' });
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  for (const [next, text] of [['OverconstrainedError', 'No camera is available'], ['SecurityError', 'No camera is available'], ['none', 'No camera is available'], ['NotReadableError', 'No camera is available'], ['NotAllowedError', 'No camera is available'], ['', 'Camera access was blocked']]) {
+    await expect(said).toContainText(text, { timeout: 30_000 });
+    await expect(said).not.toContainText('connection');
+    await expect(photo).toBeVisible();
+    await how(next); // what the next try meets
+    await again.click();
+  }
+  await expect.poll(() => page.evaluate(() => document.body.dataset.mode), { timeout: 60_000 }).toBe('live');
+});
+
+test('a photo picked while the connection is gone: it is the connection that is named, and Try again opens that photo', async ({ page }) => {
+  let offline = true;
+  await page.route(/face_landmarker\.task/, (r) => (offline ? r.abort() : r.continue()));
+  await page.goto('/?delegate=CPU');
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
+  const said = page.getByRole('alert');
+  await expect(said).toContainText('Check your connection', { timeout: 30_000 });
+  offline = false;
+  await said.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.locator('#fit')).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('#canvas')).not.toHaveClass(/mirror/);
+});

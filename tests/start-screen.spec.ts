@@ -228,6 +228,8 @@ test('with the product list still on its way, Maybe Later closes at once; the X 
   await page.locator('[data-vto-sku]').click();
   const x = (await page.getByRole('button', { name: 'إغلاق التجربة' }).boundingBox())!;
   expect(x).toMatchObject({ x: page.viewportSize()!.width - 60, y: 12, width: 48, height: 48 });
+  await page.setViewportSize({ width: 844, height: 390 }); // on its side: in the corner too, not over the start screen's words
+  expect(await page.getByRole('button', { name: 'إغلاق التجربة' }).boundingBox()).toMatchObject({ x: 844 - 60, y: 12 });
   await page.frameLocator('dialog[open] iframe').getByRole('button', { name: 'ربما لاحقاً' }).click(); // enabled: the script is in
   await expect(page.locator('dialog[open]')).toHaveCount(0);
   expect(lists).toBe(2);
@@ -245,4 +247,37 @@ test('a browser that cannot run the try-on says so, with no Start to tap', async
   await expect(page.locator('#message')).toBeVisible();
   await expect(page.locator('#message')).toContainText("can't run the try-on");
   await expect(page.locator('#start')).toBeHidden();
+});
+
+// …and the shop's page is told, so that it can go on showing its photos, and the X closes (review, Dec 2026: the script had
+// stopped before there was anybody to tell it, or an X).
+test("a shop's page hears that the browser cannot run the try-on, and its X closes it", async ({ page }) => {
+  await page.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext as (...a: unknown[]) => unknown;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...a: unknown[]) {
+      return a[0] === 'webgl2' ? null : get.apply(this, a);
+    } as typeof HTMLCanvasElement.prototype.getContext;
+  });
+  await page.route('**/c/primzee/catalog.json', (r) => primzee(r, page));
+  await page.goto('/404.html');
+  await page.evaluate(() => {
+    const w = window as unknown as { heard: string[] };
+    w.heard = [];
+    for (const type of ['vto:ready', 'vto:unsupported', 'vto:close']) addEventListener(type, () => w.heard.push(type));
+    document.documentElement.lang = 'ar';
+    document.body.insertAdjacentHTML('beforeend', '<button data-vto-sku="DEMO-CL-BLUE" hidden>·</button>');
+    const s = Object.assign(document.createElement('script'), { src: '/v1/sdk.js' });
+    s.dataset.client = 'primzee';
+    document.head.append(s);
+  });
+  const heard = () => page.evaluate(() => (window as unknown as { heard: string[] }).heard);
+  await page.locator('[data-vto-sku]').click();
+  const tryOn = page.frameLocator('dialog[open] iframe');
+  await expect.poll(heard, { timeout: 30_000 }).toEqual(['vto:unsupported']);
+  await expect(tryOn.locator('#message')).toBeVisible();
+  await expect(tryOn.locator('#message')).toContainText('هذا المتصفح لا يدعم التجربة');
+  await expect(page.locator('dialog[open] > button')).toHaveCount(0); // (the script's own X has made way)
+  await tryOn.getByRole('button', { name: 'إغلاق التجربة' }).click();
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  expect(await heard()).toEqual(['vto:unsupported', 'vto:close']);
 });

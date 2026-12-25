@@ -13,6 +13,8 @@
          getRuntime). tests/webkit.spec.ts fails if Safari learns the query. -->
     <link rel="preload" href="/mediapipe/1.2.2/vision_wasm_internal.wasm" as="fetch" crossorigin media="(prefers-reduced-transparency: no-preference), (prefers-reduced-transparency: reduce)" />
     <link rel="preload" href="/mediapipe/1.2.2/face_landmarker.task" as="fetch" crossorigin media="(prefers-reduced-transparency: no-preference), (prefers-reduced-transparency: reduce)" />
+    <!-- Says so in a browser too old to read the app's script, which then does nothing at all. Holds nothing up. -->
+    <script async src="/old.js"></script>
     <script type="module" src="/src/main.ts"></script>
   </head>
   <body>
@@ -35,13 +37,16 @@
              lands on the label, whose radio button keeps it without any script (the last one tapped, once, however often),
              and the app does it when it comes (main.ts, at its end). autocomplete: not kept across a reload. "Maybe Later" is made
              the same (build-clients.mjs); a file picker needs the tap itself, so the photo waits. -->
-        <label class="early"><input type="radio" name="early" value="start" autocomplete="off" hidden /><button id="start" class="primary" disabled>Start camera</button></label>
-        <button id="photo-instead" class="ghost" disabled>Use a photo instead</button>
-        <!-- A client's own start screen only (tools/build-clients.mjs): closes the try-on. -->
-        <button id="later" class="ghost" disabled hidden>Maybe Later</button>
+        <div class="ways">
+          <label class="early"><input type="radio" name="early" value="start" autocomplete="off" hidden /><button id="start" class="primary" disabled>Start camera</button></label>
+          <button id="photo-instead" class="ghost" disabled>Use a photo instead</button>
+          <!-- A client's own start screen only (tools/build-clients.mjs): closes the try-on. -->
+          <button id="later" class="ghost" disabled hidden>Maybe Later</button>
+        </div>
         <p id="size" class="small">The first try-on downloads about 9 MB.</p>
       </section>
-      <section id="message" class="screen" role="alert" hidden></section>
+      <!-- Its first words are for a browser that can't run the try-on (main.ts; public/old.js in one too old to read that). -->
+      <section id="message" class="screen" role="alert" hidden>This browser can't run the try-on. Please update it, or try another browser.</section>
 
       <div id="top">
         <button id="close" class="icon glass" aria-label="Close the try-on" hidden>
@@ -51,7 +56,7 @@
       <!-- While the camera starts, and on a first visit while the face is measured: an oval to put it in, and how far it is. -->
       <div id="scan" hidden>
         <svg viewBox="0 0 100 140" aria-hidden="true"><ellipse cx="50" cy="70" rx="48" ry="68" /></svg>
-        <progress id="progress" max="1" value="0" aria-label="Getting ready"></progress>
+        <div id="progress" role="progressbar" aria-valuemin="0" aria-valuemax="1" aria-label="Getting ready"><i><i></i></i></div>
       </div>
       <!-- On the face while a frame downloads: three shapes in turn. -->
       <svg id="ghost" viewBox="0 0 140 50" aria-hidden="true" hidden>

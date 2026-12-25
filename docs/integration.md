@@ -46,7 +46,7 @@ Other events on `window`:
 - `vto:ready`: the try-on loaded.
 - `vto:state`: `detail.state` is `live`, `photo`, `review` or `off`.
 - `vto:close`: the shopper closed it.
-- `vto:unsupported`: the browser can't run it, so keep showing your product photos.
+- `vto:unsupported`: the browser can't run it, so keep showing your product photos. The try-on says so too, and stays open until it is closed.
 
 While the try-on is open, your page behind it is not drawn: scripts that watch it (an IntersectionObserver,
 impression analytics, a sticky bar) see it leave, and come back when the try-on closes. A cart dialog or popover you
@@ -147,7 +147,7 @@ class TryOnActivity : AppCompatActivity() {
 To switch frames: `web.evaluateJavascript("vto.receive({type:'vto:setFrame',sku:'SKU456'})", null)`.
 
 ### iOS (Swift)
-This needs iOS 15 or later (camera in WKWebView came in 14.3, WebGL 2 in 15). Add `NSCameraUsageDescription` to `Info.plist`, and `NSPhotoLibraryAddUsageDescription`: "Save picture" opens the share sheet, and without it iOS closes your app on "Save Image".
+This needs iOS 16.4 or later: the face tracker's engine doesn't run before it. On an older iPhone the page says so and sends `vto:unsupported`; keep showing your product photos there. Add `NSCameraUsageDescription` to `Info.plist`, and `NSPhotoLibraryAddUsageDescription`: "Save picture" opens the share sheet, and without it iOS closes your app on "Save Image".
 ```swift
 final class TryOnViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
     private let vto = URL(string: "https://vto.example.com/c/your-id/?sku=SKU123")!
@@ -245,7 +245,8 @@ To switch frames: `web.current.injectJavaScript("vto.receive({type:'vto:setFrame
 
 ## Supported devices
 - **Browsers:** current Chrome, Safari, Edge, Firefox and Samsung Internet, on any device with WebGL 2 and a camera. The page must be served over HTTPS.
-- **iPhone (Safari and apps):** iOS 15 or later.
+- **iPhone (Safari and apps):** iOS 16.4 or later. On an older one your Try on buttons stay hidden; opened by `VTO.open` or in an app, the try-on says that the browser can't run it, and sends `vto:unsupported`.
+- **Inside Instagram, Facebook, TikTok, Snapchat:** if the app doesn't pass the camera on, the shopper is told to open the page in the phone's browser from the app's menu, or to use a photo.
 - **Android apps:** an up-to-date Android System WebView.
 - **No camera, or camera refused:** the shopper can upload a photo instead.
 - **Slow phones:** quality lowers automatically, and the shopper is offered photo mode if needed.

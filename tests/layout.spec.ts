@@ -101,3 +101,52 @@ test('the words over the picture read before a white wall, and no press selects 
   });
   expect(found).toEqual({ faint: [], pressed: [], words: false });
 });
+
+// The way in, before there are any controls (review, Dec 2026): on a phone on its side, enlarged, or with large text the
+// buttons of the start screen lay below the edge, and nothing scrolled. In Arabic on its side the X lay over the picture.
+const SMALL = [[844, 390], [740, 360], [667, 375], [568, 320], [800, 256], [320, 454], [280, 500], [563, 260], [422, 195], [195, 332]]; // the last three: enlarged to 150 and 200%
+for (const { url, words } of [
+  { url: '/c/demo/', words: ['Start camera', 'Use a photo instead'] },
+  { url: '/c/primzee/ar/', words: ['أوافق وأبدأ التجربة', 'ربما لاحقاً'] },
+]) test(`every button of the start screen and of a message can be reached on a small screen (${url})`, async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as { VTO: object }).VTO = { postMessage() {} }; // in an app, which can close it: the X, and Maybe Later
+    navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('no', 'NotAllowedError'));
+  });
+  await page.route('**/c/primzee/catalog.json', async (r) => { // (GitHub has none of PRIMZEE's products)
+    await r.fulfill({ json: { ...(await (await r.fetch()).json()), contacts: (await (await page.request.get('/c/demo/catalog.json')).json()).contacts } });
+  });
+  await page.goto(url);
+  await expect(page.locator('#close')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('#hero img')).toBeVisible();
+  /** What cannot be tapped however a finger scrolls, and the words that lie under the X as the screen comes up. */
+  const wrong = (screen: string) => page.evaluate((id) => {
+    const box = document.getElementById(id)!, x = document.getElementById('close')!.getBoundingClientRect(), out: string[] = [];
+    const scrolls = /auto|scroll/.test(getComputedStyle(box).overflowY); // (a script can scroll what a finger can't)
+    for (const e of box.querySelectorAll('h2, p, li, button')) {
+      const words = document.createRange();
+      words.selectNodeContents(e);
+      if ([...words.getClientRects()].some((r) => Math.min(r.right, x.right) - Math.max(r.left, x.left) > 1 && Math.min(r.bottom, x.bottom) - Math.max(r.top, x.top) > 1)) out.push(`the X over "${e.textContent}"`);
+    }
+    for (const b of box.querySelectorAll('button')) {
+      if (!b.offsetParent) continue;
+      if (scrolls) box.scrollTop += Math.max(0, b.getBoundingClientRect().bottom - innerHeight + 1);
+      const r = b.getBoundingClientRect();
+      if (r.top < 0 || r.bottom > innerHeight || r.left < 0 || r.right > innerWidth) out.push(`"${b.textContent}" off the screen`);
+      else if (!b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))) out.push(`"${b.textContent}" under something`);
+    }
+    if (box.scrollWidth > box.clientWidth) out.push('sideways');
+    box.scrollTop = 0;
+    return out;
+  }, screen);
+  for (const word of words) await expect(page.getByRole('button', { name: word })).toBeAttached();
+  for (const screen of ['consent', 'message']) {
+    if (screen === 'message') await page.locator('#start').evaluate((b) => (b as HTMLButtonElement).click()); // refused: what it says instead
+    await expect(page.locator(`#${screen}`)).toBeVisible();
+    for (const [width, height] of SMALL) {
+      await page.setViewportSize({ width, height });
+      expect.soft(await wrong(screen), `${screen}, ${width}x${height}`).toEqual([]);
+      if (screen === 'consent' && width >= 280 && height >= 256) await expect.soft(page.locator('#start'), `${width}x${height}, before any scrolling`).toBeInViewport({ ratio: 1 });
+    }
+  }
+});

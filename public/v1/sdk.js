@@ -82,8 +82,11 @@
 
   const list = () =>
     fetch(`${page}catalog.json`).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`no client "${script.dataset.client}" at ${base} (${r.status})`))));
-  list()
-    .catch(() => new Promise((wait) => setTimeout(wait, 3000)).then(list)) // once more: one request lost on the move hid every button until the next page
+  // Too old for the try-on (an iPhone before iOS 16.4: no SIMD, as public/old.js): the buttons stay hidden. Opened by the
+  // shop's own call all the same, the try-on says so itself.
+  const simd = [0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11];
+  const old = typeof WebAssembly === 'object' && !WebAssembly.validate(new Uint8Array(simd));
+  (old ? Promise.reject(new Error('this browser is too old for it')) : list().catch(() => new Promise((wait) => setTimeout(wait, 3000)).then(list))) // once more: one request lost on the move hid every button until the next page
     .then((/** @type {{origins: string[], frames: {sku: string}[], contacts?: {sku: string}[], lashes?: {sku: string}[], warm?: string[], warmFrames?: string[], languages?: string[], labels?: Record<string, string>, closeLabels?: Record<string, string>}} */ c) => {
       // A site the client hasn't listed can't show the try-on (its page refuses to be framed there): no buttons,
       // rather than a blank overlay. Tells the developer why.
@@ -203,11 +206,7 @@
       'all:revert;box-sizing:border-box;position:absolute;top:max(12px,env(safe-area-inset-top));width:48px;height:48px;min-height:0;margin:0;padding:12px;' +
       'border:0;border-radius:50%;background:rgb(30 30 32 / 0.62);box-shadow:inset 0 0 0 0.5px rgb(255 255 255 / 0.18);cursor:pointer;' +
       '-webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%);-webkit-tap-highlight-color:transparent';
-    // On a phone on its side the right is the controls' (their column: 21rem of the try-on's page), and the X beside it.
-    const onSide = matchMedia('(orientation: landscape) and (max-height: 520px)');
-    const place = () => (b.style.right = onSide.matches ? 'calc(352px + env(safe-area-inset-right))' : '12px');
-    if (rtl) (place(), (onSide.onchange = place));
-    else b.style.left = '12px';
+    b.style[rtl ? 'right' : 'left'] = '12px';
     const [svg, path] = ['svg', 'path'].map((tag) => document.createElementNS('http://www.w3.org/2000/svg', tag));
     svg.setAttribute('viewBox', '0 0 24 24');
     svg.setAttribute('aria-hidden', 'true');
