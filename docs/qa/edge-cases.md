@@ -178,6 +178,8 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | S11 | On slow internet, tap **Agree & Try On** the moment the screen appears | A light runs along the button, and the camera comes on by itself when the try-on is ready | Next |
 | S12 | The same with **Maybe Later**, and with **Agree & Try On** and then **Maybe Later** | It closes, and the camera never comes on | Next |
 | S13 | iPhone, first time on mobile data, with the phone's data counter (Settings, Mobile Service) before and after | About 8 MB for the first visit (it was 18), and next to nothing for the second soon after | Next |
+| S14 | Refuse the camera, allow it in the browser's settings, then tap **Try again** | It starts without loading the page again. The message also offers a photo, and never blames the connection | Next |
+| S15 | Do the same where no camera can be had: a computer without one, an app's built-in browser | "No camera is available", with **Try again** and **Use a photo** | Next |
 
 ## P. Photos and the 180° view
 
@@ -191,6 +193,8 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | P6 | Go back to the camera from a photo | The live picture fills its place as before | Live |
 | P7 | Tap **Save picture** with glasses, lenses and lashes | The saved picture shows what you wore | Live |
 | P8 | Record a 180° view | It asks you to turn, then you can swipe through it | Live |
+| P9 | With the camera on, tap the photo button and take or choose a picture in an app that fills the screen (the camera, a file manager) | The picture you chose, with the glasses on it, and the camera off; it isn't replaced by the live picture | Next |
+| P10 | In flight mode, on a first visit, pick a photo. Then turn flight mode off and tap **Try again** | "Check your connection", not "couldn't be read as a photo"; then the same photo opens | Next |
 
 ## D. Phones, computers and the shop
 

@@ -70,6 +70,14 @@ const say = (text: Word | '' = '') => {
 };
 
 let mode: Mode = 'off';
+// Who has the picture, by number: the camera started, a photo picked, an error said, the try-on closed. Each takes the next
+// one, and a start or a photo looks after every wait whether it still has it; if not, it stops there, and a camera that
+// comes late goes off at once. (Each had a flag of its own, and between them a photo picked was lost, or a camera came on
+// behind an error or after the close: review, Dec 2026.)
+let startNo = 0;
+let underway = false; // it is still being waited for (a start, a photo): what it says stays until it is done
+let resumeOnShow = false; // the camera, stopped as the page was hidden, comes back when it is shown (visibilitychange)
+const takeOver = (wait = false) => (([underway, resumeOnShow] = [wait, false]), ++startNo);
 let scale = 1;
 let pd = 0;
 let faceMm = 0;
@@ -143,7 +151,9 @@ if (params.has('tune')) {
 const catalog = loadCatalog();
 let bridge: ReturnType<typeof createBridge> | undefined;
 
-function fail(text: Word, offerPhoto = false, action?: [label: Word, run: () => void]) {
+/** blocked: the camera was refused. The photo comes first then, and inside a client's site a tab of its own too. */
+function fail(text: Word, offerPhoto = false, action?: [label: Word, run: () => void], blocked = false) {
+  takeOver();
   stopCamera();
   setMode('off');
   $('consent').hidden = $('controls').hidden = true;
@@ -152,15 +162,18 @@ function fail(text: Word, offerPhoto = false, action?: [label: Word, run: () => 
   p.textContent = t(text);
   const actions: HTMLElement[] = [];
   if (action) actions.push(button(t(action[0]), action[1]));
-  actions[0]?.classList.add('primary');
-  if (offerPhoto) actions.push(button(t('Use a photo'), () => $('photo-input').click()));
+  if (offerPhoto) actions[blocked ? 'unshift' : 'push'](button(t('Use a photo'), () => $('photo-input').click()));
   actions[0]?.classList.add('primary');
   // Inside a client's site, the site may not allow the camera in frames; a top-level tab can still ask.
-  if (offerPhoto && !action && window.parent !== window) actions.push(button(t('Open in a new tab'), () => open(location.href, '_blank')));
+  if (blocked && window.parent !== window) actions.push(button(t('Open in a new tab'), () => open(location.href, '_blank')));
   $('message').replaceChildren(p, ...actions);
   $('message').hidden = false;
   actions[0]?.focus(); // the way on, for keyboard users; the text itself is announced (role="alert")
 }
+/** What the try-on itself needs didn't come: the face model or its runtime (6 MB, usually a weak connection), which
+ * getTracker() asks for again on the next try; or the product list, asked for once, with the page: that is loaded again. */
+const offline = (again: () => void) =>
+  fail("The try-on couldn't start. Check your connection and try again.", false, ['Try again', () => (bridge ? again() : location.reload())]);
 
 /** Carousel item: product thumbnail (or lens swatch); the chosen one's name shows above the strip. */
 function card(name: string, image: string | undefined, kind: 'card' | 'swatch', onclick: () => void) {
@@ -511,7 +524,8 @@ catalog.then(
     selectProduct(params.get('sku') ?? (c.frames[0] ?? lashes[0] ?? contacts[0]).sku); // and the start screen's picture (showTab)
     bridge.send('vto:ready');
   },
-  () => fail('This try-on is not available right now. Please try again later.', false, ['Try again', () => location.reload()]),
+  // (a start or a photo waiting for it says so itself: offline)
+  () => underway || fail('This try-on is not available right now. Please try again later.', false, ['Try again', () => location.reload()]),
 );
 
 function onHostMessage(m: Message) {
@@ -592,7 +606,7 @@ async function wear(layer: 'worn' | 'lash', load: () => Promise<unknown>, off?: 
     refresh();
     late[layer] = true;
     loadError = LOADING; // known on the start screen too, said once there is a picture (the live guidance, a photo's face found)
-    if (mode !== 'off' && !finding) say(loadError);
+    if (mode !== 'off' && !underway) say(loadError);
     ghost();
   }, 250);
   let error: Word | '' = '';
@@ -610,7 +624,7 @@ async function wear(layer: 'worn' | 'lash', load: () => Promise<unknown>, off?: 
   loadError = error || (late.worn || late.lash ? LOADING : '');
   // "Loading…", or an earlier failure, comes off: a photo has no live guidance to replace it. (Not while a photo's
   // face is being found or the camera is starting: their messages stay until they are done.)
-  if (error || (was && !finding && !starting)) say(mode === 'off' && !error ? '' : loadError);
+  if (error || (was && !underway)) say(mode === 'off' && !error ? '' : loadError);
   ghost();
   return !error;
 }
@@ -757,7 +771,7 @@ function showFit() {
 
 // ---------- live camera ----------
 
-async function startCamera() {
+async function startCamera(mine: number) {
   // Phones: the front camera's whole 4:3 sensor (its 16:9 modes cut off the sides, which looks zoomed in). Laptops:
   // 16:9, their webcams' own shape. Asked in the screen's orientation (a landscape request on a portrait phone comes
   // back cropped). resizeMode 'none': a camera mode as it is, never cropped and scaled by the browser, which narrows
@@ -774,12 +788,11 @@ async function startCamera() {
       audio: false,
       video: { facingMode: 'user', width: { ideal: width }, height: { ideal: height }, resizeMode: 'none' } as MediaTrackConstraints,
     });
-    stopCamera(); // another start's, opened meanwhile (closed by the app and started again): nothing else could stop it
+    if (startNo !== mine) return stream.getTracks().forEach((t) => t.stop()); // too late: nothing else could stop it
     video.srcObject = stream;
-    if (closed || !starting) return stopCamera(); // while it was asked for (startLive), or that failed: not behind its message
-    // stopped meanwhile (the page was hidden: visibilitychange): no error, startLive takes it from there
-    await video.play().catch((e) => { if (video.srcObject) throw e; });
-    if (!video.srcObject) return;
+    // stopped meanwhile (the page was hidden: visibilitychange, or another took over): no error, startLive takes it from there
+    await video.play().catch((e) => { if (video.srcObject === stream) throw e; });
+    if (video.srcObject !== stream) return;
     asked = `${width}×${height}`;
     if (video.videoHeight > video.videoWidth === portrait) break;
   }
@@ -824,39 +837,46 @@ function stopCamera() {
   video.srcObject = null;
 }
 
-let resumeOnShow = false; // the camera stopped as the page was hidden comes back when shown (visibilitychange)
-let starting = false; // startLive is waiting for the camera, the face model or the catalogue: it finishes the job…
-let closed = false; // …unless the try-on was closed meanwhile (an app may keep its page): the camera came on after it
 async function startLive() {
-  finding = 0;
-  closed = false;
+  const mine = takeOver(true);
   eyes = undefined; // a photo's: the outline of a frame still downloading comes back on the live face
   ghost();
   setScan('load', 0.1);
   $('consent').hidden = $('message').hidden = true;
   view.forgetCoverings();
   say('Starting the camera…');
+  let noCamera = false; // what failed is the camera, not a download
   try {
     // On a slow connection the camera is on long before the tracker has downloaded (~35 s at 1.6 Mbit/s), and
     // "Starting the camera…" read as stuck: say what it's waiting for.
     let loaded = false;
     const tracking = getTracker().then(() => ((loaded = true), setScan(scan, video.srcObject ? 0.5 : 0.3)));
-    starting = true;
-    // (a camera that comes on in a hidden page goes off at once; hidden later, visibilitychange stops it)
-    await Promise.all([startCamera().then(() => (document.hidden || closed || !starting ? stopCamera() : (setScan(scan, loaded ? 0.5 : 0.3), loaded || say('Getting the try-on ready (first time only)…')))), tracking, catalog]);
+    const camera = startCamera(mine).then(
+      () => {
+        if (startNo !== mine) return;
+        if (document.hidden) return stopCamera(); // (on in a hidden page: off at once; hidden later, visibilitychange stops it)
+        setScan(scan, loaded ? 0.5 : 0.3);
+        if (!loaded) say('Getting the try-on ready (first time only)…');
+      },
+      (e) => {
+        noCamera = true;
+        throw e;
+      },
+    );
+    await Promise.all([camera, tracking, catalog]);
+    if (startNo !== mine) return;
     await setRunning('VIDEO'); // back from a photo
+    if (startNo !== mine) return;
   } catch (e) {
-    starting = false;
-    const name = (e as Error).name;
-    if (name === 'NotAllowedError') return fail('Camera access was blocked. Allow the camera in your browser settings, or use a photo instead.', true);
-    if (name === 'NotFoundError' || name === 'NotReadableError') return fail('No camera is available. You can use a photo instead.', true, ['Try again', () => startLive()]); // another app may have it
+    if (startNo !== mine) return;
     console.warn('start failed', e);
-    // Usually the 6 MB tracker download failing on a weak connection: getTracker() starts over on the next try.
-    // Without the product list (asked for once, with the page) it can't start: the page is loaded again.
-    return fail("The try-on couldn't start. Check your connection and try again.", false, ['Try again', () => (bridge ? startLive() : location.reload())]);
+    if (!noCamera) return offline(() => startLive());
+    // Refused, or there is none to be had: another app has it, the phone's owner forbids it, the browser knows no cameras.
+    // A photo works all the same, and it is worth another try (the connection had nothing to do with it).
+    const refused = (e as Error).name === 'NotAllowedError';
+    return fail(refused ? 'Camera access was blocked. Allow the camera in your browser settings, or use a photo instead.' : 'No camera is available. You can use a photo instead.', true, ['Try again', () => startLive()], refused);
   }
-  starting = false;
-  if (closed) return stopCamera();
+  underway = false;
   // Put in the background while starting (the face model can take ~35 s on a slow connection): the camera must not run
   // in a hidden page, so it was stopped, and comes on when the page is shown again; shown again already, now (QA and
   // review, Dec 2026).
@@ -1329,9 +1349,11 @@ function recordTurn(m: number[], points: Point[]) {
 }
 
 async function finishTurn() {
+  const mine = startNo;
   setMode('review');
   stopCamera();
   await Promise.all(pendingTurn);
+  if (startNo !== mine) return closeTurn(); // (closed meanwhile)
   pendingTurn = [];
   // Mirrored view: dragging right should turn the face to the right on screen, which is decreasing yaw.
   turnFrames.sort((a, b) => b.yaw - a.yaw);
@@ -1394,24 +1416,25 @@ canvas.onpointercancel = () => (drag = swipe = undefined);
 
 // ---------- photo mode ----------
 
-// A photo's face is being found: "Finding your face…" stays until it is. A frame's model arriving meanwhile used to
+// A photo's face is being found: "Finding your face…" stays until it is (underway). A frame's model arriving meanwhile used to
 // blank it, seconds before the face was found (a photo picked on a cold start; GitHub's WebKit run looked for the fit
 // note then, and failed on every first attempt).
-// It is the photo's number, and 0 once it is done with: a newer photo, or going back to the camera, takes over from one
-// still being found, which then stops. It used to finish anyway, over the live picture: a still photo, its glasses moving.
-let finding = 0, photos = 0;
+// A newer photo, or going back to the camera, takes over from one still being found, which then stops (startNo). It used to
+// finish anyway, over the live picture: a still photo, its glasses moving.
 async function usePhoto(file: File) {
-  const mine = (finding = ++photos);
+  const mine = takeOver(true);
   stopCamera();
   view.forgetCoverings();
   closeTurn();
   setMode('photo');
   $('consent').hidden = $('message').hidden = true;
   say('Finding your face…');
+  let ready = false; // what the try-on itself needs is in: from here on it is the photo
   try {
     await Promise.all([getTracker(), catalog]);
+    ready = true;
     const masks = (await sellsGlasses()) && (await getHair().then(() => true, () => false)); // hair over the temples
-    if (finding !== mine) return;
+    if (startNo !== mine) return;
     await setRunning('IMAGE');
     let image = await createImageBitmap(file); // respects EXIF orientation
     const k = MAX_PHOTO_PX / Math.max(image.width, image.height);
@@ -1430,7 +1453,7 @@ async function usePhoto(file: File) {
       found = unpack(result, w, h);
       cut = await asked;
     } else found = track(image, image.width, image.height);
-    if (finding !== mine) return image.close();
+    if (startNo !== mine) return image.close();
     const { points, m } = found;
     if (!points || !m) return photoFailed('No face found in that photo. Try a clear, front-facing one.');
     const px = toPx(points, image.width, image.height);
@@ -1467,11 +1490,12 @@ async function usePhoto(file: File) {
     say(view.glassesWorn ? 'For the best fit, use a photo without glasses' : loadError); // (a frame still loading says so)
     ghost();
   } catch (e) {
-    if (finding !== mine) return;
+    if (startNo !== mine) return;
     console.warn('photo failed', e);
+    if (!ready) return offline(() => usePhoto(file));
     photoFailed("That file couldn't be read as a photo. Try another one.");
   } finally {
-    if (finding === mine) finding = 0;
+    if (startNo === mine) underway = false;
   }
 }
 /** A photo that can't be used: say why, with both ways on (not a blank picture with "Save picture" under it). */
@@ -1618,13 +1642,11 @@ document.querySelector<HTMLAnchorElement>('#consent a')?.addEventListener('click
   bridge.send('vto:privacy');
 });
 function shut() {
-  finding = 0; // a photo still being found: not shown in a closed try-on
+  takeOver();
   say();
   stopCamera();
   closeTurn();
   setMode('off');
-  closed = true;
-  resumeOnShow = false;
 }
 $('close').onclick = () => {
   shut();
@@ -1678,11 +1700,8 @@ document.addEventListener('visibilitychange', () => {
     stopCamera();
     setMode('off');
     resumeOnShow = true;
-  } else if (document.hidden && starting) stopCamera();
-  else if (!document.hidden && resumeOnShow) {
-    resumeOnShow = false;
-    startLive();
-  }
+  } else if (document.hidden && underway) stopCamera();
+  else if (!document.hidden && resumeOnShow) startLive();
 });
 
 // A tap from before this script was here, kept by the button's label (index.html): done now, once. Or in a moment, when
