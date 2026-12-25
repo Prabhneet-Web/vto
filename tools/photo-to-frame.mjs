@@ -1378,13 +1378,38 @@ if (side) {
   }
   // The stretch that reaches into the front shows the arm's first column (in the photo the front stands there).
   for (let x = Math.max(0, Math.floor(ax0 - joined / m) - 2); x < ax0; x++) for (let y = 0; y < sh; y++) px.copy(px, (y * sw + x) * 4, (y * sw + ax0) * 4, (y * sw + ax0) * 4 + 3);
+  // A maker's name on the arm (G18's TOM FORD, G12's Ray-Ban, G11's CARRERA): one picture serves both arms, so it reads
+  // backwards on one of them, where the try-on turns it round (src/scene.ts), told here where it is. Pale letters on a dark
+  // arm, clear of its edges, before the bend: 5 to 25 mm wide, three strokes or more side by side, mostly gaps (a steel bar
+  // with a reflection in it, G20's, is no name).
+  // ponytail: one name, not dark letters on a pale arm (they stay as they are: backwards on one arm)
+  let armName; // in the picture (0–1): its middle, half its width and height, and how it slopes with the arm
+  if (Math.max(...typicalOwn) < 0.08) {
+    const letters = new Uint8Array(sw * sh), middleRow = ([, t, b]) => (t + b) / 2;
+    for (const [x, t, b] of run) if (x < ax0 + 0.5 * (ax1 - ax0)) for (let y = Math.ceil(t + 0.2 * (b - t)); y <= t + 0.8 * (b - t); y++) if (Math.max(...rgbOf(y * sw + x)) > 0.15) letters[y * sw + x] = 1;
+    const word = components(1, dilate(letters, Math.round(0.0009 / m), sw), sw), boxes = word.sizes.map(() => ({ x0: sw, x1: 0, y0: sh, y1: 0 }));
+    for (let i = 0; i < sw * sh; i++) if (letters[i]) { const q = boxes[word.label[i]]; [q.x0, q.x1, q.y0, q.y1] = [Math.min(q.x0, i % sw), Math.max(q.x1, i % sw), Math.min(q.y0, (i / sw) | 0), Math.max(q.y1, (i / sw) | 0)]; }
+    const q = boxes.find(({ x0, x1, y0, y1 }) => {
+      if ((x1 - x0) * m < 0.005 || (x1 - x0) * m > 0.025) return false;
+      const rows = Array.from({ length: y1 - y0 + 1 }, (_, k) => letters.subarray((y0 + k) * sw + x0, (y0 + k) * sw + x1 + 1));
+      const ink = rows.reduce((n, row) => n + row.reduce((a, v) => a + v, 0), 0) / rows.length / (x1 - x0 + 1);
+      return ink < 0.6 && Math.max(...rows.map((row) => row.reduce((n, v, j) => n + (v && !row[j - 1] ? 1 : 0), 0))) >= 3;
+    });
+    if (q) {
+      const at = (x) => middleRow(run.find((c) => c[0] === x)), slope = (at(q.x1) - at(q.x0)) / (q.x1 - q.x0);
+      const [wide, high] = [(q.x1 - q.x0) / 2, (q.y1 - q.y0 - Math.abs(slope) * (q.x1 - q.x0)) / 2];
+      // (with 1.5 mm each side and 0.8 above and below: on an arm seen nearly end on, letters blur that far, and a trace of them stayed)
+      armName = [(q.x0 + q.x1 + 1) / 2 / sw, (q.y0 + q.y1 + 1) / 2 / sh, (wide + 0.0015 / m) / sw, (high + 0.0008 / m) / sh, (slope * sw) / sh].map((v) => Math.round(v * 1e5) / 1e5);
+      console.log(`arm: a name ${((q.x1 - q.x0) * m * 1000).toFixed(1)} mm wide, ${((q.x0 - ax0) * m * 1000).toFixed(1)} mm from the hinge: turned round where it would read backwards`);
+    }
+  }
   const tw2 = Math.min(1024, sw), th2 = Math.round((sh * tw2) / sw);
   const tex2 = png(tw2, th2, 3, (u, v) => {
     const i = (Math.min(sh - 1, Math.round(v * (sh - 1))) * sw + Math.min(sw - 1, Math.round(u * (sw - 1)))) * 4;
     return [px[i], px[i + 1], px[i + 2]];
   });
   sideMat = doc.createMaterial('arm').setMetallicFactor(0).setRoughnessFactor(0.3).setExtension('KHR_materials_clearcoat', clearcoat);
-  if (!metal) sideMat.setExtras({ acetate: true }); // its shine is the try-on's (src/scene.ts)
+  sideMat.setExtras({ ...(!metal && { acetate: true }), ...(armName && { name: armName }) }); // its shine, and a name turned the right way, are the try-on's (src/scene.ts)
   if (plain && !parts.length) sideMat.setBaseColorFactor([...dark, 1]);
   else sideMat.setBaseColorTexture(doc.createTexture('side').setImage(tex2).setMimeType('image/png')); // the photo already holds the metal's shine
   console.log(`arm: ${templeMm} mm long, ear bend ${((bend[0] - ax0) * m * 1000).toFixed(0)} mm from the hinge`);

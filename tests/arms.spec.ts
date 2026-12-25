@@ -432,15 +432,15 @@ test('facing front 19° from above, both arms glide out from behind the face to 
   await expect.poll(() => page.evaluate(() => (window as unknown as Arms).vtoView?.templeEnds.filter((e) => e.bend).length), { timeout: 120_000 }).toBe(2);
   await looked(page, 2); // the page's own loop is running
   await handMasks(page);
-  type Posed = Arms & { pose(...ups: number[]): void };
+  type Posed = Arms & { pose(...ups: number[]): void; turned?: number };
   await page.evaluate(() => {
     const v = (window as unknown as Arms).vtoView, set = v.setHead.bind(v);
     let head: number[], fit = 1;
     v.setHead = (_, f) => set(head, (fit = f));
     (window as unknown as Posed).pose = (...ups) => ups.forEach((up) => { // seen this far from above, one 2 ms after the other
       for (const t = performance.now(); performance.now() - t < 2; );
-      const [c, s] = [Math.cos((up * Math.PI) / 180), Math.sin((up * Math.PI) / 180)];
-      set((head = [1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, -45, 1]), fit);
+      const [c, s, ct, st] = [up, (window as unknown as Posed).turned ?? 0].flatMap((deg) => [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)]);
+      set((head = [ct, s * st, -c * st, 0, 0, c, s, 0, st, -s * ct, c * ct, 0, 0, 0, -45, 1]), fit);
     });
     (window as unknown as Posed).pose(10);
   });
@@ -452,6 +452,14 @@ test('facing front 19° from above, both arms glide out from behind the face to 
   }, { timeout: 60_000 }).toBeLessThanOrEqual(37);
   await expect.poll(async () => shortest(await page.evaluate(armDrawn())), { timeout: 60_000 }).toBeGreaterThanOrEqual(39);
   await page.screenshot({ path: 'test-results/arms-above-front.png' });
+  // The chin well down and the head a little turned, the face hides the middle of the far arm (the left): its end is hidden
+  // with it, no loose piece near the hairline (24 Dec 2026; before: the last 6 and 9 of 40 points were drawn again).
+  for (const up of [38, 42]) {
+    await page.evaluate((up) => (Object.assign(window, { turned: 6 }), (window as unknown as Posed).pose(...Array(60).fill(up))), up);
+    const far = async () => (await page.evaluate(armDrawn()))[0].map((d) => (d ? '#' : '.')).join('');
+    await expect.poll(far, { timeout: 60_000, intervals: [1000] }).toMatch(/^#{20,}\.{5,}$/);
+  }
+  await page.screenshot({ path: 'test-results/arms-chin-down.png' });
 });
 
 // From well above (a laptop's camera over a head looking down at its screen) the side of the head is seen over the

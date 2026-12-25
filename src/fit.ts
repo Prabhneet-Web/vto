@@ -585,14 +585,17 @@ export function earMoves<E extends { y: number; z: number }>(seen: readonly E[],
  *    rim lies on or outside the arm's path there, and ended both in mid-air on a head tilted down to a laptop. Sooner
  *    from above, where an arm rises over the lens; from below it hangs behind the lens, its end in it, until ~24°.
  *  - gone: turned far, it fades out behind its hinge.
+ *  - loose: hidden by the face from well above (the chin down), it stays hidden to its end: from there that end is past the
+ *    mesh's rim, and showed as a small piece on its own near the hairline (24 Dec 2026: on 6 of 9 such pictures of a clip).
  * ponytail: thresholds from the canonical head; a much narrower or wider one may want them moved
  */
-export const FAR = { above: [15, 12], below: [24, 21], behind: [4, 2], level: [-4, -6], gone: [14, 8] } as const;
-export type Arm = { tilted: boolean; behind: boolean; gone: boolean };
+export const FAR = { above: [15, 12], below: [24, 21], behind: [4, 2], level: [-4, -6], gone: [14, 8], loose: [20, 17] } as const;
+export type Arm = { tilted: boolean; behind: boolean; gone: boolean; loose: boolean };
 const held = (on: boolean, x: number, [up, down]: readonly number[]) => x > up || (on && x > down);
 export function armSeen(a: Arm, away: number, tilt: number): Arm {
   const tilted = held(a.tilted, Math.abs(tilt), tilt > 0 ? FAR.above : FAR.below);
-  return { tilted, behind: held(a.behind, away, tilted ? FAR.behind : FAR.level), gone: held(a.gone, away, FAR.gone) };
+  const behind = held(a.behind, away, tilted ? FAR.behind : FAR.level);
+  return { tilted, behind, gone: held(a.gone, away, FAR.gone), loose: behind && held(a.loose, tilt, FAR.loose) };
 }
 
 // MediaPipe's face outline from above the ear down to the earlobe (wearer's left: 389…361, right: 162…132), and its

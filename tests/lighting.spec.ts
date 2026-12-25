@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 // Metal reads as its colour, not olive: an even grey room mirrored in gold came out a dark khaki next to its product
@@ -9,9 +10,9 @@ import { expect, test, type Page } from '@playwright/test';
 // every L*, sorted, and the median hue.
 test.use({ viewport: { width: 402, height: 874 } });
 
-async function worn(page: Page, sku: string) {
+async function worn(page: Page, sku: string, photo: Parameters<ReturnType<Page['locator']>['setInputFiles']>[0] = 'tests/fixtures/head-shot.jpg') {
   await page.goto(`/c/demo/?delegate=CPU&sku=${sku}`);
-  await page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
+  await page.locator('#photo-input').setInputFiles(photo);
   await page.locator('#prompt').waitFor({ state: 'hidden', timeout: 60_000 });
   await page.waitForTimeout(1500);
   const clip = { x: 0, y: 100, width: 402, height: 440 };
@@ -31,7 +32,7 @@ async function worn(page: Page, sku: string) {
     const [a, b] = [await pixels(worn), await pixels(bare)];
     const lin = (c: number) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
     const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
-    const Ls: number[] = [], hues: number[] = [], lit: number[] = [];
+    const Ls: number[] = [], hues: number[] = [], lit: number[] = [], gold: number[] = [];
     for (let i = 0; i < a.length; i += 4) {
       if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) <= 60) continue;
       const [R, G, B] = [lin(a[i]), lin(a[i + 1]), lin(a[i + 2])];
@@ -39,10 +40,11 @@ async function worn(page: Page, sku: string) {
       const hue = ((Math.atan2(200 * (Y - Z), 500 * (X - Y)) * 180) / Math.PI + 360) % 360;
       Ls.push(116 * Y - 16);
       hues.push(hue);
+      if (hue > 62 && hue < 100 && Math.hypot(500 * (X - Y), 200 * (Y - Z)) > 40) gold.push(116 * Y - 16); // not skin, nor the page's buttons
       if (116 * Y - 16 > 55 && Math.hypot(500 * (X - Y), 200 * (Y - Z)) > 20) lit.push(hue); // lit metal, not glare or shade
     }
     const sorted = (v: number[]) => v.sort((x, y) => x - y);
-    return { Ls: sorted(Ls), hue: sorted(hues)[hues.length >> 1], litHue: sorted(lit)[lit.length >> 1] };
+    return { Ls: sorted(Ls), hue: sorted(hues)[hues.length >> 1], litHue: sorted(lit)[lit.length >> 1], gold: sorted(gold)[gold.length >> 1] };
   }, [worn, bare]);
 }
 
@@ -53,6 +55,37 @@ test('gold frames look gold on the face, not olive', async ({ page }) => {
   expect(L).toBeGreaterThan(62);
   expect(hue).toBeGreaterThan(65); // gold, not orange…
   expect(hue).toBeLessThan(80); // …nor lemon (hue 88–91 read as yellow paint on a face: QA, Dec 2026): no photo, so amber
+});
+
+// A window behind the face: the glasses are in the shade with it, not lit as the bright picture is (a white rim stayed at
+// 210–216 of 255 on a cheek at 60: cut-out paper, 24 Dec 2026). And only then: on a face half as bright before a plain
+// pale wall, as very dark skin in good light, they stay as they were. The head-shot with the person darkened and the wall
+// behind painted over; the gold's middle L*: 63 in all three before, 38 before the window now.
+test('with a window behind the face the glasses are in the shade with it, on dark skin in good light they are not', async ({ page }) => {
+  const lit = async (person: number, wall: number) => {
+    await page.goto('/c/demo/');
+    const b64 = await page.evaluate(async ([photo, person, wall]) => {
+      const bmp = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${photo}`)).blob());
+      const c = Object.assign(document.createElement('canvas'), { width: bmp.width, height: bmp.height }), x = c.getContext('2d')!;
+      x.drawImage(bmp, 0, 0);
+      x.globalCompositeOperation = 'multiply';
+      x.fillStyle = `rgb(${[person, person, person]})`;
+      x.fillRect(0, 0, c.width, c.height);
+      x.globalCompositeOperation = 'source-over';
+      x.fillStyle = `rgb(${[wall, wall, wall]})`;
+      x.rect(0, 0, c.width, 290); // all but the head, down to the chin (540 × 360)
+      x.ellipse(281, 150, 100, 143, 0, 0, 7);
+      x.fill('evenodd');
+      return c.toDataURL('image/jpeg', 0.95).split(',')[1];
+    }, [readFileSync('tests/fixtures/head-shot.jpg').toString('base64'), person, wall] as const);
+    const { gold } = await worn(page, 'DEMO-ROUND-49', { name: 'photo.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(b64, 'base64') });
+    await page.screenshot({ path: `test-results/window-behind-${person}-${wall}.png` });
+    return gold;
+  };
+  const [day, dark, window] = [await lit(255, 215), await lit(128, 215), await lit(100, 255)];
+  console.log({ day, dark, window });
+  expect(Math.abs(dark - day)).toBeLessThan(3);
+  expect(window).toBeLessThan(day - 12);
 });
 
 // PRIMZEE's gold photos are a yellower gold than NSS's (CIE hue 83–91 against 77–78): its G23 (a clear-lens wire
