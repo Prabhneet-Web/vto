@@ -9,6 +9,29 @@ export const SKIN = [
   4, 5, 195, 197, 45, 275, 48, 278, 1, // nose
 ];
 
+/**
+ * How far the face is in the shade of a window or a lamp behind it, 0–1. Never from a fixed brightness of skin: its own
+ * lighter skin (the 75th percentile) against the picture beside and above it, and only where some of that is burnt out, as
+ * a window is: dark skin in good light was nearly as far below it once (0.51). Before a window: 0.40–0.46 of the picture
+ * behind, 26–34% of that burnt out (4 pictures, one room); every other of 242, faces of all skin tones, some before
+ * white walls: 0.64 or more, or nothing burnt out (25 Dec 2026).
+ * ponytail: a face dark before a pale wall that isn't burnt out stays as it was: skin alone can't tell the two apart.
+ * face: landmarks (0–1 of the picture); at: brightness at a point of it; cell: of its 16 × 9 cells.
+ */
+export function backlit(face: readonly { x: number; y: number }[], at: (x: number, y: number) => number, cell: (x: number, y: number) => number): number {
+  const skin = SKIN.map((i) => face[i]).filter((p) => p.x >= 0 && p.y >= 0 && p.x <= 1 && p.y <= 1).map((p) => at(p.x, p.y)).sort((a, b) => a - b);
+  const [xs, ys] = [face.map((p) => p.x * 16), face.map((p) => p.y * 9)];
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const [dx, dy] = [0.15 * (x1 - x0), 0.25 * (y1 - y0)]; // hair and ears
+  const behind: number[] = [];
+  for (let y = 0; y < 9 && y + 0.5 < y1; y++) // down to the chin: the shoulders are as dark as the face
+    for (let x = 0; x < 16; x++) if (x + 0.5 < x0 - dx || x + 0.5 > x1 + dx || y + 0.5 < y0 - dy) behind.push(cell(x, y));
+  if (skin.length < 20 || behind.length < 8) return 0; // (it fills the picture)
+  const ramp = (v: number, from: number, to: number) => Math.min(1, Math.max(0, (v - from) / (to - from)));
+  const mean = behind.reduce((a, b) => a + b, 0) / behind.length;
+  return ramp(skin[Math.floor(0.75 * (skin.length - 1))] / Math.max(1e-6, mean), 0.58, 0.48) * ramp(behind.filter((v) => v > 0.95).length / behind.length, 0.1, 0.2);
+}
+
 export type Light = { dir: [number, number, number]; directional: number };
 
 /**

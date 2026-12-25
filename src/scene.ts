@@ -3,7 +3,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createContacts } from './contacts';
 import { createLashes } from './lashes';
-import { fitLight, SKIN } from './light';
+import { backlit, fitLight, SKIN } from './light';
 import { type Arm, armSeen, cameraElevationDeg, coverEither, coverFresh, coverLook, coverStart, CHEEK, cheekSkin, EAR_OUTLINE, earInPicture, earMoves, glassesEdges, glassesOnFace, HAIR, hairAtTemple, hairSeen, hairShown, hairSlot, noHairSide, sideOn, skinHue, skinTest, tanHalfFov, veilHides, ycc } from './fit';
 
 const OCCLUDER = '/models/face-occluder-v1.glb';
@@ -374,7 +374,11 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   const CORNEA_Z = 4.05; // canonical cm: the corneal apex, ~2 mm in front of the lids (159/145 at z 3.8–3.9)
   let lastHead: [ArrayLike<number>, number] | undefined; // re-seats a newly chosen frame without waiting for a new head
   const FAR_TAU = 0.08; // knob, s: the far temple's fade eases in this (setHead)
-  const anyArm = (): Arm => ({ tilted: false, behind: false, gone: false });
+  // Knob: where the end of an arm hidden by the face goes (fit.ts armSeen loose), head-space depth, cm, by degrees from above.
+  // The face hides it from z 0.4 to −2 on (hinges, ears and heads of all sizes), and it came out again past the face's rim
+  // from −2.3 (30°), from −1.2 (45°).
+  const looseZ = (tilt: number) => THREE.MathUtils.mapLinear(THREE.MathUtils.clamp(tilt, 34, 42), 34, 42, -2, -1.2);
+  const anyArm = (): Arm => ({ tilted: false, behind: false, gone: false, loose: false });
   const arms = [anyArm(), anyArm()]; // per temple (fit.ts armSeen)
   let farAt = 0, lastTurn = 0;
   const seat = (offsetCm: number[]) => {
@@ -436,9 +440,12 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     uHeadInv: { value: new THREE.Matrix4() },
     uEarCut: { value: new THREE.Vector2(EAR_Z - TIP_KEPT, EAR_Z - TIP_KEPT) }, // head-space depth where a temple's tip fades out (fitArm)
     uFar: { value: new THREE.Vector2() }, // 1 for the temple on the far side of a turned head (setHead): it fades out behind its hinge, as the occluder head seldom matches a real cheek there (a bar through the far lens, cut flat in mid-air: QA, Dec 2026)
+    uLoose: { value: new THREE.Vector2() }, // 1 for a temple the face hides, its end coming out again past it (setHead, fit.ts armSeen): that end is hidden too,
+    uLooseZ: { value: 0 }, // from this head-space depth on
     uBend: { value: new THREE.Vector2() }, // how far each temple's bend moved towards its hinge (fitArm), temple units
     uCoverZ: { value: new THREE.Vector2(-100, -100) }, // head-space depth where each temple goes into a turban, cap or hair (wearer's left, right)
     uHairZ: { value: 4.0 }, // head-space depth 1.2 cm behind the hinges (set when seating)
+    uMirror: { value: false }, // the picture is shown mirrored (render): on which arm a maker's name reads backwards
   };
   // Camera grain on the frame: phone cameras add visible noise indoors, and a perfectly clean frame on a grainy face
   // reads as pasted on. The level is measured from the face (matchLight); the pattern changes every frame like a sensor.
@@ -558,16 +565,24 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     // An acetate arm (photo-to-frame.mjs): its flat sides are behind the flags, as a front's face is. Seen along its length
     // it mirrored the whole tent: a grey arm on a black front.
     if (m.userData.acetate) c.defines = { ...c.defines, ACETATE_ARM: '' };
-    const own = { uSide: { value: side }, uArmAxis: { value: arm.axis }, uArmEarMid: { value: new THREE.Vector2(arm.ear, arm.mid) } };
+    // A maker's name on the arm (photo-to-frame.mjs): one picture serves both arms, so it reads backwards on one, which one
+    // depends on how the picture is shown. It is turned round there about its middle, along the arm's slope.
+    const name: number[] | undefined = m.userData.name;
+    if (name) c.defines = { ...c.defines, ARM_NAME: '' };
+    const own = { uName: { value: name ?? [] }, uSide: { value: side }, uArmAxis: { value: arm.axis }, uArmEarMid: { value: new THREE.Vector2(arm.ear, arm.mid) } };
     const bend = (sh: THREE.WebGLProgramParametersWithUniforms) => {
       Object.assign(sh.uniforms, templeUniforms, own);
       sh.fragmentShader = sh.fragmentShader.replace(
         '#include <common>',
         `#include <common>
-uniform float uHairZ, uSide;
-uniform vec2 uEarCut, uCoverZ, uFar;
+uniform float uHairZ, uSide, uLooseZ;
+uniform vec2 uEarCut, uCoverZ, uFar, uLoose;
 varying vec3 vHead;
 varying float vFace;
+#ifdef ARM_NAME
+  uniform float uName[5];
+  uniform bool uMirror;
+#endif
 // How much of the temple shows here, 0–1. Every way it is hidden is a fade, blended (below): dropped pixels at random
 // left a torn end on a thick black arm (the owner's iPhone, behind the ear, then inside a patka, Dec 2026).
 float templeFade() {
@@ -576,6 +591,8 @@ float templeFade() {
   float fade = smoothstep(earCut - ${TIP_FADE.toFixed(2)}, earCut, vHead.z);
   // the far temple of a turned head: gone from 0.3 cm to 2.7 cm behind the hinge (uHairZ is 1.2 cm behind it)
   fade *= 1.0 - (uSide > 0.0 ? uFar.x : uFar.y) * (1.0 - smoothstep(uHairZ - 1.5, uHairZ + 0.9, vHead.z));
+  // hidden by the face on a head seen from above: gone from where the face still hides it
+  fade *= 1.0 - (uSide > 0.0 ? uLoose.x : uLoose.y) * (1.0 - smoothstep(uLooseZ - ${TIP_FADE.toFixed(2)}, uLooseZ, vHead.z));
   // inside a turban, cap or hair, from where it goes in (coverTemples, setHair)
   float coverZ = uSide > 0.0 ? uCoverZ.x : uCoverZ.y;
   fade *= smoothstep(coverZ - ${TIP_FADE.toFixed(2)}, coverZ, vHead.z);
@@ -600,6 +617,18 @@ float templeFade() {
       bend(sh);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a *= earFade;')
+        .replace(
+          '#include <map_fragment>',
+          `#ifdef ARM_NAME
+    vec4 armPhoto = texture2D(map, vMapUv);
+    vec2 fromName = vMapUv - vec2(uName[0], uName[1]), across = dFdx(vMapUv), down = dFdy(vMapUv);
+    if (uSide < 0.0 != uMirror && abs(fromName.x) < uName[2] && abs(fromName.y - uName[4] * fromName.x) < uName[3])
+      armPhoto = textureGrad(map, vMapUv - 2.0 * fromName.x * vec2(1.0, uName[4]), across, down); // (its own detail: turned, it jumps at the name's edge)
+    diffuseColor *= armPhoto;
+  #else
+    #include <map_fragment>
+  #endif`,
+        )
         // Behind the hinge area the head and hair hide most of the room from the arm (its texture, a product photo,
         // already holds its shine). Lit by the whole room, an arm seen end on from the front showed only the gloss,
         // white from the ceiling light: pale sticks beside the face (a shopper's photos).
@@ -827,6 +856,8 @@ float templeFade() {
   };
   let lightCheckedAt = -Infinity;
   let paint = 0.5; // (matchLight)
+  const SHADE = 0.7; // knob: how much of the light goes off the glasses with a window behind the face (light.ts backlit)
+  let shade = 1; // the share of the room's light that is on the face, so on the glasses: 1 but with a window behind it
   let luma = 0.5;
   let eyes: { x: number; y: number }[] | undefined; // latest landmarks (the skin is sampled for the light)
   const skinProbe = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
@@ -846,22 +877,32 @@ float templeFade() {
     const px = probe.getImageData(0, 0, 16, 9).data;
     luma = 0;
     for (let i = 0; i < px.length; i += 4) luma += lumaOf(px, i) / (px.length / 4);
-    const level = THREE.MathUtils.clamp(luma / 0.5, 0.2, 1) * 0.75; // mid-grey room → 0.75: a bright room once made the frames glow
-    const lit = Math.max(0.6, level); // the studio is the frames' own: a dim room shouldn't turn gold to mud
+    const [w, h] = sizeOf(source);
+    const k = Math.min(1, 256 / Math.max(w, h));
+    const [pw, ph] = [Math.round(w * k), Math.round(h * k)];
+    const skinPixels = () => {
+      if (skinProbe.canvas.width !== pw || skinProbe.canvas.height !== ph) [skinProbe.canvas.width, skinProbe.canvas.height] = [pw, ph];
+      skinProbe.drawImage(source, 0, 0, pw, ph);
+      return skinProbe.getImageData(0, 0, pw, ph).data;
+    };
+    const img = eyes && faceMesh && head.visible ? skinPixels() : undefined;
+    if (eyes && img) {
+      // A window or a lamp behind: the glasses are in the shade with the face. Lit as the whole picture is, a white rim
+      // stayed at 210–216 of 255 on a cheek at 60, like cut-out paper (24 Dec 2026). Live only a lasting change counts, so
+      // that nothing pulses.
+      const want = 1 - SHADE * backlit(eyes, (x, y) => lumaOf(img, (Math.round(y * (ph - 1)) * pw + Math.round(x * (pw - 1))) * 4), (x, y) => lumaOf(px, (y * 16 + x) * 4));
+      if (source === still || want === 1 || Math.abs(want - shade) > 0.15) shade = want;
+    }
+    const room = THREE.MathUtils.clamp(luma / 0.5, 0.2, 1) * 0.75; // mid-grey room → 0.75: a bright room once made the frames glow
+    const level = room * shade;
+    const lit = Math.max(0.6, room) * shade; // the studio is the frames' own: a dim room shouldn't turn gold to mud
     scene.environmentIntensity += (lit - scene.environmentIntensity) * ease; // eased, so no flicker
     grain.uRoom.value += (level - grain.uRoom.value) * ease; // the soft box: a dim room's is dim (floored, its line stayed white)
     lensGlare.envMapIntensity += (level - lensGlare.envMapIntensity) * ease; // its own map (three applies the scene's only to materials without one): the lenses mirror the room as it is
     fill.color.lerp(colourOf(px, 0, 16 * 4 * 4), ease); // top 4 rows of the probe
     fill.groundColor.lerp(colourOf(px, 16 * 5 * 4, px.length), ease); // bottom 4 rows
     fill.intensity = 0.5 * level;
-    if (!eyes) return;
-    if (!faceMesh || !head.visible) return;
-    const [w, h] = sizeOf(source);
-    const k = Math.min(1, 256 / Math.max(w, h));
-    const [pw, ph] = [Math.round(w * k), Math.round(h * k)];
-    if (skinProbe.canvas.width !== pw || skinProbe.canvas.height !== ph) [skinProbe.canvas.width, skinProbe.canvas.height] = [pw, ph];
-    skinProbe.drawImage(source, 0, 0, pw, ph);
-    const img = skinProbe.getImageData(0, 0, pw, ph).data;
+    if (!eyes || !faceMesh || !img) return;
     // Real glasses: the eyes and nose at full camera resolution (the light probe can't tell a rim from eyelashes).
     const e = eyes;
     const [x0, x1] = [Math.min(e[127].x, e[356].x), Math.max(e[127].x, e[356].x)]; // temple to temple
@@ -1218,11 +1259,12 @@ float templeFade() {
     grain.uSeed.value = Math.random() * 1000;
     grain.uUp.value.setFromMatrixColumn(head.matrix, 1).normalize(); // the camera never moves: the shader's view space is the world's
     grain.uFwd.value.set(0, 0, 1).applyQuaternion(glasses.quaternion).transformDirection(head.matrix); // tilted with the frame
+    templeUniforms.uMirror.value = canvas.classList.contains('mirror');
     const mark = glasses.children[0]?.getObjectByName('mark');
     if (mark) {
       // Read and placed on screen as in the shop's photo, whichever way the picture is shown: where the canvas is
       // flipped (style.css .mirror: live, the 180° view and their saved pictures) it lies on the other lens, turned round.
-      mark.scale.x = canvas.classList.contains('mirror') ? -1 : 1;
+      mark.scale.x = templeUniforms.uMirror.value ? -1 : 1;
       (mark.children[0] as Print).material.color.setScalar(paint);
     }
     if (rx && head.visible) aimLenses();
@@ -1421,15 +1463,17 @@ float templeFade() {
       // the face hides of each (uArmBack). Held (fit.ts armSeen), and eased.
       head.updateMatrixWorld(true);
       const [hL, hR] = ['temple_L', 'temple_R'].map((n) => glasses.getObjectByName(n)?.getWorldPosition(new THREE.Vector3()));
-      const far = templeUniforms.uFar.value, now = performance.now();
-      if (!hL || !hR) far.set(0, 0);
+      const far = templeUniforms.uFar.value, loose = templeUniforms.uLoose.value, now = performance.now();
+      if (!hL || !hR) far.set(0, 0), loose.set(0, 0);
       else {
         const u = head.worldToLocal(new THREE.Vector3()).sub(head.worldToLocal(hL.add(hR).multiplyScalar(0.5)));
         const [turn, tilt] = [u.x, u.y].map((c) => THREE.MathUtils.radToDeg(Math.asin(c / u.length()))); // +: the camera is on the wearer's left, above
+        templeUniforms.uLooseZ.value = looseZ(tilt);
         const dt = source === still ? Infinity : (now - farAt) / 1000, ease = 1 - Math.exp(-dt / FAR_TAU);
         for (const k of [0, 1]) {
-          const { behind, gone } = (arms[k] = armSeen(arms[k], k ? turn : -turn, tilt));
+          const { behind, gone, loose: past } = (arms[k] = armSeen(arms[k], k ? turn : -turn, tilt));
           far.setComponent(k, far.getComponent(k) + (Number(gone) - far.getComponent(k)) * ease);
+          loose.setComponent(k, loose.getComponent(k) + (Number(past) - loose.getComponent(k)) * ease);
           const back = uArmBack.value.getComponent(k), step = ARM_SPEED * dt + ARM_TURN * Math.abs(turn - lastTurn);
           uArmBack.value.setComponent(k, back + THREE.MathUtils.clamp((behind ? FACE_BACK : ARM_FREE) - back, -step, step));
         }
@@ -1482,6 +1526,7 @@ float templeFade() {
       this.setHair();
       for (const k of [0, 1]) arms[k] = anyArm();
       templeUniforms.uFar.value.set(0, 0);
+      templeUniforms.uLoose.value.set(0, 0);
       coverInfo = '';
     },
 

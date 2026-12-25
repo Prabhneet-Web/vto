@@ -67,13 +67,13 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | A20 | First visit on slow internet, wearing a turban or cap, phone or laptop above you | The arms go in at its edge once loading ends; until then they may run over it | Live |
 | A21 | Phone held low, sway your head a few degrees from side to side | The far arm grows and shrinks smoothly, with no blinking | Live |
 | A22 | Sit with window light from one side; turn both ways, a few times | The near arm reaches the ear each time, on the bright side and on the dark side | Live |
-| A23 | The same in direct sun, and with the window behind you | Same as A22 | Live |
+| A23 | The same in direct sun, and with the window behind you | Same as A22. With a bright window behind and your face dark, white, coloured and gold glasses are in the shade with your face (they glowed until 25 Dec 2026); turned back to the light they brighten within 2–3 s, with no pulsing | Next |
 | A24 | The same in a dim room, lit by a lamp or the screen alone | Same as A22; the arms don't switch between short and long while you hold still | Live |
 | A25 | Cap on, window light from one side | The arms still go in at its edge, on both sides | Live |
 | A26 | Look straight ahead and check the outer edge of each lens | A small piece of arm at the very outer edge, beside the face, is normal | Live |
 | A27 | Wear a saffron, orange, rust or maroon turban; turn both ways, live and in a photo | Same as A7: the arm is not drawn across the cloth | Live |
 | A28 | Turn to one side, wait 5 seconds, turn to the other side and hold | The near arm is on that ear within about 2 seconds, not above it in the hair | Live |
-| A29 | Wear a black frame and tip your head well down, chin to chest | The arm goes behind the temple once and stays hidden. A small loose dark piece near the hairline is a known fault: report it with a screenshot | Live |
+| A29 | Wear a black frame and tip your head well down, chin to chest | The arm goes behind the temple once and stays hidden to its end, with no loose piece near the hairline (mended 25 Dec 2026; report it with a screenshot if you see one) | Next |
 
 ## C. Coloured lenses
 
@@ -150,6 +150,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | W19 | The four with a one-piece front (G11, G16, G28, G43) beside their shop photos: face front, turn 25 to 40° both ways, chin down and up, in dim light, on dark and light skin; G43 on a child and on an adult; then change to a usual frame and back | Turned, the far side of G16, G28 and G43 goes back round the face and never stands off like a flat plate; nothing cuts into the brow, nose or cheeks; the arms start at the ends of the curve. G43's colours, G28's stripes, monogram and name are as in the photos, stay on the lens as the head turns, and read the right way round, in the saved picture too; no line down the middle of a lens. G43 says it is a kids' size on an adult; G16 shows no size note | Live |
 | W20 | Wear the white pair (G36) in bright light, then in a dim room, on dark and light skin | White, or white in shade; on a dark face in a warm room it can come out light grey (seen 23 Dec 2026) | Live |
 | W21 | Wear thin metal pairs (G05, G24, G12) live and on a photo, face front and turned, and zoom in beside the nose, under the bridge and on the cheek; then a thick black pair (G02) | One soft shade under the frame, with no broken lines, dots or saw teeth, that keeps still when you do; the thick pair as before | Live |
+| W22 | Tom Ford Square (G18), Black & Gold Clubmaster (G12) and the Carrera (G11): turn the head 30 to 45° each way, live, from a photo and in a saved picture | The name on the arm (TOM FORD, Ray-Ban, CARRERA) reads the right way round on both arms, in all three | Next |
 | W25 | Classic Black Wayfarer and the five Glossy Black pairs (G04, G19 to G22) | No lens colours to choose: the shop sells them clear. (W8 and W15 can be tried on our demo page only, the try-on address without `/c/primzee/`) | Next |
 
 ## F. Fit and size

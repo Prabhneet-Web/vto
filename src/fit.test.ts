@@ -482,8 +482,8 @@ test('earMoves: a placed ear moves to four looks elsewhere, or two agreeing ones
 });
 
 test('armSeen: what the face hides of an arm, by how far its side is turned away and how the head is tilted, held', () => {
-  const run = (tilt: number, key: 'behind' | 'gone', ...aways: number[]) => {
-    let a = { tilted: false, behind: false, gone: false };
+  const run = (tilt: number, key: 'behind' | 'gone' | 'loose', ...aways: number[]) => {
+    let a = { tilted: false, behind: false, gone: false, loose: false };
     return aways.map((x) => (a = armSeen(a, x, tilt))[key]);
   };
   // Level, facing front, the face hides both arms (without: a dark stub over the skin inside the far lens at 0–4°, QA
@@ -493,9 +493,14 @@ test('armSeen: what the face hides of an arm, by how far its side is turned away
   // it lay across the far lens.
   expect(run(25, 'behind', 0, 3, 5, 3, 1, 3)).toEqual([false, false, true, true, false, false]);
   expect(run(25, 'gone', 5, 11, 15, 9, 7, 9)).toEqual([false, false, true, true, false, false]);
-  let a = { tilted: false, behind: false, gone: false };
+  let a = { tilted: false, behind: false, gone: false, loose: false };
   expect([10, 14, 16, 13, 11, 14].map((t) => (a = armSeen(a, 0, t)).tilted)).toEqual([false, false, true, true, false, false]);
   expect([-16, -23, -25, -22, -20, -23].map((t) => (a = armSeen(a, 0, t)).tilted)).toEqual([false, false, true, true, false, false]); // from below
+  // Chin down, the far arm's end is hidden with its middle (it came out past the face as a loose piece); at any other tilt, and
+  // on the near arm, nothing changes.
+  expect(run(25, 'loose', 0, 3, 5, 3, 1, 3)).toEqual([false, false, true, true, false, false]);
+  for (const tilt of [0, 16, -30]) expect(run(tilt, 'loose', 0, 5, 13)).toEqual([false, false, false]);
+  expect([18, 21, 18, 16, 18].map((t) => (a = armSeen(a, 6, t)).loose)).toEqual([false, true, true, false, false]);
 });
 
 test('region: grows through connected pixels only', () => {

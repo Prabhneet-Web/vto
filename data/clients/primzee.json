@@ -663,8 +663,8 @@
     {
       "sku": "PRZ-G18-BLACK",
       "name": "Tom Ford Square Sunglasses",
-      "glb": "/frames/primzee/prz-g18-black/v7.glb",
-      "poster": "/frames/primzee/prz-g18-black/v7.png",
+      "glb": "/frames/primzee/prz-g18-black/v8.glb",
+      "poster": "/frames/primzee/prz-g18-black/v8.png",
       "size": {
         "lens": 52,
         "bridge": 20,
@@ -732,8 +732,8 @@
     {
       "sku": "PRZ-G12-BLACK-GOLD",
       "name": "Black & Gold Clubmaster Sunglasses",
-      "glb": "/frames/primzee/prz-g12-black-gold/v2.glb",
-      "poster": "/frames/primzee/prz-g12-black-gold/v2.png",
+      "glb": "/frames/primzee/prz-g12-black-gold/v3.glb",
+      "poster": "/frames/primzee/prz-g12-black-gold/v3.png",
       "size": {
         "lens": 51,
         "bridge": 21,
@@ -1058,8 +1058,8 @@
     {
       "sku": "PRZ-G11-BLACK",
       "name": "Carrera Black Sunglasses",
-      "glb": "/frames/primzee/prz-g11-black/v1.glb",
-      "poster": "/frames/primzee/prz-g11-black/v1.png",
+      "glb": "/frames/primzee/prz-g11-black/v2.glb",
+      "poster": "/frames/primzee/prz-g11-black/v2.png",
       "size": {
         "lens": 62,
         "bridge": 12,
