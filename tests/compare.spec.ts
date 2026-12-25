@@ -22,9 +22,10 @@ const show = (page: Page, n: number) => page.locator('#views button').nth(n - 1)
 const worn = (page: Page) => page.locator('#sections button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label') + (b.getAttribute('aria-pressed') === 'true' ? ' ✓' : '')));
 const sent = (page: Page) => page.evaluate(() => (window as unknown as { sent: Sent[] }).sent.filter((m) => m.type === 'vto:addToCart').map((m) => m.sku));
 /** The picture on the canvas and each section's part of it, kept in the page under a name; and how many values of them are not as in
- * one kept before (as drawn again: more than 8 of 255 apart). */
-const look = (page: Page, name: string, before = name) =>
-  page.evaluate(([name, before]) => {
+ * one kept before (as drawn again: more than 8 of 255 apart). tap: something to tap just before. */
+const look = (page: Page, name: string, before = name, tap = '') =>
+  page.evaluate(([name, before, tap]) => {
+    if (tap) document.querySelector<HTMLElement>(tap)!.click();
     const w = window as unknown as { vtoView: { render(): void }; kept?: Record<string, Uint8ClampedArray[]> }, kept = (w.kept ??= {});
     w.vtoView.render();
     const c = document.getElementById('canvas') as HTMLCanvasElement, all = c.getBoundingClientRect(), k = c.width / all.width;
@@ -39,7 +40,7 @@ const look = (page: Page, name: string, before = name) =>
     const [whole, ...each] = now.map((v, i) => differ(v, (kept[before] ?? now)[i]));
     kept[name] = now;
     return { size: `${c.width}×${c.height}`, whole, each, first2: now[2] ? differ(now[1], now[2]) : 0 };
-  }, [name, before]);
+  }, [name, before, tap]);
 
 test('two to four at once: a lens goes on the marked section only, the cart gets that one, and 1 is the usual view again', async ({ page }) => {
   const errors: string[] = [];
@@ -107,6 +108,10 @@ test('a lens that downloads is not lost to another section\'s, and one that fail
   expect(await worn(page)).toEqual(['1: Blue', '2: Honey', '3: Green ✓']);
   await expect(page.locator('#name')).toHaveText('Green');
   expect((await look(page, 'after', 'both')).whole).toBe(0);
+  await look(page, 'one', 'one', '#views button'); // the marked one's lens is on the eyes at once
+  await page.waitForTimeout(500);
+  expect((await look(page, 'later', 'one')).whole).toBe(0);
+  await expect(page.locator('#name')).toHaveText('Green');
 });
 
 test('a swipe over the sections tries the next shade on the marked one, and is no tap on the one under it', async ({ page }) => {

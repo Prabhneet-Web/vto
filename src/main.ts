@@ -1863,7 +1863,7 @@ function drawNext(now = performance.now()) {
   if (parts.length) {
     const worn = parts.map((s) => ({ picture: s.late ? undefined : s.picture, opacity: ((s.on?.opacity ?? 0) * Number(intensity.value)) / 100 }));
     if (mode === 'photo' && eyes) calm.see(eyes, photoFace!.w, photoFace!.h, now, true);
-    if (mode === 'photo' ? eyes : calm.ready && now - lastSeen <= GONE_MS) view.setSections(cutSections(worn));
+    if (mode === 'photo' ? eyes : calm.ready) view.setSections(cutSections(worn));
     else {
       uncut();
       view.setSections(undefined);
