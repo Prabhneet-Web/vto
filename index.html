@@ -53,7 +53,7 @@
       <!-- While the camera starts, and on a first visit while the face is measured: an oval to put it in, and how far it is. -->
       <div id="scan" hidden>
         <svg viewBox="0 0 100 140" aria-hidden="true"><ellipse cx="50" cy="70" rx="48" ry="68" /></svg>
-        <progress id="progress" max="1" value="0" aria-label="Getting ready"></progress>
+        <div id="progress" role="progressbar" aria-valuemin="0" aria-valuemax="1" aria-label="Getting ready"><i><i></i></i></div>
       </div>
       <!-- On the face while a frame downloads: three shapes in turn. -->
       <svg id="ghost" viewBox="0 0 140 50" aria-hidden="true" hidden>

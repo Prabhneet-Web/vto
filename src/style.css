@@ -350,23 +350,32 @@ select:focus-visible {
   width: min(68vw, 20rem);
   height: 8px;
   transform: translateX(-50%);
-  appearance: none;
-  border: 0;
   border-radius: 4px;
   overflow: hidden;
   background: rgb(255 255 255 / 0.35);
 }
-#progress::-webkit-progress-bar {
-  background: none;
+/* Its fill is one in another: the outer by what is known to be done (main.ts showDone), the inner a little further, ever more
+   slowly, while the downloads can't all be counted: a wait never stands still, and the next stage is never reached before
+   it is there. Slid in, not widened: the phone moves them by itself, however busy it is. */
+#progress i {
+  --way: -1; /* in from the left */
+  position: absolute;
+  inset: 0;
+  transition: transform 0.4s;
 }
-#progress::-webkit-progress-value {
+[dir='rtl'] #progress i {
+  --way: 1;
+}
+#progress > i {
+  transform: translateX(calc(var(--way) * (100% - 100% * var(--at, 0))));
+}
+#progress i i {
   border-radius: 4px;
   background: #fff;
-  transition: width 0.4s;
 }
-#progress::-moz-progress-bar {
-  border-radius: 4px;
-  background: #fff;
+#progress[data-creep] i i {
+  transform: translateX(calc(var(--way) * -11%));
+  transition: transform 120s 2s cubic-bezier(0.1, 0.4, 0.5, 1); /* (with everything there a start is over by then) */
 }
 [data-scan] #prompt {
   inset: auto 16px calc(13% + 24px);
@@ -1020,6 +1029,12 @@ body[data-mode='turn'] #actions {
   #prompt[data-busy]::after,
   .early :checked + button::after {
     animation: none;
+  }
+  #progress i {
+    transition: none;
+  }
+  #progress[data-creep] i i {
+    transition-timing-function: steps(24); /* a notch every 5 s, nothing gliding */
   }
 }
 

@@ -239,9 +239,21 @@ let tracker: FaceLandmarker | undefined; // on this thread
 // The face model (2.4 MB) is taken at once (in Chrome from index.html's preload), alongside the runtime: MediaPipe itself would
 // only ask for it once its runtime (3.8 MB) is in. On 4G that brought glasses ~1.5 s sooner.
 let modelPromise: Promise<ArrayBuffer> | undefined;
+const MODEL_BYTES = 2_803_162; // unpacked, as it is read (compressed on the line: its own length isn't sent)
+let modelIn = 0; // how much of it is in, 0–1, for the bar on the oval (setScan)
 const getModel = () =>
   (modelPromise ??= fetch(`${MP}/face_landmarker.task`)
-    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`face model: ${r.status}`))))
+    .then(async (r) => {
+      if (!r.ok) throw new Error(`face model: ${r.status}`);
+      const parts: Uint8Array<ArrayBuffer>[] = [], reader = r.body!.getReader();
+      for (let got = 0; ; ) {
+        const { done, value } = await reader.read();
+        if (done) return new Blob(parts).arrayBuffer();
+        parts.push(value);
+        modelIn = Math.min(1, Math.max(modelIn, (got += value.length) / MODEL_BYTES)); // (never back: asked for again after a failure)
+        if (scan === 'load') showDone();
+      }
+    })
     .catch((e) => {
       modelPromise = undefined; // a network blip shouldn't break Start for good: the next try asks again
       throw e;
@@ -1186,12 +1198,28 @@ const SCAN_TURN = 15; // degrees each way
 let scan: '' | 'load' | 'face' | 'turn' = '';
 let scanFrom = 0;
 let turned = [0, 0]; // degrees, the furthest each way
+let stage = 0; // of the bar, 0–1: what is done
+let modelThen = 0; // the face model's share that was in at the start: what comes of it from then on moves the bar
 function setScan(next: typeof scan, done = 0) {
-  scan = next;
+  if (next !== 'load' || scan !== 'load') modelThen = modelIn;
+  else done = Math.max(done, stage); // started again while it starts (the page was hidden): the bar never goes back
+  [scan, stage] = [next, done];
   document.body.toggleAttribute('data-scan', Boolean(next));
   if (next) document.body.dataset.scan = next;
   $('scan').hidden = !next;
-  $<HTMLProgressElement>('progress').value = done;
+  showDone();
+}
+/** The bar: the stage reached and, on a first visit, how much of the face model has come since: it stood at a third for as
+ * long as the 6 MB took, half a minute to two (review, Dec 2026). The runtime can't be seen coming; for it the bar creeps on by
+ * itself (style.css). The two together stay short of the next stage. */
+function showDone() {
+  const bar = $('progress'), waiting = scan === 'load' && stage < 0.5;
+  const came = waiting && modelThen < 1 ? (modelIn - modelThen) / (1 - modelThen) : 0;
+  const at = String(Math.round(100 * (stage + 0.07 * came)) / 100);
+  bar.style.setProperty('--at', at);
+  bar.setAttribute('aria-valuenow', at);
+  if (waiting && !('creep' in bar.dataset)) void bar.offsetWidth; // (it was hidden: from here, not at once to the end)
+  bar.toggleAttribute('data-creep', waiting);
 }
 const SCANNED = 'vto-scanned'; // kept on this device: that the guided measuring was done once, nothing about the face
 const firstVisit = () => {
