@@ -22,6 +22,8 @@
       <h1 class="sr-only">Virtual try-on</h1>
       <video id="video" playsinline muted aria-hidden="true"></video>
       <canvas id="canvas" class="mirror" role="img" aria-label="Camera view"></canvas>
+      <!-- Compare's sections, one over each part of the picture (main.ts cutSections). -->
+      <div id="sections" role="group" aria-label="Compare"></div>
       <div id="flash" aria-hidden="true"></div>
 
       <section id="consent" class="screen">
@@ -73,9 +75,14 @@
           <button data-kind="contact" aria-pressed="false">Contacts</button>
           <button data-kind="lash" aria-pressed="false" hidden>Lashes</button>
         </div>
+        <!-- In their place while Compare is open. -->
+        <div id="views" role="group" aria-label="How many to show at once"><button>1</button><button>2</button><button>3</button><button>4</button></div>
         <div id="rail">
-          <button id="compare" class="icon glass" aria-label="Hold to compare" aria-pressed="false" title="Hold to see yourself without it">
+          <button id="compare" class="icon glass" aria-label="Hold to see yourself without it" aria-pressed="false" title="Hold to see yourself without it">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 3v18a9 9 0 0 0 0-18z" fill="currentColor" /></svg>
+          </button>
+          <button id="split" class="icon glass" aria-label="Compare" title="Compare" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3" /><path d="M4 12h16" /></svg>
           </button>
           <select id="rx" class="glass" aria-label="Prescription strength (SPH)"></select>
           <button id="turn-start" class="icon glass" aria-label="180° view">180°</button>

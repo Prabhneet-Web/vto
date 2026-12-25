@@ -1685,13 +1685,17 @@ float templeFade() {
     },
 
     /** JPEG of exactly what is on screen (mirrored like the selfie view if asked). */
-    snapshot(mirror: boolean): Promise<Blob> {
+    /** larger: this wide (Compare's canvas is a phone's screen at its least), and what goes over it. */
+    snapshot(mirror: boolean, larger?: { width: number; over(ctx: CanvasRenderingContext2D): void }): Promise<Blob> {
       render();
-      const out = document.createElement('canvas');
-      [out.width, out.height] = [canvas.width, canvas.height];
+      const out = document.createElement('canvas'), k = larger ? larger.width / canvas.width : 1;
+      [out.width, out.height] = [canvas.width * k, canvas.height * k].map(Math.round);
       const ctx = out.getContext('2d')!;
+      ctx.imageSmoothingQuality = 'high';
       if (mirror) ctx.setTransform(-1, 0, 0, 1, out.width, 0);
-      ctx.drawImage(canvas, 0, 0); // same task as render(), so no preserveDrawingBuffer needed
+      ctx.drawImage(canvas, 0, 0, out.width, out.height); // same task as render(), so no preserveDrawingBuffer needed
+      ctx.resetTransform();
+      larger?.over(ctx);
       return new Promise((resolve, reject) =>
         out.toBlob((b) => (b ? resolve(b) : reject(new Error('snapshot failed'))), 'image/jpeg', 0.92),
       );

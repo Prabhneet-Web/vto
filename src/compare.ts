@@ -9,6 +9,7 @@ const LEAST = 24; // px: a lens can't be judged on a smaller iris, so a number o
 const WIDE = 130, HIGH = 36;
 const LARGE = 4; // px for a mm: an iris of 47, as large as today's zoom ever makes it; with more room a section shows more of the face
 const EYES_MM = 90; // between the eyes' outer corners
+const LIFT = 0.05; // of a section's height: the eyes' place is this much above its middle, the name being in a lower corner
 const LID_MM = 9, LASH_MM = 7; // from the line between the corners to the edge of an open lid; from a corner to the end of its lashes
 
 export type Layout = { row: boolean; w: number; h: number; mm: number }; // a section, px of the screen; mm: how large a mm is in it
@@ -80,7 +81,7 @@ export function calmCut(k = CALM) {
       // How far the eyes may be from the cut's middle, their lids and lashes whole. 4 mm at least: on a head far aslant, whose
       // eyes need all the height, it would shake with every point; an outer corner is cut off instead.
       const free = [half[0] - (EYES_MM / 2 + LASH_MM) * mm, half[1] - lean - LID_MM * mm].map((v) => Math.max(v, 4 * mm));
-      const middle = eyes.map((v, i) => Math.min(Math.max(v, half[i]), size[i] - half[i]));
+      const middle = [eyes[0], eyes[1] + LIFT * 2 * half[1]].map((v, i) => Math.min(Math.max(v, half[i]), size[i] - half[i]));
       at ??= middle.map((x) => ({ x, v: 0, rest: x }));
       at = at.map(({ x, v, rest }, i) => {
         const [e, f] = [middle[i], free[i]];

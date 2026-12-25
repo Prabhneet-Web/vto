@@ -1,0 +1,223 @@
+import { readFileSync } from 'node:fs';
+import { expect, type Page, test } from '@playwright/test';
+
+// Compare: the picture in 2 to 4 sections, each with a lens of its own (main.ts, compare.ts).
+test.use({ viewport: { width: 390, height: 844 } });
+
+type Sent = { type: string; sku?: string };
+/** In an app, as the shop's page has it: what it is told is kept. With lashes, so that there is "No lenses" to tap. */
+async function open(page: Page, url: string, photo = 'tests/fixtures/portrait.jpg') {
+  await page.addInitScript(() => Object.assign(window, { sent: [], VTO: { postMessage: (m: string | object) => (window as unknown as { sent: object[] }).sent.push(typeof m === 'string' ? JSON.parse(m) : m) } }));
+  await page.route(/\/c\/(demo|primzee)\/catalog\.json/, async (r) => { // (GitHub has none of PRIMZEE's products)
+    const get = async (path: string) => (await r.fetch({ url: new URL(path, r.request().url()).href })).json();
+    await r.fulfill({ json: { ...(await get('/c/demo/catalog.json')), lashes: (await get('/c/lashes/catalog.json')).lashes } });
+  });
+  await page.goto(url);
+  await page.locator('#photo-input').setInputFiles(photo);
+  await expect(page.locator('#prompt')).toBeHidden({ timeout: 60_000 });
+  await expect(page.locator('#split')).toBeVisible();
+}
+const section = (page: Page, i: number) => page.locator('#sections button').nth(i - 1);
+const show = (page: Page, n: number) => page.locator('#views button').nth(n - 1).click();
+const worn = (page: Page) => page.locator('#sections button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label') + (b.getAttribute('aria-pressed') === 'true' ? ' ✓' : '')));
+const sent = (page: Page) => page.evaluate(() => (window as unknown as { sent: Sent[] }).sent.filter((m) => m.type === 'vto:addToCart').map((m) => m.sku));
+/** The picture on the canvas and each section's part of it, kept in the page under a name; and how many values of them are not as in
+ * one kept before (as drawn again: more than 8 of 255 apart). */
+const look = (page: Page, name: string, before = name) =>
+  page.evaluate(([name, before]) => {
+    const w = window as unknown as { vtoView: { render(): void }; kept?: Record<string, Uint8ClampedArray[]> }, kept = (w.kept ??= {});
+    w.vtoView.render();
+    const c = document.getElementById('canvas') as HTMLCanvasElement, all = c.getBoundingClientRect(), k = c.width / all.width;
+    const read = (x = 0, y = 0, width = c.width, height = c.height) => {
+      const pen = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d')!;
+      pen.drawImage(c, -x, -y);
+      return pen.getImageData(0, 0, width, height).data;
+    };
+    const parts = [...document.querySelectorAll<HTMLElement>('#sections button')].filter((b) => b.offsetParent).map((b) => b.getBoundingClientRect());
+    const now = [read(), ...parts.map((r) => read(Math.round((r.left - all.left) * k), Math.round((r.top - all.top) * k), Math.floor(r.width * k), Math.floor(r.height * k)))];
+    const differ = (a: Uint8ClampedArray, b = new Uint8ClampedArray()) => (a.length === b.length ? a.reduce((n, v, i) => n + Number(Math.abs(v - b[i]) > 8), 0) : Infinity);
+    const [whole, ...each] = now.map((v, i) => differ(v, (kept[before] ?? now)[i]));
+    kept[name] = now;
+    return { size: `${c.width}×${c.height}`, whole, each, first2: now[2] ? differ(now[1], now[2]) : 0 };
+  }, [name, before]);
+
+test('two to four at once: a lens goes on the marked section only, the cart gets that one, and 1 is the usual view again', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await open(page, '/c/demo/?stats&delegate=CPU&sku=DEMO-CL-BLUE');
+  const usual = await look(page, 'usual'), box = await page.locator('#canvas').boundingBox();
+
+  await page.getByRole('button', { name: 'Compare', exact: true }).click(); // the shade worn, and the shopper's own eyes
+  expect(await worn(page)).toEqual(['1: Blue ✓', '2: No lenses']);
+  await expect(page.locator('#kinds')).toBeHidden();
+  await expect(page.locator('#zoom')).toBeHidden();
+  await expect(page.locator('#views [aria-pressed="true"]')).toHaveText('2');
+  expect((await look(page, 'two')).first2, 'what a blue lens changes').toBeGreaterThan(200);
+
+  await section(page, 2).click();
+  await expect(page.locator('#name')).toHaveText('No lenses');
+  await expect(page.locator('#cart')).toBeDisabled();
+  await page.getByRole('button', { name: 'Honey', exact: true }).click();
+  await expect(page.locator('#name')).toHaveText('Honey');
+  expect(await worn(page)).toEqual(['1: Blue', '2: Honey ✓']);
+  await expect.poll(async () => (await look(page, 'honey', 'two')).each[1], { message: 'the second has it' }).toBeGreaterThan(200);
+  expect((await look(page, 'honey', 'two')).each[0], 'the first is as it was').toBe(0);
+  await page.locator('#cart').click();
+  await section(page, 1).click();
+  await page.locator('#cart').click();
+  expect(await sent(page)).toEqual(['DEMO-CL-HONEY', 'DEMO-CL-BLUE']);
+
+  await show(page, 4); // the first new one is marked; going down, the last that isn't goes
+  expect(await worn(page)).toEqual(['1: Blue', '2: Honey', '3: No lenses ✓', '4: No lenses']);
+  await show(page, 2);
+  expect(await worn(page)).toEqual(['1: Blue', '2: No lenses ✓']);
+  await section(page, 1).click();
+  await show(page, 1);
+  const again = await look(page, 'again', 'usual');
+  expect([again.size, again.whole, await page.locator('#canvas').boundingBox()], 'the usual view').toEqual([usual.size, 0, box]);
+  await expect(page.locator('#kinds')).toBeVisible();
+  await expect(page.locator('#sections')).toBeHidden();
+  await expect(page.locator('#name')).toHaveText('Blue');
+  expect(errors).toEqual([]);
+});
+
+test('a lens that downloads is not lost to another section\'s, and one that fails leaves its section as it was', async ({ page }) => {
+  await open(page, '/c/demo/?stats&delegate=CPU&sku=DEMO-CL-BLUE');
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
+  await show(page, 3);
+  await look(page, 'before');
+  const texture = (await page.evaluate(() => fetch('/c/demo/catalog.json').then((r) => r.json()))).contacts.find((l: { sku: string }) => l.sku === 'DEMO-CL-HONEY').texture;
+  let go = () => {};
+  const held = new Promise<void>((resolve) => (go = resolve));
+  await page.route(`**${texture}`, async (r) => (await held, await r.continue()));
+  await section(page, 2).click();
+  await page.getByRole('button', { name: 'Honey', exact: true }).click();
+  await expect(page.locator('#prompt')).toHaveText('Loading…');
+  await section(page, 3).click();
+  await page.getByRole('button', { name: 'Green', exact: true }).click();
+  await expect.poll(async () => (await look(page, 'now', 'before')).each[2]).toBeGreaterThan(200);
+  expect((await look(page, 'now', 'before')).each[1], 'still on its way').toBe(0);
+  go();
+  await expect.poll(async () => (await look(page, 'now', 'before')).each[1], { message: 'the one asked for first came too' }).toBeGreaterThan(200);
+  await expect(page.locator('#prompt')).toBeHidden();
+  await look(page, 'both');
+  await page.route('**/contacts/**', (r) => r.abort());
+  await page.getByRole('button', { name: 'Hazel', exact: true }).click();
+  await expect(page.locator('#prompt')).toContainText("couldn't be loaded");
+  expect(await worn(page)).toEqual(['1: Blue', '2: Honey', '3: Green ✓']);
+  await expect(page.locator('#name')).toHaveText('Green');
+  expect((await look(page, 'after', 'both')).whole).toBe(0);
+});
+
+test('the shop asks for glasses, or closes the try-on: Compare is over, not half open', async ({ page }) => {
+  await open(page, '/c/demo/?stats&delegate=CPU&sku=DEMO-CL-BLUE');
+  const box = await page.locator('#canvas').boundingBox();
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
+  const receive = (m: object) => page.evaluate((message) => (window as unknown as { vto: { receive(m: object): void } }).vto.receive(message), m);
+  await receive({ type: 'vto:setFrame', sku: 'DEMO-CL-GREEN' }); // a lens goes on the marked section
+  await expect.poll(() => worn(page)).toEqual(['1: Green ✓', '2: No lenses']);
+  const { frames } = await page.evaluate(() => fetch('/c/demo/catalog.json').then((r) => r.json()));
+  await receive({ type: 'vto:setFrame', sku: frames[1].sku });
+  await expect(page.locator('#name')).toHaveText(frames[1].name);
+  await expect(page.locator('#sections')).toBeHidden();
+  await expect(page.locator('#kinds')).toBeVisible();
+  await expect(page.locator('#split')).toBeHidden();
+  expect(await page.locator('#canvas').boundingBox()).toEqual(box);
+  await page.locator('[data-kind="contact"]').click();
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
+  await page.locator('#close').click();
+  expect(await page.evaluate(() => [document.body.dataset.compare, document.body.dataset.cut])).toEqual([undefined, undefined]);
+});
+
+// The screens of layout.spec.ts, and an iPhone inside Safari's bars, which the strips were worked out for.
+const SCREENS = [[320, 454], [360, 640], [390, 664], [390, 844], [852, 393], [1280, 720]];
+for (const [url, rtl] of [['/c/demo/', false], ['/c/primzee/ar/', true]] as const) test(`the sections and their controls fit the screen, whatever it is (${url})`, async ({ page }) => {
+  await open(page, `${url}?stats&delegate=CPU&sku=DEMO-CL-BLUE`);
+  await page.locator('#split').click();
+  for (const [width, height] of SCREENS) {
+    await page.setViewportSize({ width, height });
+    await show(page, 2);
+    for (const n of [2, 3, 4]) {
+      if (await page.locator('#views button').nth(n - 1).isDisabled()) continue;
+      if (n > 2) await show(page, n);
+      await page.locator('#prompt').evaluate((p) => ([p.textContent, (p as HTMLElement).hidden] = ['Your phone is struggling. A photo works better.', false]));
+      const found = await page.evaluate(() => {
+        const at = (e: Element) => e.getBoundingClientRect(), seen = (id: string) => [...document.querySelectorAll<HTMLElement>(id)].filter((e) => e.offsetParent);
+        const boxes = seen('#close, #views, #live, #sections button, #groups, #contacts, #info > *, #actions > button').map((e) => [e.id || e.getAttribute('aria-label')!, at(e)] as const);
+        const off = boxes.filter(([, r]) => r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1).map(([id]) => `${id} off the screen`);
+        const meet = (r: DOMRect, q: DOMRect) => Math.min(r.right, q.right) - Math.max(r.left, q.left) > 1 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 1;
+        const over = boxes.flatMap(([a, r], i) => boxes.slice(i + 1).filter(([, q]) => meet(r, q)).map(([b]) => `${a} over ${b}`)).filter((s) => !/ over close$/.test(s) || innerWidth < innerHeight); // (on its side the X lies in the picture's corner, as ever)
+        const parts = seen('#sections button').map(at), names = seen('#sections span').map(at), numbers = seen('#views button').map(at);
+        // The eyes: what the first section's lens changes against the second, none on.
+        const c = document.getElementById('canvas') as HTMLCanvasElement, all = at(c), k = c.width / all.width;
+        (window as unknown as { vtoView: { render(): void } }).vtoView.render();
+        const read = (r: DOMRect) => {
+          const copy = Object.assign(document.createElement('canvas'), { width: Math.floor(r.width * k), height: Math.floor(r.height * k) }), pen = copy.getContext('2d')!;
+          pen.drawImage(c, -Math.round((r.left - all.left) * k), -Math.round((r.top - all.top) * k));
+          return pen.getImageData(0, 0, copy.width, copy.height);
+        };
+        const [a, b] = parts.map(read), lens: number[][] = [];
+        for (let i = 0; i < a.data.length; i += 4) if (Math.abs(a.data[i + 2] - b.data[i + 2]) > 20) lens.push([(i / 4) % a.width / k, Math.floor(i / 4 / a.width) / k]);
+        const eyes = [0, 1].map((half) => lens.filter(([x]) => Number(x > a.width / k / 2) === half)).map((eye) => {
+          const [xs, ys] = [0, 1].map((j) => eye.map((p) => p[j]).sort((p, q) => p - q)), end = (v: number[], q: number) => v[Math.floor(q * (v.length - 1))];
+          return [end(xs, 0.02), end(ys, 0.02), end(xs, 0.98), end(ys, 0.98)];
+        });
+        const [message, x] = ['prompt', 'close'].map((id) => at(document.getElementById(id)!));
+        const hidden = parts.flatMap((p, i) => eyes.map(([l, t, r, b]) => new DOMRect(p.left + l, p.top + t, r - l, b - t)).flatMap((eye) => [...(meet(eye, names[i]) ? [`a name over an eye of ${i + 1}`] : []), ...(meet(eye, message) ? [`a message over an eye of ${i + 1}`] : []), ...(meet(eye, x) ? ['the X over an eye'] : [])]));
+        const row = parts.length > 1 && parts[0].top === parts[1].top;
+        return {
+          wrong: [...off, ...over, ...hidden, ...(document.documentElement.scrollWidth > innerWidth ? ['the page wider than the screen'] : [])],
+          equal: new Set(parts.map((p) => `${Math.round(p.width)}×${Math.round(p.height)}`)).size,
+          first: [row ? Math.sign(parts[0].left - parts[1].left) : 0, Math.sign(numbers[0].left - numbers[3].left)],
+          name: Math.sign(names[0].left + names[0].right - parts[0].left - parts[0].right),
+          eyes: eyes.map(([l, , r]) => Math.round(r - l)),
+        };
+      });
+      expect.soft(found.wrong, `${width}×${height}, ${n}: ${JSON.stringify(found.eyes)}`).toEqual([]);
+      expect.soft(found.equal, 'all as large').toBe(1);
+      const side = rtl ? 1 : -1; // where reading starts: the first number and section, and the names
+      expect.soft(found.first[1], 'the numbers').toBe(side);
+      expect.soft([0, side], 'the sections').toContain(found.first[0]);
+      expect.soft(found.name, 'the names').toBe(side);
+    }
+  }
+});
+
+test('live: the sections are of the camera\'s picture; with nobody in it all of it is back, and the sections with the face', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.route('**/camera/face.jpg', (r) => r.fulfill({ contentType: 'image/jpeg', body: readFileSync('tests/fixtures/portrait.jpg') }));
+  await page.addInitScript(() => {
+    const w = window as unknown as { away: boolean };
+    Object.defineProperty(MediaDevices.prototype, 'getUserMedia', { configurable: true, value: async () => {
+      const picture = new Image();
+      picture.src = '/camera/face.jpg';
+      await picture.decode();
+      const canvas = Object.assign(document.createElement('canvas'), { width: 720, height: 1280 }), pen = canvas.getContext('2d')!;
+      const draw = () => {
+        pen.fillStyle = '#777';
+        pen.fillRect(0, 0, 720, 1280);
+        if (!w.away) pen.drawImage(picture, 0, 100, 820 * 0.9, 1024 * 0.9);
+      };
+      draw();
+      setInterval(draw, 1000 / 30);
+      return canvas.captureStream(30);
+    } });
+  });
+  await page.goto('/c/demo/?stats&delegate=CPU&sku=DEMO-CL-BLUE');
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  await expect(page.locator('#split')).toBeVisible({ timeout: 60_000 });
+  await page.locator('#split').click();
+  await show(page, 3);
+  await expect(page.locator('#sections')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('#stats')).toHaveText(/^×3 · [\d.]+ fps/, { timeout: 30_000 });
+  await page.evaluate(() => Object.assign(window, { away: true }));
+  await expect(page.locator('#sections')).toBeHidden({ timeout: 30_000 });
+  await expect(page.locator('#prompt')).toHaveText(/Move your face into the frame|Keep your face in the middle/);
+  expect(await page.locator('#canvas').boundingBox(), 'all of the picture').toEqual({ x: 0, y: 0, width: 390, height: 844 });
+  await page.evaluate(() => Object.assign(window, { away: false }));
+  await expect(page.locator('#sections')).toBeVisible({ timeout: 30_000 });
+  expect(await worn(page)).toEqual(['1: Blue', '2: No lenses', '3: No lenses ✓']);
+  await show(page, 1);
+  await expect(page.locator('#stats')).toContainText('tracking', { timeout: 30_000 });
+  expect(await page.locator('#canvas').boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 });
+});

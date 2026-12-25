@@ -46,7 +46,7 @@ test('a second frame that fails to download: the one worn stays, named, pressed 
   await expect(page.locator('#canvas')).toHaveClass(/whole/, { timeout: 60_000 });
   await expect(page.locator('#prompt')).toBeHidden({ timeout: 60_000 });
   await expect(page.locator('#name')).toHaveText('Oval tortoise');
-  /** The pixels the glasses change: what "Hold to compare" takes off. */
+  /** The pixels the glasses change: what "Hold to see yourself without it" takes off. */
   const glasses = () => page.evaluate(() => {
     const v = (window as unknown as { vtoView: { render(): void; showGlasses(on: boolean): void } }).vtoView, c = document.getElementById('canvas') as HTMLCanvasElement;
     const p = Object.assign(document.createElement('canvas'), { width: c.width, height: c.height }).getContext('2d', { willReadFrequently: true })!;

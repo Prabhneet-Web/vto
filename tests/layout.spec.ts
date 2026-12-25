@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 // Every control on the screen and none over another, with all three kinds of product, on the screens that once failed
 // in review (Dec 2026): a small iPhone inside Safari's bars (the cart fell off the bottom), narrow phones (the kinds
-// covered the close button), a phone on its side with a notch (the zoom covered "Hold to compare").
+// covered the close button), a phone on its side with a notch (the zoom covered "Hold to see yourself without it").
 const SCREENS = [
   { name: 'small iPhone in Safari', width: 320, height: 454 },
   { name: 'narrow phone', width: 360, height: 640 },

@@ -1065,7 +1065,7 @@ export function createLashes(scene: THREE.Scene, place: THREE.IUniform, anisotro
       }
       if (last) update(...last); // stills have no frame loop to draw them later
     },
-    /** Hold to compare: lashes off for a moment. */
+    /** Hold to see yourself without it: lashes off for a moment. */
     show(on: boolean) {
       shown = on;
       if (last) update(...last);

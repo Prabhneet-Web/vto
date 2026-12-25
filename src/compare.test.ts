@@ -46,12 +46,14 @@ function run(part: Layout, path: { x: number; y: number; span?: number; lean?: n
 }
 const STRIPS = [2, 3, 4].map((n) => layout(n, 390, 330));
 
-test('the cut stands still, to the last bit, while the head is at rest, and round the eyes from the start', () => {
+test('the cut stands still, to the last bit, while the head is at rest, and is about the eyes from the start', () => {
   for (const part of STRIPS) {
     const cuts = run(part, Array.from({ length: 300 }, (_, i) => ({ x: 480 + 4 * Math.sin(i / 9) + (i % 3), y: 500 + 3 * Math.sin(i / 7) - (i % 2), span: 240 + (i % 5) }))); // breathing, a hand, the tracker's own shake
     expect(cuts.length).toBeGreaterThan(290);
     expect(Math.abs(cuts[0].x - 480)).toBeLessThan(6);
-    expect(Math.abs(cuts[0].y - 500)).toBeLessThan(6);
+    const above = ((cuts[0].y - 500) * cuts[0].zoom) / part.h; // the eyes a little over its middle: the name is in its lower corner
+    expect(above).toBeGreaterThan(0);
+    expect(above).toBeLessThan(0.1);
     for (const c of cuts) expect([c.x, c.y, c.zoom]).toEqual([cuts[0].x, cuts[0].y, cuts[0].zoom]);
   }
 });
