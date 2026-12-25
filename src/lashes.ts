@@ -556,10 +556,11 @@ const placed = /* glsl */ `
   uniform vec2 uLens[4]; // per lens: its centre and half size, canvas uv (y up)
   uniform float uLensScale;
   uniform vec2 uVideoPx;
+  uniform vec4 uPlace; // as the lenses' (contacts.ts)
   vec4 placed(vec2 px) { // a point of the camera picture (video px, y down) on the canvas
     vec2 p = vec2(px.x / uVideoPx.x, 1.0 - px.y / uVideoPx.y);
     for (int i = 0; i < 4; i += 2) if (length((p - uLens[i]) / uLens[i + 1]) < 1.0) p = uLens[i] + (p - uLens[i]) / uLensScale;
-    return vec4(p * 2.0 - 1.0, 0.0, 1.0);
+    return vec4((p * 2.0 - 1.0) * uPlace.xy + uPlace.zw, 0.0, 1.0);
   }`;
 
 // The camera picture. sRGB values throughout, as the lenses.
@@ -781,7 +782,7 @@ const trace = (img: ImageData, density?: number) =>
     }
   });
 
-export function createLashes(scene: THREE.Scene, anisotropy = 1) {
+export function createLashes(scene: THREE.Scene, place: THREE.IUniform, anisotropy = 1) {
   const cols = SEGMENTS + 1, R = ROWS.length;
   const band = new THREE.Vector2(STRIP.inner / TOTAL, (1 + STRIP.inner) / TOTAL);
   const material = (vertexShader: string, fragmentShader: string, uniforms: Record<string, THREE.IUniform>) =>
@@ -824,6 +825,7 @@ export function createLashes(scene: THREE.Scene, anisotropy = 1) {
       uPupil: { value: new THREE.Vector3() },
       uUp: { value: new THREE.Vector3() },
       uRoots: { value: 0 },
+      uPlace: place,
     };
     const geo = new THREE.BufferGeometry(); // column by column, each from the shadow's edge to the tips
     geo.setAttribute('px', new THREE.BufferAttribute(new Float32Array(cols * R * 2), 2));
