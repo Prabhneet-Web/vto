@@ -35,10 +35,12 @@
              lands on the label, whose radio button keeps it without any script (the last one tapped, once, however often),
              and the app does it when it comes (main.ts, at its end). autocomplete: not kept across a reload. "Maybe Later" is made
              the same (build-clients.mjs); a file picker needs the tap itself, so the photo waits. -->
-        <label class="early"><input type="radio" name="early" value="start" autocomplete="off" hidden /><button id="start" class="primary" disabled>Start camera</button></label>
-        <button id="photo-instead" class="ghost" disabled>Use a photo instead</button>
-        <!-- A client's own start screen only (tools/build-clients.mjs): closes the try-on. -->
-        <button id="later" class="ghost" disabled hidden>Maybe Later</button>
+        <div class="ways">
+          <label class="early"><input type="radio" name="early" value="start" autocomplete="off" hidden /><button id="start" class="primary" disabled>Start camera</button></label>
+          <button id="photo-instead" class="ghost" disabled>Use a photo instead</button>
+          <!-- A client's own start screen only (tools/build-clients.mjs): closes the try-on. -->
+          <button id="later" class="ghost" disabled hidden>Maybe Later</button>
+        </div>
         <p id="size" class="small">The first try-on downloads about 9 MB.</p>
       </section>
       <section id="message" class="screen" role="alert" hidden></section>

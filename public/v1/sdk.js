@@ -198,11 +198,7 @@
       'all:revert;box-sizing:border-box;position:absolute;top:max(12px,env(safe-area-inset-top));width:48px;height:48px;min-height:0;margin:0;padding:12px;' +
       'border:0;border-radius:50%;background:rgb(30 30 32 / 0.45);box-shadow:inset 0 0 0 0.5px rgb(255 255 255 / 0.18);cursor:pointer;' +
       '-webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%);-webkit-tap-highlight-color:transparent';
-    // On a phone on its side the right is the controls' (their column: 21rem of the try-on's page), and the X beside it.
-    const onSide = matchMedia('(orientation: landscape) and (max-height: 520px)');
-    const place = () => (b.style.right = onSide.matches ? 'calc(352px + env(safe-area-inset-right))' : '12px');
-    if (rtl) (place(), (onSide.onchange = place));
-    else b.style.left = '12px';
+    b.style[rtl ? 'right' : 'left'] = '12px';
     const [svg, path] = ['svg', 'path'].map((tag) => document.createElementNS('http://www.w3.org/2000/svg', tag));
     svg.setAttribute('viewBox', '0 0 24 24');
     svg.setAttribute('aria-hidden', 'true');

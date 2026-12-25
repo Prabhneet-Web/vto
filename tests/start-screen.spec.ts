@@ -228,6 +228,8 @@ test('with the product list still on its way, Maybe Later closes at once; the X 
   await page.locator('[data-vto-sku]').click();
   const x = (await page.getByRole('button', { name: 'إغلاق التجربة' }).boundingBox())!;
   expect(x).toMatchObject({ x: page.viewportSize()!.width - 60, y: 12, width: 48, height: 48 });
+  await page.setViewportSize({ width: 844, height: 390 }); // on its side: in the corner too, not over the start screen's words
+  expect(await page.getByRole('button', { name: 'إغلاق التجربة' }).boundingBox()).toMatchObject({ x: 844 - 60, y: 12 });
   await page.frameLocator('dialog[open] iframe').getByRole('button', { name: 'ربما لاحقاً' }).click(); // enabled: the script is in
   await expect(page.locator('dialog[open]')).toHaveCount(0);
   expect(lists).toBe(2);
