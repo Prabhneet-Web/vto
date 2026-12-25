@@ -1,6 +1,6 @@
 # Adding the virtual try-on to your website or app
 
-Shoppers can try your frames on with their phone or laptop camera. All face processing happens on the shopper's device: no camera image or face data is sent anywhere, including to us. Your page only receives the frame and lens the shopper chose ("Add to cart") and simple state events.
+Shoppers can try your frames on with their phone or laptop camera. All face processing happens on the shopper's device: no camera image or face data is sent anywhere, including to us. Your page only receives the frame and lens the shopper chose ("Add to cart") and simple state events. (An Android app also gets the picture its shopper saves, to put it in their photos: "Save picture", below.)
 
 You will need:
 - your **client id** and the try-on address, both from us (below: `your-id` and `https://vto.example.com`);
@@ -17,6 +17,7 @@ You will need:
    ```html
    <button data-vto-sku="SKU123" hidden>Try on</button>
    ```
+   A button given another SKU (a colour picked on the same page) is checked again by itself.
    Tapping the button opens the try-on full-screen over your page. On a filtered product list, put the list's SKUs
    on an element around its buttons, and the try-on shows only those (apps: add `&only=SKU123,SKU456` to the address):
    ```html
@@ -45,7 +46,7 @@ Other events on `window`:
 - `vto:ready`: the try-on loaded.
 - `vto:state`: `detail.state` is `live`, `photo`, `review` or `off`.
 - `vto:close`: the shopper closed it.
-- `vto:unsupported`: the browser can't run it, so keep showing your product photos.
+- `vto:unsupported`: the browser can't run it, so keep showing your product photos. The try-on says so too, and stays open until it is closed.
 
 While the try-on is open, your page behind it is not drawn: scripts that watch it (an IntersectionObserver,
 impression analytics, a sticky bar) see it leave, and come back when the try-on closes. A cart dialog or popover you
@@ -72,11 +73,12 @@ Your page must not block the camera for frames. If you send a `Permissions-Polic
 
 ## Apps
 
-Your app opens one URL in a WebView: `https://vto.example.com/c/your-id/?sku=SKU123`. New frames and fixes reach your app without an app update. Each snippet below does four things:
+Your app opens one URL in a WebView: `https://vto.example.com/c/your-id/?sku=SKU123`. New frames and fixes reach your app without an app update. Each snippet below does five things:
 1. allows inline camera video;
 2. grants the camera only to the try-on;
 3. keeps the WebView on our address;
-4. receives messages as JSON `{ v: 1, type, ... }`, with the same types as the website events (`vto:addToCart`, `vto:close`, `vto:state`, `vto:ready`, `vto:unsupported`), plus `vto:privacy` when your start screen has a privacy link (below): show your own privacy page. In `vto:addToCart`, `lens` comes with glasses only, not with coloured lenses or lashes.
+4. receives messages as JSON `{ v: 1, type, ... }`, with the same types as the website events (`vto:addToCart`, `vto:close`, `vto:state`, `vto:ready`, `vto:unsupported`), plus `vto:privacy` when your start screen has a privacy link (below): show your own privacy page. In `vto:addToCart`, `lens` comes with glasses only, not with coloured lenses or lashes;
+5. on Android, makes "Use a photo" and "Save picture" work, which a WebView can't do by itself: the app opens the photo picker, and saves the picture that `vto:savePicture` brings (`picture`: a JPEG as a `data:` address). It comes only when the shopper taps "Save picture": keep it on their phone. On iPhones the page's own share sheet saves it.
 
 To switch frames from the app, run this JavaScript in the WebView:
 ```js
@@ -84,10 +86,15 @@ vto.receive({ type: 'vto:setFrame', sku: 'SKU456' })
 ```
 
 ### Android (Kotlin)
-Add `<uses-permission android:name="android.permission.CAMERA" />` to the manifest.
+Add `<uses-permission android:name="android.permission.CAMERA" />` to the manifest. For "Save picture" on Android 9 and older, also `WRITE_EXTERNAL_STORAGE` with `android:maxSdkVersion="28"`, and ask for it before saving.
 ```kotlin
 class TryOnActivity : AppCompatActivity() {
     private val vto = Uri.parse("https://vto.example.com/c/your-id/?sku=SKU123")
+    private var photo: ValueCallback<Array<Uri>>? = null // "Use a photo": the page waits for it, also for none
+    private val pickPhoto = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        photo?.onReceiveValue(if (uri == null) null else arrayOf(uri))
+        photo = null
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -100,6 +107,12 @@ class TryOnActivity : AppCompatActivity() {
                     request.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
                 } else request.deny()
             }
+            override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                photo?.onReceiveValue(null)
+                photo = callback
+                pickPhoto.launch("image/*")
+                return true
+            }
         }
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest) = req.url.host != vto.host
@@ -109,7 +122,8 @@ class TryOnActivity : AppCompatActivity() {
                 val m = JSONObject(json)
                 runOnUiThread {
                     when (m.getString("type")) {
-                        "vto:addToCart" -> addToCart(m.getString("sku"), m.optString("lens"))
+                        "vto:addToCart" -> addToCart(m.getString("sku"), m.optString("lens")) // "" for lenses and lashes
+                        "vto:savePicture" -> savePicture(m.getString("picture"))
                         "vto:close" -> finish()
                     }
                 }
@@ -120,12 +134,20 @@ class TryOnActivity : AppCompatActivity() {
         else registerForActivityResult(ActivityResultContracts.RequestPermission()) { web.loadUrl(vto.toString()) }
             .launch(Manifest.permission.CAMERA)
     }
+
+    private fun savePicture(picture: String) { // into the phone's photos
+        val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "try-on.jpg")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+        }) ?: return
+        contentResolver.openOutputStream(uri)?.use { it.write(Base64.decode(picture.substringAfter(','), Base64.DEFAULT)) }
+    }
 }
 ```
 To switch frames: `web.evaluateJavascript("vto.receive({type:'vto:setFrame',sku:'SKU456'})", null)`.
 
 ### iOS (Swift)
-This needs iOS 15 or later (camera in WKWebView came in 14.3, WebGL 2 in 15). Add `NSCameraUsageDescription` to `Info.plist`.
+This needs iOS 16.4 or later: the face tracker's engine doesn't run before it. On an older iPhone the page says so and sends `vto:unsupported`; keep showing your product photos there. Add `NSCameraUsageDescription` to `Info.plist`, and `NSPhotoLibraryAddUsageDescription`: "Save picture" opens the share sheet, and without it iOS closes your app on "Save Image".
 ```swift
 final class TryOnViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
     private let vto = URL(string: "https://vto.example.com/c/your-id/?sku=SKU123")!
@@ -171,7 +193,7 @@ final class TryOnViewController: UIViewController, WKScriptMessageHandler, WKNav
 To switch frames: `web.evaluateJavaScript("vto.receive({type:'vto:setFrame',sku:'SKU456'})")`.
 
 ### Flutter
-Use `webview_flutter` 4.14.1, plus `webview_flutter_android` and `webview_flutter_wkwebview`. Set up the same Android manifest permission and iOS `Info.plist` entry as above. On Android, request the camera permission when your activity starts. A complete working app is in [`webview-test/`](../webview-test/lib/main.dart).
+Use `webview_flutter` 4.14.1, plus `webview_flutter_android` and `webview_flutter_wkwebview`. For "Use a photo" and "Save picture" on Android, also `image_picker` and `gal`. Set up the same Android manifest permissions and iOS `Info.plist` entries as above. On Android, request the camera permission when your activity starts. A complete working app is in [`webview-test/`](../webview-test/lib/main.dart).
 ```dart
 final controller = WebViewController.fromPlatformCreationParams(
   WebViewPlatform.instance is WebKitWebViewPlatform
@@ -183,19 +205,25 @@ final controller = WebViewController.fromPlatformCreationParams(
   ..addJavaScriptChannel('VTO', onMessageReceived: (m) {
     final msg = jsonDecode(m.message);
     if (msg['type'] == 'vto:addToCart') addToCart(msg['sku'], msg['lens']);
+    if (msg['type'] == 'vto:savePicture') Gal.putImageBytes(base64Decode(msg['picture'].split(',').last)); // Android
     if (msg['type'] == 'vto:close') Navigator.of(context).pop();
   })
   ..setNavigationDelegate(NavigationDelegate(
     onNavigationRequest: (r) => Uri.parse(r.url).host == 'vto.example.com' ? NavigationDecision.navigate : NavigationDecision.prevent,
   ))
   ..loadRequest(Uri.parse('https://vto.example.com/c/your-id/?sku=SKU123'));
-if (controller.platform is AndroidWebViewController) {
-  (controller.platform as AndroidWebViewController).setMediaPlaybackRequiresUserGesture(false);
+final platform = controller.platform;
+if (platform is AndroidWebViewController) {
+  platform.setMediaPlaybackRequiresUserGesture(false);
+  platform.setOnShowFileSelector((_) async { // "Use a photo"
+    final photo = await ImagePicker().pickImage(source: ImageSource.gallery);
+    return [if (photo != null) Uri.file(photo.path).toString()];
+  });
 }
 ```
 
 ### React Native
-Use `react-native-webview` 14 or later. Set up the iOS `Info.plist` entry as above. On Android, add the manifest permission and request it with `PermissionsAndroid` before opening the screen.
+Use `react-native-webview` 14 or later (it opens the photo picker by itself). Set up the iOS `Info.plist` entries as above. On Android, add the manifest permission and request it with `PermissionsAndroid` before opening the screen.
 ```jsx
 <WebView
   ref={web}
@@ -208,6 +236,7 @@ Use `react-native-webview` 14 or later. Set up the iOS `Info.plist` entry as abo
   onMessage={(e) => {
     const m = JSON.parse(e.nativeEvent.data);
     if (m.type === 'vto:addToCart') addToCart(m.sku, m.lens);
+    if (m.type === 'vto:savePicture') savePicture(m.picture); // Android: write it to the phone's photos, with your file library
     if (m.type === 'vto:close') navigation.goBack();
   }}
 />
@@ -216,7 +245,8 @@ To switch frames: `web.current.injectJavaScript("vto.receive({type:'vto:setFrame
 
 ## Supported devices
 - **Browsers:** current Chrome, Safari, Edge, Firefox and Samsung Internet, on any device with WebGL 2 and a camera. The page must be served over HTTPS.
-- **iPhone (Safari and apps):** iOS 15 or later.
+- **iPhone (Safari and apps):** iOS 16.4 or later. On an older one your Try on buttons stay hidden; opened by `VTO.open` or in an app, the try-on says that the browser can't run it, and sends `vto:unsupported`.
+- **Inside Instagram, Facebook, TikTok, Snapchat:** if the app doesn't pass the camera on, the shopper is told to open the page in the phone's browser from the app's menu, or to use a photo.
 - **Android apps:** an up-to-date Android System WebView.
 - **No camera, or camera refused:** the shopper can upload a photo instead.
 - **Slow phones:** quality lowers automatically, and the shopper is offered photo mode if needed.

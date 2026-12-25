@@ -27,7 +27,7 @@ for (const { url, kinds } of PAGES) test(`the controls fit the screen, whatever 
   await page.goto(`${url}?delegate=CPU`);
   await page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
   await expect(page.locator('#prompt')).toBeHidden({ timeout: 60_000 });
-  await page.evaluate(() => (document.getElementById('cart')!.hidden = document.getElementById('close')!.hidden = false)); // as in a shop
+  await page.evaluate(() => (document.getElementById('cart')!.hidden = document.getElementById('close')!.hidden = false, document.getElementById('shop')!.hidden = true)); // as in a shop
   const cdp = await context.newCDPSession(page);
   for (const { name, width, height, notch = 0, font = '' } of SCREENS) {
     await page.setViewportSize({ width, height });
@@ -38,7 +38,7 @@ for (const { url, kinds } of PAGES) test(`the controls fit the screen, whatever 
       await expect(page.locator('#kinds [aria-pressed="true"]')).toHaveText(kind);
       await expect(page.locator('#fit'), `the glasses' fit, ${name}, ${kind}`).toBeVisible({ visible: kind === kinds[0] });
       const wrong = await page.evaluate(() => {
-        const seen = [...document.querySelectorAll<HTMLElement>('#close, #kinds, #rail > *, #zoom, #tints, #groups, #frames, #contacts, #lashes, #info > *, #actions > button')]
+        const seen = [...document.querySelectorAll<HTMLElement>('#close, #kinds, #rail > *, #zoom, #chips, #groups, #frames, #contacts, #lashes, #info > *, #actions > button')]
           .filter((e) => e.offsetParent)
           .map((e) => [e.id, e.getBoundingClientRect()] as const);
         const off = seen.filter(([, r]) => r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1).map(([id]) => `${id} off the screen`);
@@ -65,5 +65,88 @@ for (const { url, kinds } of PAGES) test(`the controls fit the screen, whatever 
     if (!three) await page.locator('#kinds button').last().evaluate((b) => (b.hidden = true));
     const [x, tabs] = await Promise.all(['#close', '#kinds'].map(async (id) => (await page.locator(id).boundingBox())!));
     expect(Math.min(x.x + x.width, tabs.x + tabs.width) - Math.max(x.x, tabs.x), `the tabs over the X, 280 px wide, three kinds: ${three}`).toBeLessThanOrEqual(0);
+  }
+  await page.setViewportSize({ width: 280, height: 490 }); // a page enlarged on a small phone: nothing squeezed flat, Add to cart whole
+  expect((await page.locator('#kinds').boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  await expect(page.locator('#cart')).toBeInViewport({ ratio: 1 });
+  // Letters twice as big (a phone's own setting): the way out and Add to cart stay in reach (review, Dec 2026).
+  await page.setViewportSize({ width: 390, height: 844 });
+  const lost = await page.evaluate(() => {
+    document.querySelectorAll<HTMLElement>('#kinds [hidden]').forEach((b) => (b.hidden = false));
+    const all = [...document.querySelectorAll<HTMLElement>('#controls *')].map((e) => [e, parseFloat(getComputedStyle(e).fontSize)] as const);
+    all.forEach(([e, size]) => (e.style.fontSize = `${2 * size}px`));
+    const [x, ...rest] = ['close', 'kinds', 'photo', 'save', 'cart'].map((id) => document.getElementById(id)!.getBoundingClientRect());
+    return [...rest.map((r) => r.left < 0 || r.right > innerWidth || r.bottom > innerHeight), rest[0].left < x.right && rest[0].right > x.left];
+  });
+  expect(lost, 'letters twice as big: tabs, photo, save, cart; the tabs over the X').toEqual([false, false, false, false, false]);
+});
+
+// Review, Dec 2026: white words on the buttons' grey glass were 2.8:1 before a white wall, where 4.5 is the least that reads.
+// And a slow press on an iPhone selected the page's words, from "Glasses" to "Save picture", instead of pressing the button.
+test('the words over the picture read before a white wall, and no press selects them', async ({ page }) => {
+  await page.goto('/c/demo/?delegate=CPU');
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
+  await expect(page.locator('#prompt')).toBeHidden({ timeout: 60_000 });
+  const found = await page.evaluate(() => {
+    const faint = ['#prompt', '#turn-start', '#compare', '#rx', '#tints button[aria-pressed="false"]'].filter((id) => {
+      const [r, g, b, a = 1] = getComputedStyle(document.querySelector(id)!).backgroundColor.match(/[\d.]+/g)!.map(Number);
+      const seen = [r, g, b].map((v) => (v * a + 255 * (1 - a)) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+      return 1.05 / (0.2126 * seen[0] + 0.7152 * seen[1] + 0.0722 * seen[2] + 0.05) < 4.5;
+    });
+    getSelection()!.selectAllChildren(document.querySelector('main')!);
+    const words = getSelection()!.toString();
+    getSelection()!.removeAllRanges();
+    const pressed = [...document.querySelectorAll('button, label, #name, #fit')].filter((e) => getComputedStyle(e).userSelect !== 'none').map((e) => e.id || e.textContent);
+    return { faint, pressed, words: /Glasses|Save picture|Oval tortoise/.test(words) };
+  });
+  expect(found).toEqual({ faint: [], pressed: [], words: false });
+});
+
+// The way in, before there are any controls (review, Dec 2026): on a phone on its side, enlarged, or with large text the
+// buttons of the start screen lay below the edge, and nothing scrolled. In Arabic on its side the X lay over the picture.
+const SMALL = [[844, 390], [740, 360], [667, 375], [568, 320], [800, 256], [320, 454], [280, 500], [563, 260], [422, 195], [195, 332]]; // the last three: enlarged to 150 and 200%
+for (const { url, words } of [
+  { url: '/c/demo/', words: ['Start camera', 'Use a photo instead'] },
+  { url: '/c/primzee/ar/', words: ['أوافق وأبدأ التجربة', 'ربما لاحقاً'] },
+]) test(`every button of the start screen and of a message can be reached on a small screen (${url})`, async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as { VTO: object }).VTO = { postMessage() {} }; // in an app, which can close it: the X, and Maybe Later
+    navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('no', 'NotAllowedError'));
+  });
+  await page.route('**/c/primzee/catalog.json', async (r) => { // (GitHub has none of PRIMZEE's products)
+    await r.fulfill({ json: { ...(await (await r.fetch()).json()), contacts: (await (await page.request.get('/c/demo/catalog.json')).json()).contacts } });
+  });
+  await page.goto(url);
+  await expect(page.locator('#close')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('#hero img')).toBeVisible();
+  /** What cannot be tapped however a finger scrolls, and the words that lie under the X as the screen comes up. */
+  const wrong = (screen: string) => page.evaluate((id) => {
+    const box = document.getElementById(id)!, x = document.getElementById('close')!.getBoundingClientRect(), out: string[] = [];
+    const scrolls = /auto|scroll/.test(getComputedStyle(box).overflowY); // (a script can scroll what a finger can't)
+    for (const e of box.querySelectorAll('h2, p, li, button')) {
+      const words = document.createRange();
+      words.selectNodeContents(e);
+      if ([...words.getClientRects()].some((r) => Math.min(r.right, x.right) - Math.max(r.left, x.left) > 1 && Math.min(r.bottom, x.bottom) - Math.max(r.top, x.top) > 1)) out.push(`the X over "${e.textContent}"`);
+    }
+    for (const b of box.querySelectorAll('button')) {
+      if (!b.offsetParent) continue;
+      if (scrolls) box.scrollTop += Math.max(0, b.getBoundingClientRect().bottom - innerHeight + 1);
+      const r = b.getBoundingClientRect();
+      if (r.top < 0 || r.bottom > innerHeight || r.left < 0 || r.right > innerWidth) out.push(`"${b.textContent}" off the screen`);
+      else if (!b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))) out.push(`"${b.textContent}" under something`);
+    }
+    if (box.scrollWidth > box.clientWidth) out.push('sideways');
+    box.scrollTop = 0;
+    return out;
+  }, screen);
+  for (const word of words) await expect(page.getByRole('button', { name: word })).toBeAttached();
+  for (const screen of ['consent', 'message']) {
+    if (screen === 'message') await page.locator('#start').evaluate((b) => (b as HTMLButtonElement).click()); // refused: what it says instead
+    await expect(page.locator(`#${screen}`)).toBeVisible();
+    for (const [width, height] of SMALL) {
+      await page.setViewportSize({ width, height });
+      expect.soft(await wrong(screen), `${screen}, ${width}x${height}`).toEqual([]);
+      if (screen === 'consent' && width >= 280 && height >= 256) await expect.soft(page.locator('#start'), `${width}x${height}, before any scrolling`).toBeInViewport({ ratio: 1 });
+    }
   }
 });

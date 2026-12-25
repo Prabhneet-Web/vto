@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 // 180° view, save and photo mode. The fake camera plays a real 3D head turn
 // (tools/make-clips.mjs: MediaPipe's test portrait on its canonical face mesh, turning ±35°).
@@ -17,7 +18,8 @@ test.use({
 });
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => Object.defineProperty(navigator, 'canShare', { value: undefined })); // force the download path
+  // As Chrome on Android, whose share sheet can't save a picture: it opened, and nothing was saved (review, Dec 2026).
+  await page.addInitScript(() => Object.defineProperties(navigator, { canShare: { value: () => true }, share: { value: async (d: ShareData) => void ((window as unknown as { shared: ShareData }).shared = d) } }));
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && !m.text().startsWith('INFO:') && errors.push(m.text()));
@@ -67,6 +69,7 @@ test('photo mode: glasses on an uploaded photo, shown unmirrored', async ({ page
   await expect(page.getByRole('button', { name: 'Back to camera' })).toBeVisible();
   await expect(page.locator('#canvas')).not.toHaveClass(/mirror/, { timeout: 30_000 }); // read and framed
   await expect(page.locator('#prompt')).toBeHidden({ timeout: 30_000 });
+  await expect(page.getByRole('link', { name: 'Go to the shop' })).toHaveAttribute('href', 'https://vto.imailcode.workers.dev'); // a page of its own: no cart, no X
   // Re-renders must keep working after the first one (the photo bitmap is freed): a tint changes the picture.
   const before = await page.locator('#canvas').screenshot();
   await page.getByRole('button', { name: 'Mirror' }).click();
@@ -95,6 +98,104 @@ test('photo mode: a landscape photo is shown around the face, big', async ({ pag
   expect((r[0] - l[0]) / 390).toBeGreaterThan(0.25); // eye centres; ~0.1 shown whole
   expect(Math.abs((l[0] + r[0]) / 2 - 195)).toBeLessThan(20); // across the middle
   expect(Math.abs(l[1] / 844 - 0.38)).toBeLessThan(0.05); // 38% down, above the controls
+});
+
+// Framed by the whole screen, it lay half under the buttons beside it (review, Dec 2026).
+test('photo mode on a phone on its side: the face is in the part left free, whole and enlarged', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?stats&delegate=CPU');
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/portrait.jpg');
+  await expect(page.locator('#canvas')).toHaveClass(/whole/, { timeout: 60_000 });
+  await expect(page.locator('#prompt')).toBeHidden({ timeout: 30_000 });
+  for (const [width, height] of [[667, 375], [844, 390]]) {
+    await page.setViewportSize({ width, height }); // turned with the photo up
+    for (const zoom of ['1', '2']) {
+      await page.locator('#zoom-slider').fill(zoom);
+      const aside = () => page.evaluate(() => {
+        const c = document.getElementById('canvas')!.getBoundingClientRect(), eyes = (window as unknown as { vtoView: { eyesDrawn: number[][] } }).vtoView.eyesDrawn;
+        const free = document.getElementById('controls')!.getBoundingClientRect().left; // (0: not beside it)
+        return Math.abs(c.left + ((eyes[0][0] + eyes[1][0]) / 2) * c.width - free / 2) + (free ? 0 : 1000);
+      });
+      await expect.poll(aside, `${width}x${height}, ${zoom}x`).toBeLessThan(25);
+    }
+    await page.locator('#zoom-slider').fill('1');
+  }
+});
+
+// Somebody seen to the waist or in a group: the finder looks at the whole photo made very small, and said "No face found"
+// (review, Dec 2026). Now it looks closer. The phone's own files are 12 to 48 megapixels: opened in full twice at most.
+/** Picks such a photo. window.opened: how often its file was opened, and .kept: the longest side of any other picture made of
+ * it; at the piece `backAt` of it (1, 2…), "Back to camera". */
+const pickFar = (page: Page, backAt = 0) =>
+  page.evaluate(async ([data, backAt]) => {
+    const w = window as unknown as { opened: number; kept: number }, { createImageBitmap: make } = window;
+    const face = await make(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))]));
+    const far = Object.assign(document.createElement('canvas'), { width: 3000, height: 4000 }), x = far.getContext('2d')!;
+    x.fillStyle = '#8a8f98';
+    x.fillRect(0, 0, 3000, 4000);
+    const width = 1280; // its face, 192 of 820 px, is then a tenth of the photo's width
+    x.drawImage(face, 1500, 900, width, (width * face.height) / face.width);
+    const file = new File([await new Promise<Blob>((done) => far.toBlob((b) => done(b!), 'image/jpeg', 0.92))], 'far.jpg', { type: 'image/jpeg' });
+    w.opened = w.kept = 0;
+    let pieces = 0;
+    window.createImageBitmap = (async (...a: Parameters<typeof make>) => {
+      const whole = (a[0] as unknown) instanceof File;
+      w.opened += Number(whole);
+      if (a.length > 2 && ++pieces === backAt) document.getElementById('live')!.click();
+      const made = await make(...a);
+      if (!whole) w.kept = Math.max(w.kept, made.width, made.height);
+      return made;
+    }) as typeof make;
+    const list = new DataTransfer(), input = document.getElementById('photo-input') as HTMLInputElement;
+    list.items.add(file);
+    input.files = list.files;
+    input.dispatchEvent(new Event('change'));
+  }, [readFileSync('tests/fixtures/portrait.jpg').toString('base64'), backAt] as const);
+test('photo mode: a face that is small in a big photo is found, and the glasses sit on it', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?stats&delegate=CPU');
+  await pickFar(page);
+  await expect(page.locator('#fit')).toHaveText(/ for your face$/, { timeout: 60_000 });
+  await expect(page.locator('#message')).toBeHidden();
+  await expect(page.locator('#canvas')).toHaveClass(/whole/);
+  const box = (await page.locator('#canvas').boundingBox())!;
+  const [l, r] = await page.evaluate(() => (window as unknown as { vtoView: { eyesDrawn: number[][] } }).vtoView.eyesDrawn);
+  expect(((r[0] - l[0]) * box.width) / 390).toBeGreaterThan(0.25); // as big as in any other photo
+  expect(await page.evaluate(() => (window as unknown as { opened: number }).opened)).toBeLessThanOrEqual(2);
+  // The piece cut from it is 1800 px here (3600 of a phone's 48 megapixels, 52 MB, which stayed in memory): made small at once.
+  expect(await page.evaluate(() => (window as unknown as { kept: number }).kept)).toBe(1600);
+});
+// On a head upside down (a scan; an app that dropped the note about it) the finder puts a face the right way up, in the whole photo
+// or only in a piece of it: that one was shown, chin up, the glasses behind the strip, where "No face found" is of more use
+// (review, Dec 2026). Which look finds one hangs on a pixel, so here the first is made to miss: a face as large as this one,
+// found only closer, is no small face that was missed.
+test('photo mode: a large face that only the closer look finds is not taken for one', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { looks: number };
+    w.looks = 0;
+    window.Worker = class extends Worker {
+      constructor(...a: ConstructorParameters<typeof Worker>) {
+        super(...a);
+        this.addEventListener('message', ({ data }) => 'trackMs' in data && !w.looks++ && (delete data.points, delete data.matrix));
+      }
+    };
+  });
+  await page.goto('/?delegate=CPU');
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/portrait.jpg');
+  await expect(page.getByRole('alert')).toContainText('No face found in that photo', { timeout: 60_000 });
+  expect(await page.evaluate(() => (window as unknown as { looks: number }).looks)).toBe(10); // the whole, and nine pieces
+  for (const name of ['Use the camera', 'Use a photo']) await expect(page.getByRole('alert').getByRole('button', { name })).toBeVisible();
+});
+// 3000 x 4000 is looked at in six pieces. Back to the camera at the last of them: the file (up to 48 megapixels) isn't
+// opened once more beside the camera's start, and the photo doesn't come back over the live picture.
+test('photo mode: back to the camera while a photo is looked at closer, and the photo is let go', async ({ page }) => {
+  await page.goto('/?delegate=CPU');
+  await pickFar(page, 6);
+  await expect.poll(() => page.evaluate(() => document.body.dataset.mode), { timeout: 60_000 }).toBe('live');
+  await page.waitForTimeout(2000);
+  expect(await page.evaluate(() => [(window as unknown as { opened: number }).opened, document.body.dataset.mode])).toEqual([1, 'live']);
+  await expect(page.locator('#canvas')).toHaveClass(/mirror/);
+  await expect(page.locator('#message')).toBeHidden();
 });
 
 // A frame arriving just after a photo (within the half second the ear check waits) was never checked for the photo
@@ -203,6 +304,29 @@ test('on a photo: swipe to the next frame, hold to compare, lens intensity', asy
   expect(await changed(full, await picture())).toBeGreaterThan(10); // two small irises (~20 px across, soft-edged at the lids)
   await page.getByRole('button', { name: 'Blue' }).click(); // kept for the next lens
   await expect(slider).toHaveValue('20');
+});
+
+test('Save picture: an iPhone shares it, its sheet saves it; an Android app gets it, a page in one can\'t save a file', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { VTO: object; sent: { type: string; picture?: string }[] };
+    w.sent = [];
+    w.VTO = { postMessage: (m: string) => w.sent.push(JSON.parse(m)) }; // Flutter's JavaScriptChannel
+  });
+  await page.goto('/?delegate=CPU');
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/portrait.jpg');
+  await expect(page.locator('#prompt')).toBeHidden({ timeout: 60_000 });
+  const save = page.getByRole('button', { name: 'Save picture' });
+  await save.click();
+  const sent = () => page.evaluate(() => (window as unknown as { sent: { type: string; picture?: string }[] }).sent.filter((m) => m.type === 'vto:savePicture'));
+  await expect.poll(async () => (await sent()).length).toBe(1);
+  expect((await sent())[0].picture).toMatch(/^data:image\/jpeg;base64,.{10000}/);
+  await page.evaluate(() => {
+    const { supports } = CSS;
+    CSS.supports = (...a: string[]) => a[0] === '-webkit-touch-callout' || supports.apply(CSS, a as [string]); // as Safari on an iPhone or iPad
+  });
+  await save.click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { shared?: ShareData }).shared?.files?.[0]?.name)).toBe('try-on.jpg');
+  expect(await sent()).toHaveLength(1);
 });
 
 // A sunglass has one lens, which nobody chose: its grey stayed on the clear glasses tried after it, and went into the cart

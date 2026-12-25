@@ -4,6 +4,8 @@
 <dict>
 	<key>NSCameraUsageDescription</key>
 	<string>The camera is used to try on glasses. The image stays on this device.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>To save the picture of your try-on.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>

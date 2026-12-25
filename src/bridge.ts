@@ -2,7 +2,8 @@
 // Web: postMessage to the embedding page, only to one of the client's allowed origins (never '*'),
 // and only accepting messages from it (a close alone goes out before that list is in: closeNow). Apps: the native
 // channel the app installed (docs/integration.md).
-// Face data never goes through here: only states, frame/lens ids and add-to-cart.
+// Face data never goes through here: only states, frame/lens ids and add-to-cart, and to an app the picture its shopper
+// saves (main.ts), which only the app can put on the phone.
 export type Message = { v?: number; type: string; [key: string]: unknown };
 type Native = { postMessage(message: string | object): void };
 
@@ -16,8 +17,12 @@ declare global {
   }
 }
 
+/** The browser an app shows a link in (Instagram, Facebook and Messenger, TikTok, Snapchat; on Android any app's WebView):
+ * it has no camera settings of its own, and a new tab stays inside it. Its menu opens the page in the phone's browser. */
+export const inApp = /Instagram|FBA[NV]|FB_IAB|TikTok|musical_ly|BytedanceWebview|Snapchat|; wv\)/i.test(navigator.userAgent);
+
 /** What this page is in: a client's page (at `ancestor`), an app (its message channel), or a tab of its own. */
-function holder() {
+export function holder() {
   const embedded = window.parent !== window;
   const ancestor = location.ancestorOrigins?.[0] ?? (document.referrer ? new URL(document.referrer).origin : '');
   const ios = window.webkit?.messageHandlers?.vto;

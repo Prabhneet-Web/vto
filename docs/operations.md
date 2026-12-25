@@ -3,7 +3,8 @@
 ## Releasing
 
 1. Commit to `main` and push. GitHub Actions runs the type check, unit tests and browser tests on every push.
-2. `npm run deploy` on a developer machine (Node 22 or newer). It runs the unit and browser tests, deploys only if they pass, then runs a smoke test against the live site.
+2. `npm run deploy` on a developer machine (Node 22 or newer). It runs the unit and browser tests, deploys only if they pass, then runs a smoke test against the live site. Only from a commit that is on GitHub: a shop's Publish builds the commit that is live again.
+   - Every `wrangler deploy` first compares the shops' lists with the live ones (`tools/check-live.mjs`). If a shop pressed Publish since the build, it stops: run `VTO_DEPLOY=1 npm run build && npx wrangler deploy` (without `VTO_DEPLOY=1` a build doesn't have the shops' lists).
 3. Open `https://<try-on address>/c/<client>/?stats` and check the `build` line shows the new commit.
 
 Models, textures and scripts are cached for a year under versioned names (`v7.glb`, hashed script names). A changed file must get a new name; the build refuses unversioned model paths.
@@ -15,7 +16,9 @@ npx wrangler deployments list     # find the last good version
 npx wrangler rollback <version>   # live within seconds
 ```
 
-Then fix forward on `main`. A rollback also restores that version's client catalogues.
+Then fix forward on `main`. Until that fix is released, a shop's Publish is safe: it builds the commit that is live, not `main`.
+
+A rollback also restores that version's client catalogues. If a shop has published since that version, ask them to press Publish again (their admin shows it is not live).
 
 ## Adding or changing a client
 
@@ -42,6 +45,7 @@ Removing a client: delete the file and deploy. Their pages then answer "not set 
 - **Publish:**
   - Pressing Publish starts `.github/workflows/publish.yml`, using a GitHub token limited to this repository with Actions read and write.
   - The request carries the list (`client`, `version`, `contacts`), so the shop needs no public address. A request is limited to about 65 KB, roughly 400 shades. Past that, the shop serves the list at `contactsUrl` instead.
+  - It builds the release that is live (the commit in the live page's `vto-version`), not `main`, and fails if a release goes live meanwhile: press Publish again. New textures, strips and models can be published once they are released.
   - The build checks each lens like a hand-written one. A lens may only use the client's own textures, under `/contacts/<id>/`.
   - The workflow then deploys, with the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
   - The shop's admin shows "Live" once `/c/<id>/catalog.json` has `contactsVersion` equal to what it published.
@@ -49,7 +53,8 @@ Removing a client: delete the file and deploy. Their pages then answer "not set 
 - **New textures:** run `node tools/import-lenses.mjs <id> lenses.csv`, commit and deploy. The shop's admin then lists them. A shade cut again (the next version in its folder) takes over from the one the shop picked, on the next deploy, without a Publish.
 - **Lash strips:** as the lens textures: a strip imported again (`import-lashes.mjs` writes the next version and its size and curl in the client's `lashStrips`; its button's picture stays) takes over the style the shop published, on the next deploy, without a Publish.
 - **Frames (glasses):** the shop's admin gives each frame colour one of the client's `frameModels`. A rebuilt model (`import-catalog.mjs` writes v2) takes over that colour on the next deploy, without a Publish. A model that doesn't look right: `"withdrawn": true` on its `frameModels` entry and deploy; its colours leave the try-on (and the shop's Try on buttons) until it is rebuilt and the flag removed.
-  - Every build checks each model's shape: its front within 3 mm of its printed width, at most 6.5 mm above the lenses (a cat-eye: `"tall": true`), its lens tops 6 mm or more above where it rests on the nose. `photo-to-frame.mjs` refuses a photo that would fail them: a lost rim (rimless: needs a 3D model) or arms showing above the front (hide them in a copy of the photo, in `assets-src/photos/<id>/`, and import that).
+  - Every build checks each model's shape: its front within 3 mm of its printed width, at most 6.5 mm above the lenses (a cat-eye: `"tall": true`), its lens tops 6 mm or more above where it rests on the nose. `photo-to-frame.mjs` refuses a photo that would fail them: a lost rim (rimless: needs a 3D model) or arms showing above the front (hide them in a copy of the photo, in `assets-src/photos/<id>/`, and import that: cut along the front's own top edge, not straight across, or slivers of the arms are traced as rim).
+  - A new small picture without a new model: run `make-posters.mjs` on a copy of the model named with the next version (`v3.glb` → `v3.png`), add only the picture and point the frame's `poster` at it. Never write over a published one: browsers keep it for a year.
 - **Arabic product names:** a Publish sends English names only, so the Arabic ones come from the repository, by SKU. After the shop adds or renames products, refresh them and deploy; until then a new product shows its English name on the Arabic page. Every build, a Publish run's too (a warning on its page on GitHub), lists the products without one:
   ```sh
   node tools/shop-names.mjs primzee ar https://primzee.com/sitemap.xml   # about 2 minutes: reads the shop's public product pages, one a second

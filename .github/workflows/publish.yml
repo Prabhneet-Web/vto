@@ -1,6 +1,6 @@
 # A client's shop pressed Publish (PRIMZEE Admin → Try-on). The request carries the shop's lens, lash and frame lists, so the shop needs
-# no public address. Rebuilds every client from main with that list, checks every lens, and deploys. Code changes
-# still deploy with `npm run deploy` (full tests). Any bad lens stops the build; the live try-on then stays as it was.
+# no public address. Rebuilds every client from the release that is live with that list, checks every lens, and deploys. Code
+# changes still deploy with `npm run deploy` (full tests). Any bad lens stops the build; the live try-on then stays as it was.
 # Secrets: CLOUDFLARE_API_TOKEN (Workers Scripts: Edit), CLOUDFLARE_ACCOUNT_ID.
 name: Publish catalogue
 run-name: Publish ${{ inputs.client }} catalogue v${{ inputs.version }}
@@ -43,6 +43,14 @@ jobs:
       VTO_PUBLISH_FRAMES: ${{ inputs.frames }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # every commit: the next step takes the live one
+      # Not main: a release taken back (docs/operations.md, "Rolling back"), or one not tested yet, is still there, and the
+      # shop's next Publish put it live.
+      - name: Take the release that is live
+        run: |
+          commit=$(curl -fsSL --retry 3 https://vto.imailcode.workers.dev/ | sed -n 's/.*name="vto-version" content="\([0-9a-f]\{7,40\}\).*/\1/p')
+          git checkout --detach "${commit:?the live page does not say which commit it is}"
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc

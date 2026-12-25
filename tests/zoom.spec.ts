@@ -123,14 +123,76 @@ test('a lens can be looked at up close: the zoom beside its strength, kept from 
   // A small phone on its side: the strength in sight, and the lenses where they were as one goes off or on (a second quick
   // tap on the same spot took a collection's name, and another lens; review, Dec 2026).
   await page.getByRole('button', { name: 'Contacts', exact: true }).click();
-  await page.setViewportSize({ width: 667, height: 325 });
+  await page.setViewportSize({ width: 568, height: 320 });
   await expect(page.locator('#intensity')).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('#save')).toBeInViewport({ ratio: 1 }); // (below the edge, partly or all of it, up to 372 px)
   const row = () => page.locator('#contacts').evaluate((e) => e.getBoundingClientRect().y), worn = await row();
   await page.getByRole('button', { name: 'No lenses' }).click();
   await expect(strength).toBeHidden();
   expect(await row()).toBe(worn);
   await page.getByRole('button', { name: 'Sky Blue' }).click();
   await expect(strength).toBeVisible();
+});
+
+// Two fingers did nothing on the picture, and on the buttons they blew up the whole page, which two fingers on the picture
+// could then not make small again (review, Dec 2026).
+test.describe('with two fingers', () => {
+  test.use({ isMobile: true, hasTouch: true });
+  test('they move the zoom on the picture and nothing on the buttons; the start screen keeps the browser\'s own', async ({ page, context }) => {
+    await page.goto('/?stats&delegate=CPU');
+    await expect(page.locator('#hero img')).toBeVisible({ timeout: 30_000 });
+    const cdp = await context.newCDPSession(page);
+    /** Two fingers, one over the other, their middle at (x, y), going from one distance to another. */
+    const pinch = async (x: number, y: number, from: number, to: number) => {
+      const at = (d: number) => [{ x, y: y - d / 2, id: 0 }, { x, y: y + d / 2, id: 1 }];
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(from) });
+      for (let i = 1; i <= 8; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(from + ((to - from) * i) / 8) });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await page.waitForTimeout(300);
+    };
+    const enlarged = () => page.evaluate(() => visualViewport!.scale);
+    await pinch(180, 300, 60, 160);
+    expect(await enlarged()).toBeGreaterThan(1.2); // for who needs big letters
+
+    // Still so with the picture up: two fingers there are the browser's, or it could not be made small again.
+    await page.locator('#photo-input').setInputFiles('tests/fixtures/portrait.jpg');
+    await expect(page.locator('#canvas')).toHaveClass(/whole/, { timeout: 60_000 });
+    await expect(page.locator('#prompt')).toBeHidden({ timeout: 60_000 });
+    const slider = page.getByRole('slider', { name: 'Zoom' });
+    for (let i = 0; i < 3 && (await enlarged()) > 1; i++) await pinch(180, 200, 160, 40);
+    expect(await enlarged()).toBe(1);
+    await expect(slider).toHaveValue('1');
+
+    await pinch(230, 200, 60, 90);
+    await expect(slider).toHaveValue('1.5');
+    const { eyes, picture } = await page.evaluate(() => {
+      const r = document.getElementById('canvas')!.getBoundingClientRect();
+      const [[x, y], [x2, y2]] = (window as unknown as { vtoView: { eyesDrawn: number[][] } }).vtoView.eyesDrawn;
+      return { eyes: [r.left + ((x + x2) / 2) * r.width, r.top + ((y + y2) / 2) * r.height], picture: [r.width, r.height] };
+    });
+    expect(eyes[0]).toBeGreaterThan(130); // about the face, as the slider
+    expect(eyes[0]).toBeLessThan(260);
+    await pinch(230, 200, 60, 200);
+    await expect(slider).toHaveValue('2'); // no further
+    await pinch(230, 150, 150, 50); // (between the tabs and the products)
+    await expect(slider).toHaveValue('1');
+    expect(picture[0]).toBeGreaterThan(await page.locator('#canvas').evaluate((c) => c.getBoundingClientRect().width));
+
+    for (const id of ['frames', 'actions', 'rail', 'kinds']) {
+      const box = (await page.locator(`#${id}`).boundingBox())!;
+      await pinch(box.x + box.width / 2, box.y + box.height / 2, 20, 120);
+      expect(await enlarged(), id).toBe(1);
+    }
+    await expect(page.locator('#canvas')).toHaveAttribute('aria-label', /wearing Oval tortoise/); // no finger was a swipe or a tap
+    // Safari asks each thing that scrolls anew, whatever it is in: all of them are named in style.css.
+    const unnamed = () => page.evaluate(() => [...document.querySelectorAll('#controls, #controls *')].filter((e) => {
+      const s = getComputedStyle(e);
+      return /auto|scroll/.test(s.overflowX + s.overflowY) && s.touchAction !== 'pan-x pan-y';
+    }).map((e) => e.id || e.className));
+    expect(await unnamed()).toEqual([]);
+    await page.setViewportSize({ width: 640, height: 320 }); // on its side they are a column, which scrolls too
+    expect(await unnamed()).toEqual([]);
+  });
 });
 
 test('on a photo the zoom keeps the eyes in view; another picture starts whole', async ({ page }) => {
