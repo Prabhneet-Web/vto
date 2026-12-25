@@ -115,3 +115,93 @@ test('a client with coloured lenses and no frames: lenses only, no glasses contr
   await expect(page.locator('#canvas')).toHaveAttribute('aria-label', /wearing Blue/);
   expect(errors).toEqual([]);
 });
+
+// Review, Dec 2026: every camera failure but two said "Check your connection", with nothing but a Try again that failed the
+// same way: in apps whose browser gives no camera, on phones where a parent or an employer forbids it.
+test('a camera that cannot be had never blames the connection, and always offers a photo and Try again', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { how: string };
+    w.how = 'AbortError';
+    const gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    const md = navigator.mediaDevices;
+    md.getUserMedia = (c) => (w.how ? Promise.reject(new DOMException('no', w.how)) : gum(c));
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, get: () => (w.how === 'none' ? undefined : md) }); // (a browser that knows none)
+  });
+  const how = (h: string) => page.evaluate((h) => ((window as unknown as { how: string }).how = h), h);
+  await page.goto('/?delegate=CPU');
+  const said = page.getByRole('alert'), again = said.getByRole('button', { name: 'Try again' }), photo = said.getByRole('button', { name: 'Use a photo' });
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  for (const [next, text] of [['OverconstrainedError', 'No camera is available'], ['SecurityError', 'No camera is available'], ['none', 'No camera is available'], ['NotReadableError', 'No camera is available'], ['NotAllowedError', 'No camera is available'], ['', 'Camera access was blocked']]) {
+    await expect(said).toContainText(text, { timeout: 30_000 });
+    await expect(said).not.toContainText('connection');
+    await expect(photo).toBeVisible();
+    await how(next); // what the next try meets
+    await again.click();
+  }
+  await expect.poll(() => page.evaluate(() => document.body.dataset.mode), { timeout: 60_000 }).toBe('live');
+});
+
+test('a photo picked while the connection is gone: it is the connection that is named, and Try again opens that photo', async ({ page }) => {
+  let offline = true;
+  await page.route(/face_landmarker\.task/, (r) => (offline ? r.abort() : r.continue()));
+  await page.goto('/?delegate=CPU');
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
+  const said = page.getByRole('alert');
+  await expect(said).toContainText('Check your connection', { timeout: 30_000 });
+  offline = false;
+  await said.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.locator('#fit')).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('#canvas')).not.toHaveClass(/mirror/);
+});
+
+// Review, Dec 2026: a strip's picture that failed while the line was down stayed the browser's broken-picture sign for the visit.
+test('the strip’s pictures lost with the connection come after Try again, once it is back', async ({ page }) => {
+  let offline = true;
+  await page.route(/face_landmarker\.task|frames\/.*\.png/, (r) => (offline ? r.abort() : r.continue()));
+  await page.goto('/?delegate=CPU');
+  const pictures = page.locator('#frames img');
+  const shown = () => pictures.evaluateAll((all) => all.map((i) => (i as HTMLImageElement).naturalWidth > 0));
+  await expect(pictures).toHaveCount(3, { timeout: 30_000 });
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg'); // the strip shows, and asks for them
+  const said = page.getByRole('alert');
+  await expect(said).toContainText('Check your connection', { timeout: 30_000 });
+  expect(await shown()).toEqual([false, false, false]);
+  offline = false;
+  await said.getByRole('button', { name: 'Try again' }).click();
+  await expect.poll(shown, { timeout: 30_000 }).toEqual([true, true, true]);
+});
+
+test('the strip’s pictures lost while the try-on is up come when the browser is online again', async ({ page }) => {
+  let offline = true;
+  await page.route(/frames\/.*\.png/, (r) => (offline ? r.abort() : r.continue()));
+  await page.goto('/?delegate=CPU');
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
+  await expect(page.locator('#fit')).toBeVisible({ timeout: 60_000 });
+  const shown = () => page.locator('#frames img').evaluateAll((all) => all.map((i) => (i as HTMLImageElement).naturalWidth > 0));
+  expect(await shown()).toEqual([false, false, false]);
+  offline = false;
+  await page.evaluate(() => dispatchEvent(new Event('online')));
+  await expect.poll(shown, { timeout: 30_000 }).toEqual([true, true, true]);
+});
+
+// The hint after a 180° view with too little of a turn was wiped by the live guidance with the first picture; and with no
+// camera to go back to, it stood under the message about that (review, Dec 2026).
+test('a 180° view with too little turning says so for a moment over the live picture, and never beside an error', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { refused: boolean }, md = navigator.mediaDevices, gum = md.getUserMedia.bind(md);
+    md.getUserMedia = (c) => (w.refused ? Promise.reject(new DOMException('no', 'NotAllowedError')) : gum(c));
+  });
+  await page.goto('/?delegate=CPU');
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  await expect(page.locator('#fit')).toBeVisible({ timeout: 60_000 });
+  const turn = page.getByRole('button', { name: '180° view' }), hint = page.locator('#prompt', { hasText: 'Turn your head a little further' });
+  await turn.click();
+  await page.waitForFunction(() => /a little further/.test(document.getElementById('prompt')!.textContent!), null, { timeout: 90_000 });
+  await page.waitForTimeout(1000);
+  await expect(hint).toBeVisible({ timeout: 1 });
+  await expect(hint).toBeHidden({ timeout: 15_000 });
+  await page.evaluate(() => ((window as unknown as { refused: boolean }).refused = true));
+  await turn.click();
+  await expect(page.getByRole('alert')).toContainText('Camera access was blocked', { timeout: 90_000 });
+  await expect(page.locator('#prompt')).toBeHidden({ timeout: 1 });
+});

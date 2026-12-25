@@ -155,17 +155,25 @@ select:focus-visible {
   position: absolute;
   inset: 0;
   display: grid;
+  /* Centred; higher than the screen (a phone on its side, an enlarged page), from the top, and it scrolls: Start lay below
+     the edge, out of reach. (Older browsers don't know "safe": there the top is out of reach, the buttons aren't.) */
   place-content: center;
+  place-content: safe center;
+  overflow-y: auto;
   gap: 12px;
   max-width: 26rem;
   margin: auto;
-  padding: 24px;
+  padding: 12px 24px;
   text-align: center;
 }
 #consent {
   background: radial-gradient(120% 60% at 50% 0%, color-mix(in srgb, var(--brand) 28%, #000), #000 70%);
   max-width: none;
   grid-template-columns: min(100%, 24rem);
+  grid-template-rows: auto minmax(72px, 184px); /* the picture gives way first, only as far as the screen needs */
+}
+.ways {
+  display: contents; /* its buttons are rows of the screen's own; side by side on a phone on its side */
 }
 .eyebrow {
   margin: 0;
@@ -179,18 +187,19 @@ select:focus-visible {
   justify-self: center;
   display: grid;
   place-items: center;
-  width: 168px;
-  height: 168px;
+  height: calc(100% - 16px); /* 168px, where there is room for it */
+  min-height: 0;
+  aspect-ratio: 1;
   margin: 8px 0;
   border-radius: 50%;
   background: radial-gradient(circle at 50% 35%, #fff, #d9d9de);
   box-shadow: 0 20px 60px rgb(0 0 0 / 0.5), 0 0 0 6px rgb(255 255 255 / 0.06);
 }
 #hero img {
-  width: 140px;
+  width: min(140px, 83.34%); /* (140 of 168: a smaller picture where the screen is small) */
 }
 #hero.contact img {
-  width: 128px;
+  width: min(128px, 76.2%);
   border-radius: 50%;
   background: #1c110c; /* a dark eye's pupil, in the pattern's clear middle */
 }
@@ -341,23 +350,32 @@ select:focus-visible {
   width: min(68vw, 20rem);
   height: 8px;
   transform: translateX(-50%);
-  appearance: none;
-  border: 0;
   border-radius: 4px;
   overflow: hidden;
   background: rgb(255 255 255 / 0.35);
 }
-#progress::-webkit-progress-bar {
-  background: none;
+/* Its fill is one in another: the outer by what is known to be done (main.ts showDone), the inner a little further, ever more
+   slowly, while the downloads can't all be counted: a wait never stands still, and the next stage is never reached before
+   it is there. Slid in, not widened: the phone moves them by itself, however busy it is. */
+#progress i {
+  --way: -1; /* in from the left */
+  position: absolute;
+  inset: 0;
+  transition: transform 0.4s;
 }
-#progress::-webkit-progress-value {
+[dir='rtl'] #progress i {
+  --way: 1;
+}
+#progress > i {
+  transform: translateX(calc(var(--way) * (100% - 100% * var(--at, 0))));
+}
+#progress i i {
   border-radius: 4px;
   background: #fff;
-  transition: width 0.4s;
 }
-#progress::-moz-progress-bar {
-  border-radius: 4px;
-  background: #fff;
+#progress[data-creep] i i {
+  transform: translateX(calc(var(--way) * -11%));
+  transition: transform 120s 2s cubic-bezier(0.1, 0.4, 0.5, 1); /* (with everything there a start is over by then) */
 }
 [data-scan] #prompt {
   inset: auto 16px calc(13% + 24px);
@@ -918,6 +936,55 @@ body[data-mode='turn'] #actions {
   [data-scan='load'] #video {
     width: calc(100% - var(--side));
   }
+  /* The start screen: its picture beside the words, its buttons beside each other. */
+  .screen:not([hidden]) ~ #top {
+    right: 12px; /* no column of controls yet: read right to left, the X lay over the words */
+  }
+  #consent {
+    grid-template: none / auto minmax(0, 30rem);
+    column-gap: 32px;
+    text-align: start;
+  }
+  #consent > * {
+    grid-column: 2;
+  }
+  #consent > #hero {
+    grid-area: 1 / 1 / span 5;
+    align-self: center;
+    width: min(168px, 40vh);
+    height: auto;
+  }
+  .ways {
+    display: flex;
+    gap: 12px;
+  }
+  .ways > * {
+    flex: 1;
+  }
+  .ways button {
+    padding-inline: 8px;
+  }
+}
+@media (orientation: landscape) and (max-height: 300px) {
+  /* a small Android phone in Chrome, whose bars leave 256 px */
+  #brand {
+    display: none;
+  }
+  #consent > #hero {
+    grid-row-end: span 4;
+  }
+  #message {
+    padding-inline: 68px; /* beside the X, not under it (enlarged to 200%) */
+  }
+}
+@media (max-width: 240px) {
+  /* a phone enlarged to 200%: the shop's name beside the X, a long message below it */
+  #brand {
+    padding-inline-start: 40px;
+  }
+  #message {
+    padding-top: 64px;
+  }
 }
 /* A small phone on its side: with collections the column scrolls, and a lens's strength should be in sight without it.
    (Lower still, it would push the lenses themselves out of sight.) Worn or not: the lenses don't move under a finger. */
@@ -962,6 +1029,12 @@ body[data-mode='turn'] #actions {
   #prompt[data-busy]::after,
   .early :checked + button::after {
     animation: none;
+  }
+  #progress i {
+    transition: none;
+  }
+  #progress[data-creep] i i {
+    transition-timing-function: steps(24); /* a notch every 5 s, nothing gliding */
   }
 }
 

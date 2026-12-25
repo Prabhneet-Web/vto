@@ -175,7 +175,10 @@ test("closed while the runtime loads: the camera stays off, also when the app sh
   });
   const states = () => page.evaluate(() => (window as unknown as { streams: MediaStream[] }).streams.map((s) => s.getTracks()[0].readyState));
   const mode = () => page.evaluate(() => document.body.dataset.mode);
-  const close = () => page.evaluate(() => (window as unknown as { vto: { receive(m: object): void } }).vto.receive({ type: 'vto:close' }));
+  const close = async () => {
+    await page.waitForFunction(() => 'vto' in window); // (the product list is in, on the live site a moment after the camera)
+    await page.evaluate(() => (window as unknown as { vto: { receive(m: object): void } }).vto.receive({ type: 'vto:close' }));
+  };
   const setHidden = (hidden: boolean) =>
     page.evaluate((h) => {
       Object.defineProperty(document, 'hidden', { value: h, configurable: true });
@@ -218,3 +221,75 @@ test("closed while the runtime loads: the camera stays off, also when the app sh
   await expect.poll(mode, { timeout: 60_000 }).toBe('live');
   expect(await states()).toEqual(['ended', 'live']);
 });
+
+/** Every camera stream opened, in window.streams; asked for, the camera comes `late` ms after. */
+const watchCamera = (page: import('@playwright/test').Page, late = 0) =>
+  page.addInitScript((late) => {
+    const w = window as unknown as { streams: MediaStream[]; asks: number; VTO: object };
+    [w.streams, w.asks] = [[], 0];
+    w.VTO = { postMessage() {} }; // an app's window: it may close the try-on and keep the page
+    const gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (c) => {
+      const mine = ++w.asks;
+      await new Promise((done) => setTimeout(done, mine === 1 ? late : 0)); // (the question answered late)
+      const s = await gum(c);
+      w.streams.push(s);
+      return s;
+    };
+  }, late);
+const camera = (page: import('@playwright/test').Page) =>
+  page.evaluate(() => {
+    const { streams, asks } = window as unknown as { streams: MediaStream[]; asks: number };
+    return { asks, on: streams.filter((s) => s.active).length, mode: document.body.dataset.mode };
+  });
+
+// Review (Dec 2026): each start had flags in common with the next one. Closed while the camera was asked for and started
+// again, the first start's camera came in late, went live, and was then taken away by the second, which asked a third time.
+test('closed while the camera is asked for, and started again: the late camera goes off, the second is the only one', async ({ page }) => {
+  await watchCamera(page, 6000);
+  await page.goto('/?delegate=CPU');
+  const start = page.getByRole('button', { name: 'Start camera' });
+  await expect.poll(() => page.evaluate(() => 'vto' in window), { timeout: 30_000 }).toBe(true);
+  await start.click();
+  await page.evaluate(() => (window as unknown as { vto: { receive(m: object): void } }).vto.receive({ type: 'vto:close' }));
+  await start.click();
+  await expect.poll(async () => (await camera(page)).mode, { timeout: 60_000 }).toBe('live');
+  await page.waitForFunction(() => (window as unknown as { streams: unknown[] }).streams.length === 2, null, { timeout: 30_000 });
+  await page.waitForTimeout(1500);
+  expect(await camera(page)).toEqual({ asks: 2, on: 1, mode: 'live' });
+});
+
+// Review (Dec 2026): on phones whose photos open over the whole screen (a camera app, a file manager), the page is hidden
+// while one is chosen. Back, it started the camera again and read the photo at the same time: the photo was lost, or stayed
+// on the screen with live glasses moving over it. The file may come before the page is shown again, or after.
+for (const first of ['photo', 'page'])
+  test(`a photo chosen with the page hidden (${first} back first) is the one shown, with no camera behind it`, async ({ page }) => {
+    await watchCamera(page);
+    await page.addInitScript(() => {
+      const make = window.createImageBitmap as (...a: unknown[]) => Promise<ImageBitmap>;
+      window.createImageBitmap = (async (...a: unknown[]) => {
+        if (a[0] instanceof File) await new Promise((done) => setTimeout(done, 1500)); // a big one takes a while to open
+        return make(...a);
+      }) as typeof createImageBitmap;
+    });
+    await page.goto('/?delegate=CPU');
+    const setHidden = (hidden: boolean) =>
+      page.evaluate((h) => {
+        Object.defineProperty(document, 'hidden', { value: h, configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+      }, hidden);
+    await page.getByRole('button', { name: 'Start camera' }).click();
+    await expect.poll(async () => (await camera(page)).mode, { timeout: 60_000 }).toBe('live');
+    await setHidden(true);
+    const pick = () => page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
+    if (first === 'photo') (await pick(), await setHidden(false));
+    else (await setHidden(false), await pick());
+    await expect(page.locator('#canvas')).not.toHaveClass(/mirror/, { timeout: 60_000 }); // a photo's picture
+    await expect(page.locator('#prompt')).toBeHidden({ timeout: 30_000 });
+    await page.waitForTimeout(2000);
+    expect(await camera(page)).toMatchObject({ on: 0, mode: 'photo' });
+    await expect(page.locator('#canvas')).not.toHaveClass(/mirror/);
+    // …and back to the camera from there
+    await page.getByRole('button', { name: 'Back to camera' }).click();
+    await expect.poll(() => camera(page), { timeout: 60_000 }).toMatchObject({ on: 1, mode: 'live' });
+  });
