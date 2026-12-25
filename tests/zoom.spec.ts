@@ -112,17 +112,14 @@ test('a lens can be looked at up close: the zoom beside its strength, kept from 
   await expect(strength).toBeHidden();
   await expect(zoom).toHaveValue('2');
   expect((await seen(page)).picture).toEqual(near.picture);
-  // Nobody in the picture: the words don't lie under the zoom, which stands higher on this tab (its first word did, 24 Dec 2026).
-  await page.getByRole('button', { name: 'Contacts', exact: true }).click();
+  // Nobody in the picture: the message doesn't lie under the zoom, highest beside the collections (its first word did, 24 Dec 2026).
   await page.evaluate(() => ((window as unknown as { face: number[] }).face = [-2000, -2000]));
-  await expect(page.locator('#prompt')).toHaveText(/Keep your face in the middle|Find more light/, { timeout: 60_000 });
-  const clear = await page.evaluate(() => {
-    const words = document.createRange();
-    words.selectNodeContents(document.getElementById('prompt')!);
-    const z = document.getElementById('zoom')!.getBoundingClientRect();
-    return [...words.getClientRects()].every((r) => r.left >= z.right || r.bottom <= z.top);
-  });
-  expect(clear).toBe(true);
+  for (const tab of ['Contacts', 'Lashes']) {
+    await page.getByRole('button', { name: tab, exact: true }).click();
+    await expect(page.locator('#prompt')).toHaveText(/Keep your face in the middle|Find more light/, { timeout: 60_000 });
+    const [words, bar] = await page.evaluate(() => ['prompt', 'zoom'].map((id) => document.getElementById(id)!.getBoundingClientRect().toJSON()));
+    expect(words.left >= bar.right || words.bottom <= bar.top, tab).toBe(true);
+  }
 });
 
 test('on a photo the zoom keeps the eyes in view; another picture starts whole', async ({ page }) => {

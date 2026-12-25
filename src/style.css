@@ -287,9 +287,9 @@ select:focus-visible {
   font-weight: 500;
   text-align: center;
 }
-/* Coloured lenses on a short phone (a small Android with its browser's bars): the zoom reaches up beside the message. */
-@media (orientation: portrait) and (max-height: 560px) {
-  body:not([data-scan]):has(#groups:not([hidden])) #prompt {
+/* A short phone (a small one with its browser's bars): the zoom reaches up beside the message. */
+@media (orientation: portrait) and (max-height: 570px) {
+  body:not([data-scan]) #prompt {
     max-width: calc(100% - 168px);
   }
 }
@@ -906,6 +906,13 @@ body[data-mode='turn'] #actions {
   }
   [data-scan='load'] #video {
     width: calc(100% - var(--side));
+  }
+}
+/* A small phone on its side: the column scrolls, and a lens's strength should be in sight without it. (Lower still, it
+   would push the lenses themselves out of sight.) */
+@media (orientation: landscape) and (min-height: 290px) and (max-height: 330px) {
+  #info:has(#intensity:not([hidden])) {
+    order: -1;
   }
 }
 /* A page read right to left: all of it is mirrored but the picture and the sliders (the 180° one follows the head;
