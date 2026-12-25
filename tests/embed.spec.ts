@@ -35,6 +35,7 @@ test('client shop: button appears, try-on opens, add to cart reaches the shop, c
   await vto.getByRole('button', { name: 'Start camera' }).click();
   await vto.getByRole('button', { name: 'Add to cart' }).click();
   await expect(page.locator('#cart')).toHaveText('1');
+  await expect(vto.getByRole('link', { name: 'Go to the shop' })).toBeHidden(); // (it is in the shop)
 
   await vto.getByRole('button', { name: 'Close the try-on' }).click();
   await expect(page.getByRole('dialog', { name: 'Virtual try-on' })).toHaveCount(0);
@@ -235,6 +236,27 @@ test('the SDK added twice opens one try-on; a site not on the list shows no butt
   await page.goto(`https://other.example/client-site.html?vto=${VTO}`);
   await expect.poll(() => warnings.join(' ')).toContain('https://other.example is not on this client');
   await expect(page.locator('[data-vto-sku="DEMO-OVAL-52"]')).toBeHidden();
+});
+
+// Review, Dec 2026: a shop that gives its button another SKU as a colour is picked kept it hidden, or shown for a product the
+// try-on doesn't have, and a tap on that opened the first product of the list.
+test("a button given another SKU is checked again; a tap on one that isn't ours opens nothing", async ({ page }) => {
+  await page.route('https://shop.example/**', (route) => route.fulfill({ contentType: 'text/html', body: shop }));
+  let lost = 1; // and the list, lost once on the way, is asked for again: every button stayed hidden
+  await page.route('**/c/demo/catalog.json', (route) => (lost-- > 0 ? route.abort() : route.continue()));
+  await page.goto(`https://shop.example/client-site.html?vto=${VTO}`);
+  const tryOn = page.locator('[data-vto-sku]').first();
+  await expect(tryOn).toBeVisible({ timeout: 30_000 });
+  const give = (sku: string) => tryOn.evaluate((b, s) => ((b as HTMLElement).dataset.vtoSku = s), sku);
+  await give('NO-MODEL');
+  await expect(tryOn).toBeHidden();
+  await page.addStyleTag({ content: '[data-vto-sku] { display: block !important }' }); // a theme that shows it all the same
+  await tryOn.click();
+  await expect(page.locator('dialog')).toHaveCount(0);
+  await give('DEMO-ROUND-49');
+  await expect(tryOn).not.toHaveAttribute('hidden');
+  await tryOn.click();
+  await expect(page.locator('iframe[title="Virtual try-on"]')).toHaveAttribute('src', /sku=DEMO-ROUND-49/);
 });
 
 // QA (Dec 2026): VTO.close() followed at once by VTO.open(other), a shop's "try another" button, left nothing open and

@@ -2,7 +2,7 @@
 //   node tools/import-catalog.mjs <client-id> <frames.csv>
 //   sku,name,size,material,photo[,side]
 //   ACME-101,Ava round,49-21-145,metal,https://shop.example/images/ava-front.jpg,https://shop.example/images/ava-arm.jpg
-// size: lens-bridge-temple from the inside of the arm · material: acetate, metal, browline, rimless, faceted (acetate cut in planes) or shield (its cut-out made ready first: photo-to-frame.mjs) · photo: a straight-on front shot on
+// size: lens-bridge-temple from the inside of the arm · material: acetate, metal, browline, rimless, faceted (acetate cut in planes), semi-rimless or shield (their cut-outs made ready first: photo-to-frame.mjs) · photo: a straight-on front shot on
 // a plain background (link or file) · side (optional): one arm from the outside, hinge on the left, for its real
 // shape and colours (otherwise a standard arm). Each frame is built by tools/photo-to-frame.mjs, gets a thumbnail, and is added to
 // (or updated in) data/clients/<client-id>.json. Rows it can't build are listed for a 3D artist; nothing else changes.
@@ -75,7 +75,8 @@ for (const row of rows) {
     built.push({ glb, entry: {
       sku, name: name || sku, glb: glb.slice('public'.length), poster: glb.slice('public'.length).replace(/\.glb$/, '.png'),
       size: { lens, bridge, temple, total: Math.round(front || lens * 2 + bridge + 10), ...(/assumed/i.test(col(row, 'note')) && { assumed: true }) },
-      lenses: log.match(/lenses: (\w+)/) ? [log.match(/lenses: (\w+)/)[1]] : ['clear', 'grey', 'brown', 'mirror'], fit: { offsetCm: [0, 0, 0], tiltDeg: 6 },
+      // a sunglass its own lens, any other frame a clear one: more (grey, brown, green, mirror) only by hand, for a shop that sells them
+      lenses: [log.match(/lenses: (\w+)/)?.[1] ?? 'clear'], fit: { offsetCm: [0, 0, 0], tiltDeg: 6 },
     } });
     console.log(`✓ ${sku}: ${glb} (${log.match(/read: .*/)?.[0] ?? ''})${log.match(/^mark: .*/m)?.[0].replace(/^/, '\n  ') ?? ''}`);
   } catch (e) {
@@ -86,8 +87,8 @@ for (const row of rows) {
 if (built.length) {
   execFileSync('node', ['tools/make-posters.mjs', ...built.map((b) => b.glb)], { stdio: ['ignore', 'ignore', 'inherit'] });
   for (const { entry } of built) {
-    const i = config[list].findIndex((f) => f.sku === entry.sku);
-    if (i >= 0) config[list][i] = { ...config[list][i], ...entry, fit: config[list][i].fit }; // keep any hand seating
+    const old = config[list].find((f) => f.sku === entry.sku);
+    if (old) Object.assign(old, entry, { fit: old.fit, lenses: old.lenses.length > 1 ? old.lenses : entry.lenses }); // keep any hand seating, and lens colours added by hand
     else config[list].push(entry);
   }
   writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);

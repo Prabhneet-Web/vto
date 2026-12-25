@@ -45,7 +45,7 @@ The try-on frame is traced from your photo, so the photo sets the quality. Photo
 
 ## Also tell us
 
-- **Lens options** the shopper can choose for each frame: clear, grey, brown, green or mirror (clear, grey, brown and mirror if unsure; sunglasses get their own colour).
+- **Lens options** the shopper can choose for each frame: clear, grey, brown, green or mirror. Only those you sell: without a list a clear frame is shown with clear lenses, and sunglasses with their own colour.
 - **Colourways:** each colour is its own SKU, with its own front photo.
 
 ## Routes to a 3D model

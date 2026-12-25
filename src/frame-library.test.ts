@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import primzee from '../data/clients/primzee.json';
 import { onModel, onNewest, unnamed } from '../tools/frame-library.mjs';
 
 // PRIMZEE's Admin picks each frame colour's model from its library; the build maps it (tools/build-clients.mjs).
@@ -24,4 +25,10 @@ test('a published lens shade is worn in its texture\'s newest version; another c
 test('the build names the products an Arabic page would show in English', () => {
   const sent = { ar: { name: 'نظارة' } }, listed = { 'G-1': { name: 'نظارة' } };
   expect(unnamed([{ sku: 'G-1' }, { sku: 'g-1' }, { sku: 'NEW' }, { sku: 'SENT', names: sent }, { sku: 'BLANK', names: { ar: { name: '' } } }], listed, 'ar')).toEqual(['NEW', 'BLANK']);
+});
+
+// PRIMZEE sells its clear frames with clear lenses only (review, Dec 2026: six could be tried with grey, brown and mirror
+// ones, and the shopper who added them got clear). A model imported again takes the importer's choice: one lens each.
+test('no frame of PRIMZEE offers a lens colour the shop does not sell', () => {
+  expect(primzee.frameModels.filter((m) => m.lenses.length !== 1).map((m) => m.sku)).toEqual([]);
 });

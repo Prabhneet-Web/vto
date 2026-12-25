@@ -1,16 +1,17 @@
 // Builds a try-on frame from what every eyewear shop already has: one straight-on product photo on a plain background
 // and the printed size. Clients never need 3D files or CAD.
-//   node tools/photo-to-frame.mjs <front-photo> <lens-bridge-temple, e.g. 52-18-140> <acetate|metal|browline|rimless|faceted|shield> <out.glb>
+//   node tools/photo-to-frame.mjs <front-photo> <lens-bridge-temple, e.g. 52-18-140> <acetate|metal|browline|rimless|semi-rimless|faceted|shield> <out.glb>
 // The frame is cut out of the background and its two lens openings are found and traced; the printed lens width sets
 // the true size. The front is extruded to the material's thickness with rounded edges and a slight wrap and textured
 // with the photo itself (the real colour and pattern); arms, hinges and nose contact points complete our GLB contract.
 // The result goes through tools/optimize.sh like any model. Prints the measurements it read, to check against the label.
 // Sunglasses work too (their lenses are found by colour), and so do catalogue shots on a mirror floor.
-// Rimless ones too: their lenses are found by the glasses' outline, and get a thin clear edge instead of a rim.
+// Rimless ones too: their lenses are found by the glasses' outline, and get a thin clear edge instead of a rim. So does a
+// semi-rimless pair (a metal brow over bare lenses), from a cut-out made ready by hand: no arms, no nose pads, its lenses one pale colour.
 // A shield (one lens across both eyes, on a deep wrap) needs its cut-out made ready by hand: its lens part-transparent
 // (alpha 100 to 199), no arms in it, and what is printed on it (a mirror coating, a pattern, a name) as a layer of the
 // same shape beside the photo, <photo>-print.png.
-// ponytail: frames shot straight on; semi-rimless frames, angled photos and rims the colour of their lenses go to a 3D artist.
+// ponytail: frames shot straight on; angled photos and rims the colour of their lenses go to a 3D artist.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -24,11 +25,12 @@ import { png } from './png.mjs';
 
 const [photo, size, material = 'acetate', out, sidePhoto] = process.argv.slice(2);
 const [lensMm, bridgeMm, templeMm] = (size ?? '').split('-').map(Number);
-if (!photo || !out || !(lensMm > 0 && bridgeMm > 0 && templeMm > 0) || !['acetate', 'metal', 'browline', 'rimless', 'faceted', 'shield'].includes(material)) {
-  console.error('usage: node tools/photo-to-frame.mjs <front-photo> <52-18-140> <acetate|metal|browline|rimless|faceted|shield> <out.glb> [side-photo]');
+if (!photo || !out || !(lensMm > 0 && bridgeMm > 0 && templeMm > 0) || !['acetate', 'metal', 'browline', 'rimless', 'semi-rimless', 'faceted', 'shield'].includes(material)) {
+  console.error('usage: node tools/photo-to-frame.mjs <front-photo> <52-18-140> <acetate|metal|browline|rimless|semi-rimless|faceted|shield> <out.glb> [side-photo]');
   process.exit(1);
 }
-const rimless = material === 'rimless'; // a metal bridge and two metal mounts on bare lenses
+const semi = material === 'semi-rimless'; // a metal brow, one piece from end to end, over bare lenses
+const rimless = material === 'rimless' || semi; // a metal bridge and two metal mounts on bare lenses
 const metal = material === 'metal' || rimless;
 const faceted = material === 'faceted'; // acetate cut in flat planes: the photo's own light on each is its shape
 const shield = material === 'shield'; // one lens on a deep wrap; acetate, in the photo's own colours (a hand has made it ready)
@@ -182,25 +184,38 @@ function bareLenses() {
   }
   const [lens0, lens1] = ids.map((id) => { let [l, r] = [w, 0]; for (let i = 0; i < w * h; i++) if (label[i] === id) [l, r] = [Math.min(l, i % w), Math.max(r, i % w)]; return [l, r]; }).sort((p, q) => p[0] - q[0]);
   const metalPx = Uint8Array.from(whole);
-  for (const id of ids) for (let y = 0; y < h; y++) {
-    const row = [];
-    for (let i = y * w; i < y * w + w; i++) if (label[i] === id) row.push(i);
-    if (!row.length) continue;
-    const own = [0, 1, 2].map((k) => median(row.map((i) => rgba[i * 4 + k])));
-    for (const i of row) if (Math.hypot(...own.map((v, k) => v - rgba[i * 4 + k])) < 20) metalPx[i] = 0;
+  const lensAmong = (px, among) => { // what has the usual colour of `px`
+    const own = [0, 1, 2].map((k) => median(px.map((i) => rgba[i * 4 + k])));
+    for (const i of among) if (Math.hypot(...own.map((v, k) => v - rgba[i * 4 + k])) < 20) metalPx[i] = 0;
+  };
+  const at = Array.from(whole.keys());
+  if (semi) lensAmong(at.filter((i) => ids.includes(label[i])), at); // its brow fills whole rows of them: one colour, read over both
+  else for (const id of ids) for (let y = 0; y < h; y++) { // row by row: a graded lens
+    const row = at.slice(y * w, y * w + w).filter((i) => label[i] === id);
+    if (row.length) lensAmong(row, row);
   }
   const seam = Math.round(0.4 * mm), closed = erode(dilate(metalPx, seam), seam); // a mount's own grooves close…
   const inner = components(0, closed); // …and what it encloses, up to 10 mm² (a stone, a glint), is it too
-  const pieces = components(1, Uint8Array.from(round(closed.map((v, i) => (v || inner.sizes[inner.label[i]] < 10 * mm * mm ? 1 : 0)), 0.4 * mm)));
+  const pieces = components(1, Uint8Array.from(round(closed.map((v, i) => (v || inner.sizes[inner.label[i]] < 10 * mm * mm ? 1 : 0)), (semi ? 0.15 : 0.4) * mm)));
   const span = pieces.sizes.map(() => [w, 0]);
   pieces.label.forEach((l, i) => { if (l >= 0) span[l] = [Math.min(span[l][0], i % w), Math.max(span[l][1], i % w)]; });
   const mid = (lens0[1] + lens1[0]) / 2;
-  const keep = span.map(([l, r]) => (l < mid && r > mid) || l < lens0[0] + mm || r > lens1[1] - mm);
-  if (span.some(([l, r], k) => keep[k] && ((l < lens0[0] && r > lens0[0] + 12 * mm) || (r > lens1[1] && l < lens1[1] - 12 * mm)))) {
+  const keep = span.map(([l, r]) => (l < mid && r > mid) || (!semi && (l < lens0[0] + mm || r > lens1[1] - mm)));
+  if (semi && !span.some(([l, r]) => l < lens0[0] + mm && r > lens1[1] - mm)) {
+    console.error('Not a usable semi-rimless photo: no metal brow from end to end over the lenses.');
+    process.exit(2);
+  }
+  if (!semi && span.some(([l, r], k) => keep[k] && ((l < lens0[0] && r > lens0[0] + 12 * mm) || (r > lens1[1] && l < lens1[1] - 12 * mm)))) {
     console.error('Not a usable rimless photo: the arms show through the lenses (hide them in the photo).');
     process.exit(2);
   }
   fg = Uint8Array.from(pieces.label, (l) => (keep[l] ? 1 : 0));
+  if (semi) { // each lens is what the metal leaves of the outline, and runs on 0.6 mm under it
+    const { label, sizes } = components(1, whole.map((v, i) => (v && !fg[i] ? 1 : 0)));
+    const two = sizes.map((n, id) => ({ id, n })).sort((p, q) => q.n - p.n).slice(0, 2).map(({ id }) => id);
+    const reach = two.map((id) => dilate(label.map((l) => (l === id ? 1 : 0)), Math.round(0.6 * mm)));
+    return { label: label.map((l, i) => (fg[i] ? two[reach.findIndex((m) => m[i])] ?? -1 : l)), ids: two };
+  }
   // The lenses without what the metal covers, which is filled out to their convex outline below: a tall mount had left
   // a bulge on its lens (G38). (Not without all that stands out: G38's pale top edge is its lens, cut flat without it.)
   const near = dilate(fg, seam), bare = components(1, near.map((v, i) => (ids.includes(label[i]) && !v ? 1 : 0)));
@@ -538,7 +553,8 @@ if (!shield) {
     return x;
   };
   const [outL, outR] = [rimOut(holes[0], -1), rimOut(holes[1], 1)];
-  if (!rimless) rimMm = Math.min(holes[0].minX - outL, outR - holes[1].maxX) / mmPx;
+  if (semi) for (let y = holes[0].minY, x = Math.round(holes[0].cx); y > 0 && fg[y * w + x]; y--) rimMm = (holes[0].minY - y + 1) / mmPx + 0.6; // the brow over a lens, the lens 0.6 mm up into it
+  else if (!rimless) rimMm = Math.min(holes[0].minX - outL, outR - holes[1].maxX) / mmPx;
   const [left, right] = [outL - 10 * mmPx, outR + 10 * mmPx];
   for (let i = 0; i < w * h; i++) if (i % w < left || i % w > right) fg[i] = 0;
 }
@@ -1378,13 +1394,38 @@ if (side) {
   }
   // The stretch that reaches into the front shows the arm's first column (in the photo the front stands there).
   for (let x = Math.max(0, Math.floor(ax0 - joined / m) - 2); x < ax0; x++) for (let y = 0; y < sh; y++) px.copy(px, (y * sw + x) * 4, (y * sw + ax0) * 4, (y * sw + ax0) * 4 + 3);
+  // A maker's name on the arm (G18's TOM FORD, G12's Ray-Ban, G11's CARRERA): one picture serves both arms, so it reads
+  // backwards on one of them, where the try-on turns it round (src/scene.ts), told here where it is. Pale letters on a dark
+  // arm, clear of its edges, before the bend: 5 to 25 mm wide, three strokes or more side by side, mostly gaps (a steel bar
+  // with a reflection in it, G20's, is no name).
+  // ponytail: one name, not dark letters on a pale arm (they stay as they are: backwards on one arm)
+  let armName; // in the picture (0–1): its middle, half its width and height, and how it slopes with the arm
+  if (Math.max(...typicalOwn) < 0.08) {
+    const letters = new Uint8Array(sw * sh), middleRow = ([, t, b]) => (t + b) / 2;
+    for (const [x, t, b] of run) if (x < ax0 + 0.5 * (ax1 - ax0)) for (let y = Math.ceil(t + 0.2 * (b - t)); y <= t + 0.8 * (b - t); y++) if (Math.max(...rgbOf(y * sw + x)) > 0.15) letters[y * sw + x] = 1;
+    const word = components(1, dilate(letters, Math.round(0.0009 / m), sw), sw), boxes = word.sizes.map(() => ({ x0: sw, x1: 0, y0: sh, y1: 0 }));
+    for (let i = 0; i < sw * sh; i++) if (letters[i]) { const q = boxes[word.label[i]]; [q.x0, q.x1, q.y0, q.y1] = [Math.min(q.x0, i % sw), Math.max(q.x1, i % sw), Math.min(q.y0, (i / sw) | 0), Math.max(q.y1, (i / sw) | 0)]; }
+    const q = boxes.find(({ x0, x1, y0, y1 }) => {
+      if ((x1 - x0) * m < 0.005 || (x1 - x0) * m > 0.025) return false;
+      const rows = Array.from({ length: y1 - y0 + 1 }, (_, k) => letters.subarray((y0 + k) * sw + x0, (y0 + k) * sw + x1 + 1));
+      const ink = rows.reduce((n, row) => n + row.reduce((a, v) => a + v, 0), 0) / rows.length / (x1 - x0 + 1);
+      return ink < 0.6 && Math.max(...rows.map((row) => row.reduce((n, v, j) => n + (v && !row[j - 1] ? 1 : 0), 0))) >= 3;
+    });
+    if (q) {
+      const at = (x) => middleRow(run.find((c) => c[0] === x)), slope = (at(q.x1) - at(q.x0)) / (q.x1 - q.x0);
+      const [wide, high] = [(q.x1 - q.x0) / 2, (q.y1 - q.y0 - Math.abs(slope) * (q.x1 - q.x0)) / 2];
+      // (with 1.5 mm each side and 0.8 above and below: on an arm seen nearly end on, letters blur that far, and a trace of them stayed)
+      armName = [(q.x0 + q.x1 + 1) / 2 / sw, (q.y0 + q.y1 + 1) / 2 / sh, (wide + 0.0015 / m) / sw, (high + 0.0008 / m) / sh, (slope * sw) / sh].map((v) => Math.round(v * 1e5) / 1e5);
+      console.log(`arm: a name ${((q.x1 - q.x0) * m * 1000).toFixed(1)} mm wide, ${((q.x0 - ax0) * m * 1000).toFixed(1)} mm from the hinge: turned round where it would read backwards`);
+    }
+  }
   const tw2 = Math.min(1024, sw), th2 = Math.round((sh * tw2) / sw);
   const tex2 = png(tw2, th2, 3, (u, v) => {
     const i = (Math.min(sh - 1, Math.round(v * (sh - 1))) * sw + Math.min(sw - 1, Math.round(u * (sw - 1)))) * 4;
     return [px[i], px[i + 1], px[i + 2]];
   });
   sideMat = doc.createMaterial('arm').setMetallicFactor(0).setRoughnessFactor(0.3).setExtension('KHR_materials_clearcoat', clearcoat);
-  if (!metal) sideMat.setExtras({ acetate: true }); // its shine is the try-on's (src/scene.ts)
+  sideMat.setExtras({ ...(!metal && { acetate: true }), ...(armName && { name: armName }) }); // its shine, and a name turned the right way, are the try-on's (src/scene.ts)
   if (plain && !parts.length) sideMat.setBaseColorFactor([...dark, 1]);
   else sideMat.setBaseColorTexture(doc.createTexture('side').setImage(tex2).setMimeType('image/png')); // the photo already holds the metal's shine
   console.log(`arm: ${templeMm} mm long, ear bend ${((bend[0] - ax0) * m * 1000).toFixed(0)} mm from the hinge`);

@@ -31,6 +31,57 @@ test('a frame that fails to download says so, keeps saying so, and loads on the 
   expect(asked.some((u) => u.includes('oval-tortoise') && u.includes('?retry='))).toBe(true); // a new address: a cached 404 can't answer it
 });
 
+// The pair before it stayed on the face under the name of the one that failed, and that one went into the cart (review, Dec
+// 2026; the lenses and lashes: loading.spec.ts, lashes.spec.ts).
+test('a second frame that fails to download: the one worn stays, named, pressed and in its own lens colour', async ({ page }) => {
+  await page.route(/\/c\/demo\/catalog\.json/, async (route) => {
+    const c = await (await route.fetch()).json(), { lashes } = await (await route.fetch({ url: new URL('/c/lashes/catalog.json', route.request().url()).href })).json(); // ("No glasses" comes with them)
+    await route.fulfill({ json: { ...c, lashes, frames: c.frames.map((f: { sku: string }) => (f.sku === 'DEMO-ROUND-49' ? { ...f, lenses: ['grey'] } : f)) } });
+  });
+  let come = () => {};
+  const held = new Promise<void>((r) => (come = r));
+  await page.route(/round-gold.*\.glb/, async (r) => (await held, r.abort()));
+  await page.goto('/c/demo/?stats&delegate=CPU');
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/portrait.jpg');
+  await expect(page.locator('#canvas')).toHaveClass(/whole/, { timeout: 60_000 });
+  await expect(page.locator('#prompt')).toBeHidden({ timeout: 60_000 });
+  await expect(page.locator('#name')).toHaveText('Oval tortoise');
+  /** The pixels the glasses change: what "Hold to compare" takes off. */
+  const glasses = () => page.evaluate(() => {
+    const v = (window as unknown as { vtoView: { render(): void; showGlasses(on: boolean): void } }).vtoView, c = document.getElementById('canvas') as HTMLCanvasElement;
+    const p = Object.assign(document.createElement('canvas'), { width: c.width, height: c.height }).getContext('2d', { willReadFrequently: true })!;
+    const shot = () => (v.render(), p.drawImage(c, 0, 0), p.getImageData(0, 0, c.width, c.height).data);
+    const worn = shot();
+    v.showGlasses(false);
+    const bare = shot();
+    v.showGlasses(true);
+    let n = 0;
+    for (let i = 0; i < worn.length; i += 4) if (Math.abs(worn[i] - bare[i]) > 20) n++;
+    return n;
+  });
+  const oval = await glasses();
+  expect(oval).toBeGreaterThan(500);
+
+  await page.getByRole('button', { name: 'Round gold' }).click();
+  await expect(page.locator('#prompt')).toHaveText('Loading…');
+  await expect(page.locator('#name')).toHaveText('Round gold');
+  come();
+  await expect(page.locator('#prompt')).toContainText("couldn't be loaded");
+  await expect(page.locator('#name')).toHaveText('Oval tortoise');
+  await expect(page.locator('#frames [aria-pressed="true"]')).toHaveAttribute('aria-label', /Oval tortoise/);
+  await expect(page.locator('canvas')).toHaveAttribute('aria-label', /wearing Oval tortoise/);
+  await expect(page.locator('#tints button:visible')).toHaveCount(4);
+  await expect(page.locator('[data-tint="clear"]')).toHaveAttribute('aria-pressed', 'true');
+  expect(Math.abs((await glasses()) - oval)).toBeLessThan(oval / 20);
+
+  // Taken off, then a pair that fails: the one taken off came back on, under the other's name.
+  await page.getByRole('button', { name: 'No glasses' }).click();
+  await page.getByRole('button', { name: 'Round gold' }).click();
+  await expect(page.locator('#prompt')).toContainText("couldn't be loaded");
+  await expect(page.locator('#name')).toHaveText('Round gold'); // ("tap it again" is about this one)
+  expect(await glasses()).toBe(0);
+});
+
 test('the tracker failing to download offers "Try again", which works once the connection is back', async ({ page }) => {
   let offline = true;
   await page.route(/face_landmarker\.task/, (r) => (offline ? r.abort() : r.continue()));

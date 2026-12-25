@@ -4,7 +4,7 @@
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   --brand: #1a73e8; /* the client's colour (catalog brandColor) */
-  --glass: rgb(30 30 32 / 0.45);
+  --glass: rgb(30 30 32 / 0.62); /* white words on it read before a white wall too: 4.5:1 (sdk.js's own X is the same) */
   --line: rgb(255 255 255 / 0.18);
   --good: #34c759;
   --warn: #ffcc00;
@@ -76,7 +76,26 @@ svg {
   transform: scaleX(-1) scale(var(--zoom, 1)); /* selfie view; the maths stays unmirrored */
 }
 
+/* Two fingers move the picture's zoom (main.ts); on the controls, nothing: they blew up the whole page. The start screen and
+   the messages keep the browser's zoom, and a page enlarged there keeps it everywhere, to be made small again. (Named one by
+   one: what scrolls doesn't take it from what it is in.) */
+body[data-mode]:not([data-mode='off'], [data-enlarged]) :is(main, #controls, #kinds, .carousel, .chips) {
+  touch-action: pan-x pan-y;
+}
+body[data-enlarged] #canvas {
+  touch-action: auto;
+}
+
 /* ---------- buttons ---------- */
+/* A slow press on an iPhone selected the page's words instead of pressing the button (review, Dec 2026). */
+button,
+label,
+#prompt,
+#controls {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
 button,
 select {
   min-height: 44px;
@@ -485,9 +504,6 @@ select:focus-visible {
 }
 #compare {
   touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
 }
 #compare[aria-pressed='true'] {
   background: #fff;
@@ -599,22 +615,32 @@ select:focus-visible {
   border-radius: 12px;
 }
 #save,
-#cart {
+#cart,
+#shop {
   flex: 1;
   min-height: 48px;
-  padding: 0 6px;
-  font-size: clamp(14px, 4vw, 16px); /* one line on the smallest phones */
-  white-space: nowrap;
+  padding: 0 4px;
+  font-size: clamp(14px, 4vw, 16px); /* one line on the smallest phones… */
+  text-align: center; /* …and two with a phone's letters set twice as big: Add to cart was off the screen */
 }
 #save {
   background: #26262a;
+}
+#shop {
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--brand);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
 }
 #photo {
   flex: none;
   background: #26262a;
 }
 
-/* Lens tints: small chips with the tint's colour. */
+/* The lens tints and "Fits me", in one row: small chips with the tint's colour. */
 .chips {
   display: flex;
   gap: 8px;
@@ -648,6 +674,25 @@ select:focus-visible {
 .chips button[aria-pressed='true'] {
   background: var(--brand);
   box-shadow: inset 0 0 0 1.5px #fff;
+}
+#tints {
+  display: contents;
+}
+#chips::before,
+#chips::after {
+  content: '';
+  margin: auto; /* centred, as above, whichever of them are hidden */
+}
+/* The row lies over the picture as wide as the phone, empty until the face is measured: beside its chips a finger is on the
+   picture (a swipe there tries the next pair). Not with lens colours, which fill the row and are pushed along by a finger. */
+#chips:has(#tints[hidden]) {
+  pointer-events: none;
+}
+#chips button {
+  pointer-events: auto;
+}
+#chips > button {
+  margin: 0;
 }
 .chips i {
   width: 14px;
@@ -686,6 +731,11 @@ select:focus-visible {
   justify-self: center;
   display: flex;
   gap: 2px;
+  box-sizing: border-box;
+  max-width: calc(100% - 24px); /* letters twice as big (a phone's own setting): what has no room is a swipe away */
+  overflow-x: auto;
+  scrollbar-width: none;
+  min-height: 48px; /* (what scrolls has no least height of its own: a low screen squeezed it) */
   margin-top: max(12px, env(safe-area-inset-top));
   padding: 4px;
   border-radius: 14px;
@@ -708,6 +758,7 @@ select:focus-visible {
    (GitHub's did at 390 px); on a narrow one, at the far end and closer together. */
 @media (max-width: 479px) {
   #top:has(#close:not([hidden])) ~ #controls > #kinds:not(:has([hidden])) {
+    max-width: calc(100% - 76px);
     margin-inline: 64px 12px;
   }
 }
@@ -729,6 +780,9 @@ select:focus-visible {
   #kinds:not(:has([hidden])) button {
     padding: 0 3px;
     font-size: 12px;
+  }
+  #actions {
+    gap: 4px;
   }
 }
 @media (orientation: portrait) and (max-height: 520px) {
@@ -777,6 +831,23 @@ select:focus-visible {
   width: 80px;
   height: 56px;
   border-radius: 16px;
+}
+/* It fits (main.ts showFit): the same small mark on the card and on "Fits me". */
+.card[data-fits]::after,
+#fits-me i::after {
+  content: '✓';
+  display: block;
+  width: 14px;
+  border-radius: 50%;
+  background: var(--brand);
+  color: #fff;
+  font: 700 9px/14px system-ui, sans-serif;
+  text-align: center;
+}
+.card[data-fits]::after {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: 4px;
 }
 .card img {
   width: 68px;
@@ -843,7 +914,7 @@ body[data-mode='turn'] #rec {
   display: block;
   animation: rec 3.5s linear forwards;
 }
-body[data-mode='turn'] :is(#kinds, #rail, #zoom, #dock > :not(#actions), #photo, #cart) {
+body[data-mode='turn'] :is(#kinds, #rail, #zoom, #dock > :not(#actions), #photo, #cart, #shop) {
   display: none !important;
 }
 body[data-mode='turn'] #actions {
@@ -918,7 +989,8 @@ body[data-mode='turn'] #actions {
     background: none;
   }
   #save,
-  #cart {
+  #cart,
+  #shop {
     font-size: 15px;
   }
   #prompt,
@@ -993,6 +1065,31 @@ body[data-mode='turn'] #actions {
     order: -1;
   }
 }
+/* Lower than the column with a lens and collections (372 px): smaller lenses in closer rows, or Save picture and Add to cart
+   ended below the edge (review, Dec 2026). */
+@media (orientation: landscape) and (max-height: 371px) {
+  #groups {
+    padding-block: 4px;
+  }
+  #groups:not([hidden]) ~ #contacts {
+    padding-block: 8px;
+  }
+  #groups:not([hidden]) ~ #contacts .swatch {
+    width: 44px;
+    height: 44px;
+  }
+  #groups:not([hidden]) ~ #contacts .swatch img {
+    width: 38px;
+    height: 38px;
+  }
+}
+/* Lower than the column with "Fits me" in a row of its own (370 px), that row would push Add to cart below the edge: the marks
+   on the cards say it there. Pressed, it stays, or the other frames could not be brought back. */
+@media (orientation: landscape) and (max-height: 369px) {
+  #chips:has(#tints[hidden]):has(#fits-me[aria-pressed='false']) {
+    display: none;
+  }
+}
 /* A page read right to left: all of it is mirrored but the picture and the sliders (the 180° one follows the head;
    stronger is to the right), and a prescription's sign stays before its number. */
 [dir='rtl'] :is(#turn-slider, #zoom, #intensity, #rx, #stats, #tune) {
@@ -1009,7 +1106,7 @@ body[data-mode='turn'] #actions {
   grid-template-columns: minmax(0, 1fr);
 }
 @media (max-width: 359px) {
-  [dir='rtl'] :is(#save, #cart) {
+  [dir='rtl'] :is(#save, #cart, #shop) {
     flex-basis: auto;
     white-space: normal; /* two lines where the system's Arabic letters are wide (DejaVu, on Linux) */
     line-height: 1.2;
