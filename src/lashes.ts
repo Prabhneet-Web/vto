@@ -858,9 +858,6 @@ export function createLashes(scene: THREE.Scene, anisotropy = 1) {
   const steady = LIDS.map((lid) => lid.map(() => holdStill()));
   const steadyLine = EYES.map(() => Array.from({ length: cols }, () => holdStill(Infinity))); // and again as drawn
   const steadyHair = EYES.map(() => holdStill()), steadyOpen = EYES.map(() => holdStill());
-  // And where the pupil is read for glare (glareAt), looser: behind the wearer's own glasses the darkest of its points came
-  // and went with the tracking noise, and a turned head's far lashes went dark and pale by turns (Dec 2026).
-  const steadyPupil = EYES.map(() => holdStill());
   // Each eye's seat (seatOf), read from the picture: a still's every time it's drawn; live as SEAT_MS says, while the
   // eye is open (a blink has no opening to find) and seated (not a far eye), worn through blinks (holdSeat).
   const seats = EYES.map(() => holdSeat()), turned: number[][] = [[], []]; // and the way each was last read at
@@ -974,8 +971,7 @@ export function createLashes(scene: THREE.Scene, anisotropy = 1) {
       shared.uRaw.value = video instanceof THREE.VideoTexture;
       shared.uVideoPx.value.set(w, h);
       shared.uOpacity.value = facing;
-      const pupil = [...iris.center, iris.radii[0]], [pupilX, pupilY, pupilR] = live ? steadyPupil[k](pupil, 4 * dead) : pupil;
-      shared.uPupil.value.set(pupilX, pupilY, iris.open > 0.1 ? pupilR : 0);
+      shared.uPupil.value.set(...(iris.center as [number, number]), iris.open > 0.1 ? iris.radii[0] : 0);
       shared.uUp.value.set(up[0] / upLen, up[1] / upLen, Math.max(1, 0.02 * line.width));
       // The lid's skin, above the lash line: inner, middle and outer. Above its points, not the seat: as far above the
       // seat, on a dim face with glasses it was a lens's highlight, and the strip came out grey and speckled.
