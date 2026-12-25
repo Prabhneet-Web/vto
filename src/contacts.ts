@@ -73,9 +73,10 @@ const picture = /* glsl */ `
 // On an eye at rest the circle is held (createContacts): found afresh in every picture, a catchlight or a window beside the
 // pupil or the iris's edge gave it two circles to fall into, and the lens jumped between them several times a second (1
 // resting eye in 20). Each picture's circle is then fitted close by the held one, as long as that has its edge (stays).
-// ponytail: each of a fan's 17 corners works out the same circle and light: 0.2-0.3 ms of GPU a picture on an M1 at rest (both
-// eyes, close up; 25 Dec 2026), 1.3 while an eye moves and is looked for in a target of its own too (findShader); no phone
-// measured. The time is 600-900 readings one after another: fewer of them, or both eyes in one target, is the way down.
+// ponytail: each of a fan's 17 corners works out the same circle, and an eye's light, and its circle while it moves, have
+// targets of their own (lightShader, findShader): 0.2 ms a picture on an M1 at rest, 0.6 while an eye moves (both eyes, close
+// up, pictures drawn back to back, 25 Dec 2026); no phone measured. The time is 600-900 readings one after another: fewer of
+// them, or both eyes in one target, is the way down.
 // ponytail: a circle that most pictures find wrong is held wrong (a big reflection over the iris's edge where no pupil can
 // be seen): the hold only keeps out what a few pictures find.
 const findIris = /* glsl */ `

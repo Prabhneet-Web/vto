@@ -238,7 +238,7 @@ for (const aside of [-0.5, 0.35])
 // Dark liner leaves an iris little edge of its own, and here no pupil can be seen either: a small reflection was taken for
 // the white beside the iris, and the lens lay half off it.
 test('dark liner round the eye, two small reflections: the lens is on the iris', async ({ page }) => {
-  const [, e] = await paintedEyes(page, 0.6, { kohl: true, iris: '#383c40', pupil: '#383c40', white: '#9a9692', glints: [[0.5, -0.2, 0.4], [-0.9, -0.2, 0.4]], aside: -0.4 });
+  const [, e] = await paintedEyes(page, 0.6, { kohl: true, iris: '#383c40', pupil: '#383c40', white: '#b0aca8', glints: [[0.5, -0.2, 0.4], [-0.9, -0.2, 0.4]], aside: -0.4 });
   expect(Math.abs(e.left + e.right) / 2).toBeLessThan(0.35); // 0.6 while one ray alone could count in full
 });
 
