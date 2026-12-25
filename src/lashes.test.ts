@@ -501,15 +501,16 @@ test("noseEdge: the nose's ridge, and its side once that has come up over the ey
 });
 
 // Looking down, the tracker's lid gap swings over the strip's whole way: it stood up and lay down 6 times in 4 seconds.
-test('slowUp: a strip goes down with the lid at once, and up when three pictures in a row have it up', () => {
+test('slowUp: a strip goes down with the lid at once, up with an open eye at once, and else when three pictures in a row have it up', () => {
   const up = slowUp();
   let t = 0;
   const run = (...open: number[]) => open.map((o) => up(o, (t += 33)));
   expect(run(0.3, 0.3, 0.3, 0.05)).toEqual([0.3, 0.3, 0.3, 0.05]);
   expect(run(0.2, 0.05, 0.16, 0.2, 0.06)).toEqual([0.05, 0.05, 0.05, 0.05, 0.06]);
-  expect(run(0.3, 0.3, 0.3)).toEqual([0.06, 0.06, 0.3]); // a tenth of a second
+  expect(run(0.18, 0.18, 0.18)).toEqual([0.06, 0.06, 0.18]); // a tenth of a second
+  expect(run(0.05, 0.3, 0.18)).toEqual([0.05, 0.3, 0.18]); // open: up at once, it lay over the eye for two pictures after a blink
   const slow = slowUp();
-  expect([0.05, 0.3].map((o, i) => slow(o, 150 * i))).toEqual([0.05, 0.3]); // a slow phone: no later than that
+  expect([0.05, 0.18].map((o, i) => slow(o, 150 * i))).toEqual([0.05, 0.18]); // a slow phone: no later than that
 });
 
 test('winked: an eye shut beside an open one is shut; a drooping eye, a turned head and a blink are not winks', () => {

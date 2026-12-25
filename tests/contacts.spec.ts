@@ -113,12 +113,12 @@ const POINTS: Record<string, number[]> = JSON.parse(readFileSync('tests/fixtures
  * `look`: how far right the painted irises are in the last of them, or in each. `liner`: a dull waterline and dark liner under it;
  * `kohl`: dark liner all round, over the outer half of the white too.
  * `iris`, `pupil`, `white`: their colours; `glints`: reflections on the iris (left, top, width, height if not as wide), `shine`
- * their colour; `dim`: how light the eyes are.
+ * their colour; `dim`: how light the eyes are; `haze`: a veil of light over them, 0 to 1.
  * `live`: as a camera's pictures, not photos.
  * `portrait`: not painted at all, but the camera's test portrait at so many times 720 px: small smiling eyes, two
  * reflections on each iris.
  * Returns what the lens changes at each eye in each picture, in iris radii from the iris's centre. */
-async function paintedRun(page: Page, lids: number, { open, lift = 0, aside = [0], look = 0, liner = false, kohl = false, iris = '#3a281e', pupil = '#0c0a0a', white = '#e4dcd8', glints = [], shine = '#fff', dim = 1, live = false, portrait }: { open?: number; lift?: number; aside?: number[]; look?: number | number[]; liner?: boolean; kohl?: boolean; iris?: string; pupil?: string; white?: string; glints?: number[][]; shine?: string; dim?: number; live?: boolean; portrait?: number } = {}) {
+async function paintedRun(page: Page, lids: number, { open, lift = 0, aside = [0], look = 0, liner = false, kohl = false, iris = '#3a281e', pupil = '#0c0a0a', white = '#e4dcd8', glints = [], shine = '#fff', dim = 1, haze = 0, live = false, portrait }: { open?: number; lift?: number; aside?: number[]; look?: number | number[]; liner?: boolean; kohl?: boolean; iris?: string; pupil?: string; white?: string; glints?: number[][]; shine?: string; dim?: number; haze?: number; live?: boolean; portrait?: number } = {}) {
   const at = portrait ? PORTRAIT : IRIS, wide = portrait ? 720 : 1620;
   type P = { x: number; y: number }[];
   type W = { vtoView: { render(): void; setEyes(p?: P): void; setSource(b: ImageBitmap | HTMLCanvasElement): void; setContactOpacity(a: number): void }; points?: P; aside: number; paint(look: number, grain?: number): HTMLCanvasElement };
@@ -126,7 +126,7 @@ async function paintedRun(page: Page, lids: number, { open, lift = 0, aside = [0
   await page.goto('/c/lashes/?stats&delegate=CPU&sku=LS-CL-02');
   await page.waitForFunction(() => (window as unknown as Partial<W>).vtoView);
   const jpg = readFileSync(`tests/fixtures/${portrait ? 'portrait' : 'head-shot'}.jpg`).toString('base64');
-  const png = await page.evaluate(async ({ jpg, lids, liner, kohl, iris, pupil, white, glints, shine, dim, portrait, EYES, IRIS }) => {
+  const png = await page.evaluate(async ({ jpg, lids, liner, kohl, iris, pupil, white, glints, shine, dim, haze, portrait, EYES, IRIS }) => {
     const im = Object.assign(new Image(), { src: `data:image/jpeg;base64,${jpg}` });
     await im.decode();
     const paint = ((window as unknown as W).paint = (look, grain) => {
@@ -149,6 +149,7 @@ async function paintedRun(page: Page, lids: number, { open, lift = 0, aside = [0
         g.restore();
         g.beginPath(), g.moveTo(ax, ay), g.quadraticCurveTo(x, y - 2 * lids * r, bx, by), (g.strokeStyle = '#33211c'), (g.lineWidth = 0.25 * r), g.stroke(); // lashes
       });
+      (g.fillStyle = `rgb(200 205 210 / ${haze})`), g.fillRect(650, 420, 400, 120);
       if (grain) {
         const [x, y, w, h] = portrait ? [250, 220, 240, 60].map((v) => v * portrait) : [650, 420, 400, 120], im = g.getImageData(x, y, w, h), d = im.data; // the eyes
         let seed = grain;
@@ -161,7 +162,7 @@ async function paintedRun(page: Page, lids: number, { open, lift = 0, aside = [0
       return c;
     });
     return paint(0).toDataURL('image/png').split(',')[1];
-  }, { jpg, lids, liner, kohl, iris, pupil, white, glints, shine, dim, portrait, EYES, IRIS });
+  }, { jpg, lids, liner, kohl, iris, pupil, white, glints, shine, dim, haze, portrait, EYES, IRIS });
 
   await page.evaluate(({ open, lift, aside, POINTS }) => {
     const w = window as unknown as W, v = w.vtoView, set = v.setEyes.bind(v);
@@ -281,6 +282,14 @@ test('no iris to be seen, only white: the lens fades out over a few pictures, an
     expect(seen[27]).toBeGreaterThan(0.95);
   }
 });
+
+// And an iris hardly darker than its white is still one: the lens of a pale eye went off for a second at a time, its pupil
+// plain to see, and so did a lens in a picture with a veil of light over it (25 Dec 2026).
+for (const [eyes, lids, o] of [['a pale iris as light as its white', 1.1, { iris: '#a0988c', white: '#a5a5a8' }], ['a dark iris in a hazy picture', 0.85, { white: '#8a8480', haze: 0.75 }]] as const)
+  test(`${eyes}: the lens is on it`, async ({ page }) => {
+    const [seen, dark] = [await paintedEyes(page, lids, o), await paintedEyes(page, lids)];
+    for (const k of [0, 1]) expect(seen[k].n / dark[k].n).toBeGreaterThan(0.6); // none on one eye or both before
+  });
 
 // A wink: MediaPipe has both eyes alike, so the shut one reads half open, and a bright box of the lens lay on its lid.
 test('a shut eye whose points are half open: no lens on the lid', async ({ page }) => {

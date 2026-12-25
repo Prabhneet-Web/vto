@@ -108,6 +108,10 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | C27 | Roll your eyes right up, then look at the camera again. With your own glasses on, let a window's reflection cover one eye | No coloured ring on the white or on the reflection; the lens is back at once with the iris | Next |
 | C28 | Blink ten times at your usual speed, slowly and fast. The same with narrow eyes and while smiling | No bright spot of lens on the closing lid, and the lens is there again as the eye opens. Narrow and smiling eyes keep it | Next |
 | C29 | Wink with one eye and hold it, wearing lenses and lashes, without your own glasses | No lens on the shut lid; its strip lies down with the lid and is up again as the eye opens. The other eye keeps both | Next |
+| C30 | Turn your head right to the side, stay there for two seconds and turn back, both ways, quickly and slowly | Both eyes have their lens as soon as you face the camera again | Next |
+| C31 | On a photo: open a dark one, a bright one, then the first again. The same after a break in front of the camera, and with another person | A photo looks the same whichever was open before it, both eyes in the same colour | Next |
+| C32 | Light eyes, or a picture with a veil of light over it (a window behind you, a smeared camera): look at the camera for 10 seconds, then a little aside | The lens stays on, on both eyes; it never goes off an open eye | Next |
+| C33 | Move out of the picture at one side until one eye is outside, and come back | That eye's lens has its right colour at once | Next |
 
 ## L. Lashes
 
@@ -132,6 +136,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | L17 | Compare the lashes of your two eyes, more so with light eyes or a lamp in front of you | Both equally black, with no glasses on | Live |
 | L18 | Wear Mega Volume and look closely at the lid, in bright light | One black line into the roots, no thin light line above it | Live |
 | L19 | Look down at the keyboard for 5 seconds and up again, three times | The strip goes down with the lid and stays down: it doesn't stand up and lie down again in between | Next |
+| L20 | Blink ten times, slowly and fast | The strips are up as soon as the eyes are open | Next |
 
 ## W. Choosing and switching
 
@@ -291,6 +296,8 @@ These are known, so they don't need a report unless they look worse than describ
   side. Where the pupil shows, a thin strip of the iris can stay bare at the lower lid.
 - A dark iris in heavy kohl, seen from the side: in some pictures the lens still lies off it for a moment.
 - A window's reflection on your own glasses that leaves a dark part of the eye showing can still have a lens on it.
+- Head turned far to the side: where the far eye shows only its white, or is no more than a blur, its lens can go on and off.
+- In thick haze (a very smeared camera) a lens can go off one eye for a moment.
 - A wink behind your own glasses: the lens goes, the strip of lashes stays up. In a photo, a shut lid painted black keeps both.
 - Pearl Gray looks bright on a dark eye with a very white eyeball.
 

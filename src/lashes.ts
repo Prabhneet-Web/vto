@@ -70,17 +70,17 @@ export const ownOpen = (open: number, wide: number) => open * Math.max(1, OPEN_E
  * On 25 faces with both eyes open they are within 0.75 of each other in 98 pictures of 100, turned away or not.
  * ponytail: a wink read above 0.7 of the other eye (behind glasses, a painted lid in a photo) still stands. */
 export const winked = (beside: number, own: number) => Math.max(...[beside, own].map((v) => smooth(0.45, 0.7, v)));
-/** An eye's openness as its strip follows it: down at once, up only to the least of the last UP_MS (three pictures at
- * 30 a second). Near shut, or looking down, the tracker's gap swings between 0.05 and 0.2, and the strip stood up over a
- * lowered lid and lay down again several times a second (Dec 2026). */
+/** An eye's openness as its strip follows it: down at once, up at once to more than UP_SURE, and below that only to the
+ * least of the last UP_MS (three pictures at 30 a second). Near shut, or looking down, the tracker's gap swings between
+ * 0.05 and 0.2, and the strip stood up over a lowered lid and lay down again several times a second (Dec 2026). */
 export function slowUp() {
   let last: { t: number; open: number }[] = [];
   return (open: number, t: number) => {
-    last = [...last.filter((l) => t - l.t < UP_MS && l.t < t), { t, open }];
+    last = [...last.filter((l) => open <= UP_SURE && t - l.t < UP_MS && l.t < t), { t, open }];
     return Math.min(...last.map((l) => l.open));
   };
 }
-const UP_MS = 80;
+const UP_MS = 80, UP_SURE = 0.2;
 const OUTER_UP_DEG = 45; // the flare past the outer corner: up from the eye's corner-to-corner line (12 lay it flat along the lid, a winged liner; at 35 the wings of Cat Eye, Classic and Wispy still ran flat, the close-ups' rise 40–50°)
 // And only this share as far as the strip's photo has it: worn, those hairs are already as long as any (WORN). Whole, Cat
 // Eye, Classic and Wispy (their photos flare 0.20–0.26 of the band past it) reached 0.50 of the eye's width up and out
@@ -919,10 +919,7 @@ export function createLashes(scene: THREE.Scene, anisotropy = 1) {
     if (points && now - seenAt > SEAT_NEW_MS) [seats[0], seats[1], turned[0], turned[1], seatAt, nearAt[0], nearAt[1]] = [holdSeat(), holdSeat(), [], [], -Infinity, NaN, NaN];
     if (points) seenAt = now;
     // Each eye's openness against its width in depth, so that a turned head's two eyes still read alike.
-    const gaps = points ? EYES.map((e) => {
-      const [a, b] = e.corners.map((i) => points[i]), [x, y] = [(a.x - b.x) * w, (a.y - b.y) * h];
-      return (irisShape(points, e, w, h).open * Math.hypot(x, y)) / (Math.hypot(x, y, ((a.z ?? 0) - (b.z ?? 0)) * w) || 1);
-    }) : [];
+    const gaps = points ? EYES.map((e) => irisShape(points, e, w, h).deep) : [];
     eyes.forEach(({ ribbon, hairs, shared, ru, su }, k) => {
       ribbon.visible = hairs.visible = false;
       drawn[k] = 0;
