@@ -124,10 +124,11 @@ test('photo mode on a phone on its side: the face is in the part left free, whol
 
 // Somebody seen to the waist or in a group: the finder looks at the whole photo made very small, and said "No face found"
 // (review, Dec 2026). Now it looks closer. The phone's own files are 12 to 48 megapixels: opened in full twice at most.
-/** Picks such a photo. window.opened: how often its file was opened; at the piece `backAt` of it (1, 2…), "Back to camera". */
+/** Picks such a photo. window.opened: how often its file was opened, and .kept: the longest side of any other picture made of
+ * it; at the piece `backAt` of it (1, 2…), "Back to camera". */
 const pickFar = (page: Page, backAt = 0) =>
   page.evaluate(async ([data, backAt]) => {
-    const w = window as unknown as { opened: number }, { createImageBitmap: make } = window;
+    const w = window as unknown as { opened: number; kept: number }, { createImageBitmap: make } = window;
     const face = await make(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))]));
     const far = Object.assign(document.createElement('canvas'), { width: 3000, height: 4000 }), x = far.getContext('2d')!;
     x.fillStyle = '#8a8f98';
@@ -135,12 +136,15 @@ const pickFar = (page: Page, backAt = 0) =>
     const width = 1280; // its face, 192 of 820 px, is then a tenth of the photo's width
     x.drawImage(face, 1500, 900, width, (width * face.height) / face.width);
     const file = new File([await new Promise<Blob>((done) => far.toBlob((b) => done(b!), 'image/jpeg', 0.92))], 'far.jpg', { type: 'image/jpeg' });
-    w.opened = 0;
+    w.opened = w.kept = 0;
     let pieces = 0;
-    window.createImageBitmap = ((...a: Parameters<typeof make>) => {
-      w.opened += Number((a[0] as unknown) instanceof File);
+    window.createImageBitmap = (async (...a: Parameters<typeof make>) => {
+      const whole = (a[0] as unknown) instanceof File;
+      w.opened += Number(whole);
       if (a.length > 2 && ++pieces === backAt) document.getElementById('live')!.click();
-      return make(...a);
+      const made = await make(...a);
+      if (!whole) w.kept = Math.max(w.kept, made.width, made.height);
+      return made;
     }) as typeof make;
     const list = new DataTransfer(), input = document.getElementById('photo-input') as HTMLInputElement;
     list.items.add(file);
@@ -158,6 +162,29 @@ test('photo mode: a face that is small in a big photo is found, and the glasses 
   const [l, r] = await page.evaluate(() => (window as unknown as { vtoView: { eyesDrawn: number[][] } }).vtoView.eyesDrawn);
   expect(((r[0] - l[0]) * box.width) / 390).toBeGreaterThan(0.25); // as big as in any other photo
   expect(await page.evaluate(() => (window as unknown as { opened: number }).opened)).toBeLessThanOrEqual(2);
+  // The piece cut from it is 1800 px here (3600 of a phone's 48 megapixels, 52 MB, which stayed in memory): made small at once.
+  expect(await page.evaluate(() => (window as unknown as { kept: number }).kept)).toBe(1600);
+});
+// On a head upside down (a scan; an app that dropped the note about it) the finder puts a face the right way up, in the whole photo
+// or only in a piece of it: that one was shown, chin up, the glasses behind the strip, where "No face found" is of more use
+// (review, Dec 2026). Which look finds one hangs on a pixel, so here the first is made to miss: a face as large as this one,
+// found only closer, is no small face that was missed.
+test('photo mode: a large face that only the closer look finds is not taken for one', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { looks: number };
+    w.looks = 0;
+    window.Worker = class extends Worker {
+      constructor(...a: ConstructorParameters<typeof Worker>) {
+        super(...a);
+        this.addEventListener('message', ({ data }) => 'trackMs' in data && !w.looks++ && (delete data.points, delete data.matrix));
+      }
+    };
+  });
+  await page.goto('/?delegate=CPU');
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/portrait.jpg');
+  await expect(page.getByRole('alert')).toContainText('No face found in that photo', { timeout: 60_000 });
+  expect(await page.evaluate(() => (window as unknown as { looks: number }).looks)).toBe(10); // the whole, and nine pieces
+  for (const name of ['Use the camera', 'Use a photo']) await expect(page.getByRole('alert').getByRole('button', { name })).toBeVisible();
 });
 // 3000 x 4000 is looked at in six pieces. Back to the camera at the last of them: the file (up to 48 megapixels) isn't
 // opened once more beside the camera's start, and the photo doesn't come back over the live picture.
