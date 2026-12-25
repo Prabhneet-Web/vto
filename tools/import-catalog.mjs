@@ -87,8 +87,8 @@ for (const row of rows) {
 if (built.length) {
   execFileSync('node', ['tools/make-posters.mjs', ...built.map((b) => b.glb)], { stdio: ['ignore', 'ignore', 'inherit'] });
   for (const { entry } of built) {
-    const i = config[list].findIndex((f) => f.sku === entry.sku);
-    if (i >= 0) config[list][i] = { ...config[list][i], ...entry, fit: config[list][i].fit }; // keep any hand seating
+    const old = config[list].find((f) => f.sku === entry.sku);
+    if (old) Object.assign(old, entry, { fit: old.fit, lenses: old.lenses.length > 1 ? old.lenses : entry.lenses }); // keep any hand seating, and lens colours added by hand
     else config[list].push(entry);
   }
   writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
