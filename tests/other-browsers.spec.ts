@@ -116,7 +116,7 @@ for (const [what, wait, old] of [['before its list is in', 500, false], ['in a b
     const x = page.locator('dialog[open] > button');
     expect(await x.boundingBox()).toMatchObject({ x: page.viewportSize()!.width - 60, y: 12 }); // on the right, as the Arabic try-on's own
     const tryOn = page.locator('dialog[open] iframe');
-    await expect(tryOn).toHaveAttribute('src', /\/c\/primzee\/ar\/\?sku=DEMO-CL-BLUE$/);
+    await expect(tryOn).toHaveAttribute('src', /\/c\/primzee\/ar\/\?sku=DEMO-CL-BLUE$/, { timeout: 60_000 }); // (GitHub's machines take 6 s to start the try-on's page, on this page's own thread: it is of the same address)
     await expect(tryOn).toHaveAttribute('title', 'التجربة الافتراضية');
     await expect(page.locator('dialog[open]')).toHaveAttribute('aria-label', 'التجربة الافتراضية');
     if (old) await expect(page.frameLocator('dialog[open] iframe').locator('#message')).toHaveText(CANNOT.ar);

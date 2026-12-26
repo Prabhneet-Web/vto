@@ -171,6 +171,7 @@ test('photo mode: a face that is small in a big photo is found, and the glasses 
   // The piece cut from it is 1800 px here (3600 of a phone's 48 megapixels, 52 MB, which stayed in memory): made small at once.
   expect(await page.evaluate(() => (window as unknown as { kept: number }).kept)).toBe(1600);
   expect(await page.evaluate(() => (window as unknown as { states: string[] }).states)).toEqual(['photo']); // once, not for the piece as well
+  await expect(page.locator('#save')).toBeEnabled(); // (it waits for the photo)
 });
 // On a head upside down (a scan; an app that dropped the note about it) the finder puts a face the right way up, in the whole photo
 // or only in a piece of it: that one was shown, chin up, the glasses behind the strip, where "No face found" is of more use
