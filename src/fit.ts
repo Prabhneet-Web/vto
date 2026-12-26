@@ -109,6 +109,30 @@ export function levelVeiled(m: ArrayLike<number>, k: number): number[] {
   return out;
 }
 
+/**
+ * The 180° view's pictures (main.ts; their head matrices) in the order they are swiped through, each near the next: their
+ * numbers. In the order of the turn alone the face hopped as the view was dragged, wherever the head had nodded or leaned as
+ * well: 11° of nod between two pictures, on the middle one of 28 recordings (review, Dec 2026; 3° now). So: the way from one
+ * end of the turn to the other with the smallest steps, squared, as one big step is worse than two half as big; a degree of
+ * nod or lean, or the eyes a hundredth of the picture higher, counts as one of the turn. The rest is left out.
+ */
+export function turnPath(heads: readonly ArrayLike<number>[], w: number, h: number): number[] {
+  const deg = 180 / Math.PI;
+  const at = heads
+    .map((m, i) => ({ i, is: [Math.atan2(m[8], m[10]) * deg, Math.atan2(m[9], Math.hypot(m[8], m[10])) * deg, Math.atan2(m[1], m[0]) * deg, (100 * project(m, CANON_EYE_MID, w, h).y) / h] }))
+    .sort((a, b) => b.is[0] - a.is[0]);
+  const best = at.map(() => ({ cost: Infinity, from: -1 }));
+  best[0].cost = 0;
+  for (let j = 1; j < at.length; j++)
+    for (let k = 0; k < j; k++) {
+      const cost = best[k].cost + at[j].is.reduce((sum, v, n) => sum + (v - at[k].is[n]) ** 2, 0);
+      if (cost < best[j].cost) best[j] = { cost, from: k };
+    }
+  const path: number[] = [];
+  for (let j = at.length - 1; j >= 0; j = best[j].from) path.unshift(at[j].i);
+  return path;
+}
+
 /** Camera to between the eyes, cm. The head matrix places a canonical-size face; a face `scale` times smaller
  * (fitScale) that looks as big is that much closer. */
 export function eyeDistanceCm(m: ArrayLike<number>, scale: number) {
@@ -188,19 +212,21 @@ export const noteWidthMm = ({ edges, pd }: { edges: number; pd: number }) => 0.6
 // Arms: the front alone can't tell a kids' frame from a small adult one (PRIMZEE's kids frames are 122–126 mm wide, the
 // demo's adult round 124 mm), but the arms can: kids' are 115–130 mm, adults' 135–150, and on an adult head a kids' arm
 // ends before the ear. So an adult-sized face gets "small" for any arm under 133 mm, whatever the front's width.
-// ponytail: adults measured, children not (expected ~120–130 mm here); refine both with tape-measured faces.
+// ponytail: adults measured, children not (expected ~120–130 mm here), so no kids' frame is called wide for one: at 122 mm
+// and under all five of a shop's were, and a parent was told that nothing fits (review, Dec 2026). Refine both with
+// tape-measured faces.
 const FRAME_TO_FACE = 0.925;
 const FIT_TOLERANCE_MM = 7;
 const KIDS_ARM_MM = 133;
 const ADULT_FACE_MM = 136;
 const KEEP_MM = 2;
-export type FitBand = 'narrow' | 'good' | 'wide' | 'small';
+export type FitBand = 'narrow' | 'good' | 'wide' | 'small' | 'kids';
 /** was: what it said before. Kept until the face reads KEEP_MM past the line: on it, the note went back and forth. */
 export function fitBand(size: { total: number; temple: number }, faceMm: number, was?: FitBand): FitBand {
   const at = (mm: number): FitBand => {
-    if (size.temple < KIDS_ARM_MM && mm >= ADULT_FACE_MM) return 'small';
-    const diff = size.total - FRAME_TO_FACE * mm;
-    return diff < -FIT_TOLERANCE_MM ? 'narrow' : diff > FIT_TOLERANCE_MM ? 'wide' : 'good';
+    const kids = size.temple < KIDS_ARM_MM, diff = size.total - FRAME_TO_FACE * mm;
+    if (kids && mm >= ADULT_FACE_MM) return 'small';
+    return diff < -FIT_TOLERANCE_MM ? 'narrow' : diff <= FIT_TOLERANCE_MM ? 'good' : kids ? 'kids' : 'wide';
   };
   return was && [-KEEP_MM, KEEP_MM].some((d) => at(faceMm + d) === was) ? was : at(faceMm);
 }
@@ -625,12 +651,13 @@ export function earMoves<E extends { y: number; z: number }>(seen: readonly E[],
  *    the face no longer covers its arm. Seen from well above or below (tilted) only the far one is hidden so: the mesh's
  *    rim lies on or outside the arm's path there, and ended both in mid-air on a head tilted down to a laptop. Sooner
  *    from above, where an arm rises over the lens; from below it hangs behind the lens, its end in it, until ~24°.
- *  - gone: turned far, it fades out behind its hinge.
+ *  - gone: turned away, it fades out behind its hinge, before it comes into the far lens: from 14° it had been there first,
+ *    a black block in a clear or graded lens from about 9° on, that then went in mid-air (review, Dec 2026).
  *  - loose: hidden by the face from well above (the chin down), it stays hidden to its end: from there that end is past the
  *    mesh's rim, and showed as a small piece on its own near the hairline (24 Dec 2026: on 6 of 9 such pictures of a clip).
  * ponytail: thresholds from the canonical head; a much narrower or wider one may want them moved
  */
-export const FAR = { above: [15, 12], below: [24, 21], behind: [4, 2], level: [-4, -6], gone: [14, 8], loose: [20, 17] } as const;
+export const FAR = { above: [15, 12], below: [24, 21], behind: [4, 2], level: [-4, -6], gone: [8, 5], loose: [20, 17] } as const;
 export type Arm = { tilted: boolean; behind: boolean; gone: boolean; loose: boolean };
 const held = (on: boolean, x: number, [up, down]: readonly number[]) => x > up || (on && x > down);
 export function armSeen(a: Arm, away: number, tilt: number): Arm {

@@ -1,6 +1,6 @@
 import { Euler, Matrix4 } from 'three';
 import { expect, test } from 'vitest';
-import { anchorToEyes, armSeen, cameraElevationDeg, cheekSkin, eyeDistanceCm, faceShape, nearPdMm, glassesEdges, glassesOnFace, hairAtTemple, hairDown, hairSeen, hairShown, hairSlot, noHairSide, levelVeiled, steadyHead, veiledSize, veilHides, sideOn, skinHue, skinTest, coverStart, coverEither, coverFresh, coverLook, earInPicture, earMoves, region, ycc, faceWidthMm, fitBand, fitScale, irisTrust, leanSize, median, noteWidthMm, pdMm, project, readSize, tanHalfFov, USUAL_SCALE, type P } from './fit';
+import { anchorToEyes, armSeen, cameraElevationDeg, cheekSkin, eyeDistanceCm, faceShape, nearPdMm, glassesEdges, glassesOnFace, hairAtTemple, hairDown, hairSeen, hairShown, hairSlot, noHairSide, levelVeiled, steadyHead, veiledSize, veilHides, sideOn, skinHue, skinTest, coverStart, coverEither, coverFresh, coverLook, earInPicture, earMoves, region, ycc, faceWidthMm, fitBand, fitScale, irisTrust, leanSize, median, noteWidthMm, pdMm, project, readSize, tanHalfFov, turnPath, USUAL_SCALE, type P } from './fit';
 
 const W = 1280, H = 720;
 const AHEAD_60CM = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -60, 1]; // head 60 cm in front, facing the camera
@@ -25,6 +25,19 @@ test('project: canonical origin lands at the image centre; MediaPipe focal lengt
   expect(tanHalfFov(820, 1024)).toBe(tanHalfFov(720, 1280)); // 4:5 photos too
   const laptop = Math.hypot(W, H) / 2 / Math.tan((37.5 * Math.PI) / 180); // landscape: f from the diagonal
   expect(project(AHEAD_60CM, [6, 0, 0], W, H).x).toBeCloseTo(640 + (laptop * 6) / 60, 9);
+});
+
+test('turnPath: from one end of the turn to the other, past the pictures where the head had nodded or leaned as well', () => {
+  const RAD = Math.PI / 180;
+  const head = (yaw: number, nod: number, lean = 0) => new Matrix4().makeRotationFromEuler(new Euler(nod * RAD, yaw * RAD, lean * RAD, 'ZYX')).setPosition(0, 0, -45).toArray();
+  // to one side, level; then back past the middle to the other, the chin 12° down and the head leaning over, level again at the end
+  const seen = [0, 5, 10, 15, 20, 25, 30].map((y) => [y, 0]).concat([28, 22, 16, 11, 7, 3].map((y) => [y, 12, 8]), [-2, -8, -15, -22, -30].map((y) => [y, 0]));
+  const path = turnPath(seen.map(([y, n, l]) => head(y, n, l)), 480, 640), way = path.map((i) => seen[i]);
+  expect(way.map(([y]) => y)).toEqual([30, 25, 20, 15, 10, 5, 0, -2, -8, -15, -22, -30]);
+  expect(way.every(([, nod]) => nod === 0)).toBe(true); // (in the order of the turn: 12° and back, six times over)
+  // a head that nods as it turns, a little each time, keeps every picture
+  const slope = Array.from({ length: 12 }, (_, i) => head(30 - 5 * i, i));
+  expect(turnPath(slope, 480, 640)).toEqual(slope.map((_, i) => i));
 });
 
 test('eyeDistanceCm: canonical eyes 60 cm − 3.47 cm away; a face 1.1× smaller (fitScale 1.1) is 1.1× closer', () => {
@@ -96,6 +109,15 @@ test('fitBand: adult frames (130–140 mm) suit an adult face as measured here (
   // …and on a child's face (no adult arm needed): the front decides
   expect(fitBand({ total: 116, temple: 125 }, 128)).toBe('good');
   expect(fitBand(adult(140), 128)).toBe('wide');
+});
+
+test('fitBand: no kids’ frame is called wide for a small child, whose face nobody has measured: only that it is a kids’ size', () => {
+  const kids = [[122, 125], [122, 130], [126, 125], [127, 125], [132, 125]].map(([total, temple]) => ({ total, temple })); // PRIMZEE's five
+  for (let mm = 105; mm < 136; mm++) for (const size of kids) expect(['kids', 'good']).toContain(fitBand(size, mm));
+  expect(kids.map((size) => fitBand(size, 120))).toEqual(Array(5).fill('kids')); // all five read "Wide for your face"
+  expect(fitBand(kids[2], 130)).toBe('good');
+  expect(fitBand(kids[2], 127, 'good')).toBe('good'); // (and it doesn't flicker on the line)
+  expect(fitBand({ total: 135, temple: 140 }, 120)).toBe('wide'); // an adult's still is
 });
 
 test('fitBand: what it said stays until the face reads 2 mm past the line, on either side', () => {
@@ -492,7 +514,7 @@ test('armSeen: what the face hides of an arm, by how far its side is turned away
   // Tilted (a laptop's camera above, a phone held low) only the far one's, soon after the front: later (8°, held to 6°)
   // it lay across the far lens.
   expect(run(25, 'behind', 0, 3, 5, 3, 1, 3)).toEqual([false, false, true, true, false, false]);
-  expect(run(25, 'gone', 5, 11, 15, 9, 7, 9)).toEqual([false, false, true, true, false, false]);
+  expect(run(25, 'gone', 4, 7, 9, 6, 4, 7)).toEqual([false, false, true, true, false, false]); // before it is in the far lens (at 11° it was)
   let a = { tilted: false, behind: false, gone: false, loose: false };
   expect([10, 14, 16, 13, 11, 14].map((t) => (a = armSeen(a, 0, t)).tilted)).toEqual([false, false, true, true, false, false]);
   expect([-16, -23, -25, -22, -20, -23].map((t) => (a = armSeen(a, 0, t)).tilted)).toEqual([false, false, true, true, false, false]); // from below

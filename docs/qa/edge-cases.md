@@ -74,6 +74,9 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | A27 | Wear a saffron, orange, rust or maroon turban; turn both ways, live and in a photo | Same as A7: the arm is not drawn across the cloth | Live |
 | A28 | Turn to one side, wait 5 seconds, turn to the other side and hold | The near arm is on that ear within about 2 seconds, not above it in the hair | Live |
 | A29 | Wear a black frame and tip your head well down, chin to chest | The arm goes behind the temple once and stays hidden to its end, with no loose piece near the hairline (mended 25 Dec 2026; report it with a screenshot if you see one) | Live |
+| A30 | Wear a turban, patka or cap that leaves part of the ear free, turn well to one side, and talk | If the arm changes between whole and short, it slides there in about a third of a second, never in one jump | Next |
+| A31 | Wear thin metal pairs (G05, G15, G24) with hair over the temples or a cap, turned 20 to 30° | The arm fades out as it goes in, with no square end | Next |
+| A32 | Wear the Gucci Glossy Black Round Sunglasses (G31), then a clear pair, and turn slowly from the front, both ways | No black block of the far arm appears inside the far lens | Next |
 
 ## C. Coloured lenses
 
@@ -168,6 +171,9 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | W23 | The semi-rimless pair (G08), and G20, G32, G40 and G42, beside their shop photos: face front, turn 25 to 40° both ways, chin down | G08 is a metal brow over two bare lenses with a clear lower edge, with its own arms and nose pads, and sits a little higher on the nose than before. The others have clean edges: no slivers along the top, no bumps at the corners, whole lower rims | Live |
 | W24 | Look along the row of glasses, beside the shop's photos | Every small picture has the shop's colours: G37's lenses pink, not plum; gold, white and bright frames as bright as in the photo | Live |
 | W25 | Classic Black Wayfarer and the five Glossy Black pairs (G04, G19 to G22) | No lens colours to choose: the shop sells them clear. (W8 and W15 can be tried on our demo page only, the try-on address without `/c/primzee/`) | Live |
+| W29 | Wear any black pair in daylight and in lamp light, live and on a photo, beside its shop photo | Black, not olive brown | Next |
+| W30 | Wear a clear pair in hard light from one side (sun, a bare lamp) and turn a little | No small white dot on either lens | Next |
+| W31 | Choose −8 and −4 on a clear pair | A thin bright rim at the edge of each lens, and no dark oval on the cheeks inside it | Next |
 
 ## F. Fit and size
 
@@ -183,6 +189,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | F8 | Start the camera and watch the glasses for the first seconds | They ease into their size, with no jump, and then keep it | Live |
 | F9 | Start again three or four times with the same frame, near and at arm's length, and watch the size note for a while each time | It nearly always says the same, and doesn't go back and forth while you look | Live |
 | F10 | Once the size note is there, tap **Fits me**; swipe the picture; go to Contacts and back; tap it again. In English and in Arabic | Only the glasses with a small tick are in the row, and each says it is a good fit; a swipe goes to the next of them; what you wear stays on. Tapped again, all are back. No **Fits me** on the other tabs, and with a low phone on its side only the ticks, with **Add to cart** in sight | Live |
+| F11 | A small child tries the kids' frames (G40, G42 to G45), in English and in Arabic | "Kids' size", or "Good fit for your face", never "Wide for your face" | Next |
 
 ## S. Starting, and when things go wrong
 
@@ -229,6 +236,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | P15 | With a photo up, turn the phone on its side, on a small and a large phone; zoom in | The face is in the middle of the part beside the buttons, not under them, and stays there as it grows | Live |
 | P16 | Tap **Save picture** on an Android phone, on a computer and on an iPhone | Android and computer: the picture is in Downloads. iPhone: the share sheet, with "Save Image" | Live |
 | P17 | With a photo up, pick another one of a face turned the other way, and tap other frames while "Finding your face…" is there | Both arms of the glasses are there on the new photo, as when nothing was tapped | Live |
+| P21 | Record a 180° view and nod or lean your head while you turn it, then drag slowly through it | The face turns from side to side without hopping up and down | Next |
 
 ## D. Phones, computers and the shop
 
@@ -304,6 +312,8 @@ These are known, so they don't need a report unless they look worse than describ
   has lowered its quality, hair is not read at all.
 - Loose hair seen from the side that doesn't hang past the ear: the arm is drawn over the hair, down to the ear.
 - Facing front and looking down, short curls can be taken for full hair, so those arms end early.
+- A hand in front of the face or the glasses: the glasses are drawn over it. Nothing in the picture says that a hand is there.
+- On a photo of a head seen from below, or turned with short hair, the arm can end 1 to 3 cm above or in front of the ear.
 
 **A face veil or a mask**
 - The try-on sees only the eyes, so the size is less exact: usually within 5%, now and then 10% off. It doesn't say whether

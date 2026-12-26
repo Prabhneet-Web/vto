@@ -2,7 +2,7 @@ import './no-statistics'; // first: before any of MediaPipe's code
 import type { FaceLandmarker, ImageSegmenter, ImageSegmenterResult } from '@mediapipe/tasks-vision';
 import { closeNow, createBridge, holder, inApp, type Message } from './bridge';
 import { type Contact, type Frame, type Lash, loadCatalog } from './catalog';
-import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceShape, irisTrust, leanSize, nearPdMm, noteWidthMm, hairDown, levelVeiled, readSize, resize, steadyHead, veiledSize, type FitBand, fitBand, median, type P, project, type Size, TAN_HALF_FOV, tanHalfFov, USUAL_SCALE } from './fit';
+import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceShape, irisTrust, leanSize, nearPdMm, noteWidthMm, hairDown, levelVeiled, readSize, resize, steadyHead, veiledSize, type FitBand, fitBand, median, type P, project, type Size, TAN_HALF_FOV, tanHalfFov, turnPath, USUAL_SCALE } from './fit';
 import { eyeMotion } from './flow';
 import { createScene, TINTS, type Tint } from './scene';
 import type { Ask, Delegate, Masks, Result, Running } from './track.worker';
@@ -37,7 +37,7 @@ const MASK_EVERY = 24;
 const MASK_LEARN = 6;
 const TURN_MS = 3500; // 180° view: recording length
 const MAX_PHOTO_PX = 1600;
-const FIT_TEXT: Record<FitBand, Word> = { good: 'Good fit for your face', narrow: 'Narrow for your face', wide: 'Wide for your face', small: "Kids' size: too small for you" };
+const FIT_TEXT: Record<FitBand, Word> = { good: 'Good fit for your face', narrow: 'Narrow for your face', wide: 'Wide for your face', small: "Kids' size: too small for you", kids: "Kids' size" };
 
 type Matrix = ArrayLike<number>;
 type Point = P;
@@ -1497,6 +1497,9 @@ async function finishTurn() {
     hintUntil = performance.now() + 3000;
     return;
   }
+  const path = turnPath(turnFrames.map((f) => f.m), turnFrames[0].image.width, turnFrames[0].image.height).map((i) => turnFrames[i]);
+  for (const f of turnFrames) if (!path.includes(f)) f.image.close();
+  turnFrames = path;
   slider.max = String(turnFrames.length - 1);
   slider.value = String(turnFrames.length >> 1);
   say();

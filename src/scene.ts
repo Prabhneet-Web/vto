@@ -332,6 +332,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   // shopper's ear, and in the air behind the owner's (a phone held low, turned: the occluder's thin top missed it).
   const TIP_KEPT = -0.3;
   const TIP_FADE = 0.6;
+  const WIRE_FADE = 1.6; // knob: …and into a covering or hair on a metal frame, whose thin arm ended in the open like an aerial (review, Dec 2026)
   /** Tip a temple about its hinge so its underside crosses depth z at height y (head space). shift: how far its ear
    * point (the bend) has been moved towards the hinge, in the temple's own units. At most 0.6 rad: at 0.3 the owner's
    * temples couldn't reach the ear (a phone held low draws the head's pose up to 1.4 cm off the picture). */
@@ -482,9 +483,12 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   // stepped its pixels by up to 90 levels (4x MSAA: a quarter at a time) against light skin: the edges crawled.
   float flag = mix( 1.0, ${STUDIO.flag.toFixed(2)}, max( smoothstep( 0.9, 0.99, FACE ), smoothstep( 0.2, 0.5, boxAt ) ) )
     * uRoom / envMapIntensity; // and at the room's own level: the tent is kept lit for gold in a dim one (matchLight), where it turned black acetate grey
-  radiance *= mix( flag, 1.0, material.metalness );
+  // …and in white light: the tent is warm for gold's sake, and all that black shows is what it mirrors, so it was olive brown
+  // (14, 11, 4; the shop's photos 15, 15, 15). The picture's own cast is in the fill light.
+  vec3 tent = mix( flag / vec3( 1.0, ${STUDIO.warm} ), vec3( 1.0 ), material.metalness );
+  radiance *= tent;
   #ifdef USE_CLEARCOAT
-    clearcoatRadiance *= mix( flag, 1.0, material.metalness );
+    clearcoatRadiance *= tent;
     // Past the coat's Fresnel, which is 4% face on and 100% at the silhouette: through it the box was a sliver at the
     // very edge, a fifth of the rounding wide, that only clipped white could show, and it aliased as the head moved.
     clearcoatSpecularIndirect += ${STUDIO.box.toFixed(2)} * box * ( 1.0 - material.metalness );
@@ -554,7 +558,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   };
   /** arm: the temple's ear point (its bend) and where the arm starts to shorten, along the temple (its own z), and the
    * mesh's own vector for one unit of that z; geometry attribute armZ: each vertex's z along the temple. */
-  const templeMaterial = (m: THREE.Material, side: number, arm: { axis: THREE.Vector3; ear: number; mid: number }) => {
+  const templeMaterial = (m: THREE.Material, side: number, arm: { axis: THREE.Vector3; ear: number; mid: number; dip: number }) => {
     const c = m.clone();
     // The fade (fragment shader: earFade), blended over the picture. As coverage it had the 4 samples' 4 levels, in one
     // fixed pattern: a screen of dots down the far lens's outer edge and on the arms (PRZ-G14, 22 Dec 2026). Custom
@@ -569,13 +573,13 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     // depends on how the picture is shown. It is turned round there about its middle, along the arm's slope.
     const name: number[] | undefined = m.userData.name;
     if (name) c.defines = { ...c.defines, ARM_NAME: '' };
-    const own = { uName: { value: name ?? [] }, uSide: { value: side }, uArmAxis: { value: arm.axis }, uArmEarMid: { value: new THREE.Vector2(arm.ear, arm.mid) } };
+    const own = { uName: { value: name ?? [] }, uSide: { value: side }, uArmAxis: { value: arm.axis }, uArmEarMid: { value: new THREE.Vector2(arm.ear, arm.mid) }, uDip: { value: arm.dip } };
     const bend = (sh: THREE.WebGLProgramParametersWithUniforms) => {
       Object.assign(sh.uniforms, templeUniforms, own);
       sh.fragmentShader = sh.fragmentShader.replace(
         '#include <common>',
         `#include <common>
-uniform float uHairZ, uSide, uLooseZ;
+uniform float uHairZ, uSide, uLooseZ, uDip;
 uniform vec2 uEarCut, uCoverZ, uFar, uLoose;
 varying vec3 vHead;
 varying float vFace;
@@ -595,7 +599,7 @@ float templeFade() {
   fade *= 1.0 - (uSide > 0.0 ? uLoose.x : uLoose.y) * (1.0 - smoothstep(uLooseZ - ${TIP_FADE.toFixed(2)}, uLooseZ, vHead.z));
   // inside a turban, cap or hair, from where it goes in (coverTemples, setHair)
   float coverZ = uSide > 0.0 ? uCoverZ.x : uCoverZ.y;
-  fade *= smoothstep(coverZ - ${TIP_FADE.toFixed(2)}, coverZ, vHead.z);
+  fade *= smoothstep(coverZ - ${TIP_FADE.toFixed(2)}, coverZ - ${TIP_FADE.toFixed(2)} + uDip, vHead.z);
   return fade;
 }`,
       );
@@ -685,24 +689,22 @@ float templeFade() {
     blending: THREE.AdditiveBlending, // reflection strength: the room's (scene.environmentIntensity) × the tint's
     vertexColors: true, // as lensFilter
   });
-  // The key light has no size, so on glass it glints as a perfect white point: a real light (window, lamp, the phone's
-  // screen) is broad and shows as the room's soft glow instead. Only a hard light (sun, a bare bulb) keeps its glint.
-  const glint = { value: 0 };
+  // The key light has no size, so on glass it glinted as a perfect white point, like a grain of dust on each clear lens
+  // (review, Dec 2026): a real light (window, lamp, the phone's screen) is broad and shows as the room's soft glow alone.
   // The brightest part of the room a lens mirrors (setTint). A clear lens catches the window (softRoom), its one sign of
   // glass on a dark frame. On a sunglass lens, over the dark it makes behind it, that same window was a pale foggy strip
   // down the middle of both lenses (PRZ-G14, 22 Dec 2026; the shop's portraits show an even dark lens): it mirrors the
-  // walls alone, a sheen that rises softly to the top, and no lamp's glint: a white dot on the dark.
+  // walls alone, a sheen that rises softly to the top.
   const mirrored = { value: 100 };
   lensGlare.onBeforeCompile = (shader) => {
-    shader.uniforms.uGlint = glint;
     shader.uniforms.uOwn = ownLens;
     shader.uniforms.uMirrored = mirrored;
-    shader.fragmentShader = `uniform float uGlint, uOwn, uMirrored;\n${shader.fragmentShader}`
+    shader.fragmentShader = `uniform float uOwn, uMirrored;\n${shader.fragmentShader}`
       .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\nradiance = min(radiance, uMirrored * envMapIntensity);')
       .replace('#include <color_fragment>', LENS_T) // in place of three's use of vertex colours, which would tint a mirror coating
       .replace(
         'vec3 totalSpecular = reflectedLight.directSpecular',
-        `vec3 totalSpecular = uOwn * ${WORN.veil.toFixed(3)} * envMapIntensity * (1.0 - lensT) * vColor.rgb / max(max(vColor.r, vColor.g), max(vColor.b, 0.001)) + uGlint * step(1.0, uMirrored) * reflectedLight.directSpecular`,
+        `vec3 totalSpecular = uOwn * ${WORN.veil.toFixed(3)} * envMapIntensity * (1.0 - lensT) * vColor.rgb / max(max(vColor.r, vColor.g), max(vColor.b, 0.001))`,
       );
   };
   // Real lenses are curved (a ~4 D front, ~125 mm radius): a light or window reflects as a small highlight. A flat lens
@@ -758,7 +760,7 @@ float templeFade() {
           vec4 c = texture2D(uBg, uCenter + (uv - uCenter) * uScale);
           if (!uVideo) c = sRGBTransferOETF(c); // back to the canvas's sRGB, like the background itself
           float r = length((uv - uCenter) / uHalf); // 1 at the lens's outline
-          c.rgb *= 1.0 + uRing * (smoothstep(0.82, 0.97, r) - 0.6 * smoothstep(0.80, 0.82, r) * (1.0 - smoothstep(0.84, 0.86, r)));
+          c.rgb *= 1.0 + uRing * smoothstep(0.82, 0.97, r);
           gl_FragColor = c;
         }`,
       depthWrite: false,
@@ -983,7 +985,6 @@ float templeFade() {
     keyDir.lerp(dir.normalize(), ease);
     room.key = room.level * (0.3 + 0.9 * fit.directional);
     skinShadow.opacity += (0.3 + 0.25 * fit.directional - skinShadow.opacity) * ease; // harder light, darker shadow
-    glint.value += (THREE.MathUtils.smoothstep(fit.directional, 0.6, 0.9) - glint.value) * ease;
   };
 
   // Head coverings. A turban, a cap or hair over the ear: the temple goes inside it. A visible ear (bare head, short
@@ -1005,7 +1006,8 @@ float templeFade() {
   const noHair = () => [noHairSide(), noHairSide(), noHairSide(), noHairSide()];
   let hair = noHair(), hairMasks = 0;
   const inHair = [0, 0, 0, 0]; // each, gliding 0–1 (render)
-  const coverZ = [-100, -100]; // head-space depth where each temple goes into a covering (render)
+  const inCover = [0, 0]; // and each side's covering, faster
+  const coverZ = [-100, -100]; // head-space depth where each temple goes, or last went, into a covering (render)
   const facingOf = (m: ArrayLike<number>, k: number) => ((k ? -1 : 1) * m[2]) / Math.hypot(m[0], m[1], m[2]); // sine of the turn, this side towards the camera
   let masksComing = false, maskWait: number | undefined; // hair masks on their way (expectMasks); looking at a person without one since, ms (coverTemples)
   let hairMask: { mask: Float32Array; w: number; h: number; clip: THREE.Matrix4 } | undefined; // the last (setHair)
@@ -1239,7 +1241,7 @@ float templeFade() {
     matchLight(now, source === still ? 1 : 0.3);
     glideLight(source === still ? 1 : 1 - Math.exp(-Math.min(1, (now - renderedAt) / 1000) / 1.4)); // a photo's at once
     // temples glide to where the ear was last found (~0.5 s), a photo's at once
-    const glide = source === still ? 1 : 1 - Math.exp(-Math.min(0.2, (now - renderedAt) / 1000) / 0.5);
+    const [glide, quick] = [0.5, 0.12].map((tau) => (source === still ? 1 : 1 - Math.exp(-Math.min(0.2, (now - renderedAt) / 1000) / tau)));
     renderedAt = now;
     if (head.visible) for (const t of glasses.children[0]?.children ?? []) {
       if (!/^temple_[LR]$/.test(t.name)) continue;
@@ -1248,17 +1250,19 @@ float templeFade() {
       ears[k].z += (earGoal[k].z - ears[k].z) * glide;
       fitArm(t, ears[k]);
       // and where it goes into a covering (coverLook) or hair, whichever is first: a kids' frame under a turban moved it
-      // 2.1 → 5 cm a few times in 20 s, stepping the arm's length; in or out of a covering is at once, of hair a glide
-      // from and to the ear's end of the arm (past its fade: nothing hidden), and with the turn (fit.ts sideOn). With the
+      // 2.1 → 5 cm a few times in 20 s, stepping the arm's length. In or out of hair is a glide from and to the ear's end
+      // of the arm (past its fade: nothing hidden), and with the turn (fit.ts sideOn); of a covering too, in a third of a
+      // second: at once, an arm along a turban's edge jumped from whole to a stub and back (review, Dec 2026). With the
       // other side's ear known (hair over one ear, a cap on aslant) this one's own covering, too, cuts its arm only as
       // its side turns to the camera: facing front both run alike.
       const live = source !== still, cover = live ? coverEither(covering[k], covering[1 - k]) : covers[k].z;
-      const whole = templeUniforms.uEarCut.value.getComponent(k) - TIP_FADE, turned = sideOn(facingOf(head.matrix.elements, k));
-      coverZ[k] = cover < -50 || coverZ[k] < -50 ? cover : coverZ[k] + (cover - coverZ[k]) * glide;
+      const whole = templeUniforms.uEarCut.value.getComponent(k) - (t.userData.dip ?? TIP_FADE), turned = sideOn(facingOf(head.matrix.elements, k));
+      if (cover > -50) coverZ[k] = inCover[k] < 0.01 ? cover : coverZ[k] + (cover - coverZ[k]) * glide;
+      inCover[k] += (Number(cover > -50) - inCover[k]) * quick;
       for (const view of [0, 1] as const) inHair[2 * view + k] += (Number(hairShown(hair, k, view)) - inHair[2 * view + k]) * glide;
       const into = head.worldToLocal(t.getWorldPosition(new THREE.Vector3())).z - HAIR.from;
       const hairZ = THREE.MathUtils.lerp(whole, into, THREE.MathUtils.lerp(inHair[k], inHair[2 + k], turned));
-      const coveredZ = live && covering[1 - k].ear && coverZ[k] > whole ? THREE.MathUtils.lerp(whole, coverZ[k], turned) : coverZ[k];
+      const coveredZ = THREE.MathUtils.lerp(whole, Math.max(whole, coverZ[k]), inCover[k] * (live && covering[1 - k].ear ? turned : 1));
       templeUniforms.uCoverZ.value.setComponent(k, Math.max(coveredZ, hairZ));
     }
     templeUniforms.uHeadInv.value.copy(head.matrix).invert();
@@ -1334,7 +1338,8 @@ float templeFade() {
         const ear = t.getObjectByName(t.name.replace('temple', 'ear'));
         const earZ = ear?.parent === t && ear.position.z < 0 ? ear.position.z : -1e6; // none: never bent
         const axis = new THREE.Vector3(0, 0, 1).applyMatrix3(new THREE.Matrix3().setFromMatrix4(rel.clone().invert()));
-        [o.material, o.customDepthMaterial] = templeMaterial(o.material, t.name.endsWith('_L') ? 1 : -1, { axis, ear: earZ, mid: earZ * 0.45 });
+        t.userData.dip = (((t.getObjectByName(t.name.replace('temple', 'hinge')) as THREE.Mesh | undefined)?.material as THREE.Material | undefined)?.name ?? 'steel') === 'steel' ? TIP_FADE : WIRE_FADE; // a metal frame's hinge is its own metal
+        [o.material, o.customDepthMaterial] = templeMaterial(o.material, t.name.endsWith('_L') ? 1 : -1, { axis, ear: earZ, mid: earZ * 0.45, dip: t.userData.dip });
         o.renderOrder = -2; // after the shell and the copy of the face, before the face itself (the occluders, above)
       });
       glasses.clear();
@@ -1386,7 +1391,7 @@ float templeFade() {
     setTint(name: Tint) {
       const [transmit, reflect, strength, metal] = TINTS[name];
       lensFilter.color.fromArray(transmit);
-      mirrored.value = name === 'clear' ? 100 : name === 'mirror' ? 0.9 : 0.5; // everything; a soft bright sky (at 1.5 the window is a white disc again); or no more than the walls. No glint but on clear
+      mirrored.value = name === 'clear' ? 100 : name === 'mirror' ? 0.9 : 0.5; // everything; a soft bright sky (at 1.5 the window is a white disc again); or no more than the walls
       ownLens.value = Number(glasses.children[0]?.userData.lens === name);
       lensGlare.metalness = metal;
       lensGlare.color.fromArray(metal ? reflect : [0, 0, 0]); // a mirror coating reflects in its own colour
@@ -1530,7 +1535,7 @@ float templeFade() {
       for (const seen of earSeen) seen.length = 0;
       earLocked.fill(false);
       stubFrom.fill(-100);
-      coverZ.fill(-100);
+      inCover.fill(0);
       inHair.fill(0);
       maskWait = undefined;
       this.setHair();
@@ -1603,13 +1608,13 @@ float templeFade() {
         return [(p.x + 1) / 2, (1 - p.y) / 2];
       });
     },
-    /** Each temple's resting point on the ear (head space, cm) and its hinge and bend on the picture (0–1), for ?stats
-     * and the smoothness check. */
+    /** Each temple's resting point on the ear and the depth it goes into a covering or hair at (head space, cm), and its
+     * hinge and bend on the picture (0–1), for ?stats and the smoothness check. */
     get templeEnds() {
       return (glasses.children[0]?.children ?? []).filter((t) => /^temple_[LR]$/.test(t.name)).map((t) => {
         const k = t.name.endsWith('_L') ? 0 : 1, ear = t.getObjectByName(t.name.replace('temple', 'ear'));
         const at = (v: THREE.Vector3) => { const c = v.project(camera); return [(c.x + 1) / 2, (1 - c.y) / 2]; };
-        return { k, ear: [ears[k].y, ears[k].z], hinge: at(t.getWorldPosition(new THREE.Vector3())), bend: ear ? at(t.localToWorld(ear.position.clone().add(new THREE.Vector3(0, 0, templeUniforms.uBend.value.getComponent(k))))) : null };
+        return { k, ear: [ears[k].y, ears[k].z], into: templeUniforms.uCoverZ.value.getComponent(k), hinge: at(t.getWorldPosition(new THREE.Vector3())), bend: ear ? at(t.localToWorld(ear.position.clone().add(new THREE.Vector3(0, 0, templeUniforms.uBend.value.getComponent(k))))) : null };
       });
     },
 
