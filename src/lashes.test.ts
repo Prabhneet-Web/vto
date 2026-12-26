@@ -1,35 +1,37 @@
-import { expect, test } from 'vitest';
-import { PUPIL, STRIP, curlOffset, fadeTo, farEdge, hairPath, hairPx, halfPlane, holdSeat, lashLine, noseEdge, ownOpen, seatOf, seated, slowUp, tilts, winked, wornLengths } from './lashes';
-import { strandsFrom } from './strands';
+import * as THREE from 'three';
+import { expect, test, vi } from 'vitest';
+import { LIDS, PUPIL, STRIP, createLashes, curlOffset, fadeTo, farEdge, hairPath, hairPx, halfPlane, holdSeat, holdStill, lashLine, noseEdge, ownOpen, seatOf, seated, slowUp, tilts, winked, lengthAt } from './lashes';
 
 const FRONT = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -50, 1]; // a head facing the camera (column-major)
 const lid = (z = 0) => Array.from({ length: 9 }, (_, i) => [100 + i * 10, 200 - 10 * Math.sin((i / 8) * Math.PI), z * i]); // inner → outer
 
-test('lashLine: the band runs from a tenth of the lid past the inner corner to the outer corner; the strip goes on past its ends', () => {
+// The brand's worn close-ups, 26 Dec 2026: the first hairs 0.19–0.28 of the eye's width out from the inner corner, the last
+// 0.04–0.08 past the outer one. Ours began at 0.07 and stopped at the corner.
+test('lashLine: the band runs from well inside the inner corner to just past the outer one; the strip goes on past its ends', () => {
   const { points, band, width } = lashLine(lid(), 32);
   const total = 1 + STRIP.inner + STRIP.outer;
   const start = points[Math.round((32 * STRIP.inner) / total)], end = points[Math.round((32 * (1 + STRIP.inner)) / total)];
-  expect(start[0]).toBeGreaterThan(105); // trimmed: out from the inner corner (100, 200), as the brand's close-ups…
-  expect(start[0]).toBeLessThan(111); // …by a tenth of the lid
-  expect(Math.hypot(end[0] - 180, end[1] - 200)).toBeLessThan(0.5); // ends on the outer corner
+  expect(start[0]).toBeGreaterThan(115); // out from the inner corner (100, 200)…
+  expect(start[0]).toBeLessThan(122);
+  expect(end[0]).toBeGreaterThan(182); // …to past the outer (180, 200)
+  expect(end[0]).toBeLessThan(187);
   expect(points[0][0]).toBeLessThan(start[0]); // the strip's inner end, before the band…
-  expect(points[0][0]).toBeGreaterThan(94); // …but no hair rooted on the nose's side of the corner
-  expect(points[32][0]).toBeGreaterThan(180); // and its outer end, past the corner
-  expect(band).toBeCloseTo(width * 0.9, 5); // trimmed 10%; flat: as long as on screen
+  expect(points[0][0]).toBeGreaterThan(100); // …but no hair rooted on the nose's side of the corner
+  expect(points[32][0]).toBeGreaterThan(end[0]); // and its outer end
+  expect(band).toBeCloseTo(width * 0.82, 5); // flat: as long as on screen
 });
 
-// Review, Dec 2026: the flare went on down the lid's last slope (38–51° into the corner) and hung like a feather.
-test('lashLine: past the outer corner the flare rises, whichever way the eye faces on screen', () => {
+// Past the corner the close-ups' last hairs dip 2–9% of the eye's width under it, then sweep up; turned up 45° there (Dec 2026)
+// ours stood out as a flat wing. Down the lid's own last slope (38–51° into the corner) they hung like a feather.
+test('lashLine: past the outer corner the strip dips a little under it, whichever way the eye faces on screen', () => {
   for (const flip of [1, -1]) {
     const eye = lid().map(([x, y]) => [flip > 0 ? x : 400 - x, y]);
-    const { points } = lashLine(eye, 32);
-    expect(points[32][1]).toBeLessThan(200 - 3); // above the outer corner (y down)
+    const { points } = lashLine(eye, 32), low = Math.max(...points.map((p) => p[1])) - 200; // y down
+    expect(low).toBeGreaterThan(0.02 * 80);
+    expect(low).toBeLessThan(0.09 * 80);
     const past = flip * (points[32][0] - eye[8][0]);
-    expect(past).toBeGreaterThan(5); // and outwards…
+    expect(past).toBeGreaterThan(5); // outwards…
     expect(past).toBeLessThan(15); // …but not as far as the strip's photo flares (26): with the hairs' worn length on top, Cat Eye's tail was half the eye long
-    const up = (i: number, j: number) => (Math.atan2(points[i][1] - points[j][1], flip * (points[j][0] - points[i][0])) * 180) / Math.PI;
-    expect(Math.abs(up(29, 32) - 45)).toBeLessThan(3); // as the close-ups' wings rise (at 35 they ran flat)…
-    expect(up(25, 26)).toBeGreaterThan(35); // …within 3 points past the corner, where the lid still falls (41; bending later, 8)
   }
 });
 
@@ -46,42 +48,89 @@ test('hairPath: hairs rise from an open eye, hang from a shut one, and curl upwa
   expect(steps[steps.length - 1]).toBeLessThan(steps[0]); // each step rises more than the last: the curl
   const shut = hairPath(FRONT, 1, 0.5, 0.02);
   expect(shut[shut.length - 1][1]).toBeGreaterThan(0.2); // down
-  expect(hairPath(FRONT, 1, 0.5, 0.18)).toEqual(open); // a narrow open eye keeps its lashes up
-  // A hooded eye (real footage: 0.15 most of the time, 0.2 at its widest) wears them as an open eye does; shut, in a
-  // photo (no widest but its own), they still hang; an eye that opens wider reads as it is.
-  expect(hairPath(FRONT, 1, 0.5, ownOpen(0.15, 0.2))).toEqual(open);
+  // A hooded eye (real footage: 0.15 most of the time, 0.2 at its widest) wears them nearly as an open eye does; a narrow one
+  // in a photo (no widest but its own) just as one; shut, they still hang; an eye that opens wider reads as it is.
+  expect(hairPath(FRONT, 1, 0.5, ownOpen(0.2, 0.2))).toEqual(open);
+  expect(hairPath(FRONT, 1, 0.5, ownOpen(0.15, 0.2)).at(-1)![1]).toBeLessThan(0.7 * tip[1]);
   expect(hairPath(FRONT, 1, 0.5, ownOpen(0.04, 0.04)).at(-1)![1]).toBeGreaterThan(0.2);
-  // At the outer end too: FALL takes off the open lift only, never the tip down of a shut lid.
-  for (const curl of ['J', 'C', 'D'] as const) for (const b of [1, 1.1]) expect(hairPath(FRONT, 1, b, ownOpen(0.04, 0.04), curl).at(-1)![1]).toBeGreaterThan(0.2);
+  // At the outer end too, if less far (below): the fall towards the corners is an open eye's, never on top of a shut lid's.
+  for (const curl of ['J', 'C', 'D'] as const) for (const b of [1, 1.1]) expect(hairPath(FRONT, 1, b, ownOpen(0.04, 0.04), curl).at(-1)![1]).toBeGreaterThan(0.1);
   expect(ownOpen(0.1, 0.4)).toBe(0.1);
+});
+
+// An open or relaxed eye's openness is noise from 0.17 up: the hairs don't answer it (18° down over 0.3–0.17, they rocked up to
+// twice as much, 27 Dec 2026). From there they go down with the lid, evenly: a step in the way down would show as a jump.
+test('hairPath: a closing lid takes its hairs down with it, a relaxed one leaves them', () => {
+  const high = Array.from({ length: 27 }, (_, i) => -hairPath(FRONT, 1, 0.5, 0.3 - i / 100).at(-1)![1]), steps = high.slice(1).map((h, i) => high[i] - h);
+  expect(Math.max(...steps.slice(0, 13).map(Math.abs))).toBeLessThan(1e-9);
+  expect(Math.min(...steps.slice(13))).toBeGreaterThanOrEqual(0);
+  expect(Math.max(...steps)).toBeLessThan(0.25);
+});
+
+// On a shut lid the outer hairs kept their whole curl and hung as far down as the middle ones: folded up to a third of their
+// length on top of each other, a black fish tail at the outer end in every blink (27 Dec 2026).
+test('hairPath: on a shut lid the outer hairs hang apart from each other and sweep out', () => {
+  for (const curl of ['C', 'D'] as const) {
+    const [a, b] = [0.8, 1].map((at) => hairPath(FRONT, 1, at, 0, curl).at(-1)!);
+    for (const p of [a, b]) expect(Math.hypot(...p)).toBeGreaterThan(0.6), expect(p[1]).toBeGreaterThan(0.1); // long, and down
+    expect(Math.abs(Math.atan2(a[1], a[0]) - Math.atan2(b[1], b[0]))).toBeGreaterThan(0.2); // 11° apart
+  }
+});
+
+// Live, what sets the hairs' way (the head's turn, the lid, their length) is held still together, as far as it moves the tips.
+// With that hold gone the tips shook with the tracker's noise, and nothing here saw it (27 Dec 2026).
+test('createLashes: at rest the tips stand still under the noise of the head\'s turn', () => {
+  const grey = { drawImage() {}, getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(4 * w * h).fill(128) }), canvas: { width: 0, height: 0 } };
+  vi.stubGlobal('document', { createElement: () => ({ getContext: () => grey }) });
+  let seed = 1;
+  const noise = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 2;
+  const points = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5, z: 0 })), put = (i: number, x: number, y: number) => (points[i] = { x: x / 1000, y: y / 1000, z: 0 });
+  for (const [k, x0] of [[0, 460], [1, 540]] as const) { // two eyes 90 px wide, 0.33 open, their irises 40 px across
+    const out = k ? 1 : -1;
+    LIDS[k].forEach((i, j) => put(i, x0 + out * j * 11.25, 500 - 18 * Math.sin((j / 8) * Math.PI)));
+    [[133, 155, 154, 153, 145, 144, 163, 7, 33], [362, 382, 381, 380, 374, 373, 390, 249, 263]][k].forEach((i, j) => put(i, x0 + out * j * 11.25, 500 + 12 * Math.sin((j / 8) * Math.PI)));
+    [[0, 0], [20, 0], [0, -20], [-20, 0], [0, 20]].forEach(([x, y], j) => put(468 + 5 * k + j, x0 + out * 45 + x, 497 + y));
+  }
+  const lashes = createLashes(new THREE.Scene(), { value: new THREE.Vector4(1, 1, 0, 0) }), picture = new THREE.Texture();
+  lashes.put({ look: { texture: '', ratio: 0.5 }, map: picture, lengths: Array.from({ length: 33 }, () => 1), steady: [holdStill(), holdStill()], dispose() {} });
+  const tips = Array.from({ length: 60 }, () => {
+    const [x, y] = [0.02 * noise(), 0.02 * noise()]; // the head turned and nodded by up to 1.1°
+    lashes.update(points, [Math.cos(x), 0, -Math.sin(x), 0, 0, Math.cos(y), Math.sin(y), 0, Math.sin(x), -Math.sin(y), Math.cos(x) * Math.cos(y), 0, 0, 0, -50, 1], picture, 1000, 1000, true);
+    return [...lashes.tip[0]];
+  }).slice(5);
+  expect(lashes.drawn).toEqual([1, 1]);
+  expect(Math.max(...tips.slice(1).map((t, i) => Math.hypot(t[0] - tips[i][0], t[1] - tips[i][1])))).toBeLessThan(0.1); // px, frame to frame (0.05; 0.2 without the hold)
+  vi.unstubAllGlobals();
 });
 
 test('hairPath: the eyes mirror each other, and hairs fan out from the middle of the lid', () => {
   const [right, left] = [hairPath(FRONT, 1, 0.9, 0.3), hairPath(FRONT, -1, 0.9, 0.3)];
   right.forEach((p, i) => (expect(p[0]).toBeCloseTo(-left[i][0], 9), expect(p[1]).toBeCloseTo(left[i][1], 9)));
   expect(right[right.length - 1][0]).toBeGreaterThan(0.2); // outer end: leaning outwards
-  expect(hairPath(FRONT, 1, 0.05, 0.3).at(-1)![0]).toBeLessThan(0); // inner end: inwards
-  expect(Math.abs(hairPath(FRONT, 1, 0.47, 0.3).at(-1)![0])).toBeLessThan(0.05); // facing the camera between: mid-lid, the eyeball's front
+  expect(hairPath(FRONT, 1, 0.05, 0.3).at(-1)![0]).toBeLessThan(-0.2); // inner end: inwards
+  expect(Math.abs(hairPath(FRONT, 1, 0.37, 0.3).at(-1)![0])).toBeLessThan(0.05); // facing the camera between: mid-lid, the eyeball's front
 });
 
-// The owner's photo, 21 Dec 2026: eyes wide, their lashes radiate from the eye, the middle ones nearly straight up, the
-// outer ones swung out towards the temple, some almost flat. Ours stood up at the outer end like a crown (24–43° from up
-// at the corner, front view, whatever the openness).
-test('hairPath: a wide eye\'s outer hairs swing out nearly flat towards the temple, the middle ones stand up', () => {
-  const from = (p: number[]) => (Math.atan2(p[0], -p[1]) * 180) / Math.PI; // the tip's way from up, + towards side's temple
-  for (const curl of ['J', 'C', 'D'] as const) {
-    expect(from(hairPath(FRONT, 1, 1, 0.4, curl).at(-1)!)).toBeGreaterThan(62); // at the outer corner (64–73°, D–J)
-    expect(from(hairPath(FRONT, 1, 1.1, 0.4, curl).at(-1)!)).toBeGreaterThan(65); // the flare past it (67–75°)
-    expect(from(hairPath(FRONT, -1, 1, 0.4, curl).at(-1)!)).toBeLessThan(-62); // the other eye, mirrored
-    const path = hairPath(FRONT, 1, 1, 0.4, curl), q = path.at(-3)!;
-    expect(from(path.at(-1)!.map((v, i) => v - q[i]))).toBeLessThan(70); // its tip curls up (57–68°, D–J)
-    expect(Math.abs(from(hairPath(FRONT, 1, 0.47, 0.4, curl).at(-1)!))).toBeLessThan(8); // mid-lid: up
-    // and tipped up with the lid, high on the eyeball there: from the front they show 0.84–0.94 of their length (left at
-    // its equator, 0.60–0.81)
-    expect(-hairPath(FRONT, 1, 0.47, 0.4, curl).at(-1)![1]).toBeGreaterThan(0.83);
+// Read off the brand's worn close-ups of its four volume styles, 26 Dec 2026 (58 hairs): towards the outer corner a hair leaves
+// flat along the lid and sweeps up to its tip, towards the inner end it lies flat to the nose first; in the middle it stands.
+// Ours turned 5–25° from root to tip there, straight spikes fanned out like a comb. (Degrees: 0 outwards along the eye, 90 up,
+// 180 to the nose; a level lid, so without the lean the lid's slope adds at the corners.)
+test("hairPath: at the corners hairs leave along the lid and curl up, in the middle they stand", () => {
+  for (const curl of ['C', 'D'] as const) for (const side of [1, -1]) {
+    const way = (b: number, tip: boolean) => {
+      const p = [[0, 0], ...hairPath(FRONT, side, b, 0.35, curl)], [a, z] = tip ? [p.at(-3)!, p.at(-1)!] : [p[0], p[2]];
+      return (Math.atan2(a[1] - z[1], side * (z[0] - a[0])) * 180) / Math.PI;
+    };
+    for (const b of [0.85, 1]) {
+      expect(Math.abs(way(b, false))).toBeLessThan(25); // the close-ups' 23 to −11 with the lid's slope
+      expect(way(b, true)).toBeGreaterThan(40); // 45–70 on most of them
+      expect(way(b, true) - way(b, false)).toBeGreaterThan(45);
+    }
+    expect(way(0, true) - way(0, false)).toBeLessThan(-35); // the inner end: a turn of 40–65 up from the nose
+    for (const tip of [false, true]) expect(Math.abs(way(0.37, tip) - 90)).toBeLessThan(10); // the middle
+    expect(-hairPath(FRONT, side, 0.37, 0.35, curl).at(-1)![1]).toBeGreaterThan(0.75); // from the front it shows most of its length
   }
 });
-
 
 // Real faces, Dec 2026: every hair rose straight up the head, and a full strip's ends stood square, a block of hair.
 test('tilts: hairs leave the lid square to it, leaning out where it dives into the corners, the eyes mirrored', () => {
@@ -92,8 +141,7 @@ test('tilts: hairs leave the lid square to it, leaning out where it dives into t
     const t = tilts(points, XYZ, side);
     expect(t[outer]).toBeGreaterThan(0.25); // falls outwards: leans out (radians)
     expect(t[inner]).toBeLessThan(-0.25); // rises from the inner corner: leans in
-    expect(Math.abs(t[Math.round((inner + outer) / 2)])).toBeLessThan(0.08); // level on top (the lid's middle, 1 point inside the band's): straight up
-    expect(t[32]).toBe(t[outer]); // the flare past the corner turns up: its hairs keep the corner's lean
+    expect(Math.abs(t[Math.round(inner + (outer - inner) * 0.33)])).toBeLessThan(0.08); // level on top (the lid's middle: a third of the band): straight up
     const up = curlOffset(XYZ, side, 0, Math.PI / 2, 0, 1, t[outer]), [p, q] = [points[outer - 1], points[outer]];
     expect(Math.abs(up[0] * (q[0] - p[0]) + up[1] * (q[1] - p[1])) / Math.hypot(q[0] - p[0], q[1] - p[1])).toBeLessThan(0.1); // square to it
     // Leaned along the lid, then turned out round the eye: the other way, a hair leaving the outer corner forwards and out
@@ -104,125 +152,19 @@ test('tilts: hairs leave the lid square to it, leaning out where it dives into t
 });
 
 test('hairPx: in proportion to the band, or the product\'s own length by the iris ruler', () => {
-  expect(hairPx({ ratio: 0.2 }, 100, 20)).toBeCloseTo(46, 9); // 20, and its curl seen flat in the photo (×2.3)
-  expect(hairPx({ ratio: 0.5 }, 100, 20)).toBeCloseTo(50, 9); // no longer than any strip lash is (Wet Look's photo)
+  expect(hairPx({ ratio: 0.4 }, 100, 20)).toBeCloseTo(40, 9);
   expect(hairPx({ ratio: 0.3, lengthMm: 11.7 }, 100, 20)).toBeCloseTo(40, 9); // an iris (11.7 mm) is 40 px across
 });
 
-// The brand's close-ups, 22 Dec 2026: on every style the hairs grow from the inner corner to the outer one; a strip's
-// photo mostly shows them as long all along, and drawn so a wall of long hairs stood from the nose to the temple.
-test('wornLengths: worn, the hairs grow towards the outer corner, whatever the photo shows', () => {
-  const total = 1 + STRIP.inner + STRIP.outer, place = (b: number) => Math.round((32 * (b + STRIP.inner)) / total);
-  const photo = (tall: (b: number) => number) => { // 200 hairs along the band, each 8 points straight up to `tall`
-    const pts = Array.from({ length: 200 }, (_, h) => Array.from({ length: 8 }, (_, k) => [(h / 199 + STRIP.inner) / total, (tall(h / 199) * k) / 7]).flat()).flat();
-    return wornLengths({ count: 200, pts: Float32Array.from(pts) });
-  };
-  for (const tall of [() => 0.75, (b: number) => 0.3 + 0.6 * b]) { // Volume's, Cat Eye's
-    const worn = photo(tall), at = (b: number) => worn[place(b)] * tall(b); // a hair's worn length there
-    expect(at(0.9)).toBeGreaterThan(0.85);
-    expect(at(0.9)).toBeLessThan(1.15); // the longest: hairPx
-    expect(Math.abs(at(0.5) / at(0.9) - 0.6)).toBeLessThan(0.08); // the middle
-    expect(at(0) / at(0.9)).toBeLessThan(0.45);
-    expect(at(1)).toBeLessThan(0.7); // the last ones lie flat past the corner: long, they were a tail (Cat Eye, Classic, Wispy)
-  }
-});
-
-/** A strip photo (1024 × 256, band at the bottom): hairs 3 px thick every `gap` px, of heights between 60 and 250 px,
- * `alpha` opaque (the band: fully); and whatever `more` draws. */
-type Ink = (x: number, y: number, a: number) => void;
-const strip = (gap: number, alpha = 255, more?: (ink: Ink) => void, density?: number) => {
-  const [w, h] = [1024, 256], px = new Uint8ClampedArray(w * h * 4), tops: number[] = [];
-  const ink = (x: number, y: number, a: number) => px.set([20, 10, 5, a], (y * w + x) * 4);
-  for (let x0 = 100; x0 < 900; x0 += gap) {
-    const top = 196 - ((x0 * 37) % 190);
-    tops.push((250 - top) / 250);
-    for (let y = top; y < 250; y++) for (let x = x0; x < x0 + 3; x++) ink(x, y, alpha);
-  }
-  for (let y = 244; y < 252; y++) for (let x = 100; x < 903; x++) ink(x, y, 255);
-  more?.(ink);
-  return { s: strandsFrom(px, w, h, density), tops };
-};
-/** Hairs whose tips stray more than 3% of the strip sideways from their roots. */
-const leaning = (s: ReturnType<typeof strandsFrom>) =>
-  Array.from({ length: s.count }, (_, n) => Math.abs(s.pts[(n * 8 + 7) * 2] - s.pts[n * 8 * 2])).filter((d) => d > 0.03).length;
-const median = (a: number[]) => [...a].sort((x, y) => x - y)[a.length >> 1];
-
-// The hairs drawn on a face are traced in the brand's photo: no 3D model needed.
-test('strandsFrom: as many hairs as the photo has, standing up from its band, as long and of its colour', () => {
-  const { s, tops } = strip(12);
-  expect(s.count).toBeGreaterThan(tops.length * 0.8);
-  expect(s.count).toBeLessThan(tops.length * 1.8);
-  const hair = (n: number, k: number) => [s.pts[(n * 8 + k) * 2], s.pts[(n * 8 + k) * 2 + 1]];
-  const all = Array.from({ length: s.count }, (_, n) => n);
-  expect(all.every((n) => Math.abs(hair(n, 0)[1] - 0.02) < 1e-6)).toBe(true); // rooted on the band
-  expect(Math.abs(median(all.map((n) => hair(n, 7)[1])) - median(tops))).toBeLessThan(0.08); // as many reach as high
-  expect(leaning(s)).toBeLessThan(s.count * 0.1); // upright, as the photo's
-  expect(Array.from(s.rgb.slice(0, 3))).toEqual([20 / 255, 10 / 255, 5 / 255].map((v) => expect.closeTo(v, 3)));
-  expect(s.width[0] * 1024).toBeGreaterThan(2); // ~3 px thick
-  expect(s.width[0] * 1024).toBeLessThan(5);
-  // A solid strip (a volume style's base) hides hairs behind hairs: more of them than side by side would make.
-  const solid = strip(3).s;
-  expect(solid.count).toBeGreaterThan((800 / 3) * 1.5);
-  // Its cover is a share of the sRGB value, hairs are laid in light: 92% of the value hides 99.6% of the light. Taken as
-  // light, a solid root drew a sixth thinner and the skin showed through, grey-brown (Dec 2026).
-  expect(strip(3, 235).s.count).toBeGreaterThan(solid.count * 0.95);
-  // Upright there too: by the band its edge is all the photo shows of the flow, along the band (Mega Volume's hairs
-  // followed it sideways).
-  const dense = strip(3, 200).s;
-  expect(leaning(dense)).toBeLessThan(dense.count * 0.1);
-});
-
-// Review, Dec 2026: the Cat Eye's wing (hairs lying almost flat off the band's end) and the clumps were missing: what
-// the traced hairs miss is drawn from the photo, under them.
-test('strandsFrom: what its hairs miss of the photo is kept (a fan lying flat), little of what they draw', () => {
-  const fan: number[][] = [];
-  const { s } = strip(12, 255, (ink) => {
-    for (let k = 0; k < 6; k++) for (let x = 905; x < 1020; x++) for (let d = 0; d < 3; d++) {
-      const y = Math.round(240 - 12 * k - 0.3 * (x - 905)) + d;
-      ink(x, y, 255);
-      fan.push([x, y]);
-    }
-  });
-  const [W, H] = s.size, missed = ([x, y]: number[]) => s.missed[4 * ((H - 1 - (y >> 1)) * W + (x >> 1)) + 3] / 255; // y down
-  const hairs: number[][] = [];
-  for (let x = 100; x < 900; x += 12) for (let y = 120; y < 230; y += 2) hairs.push([x + 1, y]);
-  const mean = (p: number[][]) => p.reduce((t, q) => t + missed(q), 0) / p.length;
-  expect(mean(fan)).toBeGreaterThan(0.25); // (0.33: laid smooth, as much ink beside each line)
-  expect(mean(hairs)).toBeLessThan(0.2);
-  // The band is drawn whole, a solid line under solid roots, whatever the hairs cover of it.
-  const solid = strip(3).s, along = Array.from({ length: 780 }, (_, i) => solid.missed[4 * ((H - 1 - 122) * W + ((110 + i) >> 1)) + 3] / 255);
-  expect(Math.min(...along)).toBeGreaterThan(0.7); // (0.82; 0.10 with only what the hairs miss)
-  // It runs on into the roots, fading: cut off where the hairs start, a lighter line showed between them on bright skin.
-  const apart = strip(5).s, row = (y: number) => median(Array.from({ length: 380 }, (_, i) => apart.missed[4 * ((H - 1 - y) * W + 60 + i) + 3] / 255));
-  expect(row(117)).toBeGreaterThan(0.6 * row(120)); // (0 cut off)
-  // A light fleck in a mass of hair is its shine, not a gap: as many hairs as without it.
-  const flecks = strip(3, 255, (ink) => { for (let x = 100; x < 900; x += 8) for (let y = 196; y < 240; y += 12) for (let d = 0; d < 8; d++) ink(x + (d & 1), y + (d >> 1), 0); }).s;
-  expect(flecks.count).toBeGreaterThan(solid.count * 0.95); // (0.99; 0.80 with the flecks taken as gaps)
-});
-
-// The checker, 23 Dec 2026: Wispy, tall spikes over short hairs, drew as an even comb: how high a hair reached was read
-// over a stretch wider than its cluster. And Natural's strip, as full as a volume one lying flat, hid the lid its worn
-// close-up shows.
-test('strandsFrom: tall clusters stand over short ones; a density draws that share of it, more at the outer end', () => {
-  const [w, h] = [1024, 256], px = new Uint8ClampedArray(w * h * 4);
-  for (let x = 100; x < 900; x++) {
-    const tall = ((x - 100) / 20) % 2 < 1; // clusters 20 px wide, by turns 240 and 100 px tall
-    for (let y = tall ? 10 : 150; y < 252; y++) px.set([20, 10, 5, 255], (y * w + x) * 4);
-  }
-  const high = (even: number) => { // the share of a cluster's hairs, tall or short, that go up past 60%
-    const s = strandsFrom(px, w, h), at = Array.from({ length: s.count }, (_, n) => [s.pts[n * 16] * (w - 1), s.pts[n * 16 + 15]]);
-    const its = at.filter(([x]) => Math.floor((x - 100) / 20) % 2 === even && Math.abs(((x - 100) % 20) - 10) < 5);
-    return its.filter(([, v]) => v > 0.6).length / its.length;
-  };
-  expect(high(0)).toBeGreaterThan(0.8);
-  expect(high(1)).toBeLessThan(0.3); // (0.90 and 0.14; read over the wider stretch 0.62 of the tall ones)
-  const [all, half] = [strip(3).s, strip(3, 255, undefined, 0.5).s];
-  const drawn = (from: number, to: number) => { // the share of the hairs rooted from–to along the strip
-    const n = (s: typeof all) => Array.from({ length: s.count }, (_, h) => s.pts[h * 16]).filter((u) => u >= from && u < to).length;
-    return n(half) / n(all);
-  };
-  expect(Math.abs(drawn(0.1, 0.45) - 0.5)).toBeLessThan(0.05);
-  expect(Math.abs(drawn(0.72, 0.88) - 0.76)).toBeLessThan(0.05); // denser at the outer end, as the close-ups
+// The brand's close-ups, 22 and 26 Dec 2026: on every style the hairs are short from the inner end to past the middle, then
+// grow fast to the outer corner. A strip lies as long all along, and drawn so a wall of long hairs stood from nose to temple.
+test('lengthAt: worn, the hairs grow towards the outer corner', () => {
+  expect(Math.max(...Array.from({ length: 101 }, (_, i) => lengthAt(i / 100)))).toBeLessThanOrEqual(1); // the longest: hairPx
+  expect(lengthAt(0.85)).toBeGreaterThan(0.9);
+  expect(lengthAt(0)).toBeLessThan(0.4);
+  expect(lengthAt(0.5)).toBeLessThan(0.55);
+  expect(lengthAt(1.2)).toBe(lengthAt(1)); // past the band's ends as at them
+  expect(lengthAt(0.25, [0.4, 0.8, 1])).toBeCloseTo(0.6, 9); // a style's own
 });
 
 // The checker, 23 Dec 2026: on light eyes one eye's lashes went grey-brown beside the other's black, no glasses on: read at

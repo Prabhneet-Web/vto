@@ -195,7 +195,7 @@ const html = `<!doctype html>
       <h2>Strip eyelashes: one photo per style</h2>
       <div class="cols">
         <div>
-          <p style="margin:0 0 2mm">The try-on traces each hair of the strip and draws it in 3D along the lash line, following blinks and head turns.</p>
+          <p style="margin:0 0 2mm">The try-on bends the strip round the lid as it is worn, following blinks and head turns.</p>
           <ul>
             <li><b>One strip on its own, flat.</b> Either way up. The whole strip in the picture, both ends, band in one piece.</li>
             <li><b>Transparent or plain light background.</b> One strip per picture.</li>

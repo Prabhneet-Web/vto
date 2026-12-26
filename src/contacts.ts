@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { follow } from './fit';
 import { holdStill, LID_STEADY, turnedAway } from './lashes';
-import { smooth } from './strands';
 
 // Coloured contact lenses, drawn straight onto the camera image (screen space, no 3D needed).
 // Each eye is a fan of triangles over its 16 eyelid-contour landmarks, so the lens can never cover the
@@ -12,6 +11,12 @@ export const EYES = [
   { center: 468, ring: [469, 471], lids: [159, 145], corners: [33, 133], contour: [33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246] },
   { center: 473, ring: [474, 476], lids: [386, 374], corners: [263, 362], contour: [263, 249, 390, 373, 374, 380, 381, 382, 362, 398, 384, 385, 386, 387, 388, 466] },
 ];
+
+/** 0 up to a, 1 from b on, and an even rise between. */
+export const smooth = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
 
 /**
  * The iris as the camera sees it, in pixels. It is a disc on the eyeball, so looking sideways (or a turned head)

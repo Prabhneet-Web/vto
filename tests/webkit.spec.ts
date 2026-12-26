@@ -68,10 +68,9 @@ test('WebKit: on a first visit each big file comes down once, and no picture tha
   }
 });
 
-// Lashes as on an iPhone: the photo's hairs traced in a module worker, what they miss drawn with textureGrad.
-test('WebKit: lashes on a photo, traced in a worker, no errors', async ({ page }) => {
-  const errors: string[] = [], workers: string[] = [];
-  page.on('worker', (w) => workers.push(w.url()));
+// Lashes as on an iPhone: the strip's picture bent round the lid, read with textureGrad.
+test('WebKit: lashes on a photo, no errors', async ({ page }) => {
+  const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && !/^(INFO|I\d{4}|W\d{4})/.test(m.text()) && errors.push(m.text()));
   await page.goto('/c/lashes/?stats&sku=LASH-06');
@@ -79,7 +78,6 @@ test('WebKit: lashes on a photo, traced in a worker, no errors', async ({ page }
   await expect(page.locator('#prompt')).toBeHidden({ timeout: 60_000 });
   const drawn = () => page.evaluate(() => (window as unknown as { vtoView: { lashesDrawn: number[] } }).vtoView.lashesDrawn);
   await expect.poll(drawn).toEqual([1, 1]);
-  expect(workers.some((u) => u.includes('trace.worker'))).toBe(true);
   expect(errors).toEqual([]);
 });
 

@@ -29,16 +29,16 @@ const changed = (page: Page, a: string, b: string) =>
     const eyes = w.vtoView.eyesDrawn!.map(([x, y]) => [x * p.width, y * p.height]);
     const span = Math.hypot(eyes[1][0] - eyes[0][0], eyes[1][1] - eyes[0][1]);
     const near = [0, 0], above = [0, 0], lumas: number[] = [];
-    let elsewhere = 0, ink = 0; // ink: how much darker the first is there, in all
+    let elsewhere = 0;
     for (let y = 0; y < p.height; y++)
       for (let x = 0; x < p.width; x++) {
         const i = (y * p.width + x) * 4;
         if (Math.abs(p.data[i] - q.data[i]) + Math.abs(p.data[i + 1] - q.data[i + 1]) + Math.abs(p.data[i + 2] - q.data[i + 2]) < 24) continue;
         const k = eyes.findIndex(([ex, ey]) => Math.abs(x - ex) < 0.6 * span && y - ey > -0.5 * span && y - ey < 0.2 * span);
         if (k < 0) elsewhere++;
-        else (near[k]++, (above[k] += Number(y < eyes[k][1])), (ink += q.data[i + 1] - p.data[i + 1]), lumas.push((0.299 * p.data[i] + 0.587 * p.data[i + 1] + 0.114 * p.data[i + 2]) / 255));
+        else (near[k]++, (above[k] += Number(y < eyes[k][1])), lumas.push((0.299 * p.data[i] + 0.587 * p.data[i + 1] + 0.114 * p.data[i + 2]) / 255));
       }
-    return { near, above, elsewhere, ink, dark: lumas.sort((a, b) => a - b)[Math.floor(lumas.length / 10)] };
+    return { near, above, elsewhere, dark: lumas.sort((a, b) => a - b)[Math.floor(lumas.length / 10)] };
   }, [a, b]);
 
 async function openPhoto(page: Page, sku: string) {
@@ -297,46 +297,40 @@ test('a lid half in deep shade: the lashes are nowhere lighter than the lid unde
   expect(lighter).toBeLessThan(5);
 });
 
-// The owner, 22 Dec 2026: "the volume & mega volume lashes looks like they are glued upwards, not looking like the real
-// one". The shop's cut-outs hold the studio's paper round and between the hairs; the importer took it for hair, and the
-// strips were a fog: half way up the hairs the cover changed by 0.06–0.105 from one pixel to the next along the band
-// (now 0.27–0.31: hairs and the gaps between them).
-test('the volume strips are hairs with gaps between them, not a fog', async ({ page }) => {
-  await page.goto('/c/lashes/?stats&sku=LASH-11');
-  const steps = await page.evaluate(async () => {
-    const { lashes } = await (await fetch('/c/lashes/catalog.json')).json() as { lashes: { name: string; texture: string }[] };
-    return Promise.all(lashes.filter((l) => l.name.includes('Volume')).map(async (l) => {
-      const bmp = await createImageBitmap(await (await fetch(l.texture)).blob()), [w, h] = [bmp.width, bmp.height];
-      const g = Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext('2d')!;
-      g.drawImage(bmp, 0, 0);
-      const row = g.getImageData(0, Math.round(0.45 * h), w, 1).data, along = Array.from({ length: Math.round(0.4 * w) }, (_, i) => row[4 * (i + Math.round(0.2 * w)) + 3] / 255);
-      return [l.name, along.reduce((t, a, i) => (i ? t + Math.abs(a - along[i - 1]) : 0), 0) / (along.length - 1)] as const;
-    }));
+// What a style brings goes all the way to the eyes: its picture, how long its hairs are worn along the lid, and their cover as a
+// share of the light. With the first style's picture left on, a style's own lengths dropped, or the cover blended as a share of
+// the picture's value, everything else here passed (27 Dec 2026). Three styles alike but for that, their hairs a flat half cover.
+test("a style's own picture and lengths are worn, its cover a share of the light", async ({ page }) => {
+  const plain = await page.evaluate(() => [0.5, 0].map((cover) => {
+    const c = Object.assign(document.createElement('canvas'), { width: 1024, height: 256 }), g = c.getContext('2d')!;
+    g.fillStyle = `rgb(0 0 0 / ${cover})`;
+    g.fillRect(0, 0, 1024, 256);
+    return c.toDataURL().split(',')[1];
+  }));
+  await page.route('**/lashes/plain/*/v1.png', (r) => r.fulfill({ contentType: 'image/png', body: Buffer.from(plain[Number(r.request().url().includes('/none/'))], 'base64') }));
+  await page.route('**/c/lashes/catalog.json', async (r) => {
+    const c = await (await r.fetch()).json(), half = { sku: 'HALF', name: 'Half', texture: '/lashes/plain/half/v1.png', ratio: 0.45 };
+    await r.fulfill({ json: { ...c, lashes: [half, { ...half, sku: 'LONG', name: 'Long', worn: [1, 1] }, { ...half, sku: 'NONE', name: 'None', texture: '/lashes/plain/none/v1.png' }] } });
   });
-  console.log('cover, step to step along the band half way up the hairs:', steps);
-  expect(steps.length).toBe(3); // Volume, Russian Volume, Mega Volume
-  for (const [name, step] of steps) expect(step, name).toBeGreaterThan(0.18);
-});
-
-// The density goes from the catalogue through the tracing worker to the hairs and what they miss: lost on the way, the light
-// styles are the volume ones again, and nothing else fails (review, Dec 2026).
-test("a light style draws fewer of its strip's hairs: its density arrives", async ({ page }) => {
-  const ink = async (sku: string) => {
-    await openPhoto(page, sku);
-    await snap(page, 'on');
-    await page.getByRole('button', { name: 'No lashes' }).click();
-    await snap(page, 'off');
-    return (await changed(page, 'on', 'off')).ink;
-  };
-  const light = await ink('LASH-01');
-  await page.route('**/c/lashes/catalog.json*', async (route) => {
-    const c = await (await route.fetch()).json();
-    for (const l of c.lashes) delete l.density;
-    await route.fulfill({ json: c });
+  await openPhoto(page, 'HALF');
+  await snap(page, 'Half');
+  for (const name of ['Long', 'None', 'No lashes']) {
+    await page.getByRole('button', { name, exact: true }).click();
+    await expect(page.locator('canvas')).toHaveAttribute('aria-label', `Camera view, wearing ${name === 'No lashes' ? 'nothing' : `${name} lashes`}`);
+    await snap(page, name);
+  }
+  const [half, long, none] = await page.evaluate(() => {
+    const { snaps } = window as unknown as { snaps: Record<string, ImageData> }, off = snaps['No lashes'].data;
+    return ['Half', 'Long', 'None'].map((name) => {
+      const on = snaps[name].data, left: number[] = []; // of the bare picture's value, where the lashes darken it
+      for (let i = 1; i < on.length; i += 4) if (off[i] - on[i] > 16) left.push(on[i] / off[i]);
+      return { px: left.length, left: left.sort((a, b) => a - b)[left.length >> 1] };
+    });
   });
-  const full = await ink('LASH-01');
-  console.log({ light, full });
-  expect(light / full).toBeLessThan(0.85); // 0.71
+  console.log({ half, long, none });
+  expect(long.px / half.px).toBeGreaterThan(1.3); // 1 against 0.57 on average (WORN)
+  expect(none.px / half.px).toBeLessThan(0.15); // only the shadow
+  expect(half.left).toBeGreaterThan(0.66), expect(half.left).toBeLessThan(0.8); // half the light is 0.73 of the value
 });
 
 test('lashes and a lens together: choosing one keeps the other', async ({ page }) => {
@@ -424,7 +418,7 @@ test('"No glasses": the glasses off, the lashes kept, a frame still downloading 
 // Review, Dec 2026: a style whose picture didn't download left the old lashes drawn while its name, button and cart
 // said the new one; and an unknown code on a lash shop opened a lens.
 test('a style that fails to download: the one worn stays, named, pressed and in the cart; unknown codes open the first lash', async ({ page }) => {
-  await page.route('**/lashes/lashes/lash-06/**', (r) => r.abort());
+  await page.route('**/lashes/primzee/cat-eye/v*', (r) => r.abort());
   await openPhoto(page, 'LASH-11');
   await page.getByRole('button', { name: 'Cat Eye' }).click();
   await expect(page.locator('#prompt')).toContainText("couldn't be loaded");
@@ -435,7 +429,7 @@ test('a style that fails to download: the one worn stays, named, pressed and in 
   // Two in a row, the second tapped before the first had failed: it is still the one worn that comes back, not the first of them.
   let fail = () => {};
   const held = new Promise<void>((r) => (fail = r));
-  await page.route(/lash-(05|07)\//, async (r) => (await held, r.abort()));
+  await page.route(/(doll|fox)-eye\/v/, async (r) => (await held, r.abort()));
   for (const style of ['Doll Eye', 'Fox Eye']) await page.getByRole('button', { name: style }).click();
   await expect(page.locator('#name')).toHaveText('Fox Eye');
   fail();
