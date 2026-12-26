@@ -163,7 +163,7 @@ const unseen = () => ({
 });
 /** A pair of glasses, and every number that is worked out for it alone. In Compare 2 to 4 pairs are on the one face, each drawn with its own.
  * What they share is the picture, its light, the head, the face, the ears, the hair and person masks: found once. No pair leads the others:
- * a covering read from one pair's hinges cut another's arm up to 5 mm off where it ends alone, and moved it with the section marked. */
+ * a covering read from one pair's hinges would cut the others' arms elsewhere than when worn alone, and move them with the section marked. */
 const newPair = () => ({
   glasses: new THREE.Group(), // where it rests on the nose, its tilt and size; in it, the model
   ready: false, // (makeReady)
@@ -333,9 +333,9 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   //  - each temple turns about its hinge until it meets the side of the head at the ear, instead of sticking out.
   // ponytail: canonical face and an ellipsoid head, widened to the measured face; per-person nose shape would need
   // MediaPipe's metric face mesh.
-  const ray = new THREE.Raycaster();
+  const ray = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(0, 0, -1));
   const toHead = new THREE.Matrix4();
-  const v = new THREE.Vector3();
+  const v = new THREE.Vector3(), met = new THREE.Vector3();
   // Calibration knobs: the ear root, where a temple rests on the ear (canonical cm; the canonical face is to scale,
   // its eye corners 63 mm apart). Depth: an adult's tragion is ~9.5 cm behind the brow ridge (glabella, here the
   // bridge point at z 5.24), the ear root a few mm behind that. Height: about level with the outer eye corners
@@ -442,6 +442,13 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     const frame = glasses.children[0];
     if (!faceMesh || !frame) return;
     head.updateMatrixWorld(true);
+    // The face's triangles, each with the box it lies in: only those a point is before are asked where it meets them. Asked of all 898
+    // (THREE.Raycaster), the same answer took 50 ms a pair: 0.2 s to seat four at once, 1.2 s on a slow phone (26 Dec 2026).
+    const { index, attributes } = faceMesh.geometry, corners = Array.from({ length: attributes.position.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(attributes.position, i));
+    const triangles = Array.from({ length: index!.count / 3 }, (_, i) => {
+      const t = [0, 1, 2].map((k) => corners[index!.getX(3 * i + k)]);
+      return { t, box: new THREE.Box3().setFromPoints(t).expandByScalar(1e-6) };
+    });
     let push = -Infinity;
     const lensY = [0, 0];
     frame.traverse((o) => {
@@ -452,10 +459,11 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
       for (let i = 0; i < pos.count; i += stride) {
         v.fromBufferAttribute(pos, i).applyMatrix4(toHead);
         if (o.name !== 'front') (lensY[0] += v.y), lensY[1]++;
-        ray.set(new THREE.Vector3(v.x, v.y, 50), new THREE.Vector3(0, 0, -1));
-        const hit = ray.intersectObject(faceMesh!, false)[0];
+        ray.origin.set(v.x, v.y, 50);
+        let z = -Infinity; // of the face there: the nearest of its surfaces
+        for (const { t: [a, b, c], box: { min, max } } of triangles) if (v.x >= min.x && v.x <= max.x && v.y >= min.y && v.y <= max.y && ray.intersectTriangle(a, b, c, false, met)) z = Math.max(z, met.z);
         const hollow = Math.abs(v.x) < 1.6 && v.y < glasses.position.y - 0.6; // beside the nose, below the bridge
-        if (hit) push = Math.max(push, hit.point.z + (hollow ? -0.5 : 0.1) - v.z);
+        push = Math.max(push, z + (hollow ? -0.5 : 0.1) - v.z);
       }
     });
     if (Number.isFinite(push)) glasses.position.z += push;
