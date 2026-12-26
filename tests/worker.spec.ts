@@ -304,7 +304,7 @@ test('a photo whose worker falls silent is looked at again on the page\'s own th
   await quickClock(page);
   await page.goto('/?delegate=CPU');
   await page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
-  await expect(page.locator('#prompt')).toHaveText('Finding your face…');
+  await expect(page.locator('#prompt')).toHaveText('Finding your face…', { timeout: 60_000 });
   await expect(page.locator('#fit')).toBeVisible({ timeout: 90_000 });
   await expect(page.locator('#prompt')).toBeHidden();
   await expect(page.locator('#message')).toBeHidden();

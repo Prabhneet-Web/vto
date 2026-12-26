@@ -42,7 +42,8 @@ jobs:
       VTO_PUBLISH_LASHES: ${{ inputs.lashes }}
       VTO_PUBLISH_FRAMES: ${{ inputs.frames }}
     steps:
-      - uses: actions/checkout@v4
+      # By commit, not by a tag that can be moved to other code: this job holds the key to the live site.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0 # every commit: the next step takes the live one
       # Not main: a release taken back (docs/operations.md, "Rolling back"), or one not tested yet, is still there, and the
@@ -51,7 +52,7 @@ jobs:
         run: |
           commit=$(curl -fsSL --retry 3 https://vto.imailcode.workers.dev/ | sed -n 's/.*name="vto-version" content="\([0-9a-f]\{7,40\}\).*/\1/p')
           git checkout --detach "${commit:?the live page does not say which commit it is}"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -62,3 +63,16 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # Whole in this step: the tools are the live commit's, which may be older than this file. Nothing is taken back by
+      # itself: that would undo the shop's list too, for what may be a slow line.
+      - name: Look whether it is live and whole
+        run: |
+          live=https://vto.imailcode.workers.dev page=c/$VTO_PUBLISH_CLIENT/
+          for try in 1 2 3 4 5 6; do
+            [ $try = 1 ] || sleep 10
+            list=$(curl -fsS -m 10 "$live/${page}catalog.json" | jq .contactsVersion) || continue
+            script=$(curl -fsS -m 10 "$live/$page" | grep -o '/assets/index-[^"]*\.js' | head -1)
+            [ "$script" ] && curl -fsS -m 20 -o /dev/null "$live$script" && [ "$list" -eq "$VTO_PUBLISH_VERSION" ] && exit 0
+          done
+          echo "::error::Deployed, but $live/$page does not show list $VTO_PUBLISH_VERSION with a script that loads. Open it; if it is broken, roll back (docs/operations.md)."
+          exit 1

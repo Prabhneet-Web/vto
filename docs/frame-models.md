@@ -16,7 +16,7 @@ Send one row per frame, with information you already have on your product pages:
 - **photo** is a link to (or a file of) your **straight-on front photo**, the frame facing the camera on a plain white or light background, arms open. Most shops already have one; Shopify and similar exports include the image links.
 - **side** (optional) is a photo of one arm from the outside, hinge on the left, on a plain background. We use it for the arm's real shape and colours; without it the arm is a standard one in the frame's colour.
 
-We build each frame from its photo at true size, with its real colour and pattern, and send you a preview link to approve. Sunglasses are built the same way and show their own lens colour (brown, green or grey). Catalogue shots on a mirrored floor are fine: the reflection is removed. Frames we can't build from a photo (rimless frames; thin pale metal on a pale background; rims the same colour as their lenses; photos taken at an angle) come back on a short list, and for those we use one of the routes below.
+We build each frame from its photo at true size, with its real colour and pattern, and send you a link to look at it on your own face. Sunglasses are built the same way and show their own lens colour (brown, green or grey). Catalogue shots on a mirrored floor are fine: the reflection is removed. Frames we can't build from a photo (rimless frames; thin pale metal on a pale background; rims the same colour as their lenses; photos taken at an angle) come back on a short list, and for those we use one of the routes below.
 
 ## Photo guidelines
 
@@ -95,7 +95,7 @@ It reports any missing part, failed validation or size over budget.
 
 1. We run the checks and compare the model with the printed measurements.
 2. We seat the frame on test faces and adjust where it rests on the nose.
-3. We add it to your catalogue and publish. This takes under a minute and needs nothing from you.
+3. We add it to your catalogue, run the tests and release it: about an hour, for one frame or for thirty.
 4. The "Try on" button for that SKU appears on your website and in your app automatically. Buttons for SKUs without a model stay hidden.
 
 If a model changes later, send the new version. It is published under a new version number, so shoppers never see a cached old one.

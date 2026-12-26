@@ -12,6 +12,7 @@ export default defineConfig({
   // with two, every run passed.
   workers: process.env.CI ? 1 : 2, // GitHub's machines draw in software at ~2 fps with two browsers: one at a time, one retry
   retries: process.env.CI ? 1 : 0,
+  reporter: 'list', // GitHub's own choice, dots, never named the tests it skipped: those that need a quick machine (shaking)
   // Everyone has been here before, so the camera opens without the first visit's guided measuring (main.ts setScan);
   // tests/scan.spec.ts comes as a first visitor.
   use: { baseURL: base, storageState: { cookies: [], origins: [{ origin: new URL(base).origin, localStorage: [{ name: 'vto-scanned', value: '1' }] }] } },

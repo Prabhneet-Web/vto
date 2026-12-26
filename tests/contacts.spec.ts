@@ -92,7 +92,7 @@ test('lenses that all fit: the row is centred as a group', async ({ page }) => {
   await page.getByRole('button', { name: 'Start camera' }).click();
   const strip = page.getByRole('group', { name: 'Coloured lenses' });
   const lenses = strip.getByRole('button');
-  await expect(page.getByRole('button', { name: 'Hazel' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Hazel' })).toHaveAttribute('aria-pressed', 'true', { timeout: 60_000 }); // (the camera's start)
   const [s, first, last] = [await strip.boundingBox(), await lenses.first().boundingBox(), await lenses.last().boundingBox()];
   expect(Math.abs((first!.x + last!.x + last!.width) / 2 - (s!.x + s!.width / 2))).toBeLessThan(8);
 });
@@ -375,9 +375,6 @@ test('a light eye at rest in shade: the lens stays on one circle', async ({ page
   }
 });
 
-// The shader that writes down an eye's circle (contacts.ts finders) is first needed as a lens goes on:
-// compiled then, it froze the picture for 0.2–0.4 s (an M1, 23 Dec 2026). So it is compiled and drawn with the camera's
-// start, before any lens is worn.
 // EYE-10, 24 Dec 2026: with the head turned almost to a profile, the far eye's lens lay on the nose's or the cheek's skin,
 // where the tracker then has that eye. Its head's matrix turned by hand here, over a photo of a face looking straight on:
 // it reads ~3/4 of the true turn, so 30 is a head at 40 degrees, 48 one at 64.
@@ -415,6 +412,9 @@ test("a head turned almost to a profile: the far eye's lens goes, the near eye's
   expect(share).toEqual([['whole', 'whole'], ['whole', 'whole'], ['whole', 'none'], ['none', 'whole']]);
 });
 
+// The shader that writes down an eye's circle (contacts.ts finders) is first needed as a lens goes on:
+// compiled then, it froze the picture for 0.2–0.4 s (an M1, 23 Dec 2026). So it is compiled and drawn with the camera's
+// start, before any lens is worn.
 test('live: the shader that holds a circle is ready before any lens is worn', async ({ page }) => {
   await page.addInitScript(() => {
     const gl = WebGL2RenderingContext.prototype, { drawArrays, useProgram } = gl;

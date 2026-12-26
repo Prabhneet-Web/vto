@@ -432,6 +432,15 @@ test('a style that fails to download: the one worn stays, named, pressed and in 
   await expect(page.getByRole('button', { name: 'Cat Eye' })).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('#name')).toHaveText('Mega Volume');
   await expect(page.locator('canvas')).toHaveAttribute('aria-label', 'Camera view, wearing Mega Volume lashes');
+  // Two in a row, the second tapped before the first had failed: it is still the one worn that comes back, not the first of them.
+  let fail = () => {};
+  const held = new Promise<void>((r) => (fail = r));
+  await page.route(/lash-(05|07)\//, async (r) => (await held, r.abort()));
+  for (const style of ['Doll Eye', 'Fox Eye']) await page.getByRole('button', { name: style }).click();
+  await expect(page.locator('#name')).toHaveText('Fox Eye');
+  fail();
+  await expect(page.locator('#prompt')).toContainText("couldn't be loaded");
+  await expect(page.locator('#name')).toHaveText('Mega Volume');
 
   await openPhoto(page, 'LASH-99');
   await expect(page.getByRole('button', { name: 'Natural' })).toHaveAttribute('aria-pressed', 'true');
