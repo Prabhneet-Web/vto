@@ -4,6 +4,7 @@
 // The frame is cut out of the background and its two lens openings are found and traced; the printed lens width sets
 // the true size. The front is extruded to the material's thickness with rounded edges and a slight wrap and textured
 // with the photo itself (the real colour and pattern); arms, hinges and nose contact points complete our GLB contract.
+// <out.glb>'s folder names its metal (…/prz-g38-gold/v5.glb), here and in the try-on: keep that ending in a folder to try in.
 // The result goes through tools/optimize.sh like any model. Prints the measurements it read, to check against the label.
 // Sunglasses work too (their lenses are found by colour), and so do catalogue shots on a mirror floor.
 // Rimless ones too: their lenses are found by the glasses' outline, and get a thin clear edge instead of a rim. So does a
@@ -846,7 +847,8 @@ const sheen = white ? 0 : 0.8 * weakest.sort((a, b) => a - b)[Math.floor(weakest
 // threshold, a pale brow would read as metal), drawn in the metal named by the model's folder (prz-g01-black-silver),
 // else the photo's own colour. (Gold: yellow gold, as src/scene.ts draws this shop's; at amber's 0.58, 0.2 G12's rims were orange.)
 const METALS = { gold: [1, 0.72, 0.3], 'rose-gold': [0.94, 0.62, 0.48], silver: [0.45, 0.45, 0.47], gunmetal: [0.3, 0.3, 0.32] };
-const named = METALS[Object.keys(METALS).sort((a, b) => b.length - a.length).find((k) => out.includes(`-${k}/`))];
+const metalName = Object.keys(METALS).sort((a, b) => b.length - a.length).find((k) => out.includes(`-${k}/`)), named = METALS[metalName];
+if (rimless || browline) console.log(`metal: ${metalName ? `${metalName}, by its folder` : "the photo's own colour: its folder names none (…-gold/, -rose-gold/, -silver/, -gunmetal/)"}`); // (built into another folder to try, G38's gold was another gold)
 const metalness = new Uint8Array(w * h); // per texel, for a browline and a rimless front
 const typical = median(frameLuma);
 // A browline's metal is its thin parts: the wire rim, the bridge bar, the hinges. Thin: gone when the mask is eroded

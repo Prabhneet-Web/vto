@@ -294,6 +294,14 @@ Then, in the shop on one phone:
 | D41 | On a train or in a lift: open **Contacts** while the internet drops for a moment | The shades' pictures that are missing come by themselves within some seconds, or when you tap a tab | Next |
 | D42 | On a computer, with the keys only: Tab from a product, and the left and right arrows in the row; the same with a screen reader. On an iPhone with VoiceOver, swipe through the row | Tab leaves the row at once; the arrows go along it; VoiceOver still visits every product and says what you wear | Next |
 | D43 | Keep your own glasses on for more than 5 seconds. Then do as it says | "Take off your glasses for the best fit", then the way with **180°**: record without them, put them on, and swipe and change frames on the recording | Next |
+| D44 | Open a product page of the shop with `?tryon=` and its SKU at the end of the address, and close the try-on with its X; again, and close it with Back. Then load the page again | The try-on opens on that product by itself, once. You are back on the product page, and loaded again it is the page as usual | Next |
+| D45 | Load the shop's page again while the try-on is open, tap **Try on** again, then Back once | The try-on closes, and you are on the same page | Next |
+| D46 | Open the Arabic shop on slow internet and tap **Try on** at once | An X at once, on the right, then the try-on in Arabic, never in English | Next |
+| D47 | In the shop, refuse the camera, or pick a file that is no photo | The message as before, with its buttons; the shop's own statistics can count it (`vto:error`, docs/integration.md) | Next |
+| D48 | Send yourself the try-on's own address in WhatsApp, the English and the Arabic one | The link says "Virtual try-on · PRIMZEE" and a sentence, in that language | Next |
+| D49 | Open `https://tryon.primzee.com/c/primzee/?library`, in English and with `/ar/` | Every pair of glasses, lens and lash that can be published, on your face, with "preview for the shop's staff" at the top. Without `?library` nothing has changed | Next |
+| D50 | In an app made from the guide's Android example: turn the phone while trying on; tap **Privacy Policy**; close with the X | The try-on goes on after the turn, the privacy page opens, and the X is below the clock (not tried on a phone yet) | Next |
+| D51 | Just after a release, on a phone that has used the try-on before, open it in the shop | It starts as usual; if not, once more helps: a file asked for a moment too early is no longer missing for good | Next |
 
 ## Known limits
 

@@ -99,8 +99,8 @@
   (listed ?? Promise.reject(new Error('this browser is too old for it')))
     .then((/** @type {{origins: string[], frames: {sku: string}[], contacts?: {sku: string}[], lashes?: {sku: string}[], warm?: string[], warmFrames?: string[]}} */ c) => {
       // A site the client hasn't listed can't show the try-on (its page refuses to be framed there): no buttons,
-      // rather than a blank overlay. Tells the developer why.
-      if (location.origin !== base && !c.origins.includes(location.origin)) throw new Error(`${location.origin} is not on this client's list of sites`);
+      // rather than a blank overlay. Tells the developer why. (On the developer's own computer it can: src/bridge.ts)
+      if (location.origin !== base && !c.origins.includes(location.origin) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(location.origin)) throw new Error(`${location.origin} is not on this client's list of sites`);
       skus = small([...c.frames, ...(c.contacts ?? []), ...(c.lashes ?? [])]);
       warm = c.warm ?? [];
       warmFrames = c.warmFrames ?? [];
@@ -113,7 +113,8 @@
       if (sku && skus.has(sku.toLowerCase())) {
         at.searchParams.delete('tryon');
         history.replaceState(history.state, '', at);
-        open(sku);
+        // (among those the page shows it with, as from its button there: a product page's cart may know no others)
+        open(sku, [...document.querySelectorAll('[data-vto-only]')].map((el) => el.getAttribute('data-vto-only') ?? '').find((only) => only.toLowerCase().split(/\s+/).includes(sku.toLowerCase())));
       }
     })
     .catch((e) => console.warn(`Virtual try-on unavailable: ${e.message}. Try-on buttons stay hidden.`));

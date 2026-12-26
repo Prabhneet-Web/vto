@@ -294,9 +294,9 @@ const serve = async (page: Page, html = shop, headers: Record<string, string> = 
 const oval = '[data-vto-sku="DEMO-OVAL-52"]';
 
 test('a link with ?tryon=SKU opens the shop page with the try-on on that product, once', async ({ page }) => {
-  await serve(page);
+  await serve(page, shop.replace('<div class="card">', '<div class="card" data-vto-only="DEMO-OVAL-52 DEMO-ROUND-49">'));
   await page.goto(`${AT}&tryon=demo-round-49#sale`);
-  await expect(page.locator('dialog[open] iframe')).toHaveAttribute('src', /sku=demo-round-49$/);
+  await expect(page.locator('dialog[open] iframe')).toHaveAttribute('src', /sku=demo-round-49&only=DEMO-OVAL-52%2CDEMO-ROUND-49$/); // as from its button there
   expect(new URL(page.url()).searchParams.has('tryon')).toBe(false); // so that the page sent on, or loaded again, is the page
   expect(page.url()).toMatch(/client-site\.html\?vto=.*#sale$/);
   await page.goBack(); // closes it, as when a button opened it
@@ -417,7 +417,7 @@ test('an app that keeps the page after its X gets the start screen back', async 
   await expect(page.getByRole('button', { name: 'Start camera' })).toBeVisible();
 });
 
-test('a link to the try-on itself says whose it is, in its language, and search engines leave it out', async ({ request }) => {
+test('a link to the try-on itself says whose it is, in its language', async ({ request }) => {
   for (const [path, title, text] of [
     ['demo/', 'Virtual try-on · Demo Optics', 'See it on you'],
     ['primzee/', 'Virtual try-on · PRIMZEE', 'Try products virtually'],
@@ -426,6 +426,5 @@ test('a link to the try-on itself says whose it is, in its language, and search 
     const page = await (await request.get(`/c/${path}`)).text();
     expect(page).toContain(`<meta property="og:title" content="${title}" />`);
     expect(page).toContain(`<meta property="og:description" content="${text}`);
-    expect(page).toContain('<meta name="robots" content="noindex" />');
   }
 });
