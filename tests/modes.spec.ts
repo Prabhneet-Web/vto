@@ -299,7 +299,7 @@ test('on a photo: swipe to the next frame, hold to compare, lens intensity', asy
   await page.keyboard.up(' ');
   await expect(compare).toHaveAttribute('aria-pressed', 'false');
   await page.keyboard.press('Tab');
-  await expect(page.locator('#rx')).toBeFocused();
+  await expect(page.locator('#split')).toBeFocused();
 
   await page.getByRole('button', { name: 'Contacts' }).click();
   await expect(canvas).toHaveAttribute('aria-label', /wearing Hazel/);
