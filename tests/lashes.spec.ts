@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
 
 // Strip lashes on a real face (the test customer, data/clients/lashes.json), in photo mode: drawn along both upper lids
@@ -81,8 +82,8 @@ test('a lash SKU: lashes along both upper lids, nowhere else; "No lashes" takes 
  * eye); over the iris, that pixel's depth under the lid's points against the shallower opening beside it (`iris`, px:
  * + deeper, over the iris); and at each point that pixel's depth under it (`drop`, px).
  */
-async function onTheOpening(page: Page, photo: string) {
-  await page.goto('/c/lashes/?stats&delegate=CPU&sku=LASH-11');
+async function onTheOpening(page: Page, photo: string, sku = 'LASH-11') {
+  await page.goto(`/c/lashes/?stats&delegate=CPU&sku=${sku}`);
   await page.evaluate(() => { // the landmarks, as the view gets them
     const w = window as unknown as { vtoView: { setEyes(p?: unknown[]): void }; marks?: unknown[] };
     const set = w.vtoView.setEyes.bind(w.vtoView);
@@ -230,6 +231,70 @@ test("a turned head's far eye: its lashes reach past the outer corner, and stay 
     expect(wall).toBeGreaterThan(100); // the background was there to look at
     expect(past).toBe(0);
   }
+});
+
+// EYE-16, 24 Dec 2026: Doll Eye's last two clusters lay on the nose's skin. How far each eye's lashes come in past its inner
+// corner, in shares of its width: 0.09 and 0.12 then, 0.04 and 0.05 now.
+test('Doll Eye: no hairs past the inner corner, on the nose', async ({ page }) => {
+  await onTheOpening(page, 'head-shot.jpg', 'LASH-05');
+  const past = await page.evaluate(() => {
+    const { snaps: { on, off }, marks } = window as unknown as { snaps: Record<string, ImageData>; marks: { x: number; y: number }[] };
+    return [[133, 33], [362, 263]].map((e) => {
+      const [[ix, iy], [ox, oy]] = e.map((i) => [marks[i].x * on.width, marks[i].y * on.height]), E = Math.hypot(ix - ox, iy - oy);
+      let most = -1;
+      for (let y = Math.round(iy - 0.5 * E); y < iy + 0.3 * E; y++)
+        for (let x = Math.round(ix - 0.5 * E); x < ix + 0.5 * E; x++) {
+          const i = (y * on.width + x) * 4 + 1;
+          if (off.data[i] - on.data[i] > 16) most = Math.max(most, ((x - ix) * (ix - ox) + (y - iy) * (iy - oy)) / E / E);
+        }
+      return most;
+    });
+  });
+  console.log('Doll Eye past the inner corner, shares of the eye:', past);
+  for (const p of past) expect(p).toBeLessThan(0.08), expect(p).toBeGreaterThan(-0.2);
+});
+
+// EYE-14, 24 Dec 2026: the hairs are as light as the lid's brightest skin makes them, so where part of that lid lay in deep
+// shade they were lighter than it, a grey speckled patch. A shadow over the outer half of each eye here, once the face is
+// found; the pixels the lashes make lighter there: 475 then, none now.
+test('a lid half in deep shade: the lashes are nowhere lighter than the lid under them', async ({ page }) => {
+  await page.goto('/c/lashes/?stats&delegate=CPU&sku=LASH-11');
+  type W = { vtoView: { setEyes(p?: { x: number }[]): void; setSource(b: ImageBitmap): void }; marks?: { x: number }[] };
+  await page.evaluate(() => {
+    const w = window as unknown as W, set = w.vtoView.setEyes.bind(w.vtoView);
+    w.vtoView.setEyes = (p) => set((w.marks = p ?? w.marks) && p);
+  });
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
+  await page.getByRole('button', { name: 'Back to camera' }).waitFor();
+  await page.locator('#prompt').waitFor({ state: 'hidden', timeout: 30_000 });
+  await page.evaluate(async (jpg) => {
+    const { vtoView: v, marks } = window as unknown as W, im = Object.assign(new Image(), { src: `data:image/jpeg;base64,${jpg}` });
+    await im.decode();
+    const c = Object.assign(document.createElement('canvas'), { width: im.width, height: im.height }), g = c.getContext('2d')!;
+    const [right, left] = [468, 473].map((i) => marks![i].x * c.width); // the irises
+    g.drawImage(im, 0, 0);
+    g.fillStyle = '#040302';
+    g.fillRect(0, 0, right, c.height), g.fillRect(left, 0, c.width, c.height);
+    v.setSource(await createImageBitmap(c));
+    v.setEyes(marks);
+  }, readFileSync('tests/fixtures/head-shot.jpg').toString('base64'));
+  expect(await view(page)).toEqual([1, 1]);
+  await snap(page, 'on');
+  await page.getByRole('button', { name: 'No lashes' }).click();
+  await expect(page.locator('canvas')).toHaveAttribute('aria-label', 'Camera view, wearing nothing');
+  await snap(page, 'off');
+  const [lighter, darker] = await page.evaluate(() => {
+    const { on, off } = (window as unknown as { snaps: Record<string, ImageData> }).snaps, n = [0, 0];
+    for (let i = 0; i < on.data.length; i += 4) {
+      const d = [0, 1, 2].map((c) => on.data[i + c] - off.data[i + c]);
+      if (off.data[i] < 10 && Math.max(...d) > 4) n[0]++;
+      if (Math.min(...d) < -20) n[1]++;
+    }
+    return n;
+  });
+  console.log('pixels in the shade the lashes make lighter:', lighter, 'darker, beside it:', darker);
+  expect(darker).toBeGreaterThan(200); // drawn
+  expect(lighter).toBeLessThan(5);
 });
 
 // The owner, 22 Dec 2026: "the volume & mega volume lashes looks like they are glued upwards, not looking like the real

@@ -375,6 +375,43 @@ test('a light eye at rest in shade: the lens stays on one circle', async ({ page
   }
 });
 
+// EYE-10, 24 Dec 2026: with the head turned almost to a profile, the far eye's lens lay on the nose's or the cheek's skin,
+// where the tracker then has that eye. Its head's matrix turned by hand here, over a photo of a face looking straight on:
+// it reads ~3/4 of the true turn, so 30 is a head at 40 degrees, 48 one at 64.
+test("a head turned almost to a profile: the far eye's lens goes, the near eye's stays; at 30 degrees both are whole", async ({ page }) => {
+  type P = { x: number; y: number }[];
+  type W = { vtoView: { render(): void; setHead(m: number[], s: number): void; setEyes(p?: P): void; setContactOpacity(a: number): void }; head: number[]; points: P };
+  await page.goto('/c/lashes/?stats&delegate=CPU&sku=LS-CL-02');
+  await page.evaluate(() => {
+    const w = window as unknown as W, v = w.vtoView, [head, eyes] = [v.setHead.bind(v), v.setEyes.bind(v)];
+    v.setHead = (m, s) => head((w.head = [...m]), s);
+    v.setEyes = (p) => eyes((w.points = p ?? w.points) && p);
+  });
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
+  await page.getByRole('button', { name: 'Back to camera' }).waitFor();
+  await page.locator('#prompt').waitFor({ state: 'hidden', timeout: 60_000 });
+  await expect(page.getByRole('button', { name: 'Sky Blue' })).toHaveAttribute('aria-pressed', 'true');
+  const drawn = await page.evaluate(() => {
+    const w = window as unknown as W, v = w.vtoView, c = document.querySelector('canvas')!;
+    const g = Object.assign(document.createElement('canvas'), { width: c.width, height: c.height }).getContext('2d', { willReadFrequently: true })!;
+    const shoot = (opacity: number) => (v.setContactOpacity(opacity), v.render(), g.drawImage(c, 0, 0), g.getImageData(0, 0, c.width, c.height).data);
+    const m = w.head, middle = ((w.points[133].x + w.points[362].x) / 2) * c.width;
+    return [0, 30, -30, 48, -48].map((turn) => {
+      const [cos, sin] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)]; // about the head's own upright axis
+      v.setHead([0, 1, 2, 3].map((i) => m[i] * cos - m[8 + i] * sin).concat(m.slice(4, 8), [0, 1, 2, 3].map((i) => m[i] * sin + m[8 + i] * cos), m.slice(12)), 1);
+      v.setEyes(w.points);
+      const [a, b] = [shoot(0.9), shoot(0)], n = [0, 0]; // the lens's pixels in the picture's left and right eye
+      for (let i = 0; i < a.length; i += 4) if ([0, 1, 2].reduce((t, k) => t + Math.abs(a[i + k] - b[i + k]), 0) > 40) n[Number((i / 4) % c.width > middle)]++;
+      return n;
+    });
+  });
+  console.log('lens pixels, left and right eye, head turned 0, 30, -30, 48, -48:', drawn);
+  const [level, ...turned] = drawn;
+  for (const n of level) expect(n).toBeGreaterThan(100);
+  const share = turned.map((both) => both.map((n, k) => (Math.abs(n / level[k] - 1) < 0.1 ? 'whole' : n ? 'part' : 'none'))); // (looked for anew each time: a pixel or two differ)
+  expect(share).toEqual([['whole', 'whole'], ['whole', 'whole'], ['whole', 'none'], ['none', 'whole']]);
+});
+
 // The shader that writes down an eye's circle (contacts.ts finders) is first needed as a lens goes on:
 // compiled then, it froze the picture for 0.2–0.4 s (an M1, 23 Dec 2026). So it is compiled and drawn with the camera's
 // start, before any lens is worn.

@@ -4,7 +4,8 @@
 // The frame is cut out of the background and its two lens openings are found and traced; the printed lens width sets
 // the true size. The front is extruded to the material's thickness with rounded edges and a slight wrap and textured
 // with the photo itself (the real colour and pattern); arms, hinges and nose contact points complete our GLB contract.
-// <out.glb>'s folder names its metal (…/prz-g38-gold/v5.glb), here and in the try-on: keep that ending in a folder to try in.
+// <out.glb>'s folder names its metal (…/prz-g38-gold/v5.glb), here and in the try-on, and says whether its plastic is
+// see-through (…-translucent-…): keep that name in a folder to try in.
 // The result goes through tools/optimize.sh like any model. Prints the measurements it read, to check against the label.
 // Sunglasses work too (their lenses are found by colour), and so do catalogue shots on a mirror floor.
 // Rimless ones too: their lenses are found by the glasses' outline, and get a thin clear edge instead of a rim. So does a
@@ -763,7 +764,9 @@ if (lensTint && !shield) {
 
 // 6. The front: extruded silhouette with the openings and rounded edges, curved back around the face like a real
 // front (face-form.mjs: the photo can't show the curve, so every frame gets the usual 5°, a shield its own).
-const depth = metal ? 0.0016 : 0.0045;
+// (A browline without a brow, G37's gold hearts, is a wire front too: 4.5 mm deep it was a band standing on its edge.)
+const thickPart = browline && (() => { const r = Math.round(0.002 / s); return dilate(erode(fg, r), r + Math.round(0.0003 / s)).map((v, i) => v & fg[i]); })(); // still there worn down by 2 mm
+const area = (mask) => mask.reduce((n, v) => n + v, 0), depth = metal || (browline && area(thickPart) < 0.5 * area(fg)) ? 0.0016 : 0.0045;
 const toM = ([x, y]) => new THREE.Vector2((x - cx) * s, (cy - y) * s);
 const shapes = outers.map((o) => new THREE.Shape(o.map(toM)));
 // Holes wound against the outline, as ExtrudeGeometry expects: wound alike (as trace() leaves them) it bevels them
@@ -790,6 +793,11 @@ const extruded = new THREE.ExtrudeGeometry(shapes, { depth: depth - 2 * round * 
   .translate(0, 0, -depth / 2 + round * 0.8);
 const uv = extruded.attributes.uv; // the photo, projected straight on
 for (let i = 0; i < uv.count; i++) uv.setXY(i, (extruded.attributes.position.getX(i) / s + cx) / w, (cy - extruded.attributes.position.getY(i) / s) / h); // glTF: v runs down
+// A frame sold as translucent (its folder's name says so, as a metal's does) lets a third of the face show through (src/scene.ts):
+// plastic only, a metal one's crystal is its stones.
+// Its walls take the picture's corner, painted in its usual colour (below): the photo's fine edge lines ran across them as stripes.
+const seeThrough = !metal && /translucent|transparent|crystal/.test(dirname(out).split('/').at(-1)) ? 0.65 : 1, CORNER = 24; // px
+if (seeThrough < 1) for (const g of extruded.groups) if (g.materialIndex === 1) for (let i = g.start; i < g.start + g.count; i++) uv.setXY(i, CORNER / 2 / w, CORNER / 2 / h);
 // A second set for the rounded shading (normal map, below): the caps as the photo; the walls and bevel steps, whose
 // projected UVs collapse onto the outline, a corner texel (background: flat), so their own rounded normals stand.
 // A metal rim's face under a millimetre wide (a wire's: 3 px on a phone) takes the corner texel too: the profile's two
@@ -841,8 +849,10 @@ const ceiling = Math.max(2 * median(frameLuma), sortedLuma[Math.floor(frameLuma.
 const weakest = [];
 for (let i = 0; i < w * h; i += 7) if (solid[i]) weakest.push(Math.min(lin(rgba[i * 4]), lin(rgba[i * 4 + 1]), lin(rgba[i * 4 + 2])));
 // White plastic's darkest pixels are its own colour too, in every channel: taken for sheen, a white front came out a dull beige (G36).
-const white = !metal && !browline && (() => { const c = [0, 1, 2].map((k) => lin(median(Array.from({ length: Math.ceil((w * h) / 7) }, (_, j) => j * 7).filter((i) => solid[i]).map((i) => rgba[i * 4 + k])))); return Math.min(...c) > 0.5 && Math.min(...c) > 0.85 * Math.max(...c); })();
-const sheen = white ? 0 : 0.8 * weakest.sort((a, b) => a - b)[Math.floor(weakest.length * 0.05)];
+// So are a clear pale front's: its fine rose lines came out as brown veins (G27).
+const usualOwn = [0, 1, 2].map((k) => lin(median(Array.from({ length: Math.ceil((w * h) / 7) }, (_, j) => j * 7).filter((i) => solid[i]).map((i) => rgba[i * 4 + k]))));
+const pale = !metal && !browline && Math.min(...usualOwn) > 0.3, white = pale && Math.min(...usualOwn) > Math.max(0.5, 0.85 * Math.max(...usualOwn));
+const sheen = pale ? 0 : 0.8 * weakest.sort((a, b) => a - b)[Math.floor(weakest.length * 0.05)];
 // A browline's metal: its bright texels (the black brow and its gloss are under 0.15, lit metal 0.25 and up; ponytail: one
 // threshold, a pale brow would read as metal), drawn in the metal named by the model's folder (prz-g01-black-silver),
 // else the photo's own colour. (Gold: yellow gold, as src/scene.ts draws this shop's; at amber's 0.58, 0.2 G12's rims were orange.)
@@ -854,7 +864,7 @@ const typical = median(frameLuma);
 // A browline's metal is its thin parts: the wire rim, the bridge bar, the hinges. Thin: gone when the mask is eroded
 // by 2 mm and grown back, plus 2 px so the wire's edge texels stay metal. (Picked by brightness, the glare streak on
 // a glossy black brow came out as a silver stripe.)
-const thin = browline && (() => { const r = Math.round(0.002 / s), thick = dilate(erode(fg, r), r + Math.round(0.0003 / s)); return dilate(fg.map((v, i) => (v && !thick[i] ? 1 : 0)), 2); })();
+const thin = browline && dilate(fg.map((v, i) => (v && !thickPart[i] ? 1 : 0)), 2);
 // A rimless front is small parts only, and drawn as one plain metal they were blobs: G15's three bars, G25's stones.
 // Its metal is the photo's own shade of it (G38's gold is deeper than G15's), as bright as the metal the folder names, with
 // the photo's dark grooves; a stone (no colour in it, on a coloured metal, and
@@ -901,7 +911,12 @@ if (!metal && !browline) {
   // read as a grey mottle (G20 measured L* 55 on the head shot, a mid-grey, for a black frame).
   const mid = [0, 1, 2].map((k) => lin(median(own.map((i) => tex[i * 4 + k]))));
   const midLum = 0.2126 * mid[0] + 0.7152 * mid[1] + 0.0722 * mid[2], chroma = (Math.max(...mid) - Math.min(...mid)) / Math.max(...mid, 1e-6);
-  if (!faceted && !shield && (white || spread < 0.06 || (midLum < 0.08 && chroma < 0.2))) flatColour = mid;
+  // A vivid front is plain where all that differs is white light on its one paint: how much of the paint each texel holds
+  // (its strongest channel over its weakest) hardly varies (G45's pink: 0.84 to 1.14 of the usual; tortoiseshell: many
+  // times over). Kept, those lights ran down the rims' inner walls as white streaks.
+  const [strong, weak] = [mid.indexOf(Math.max(...mid)), mid.indexOf(Math.min(...mid))], paint = own.map((i) => (lin(tex[i * 4 + strong]) - lin(tex[i * 4 + weak])) / (mid[strong] - mid[weak])).sort((a, b) => a - b);
+  const onePaint = chroma > 0.8 && paint[Math.floor(paint.length * 0.1)] > 0.75 && paint[Math.floor(paint.length * 0.9)] < 1.33;
+  if (!faceted && !shield && (white || onePaint || spread < 0.06 || (midLum < 0.08 && chroma < 0.2))) flatColour = mid;
   // …all but its small parts. A gold inlay, a metal logo, rivets are the product's own, and in one colour the front
   // lost them (G03's gold bars, G18's T, G14's arrows, G13's rivets, G22's gold hinges: Dec 2026). They are told
   // from the studio's reflections, which are white, lie along the rounded edges as thin lines, or spread wide. A
@@ -973,6 +988,10 @@ for (let pass = 0; pass < Math.ceil(round / s) + 8; pass++) { // as far as the r
       next[i] = 1;
     }
   edge = next;
+}
+if (seeThrough < 1) { // the walls' corner (above)
+  const usual = [0, 1, 2].map((k) => median(Array.from(solid.keys()).filter((i) => i % 7 === 0 && solid[i]).map((i) => tex[i * 4 + k])));
+  for (let y = 0; y < CORNER; y++) for (let x = 0; x < CORNER; x++) for (let k = 0; k < 3; k++) tex[(y * w + x) * 4 + k] = usual[k];
 }
 const tw = Math.min(1024, w), th = Math.round((h * tw) / w);
 const texture = png(tw, th, 3, (u, v) => {
@@ -1054,8 +1073,9 @@ const gloss = doc.createExtension(KHRMaterialsClearcoat);
 const clearcoat = gloss.createClearcoat().setClearcoatFactor(1).setClearcoatRoughnessFactor(0.06);
 const normalTex = doc.createTexture('normal').setImage(normalMap).setMimeType('image/png');
 const frameMat = doc.createMaterial('frame').setMetallicFactor(metal ? 1 : 0).setRoughnessFactor(metal ? 0.25 : 0.32).setNormalTexture(normalTex);
-if (flatColour && !accents) frameMat.setBaseColorFactor([...flatColour, 1]);
-else frameMat.setBaseColorTexture(doc.createTexture('photo').setImage(texture).setMimeType('image/png'));
+if (accents && Math.max(...flatColour) < 0.08) frameMat.setExtras({ dark: true }); // its parts, pale on black, are lit as the room is (src/scene.ts)
+if (flatColour && !accents) frameMat.setBaseColorFactor([...flatColour, seeThrough]);
+else frameMat.setBaseColorFactor([1, 1, 1, seeThrough]).setBaseColorTexture(doc.createTexture('photo').setImage(texture).setMimeType('image/png'));
 frameMat.getNormalTextureInfo().setTexCoord(1);
 const frontCoat = gloss.createClearcoat().setClearcoatFactor(1).setClearcoatRoughnessFactor(0.06).setClearcoatNormalTexture(normalTex);
 frontCoat.getClearcoatNormalTextureInfo().setTexCoord(1);
@@ -1394,6 +1414,12 @@ if (side) {
     }
     mask = next;
   }
+  // …and past that each column's own usual colour, up and down the picture: drawn small, a wire's texels took in the white
+  // beside it, and a dark blue wire arm was pale grey (G06). (A plain arm's is its one colour all round already.)
+  if (!plain) for (const [x, t, b] of run) {
+    const usual = [0, 1, 2].map((k) => median(Array.from({ length: b - t + 1 }, (_, j) => px[((t + j) * sw + x) * 4 + k])));
+    for (let y = 0; y < sh; y++) if (!mask[y * sw + x]) for (let k = 0; k < 3; k++) px[(y * sw + x) * 4 + k] = usual[k];
+  }
   // The stretch that reaches into the front shows the arm's first column (in the photo the front stands there).
   for (let x = Math.max(0, Math.floor(ax0 - joined / m) - 2); x < ax0; x++) for (let y = 0; y < sh; y++) px.copy(px, (y * sw + x) * 4, (y * sw + ax0) * 4, (y * sw + ax0) * 4 + 3);
   // A maker's name on the arm (G18's TOM FORD, G12's Ray-Ban, G11's CARRERA): one picture serves both arms, so it reads
@@ -1427,9 +1453,10 @@ if (side) {
     return [px[i], px[i + 1], px[i + 2]];
   });
   sideMat = doc.createMaterial('arm').setMetallicFactor(0).setRoughnessFactor(0.3).setExtension('KHR_materials_clearcoat', clearcoat);
-  sideMat.setExtras({ ...(!metal && { acetate: true }), ...(armName && { name: armName }) }); // its shine, and a name turned the right way, are the try-on's (src/scene.ts)
+  // (A dark arm on a metal front is lacquered: as bare plastic it mirrored the whole white room, a pale grey arm on a dark blue front, G06.)
+  sideMat.setExtras({ ...((!metal || Math.max(...typicalOwn) < 0.08) && { acetate: true }), ...(plain && parts.length && { dark: true }), ...(armName && { name: armName }) }); // its shine, and a name turned the right way, are the try-on's (src/scene.ts)
   if (plain && !parts.length) sideMat.setBaseColorFactor([...dark, 1]);
-  else sideMat.setBaseColorTexture(doc.createTexture('side').setImage(tex2).setMimeType('image/png')); // the photo already holds the metal's shine
+  else sideMat.setBaseColorFactor([1, 1, 1, seeThrough]).setBaseColorTexture(doc.createTexture('side').setImage(tex2).setMimeType('image/png')); // the photo already holds the metal's shine
   console.log(`arm: ${templeMm} mm long, ear bend ${((bend[0] - ax0) * m * 1000).toFixed(0)} mm from the hinge`);
 }
 const armMesh = mesh('temple', arm, sideMat), armMeshR = armR ? mesh('temple', armR, sideMat) : armMesh;

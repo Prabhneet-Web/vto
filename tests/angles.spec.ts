@@ -28,7 +28,7 @@ test('glasses stay on the eyes at every angle', async ({ page }) => {
 
 // QA (Dec 2026): on the head-turn clip (a face with no sides), a thick far temple ran through the far lens and ended in
 // a square cut over the background, as nothing hid it there. The far temple now fades out behind its hinge (scene.ts
-// uFar): only the far one, from a 10° turn. On these stills the far side is the wearer's left at +30°, right at −30°
+// uFar): only the far one, from an 8° turn. On these stills the far side is the wearer's left at +30°, right at −30°
 // (the head itself hides the bar here, so the side chosen is what is checked).
 test('turned: only the far temple fades behind its hinge', async ({ page }) => {
   const want: Record<string, number[]> = { '0_0_0': [0, 0], '30_0_0': [1, 0], '-30_0_0': [0, 1] };

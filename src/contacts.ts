@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { follow } from './fit';
-import { holdStill, LID_STEADY } from './lashes';
+import { holdStill, LID_STEADY, turnedAway } from './lashes';
 import { smooth } from './strands';
 
 // Coloured contact lenses, drawn straight onto the camera image (screen space, no 3D needed).
@@ -490,6 +490,10 @@ export function createContacts(scene: THREE.Scene, place: THREE.IUniform = { val
   // No longer than that: an eye looking down for a while keeps its lens. Against its width in depth: turned aside and back,
   // an eye had no lens for a second, as shut beside what it read from the side.
   const SHUT = [0.1, 0.15], CLOSED = [0.42, 0.55], USUAL_MS = 1000;
+  // The far eye of a turned head: its lens fades out between these angles by the head's matrix, which reads ~3/4 of the true
+  // turn (lashes.ts FADE_DEG). Past ~42 there the tracker's eye lies beside the real one, and the lens on the nose's or the
+  // cheek's skin in 13 of 14 clips (26 Dec 2026); up to there it sits right.
+  const FAR_DEG = [41, 47], rad = Math.PI / 180;
   const REST = 5, LOOK = 6; // pictures an eye stays put before its circle is held, and from one look at it to the next
   const texels = () => EYES.map(() => [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }))); // the newest first
   const circles = texels(), lights = texels();
@@ -571,9 +575,10 @@ export function createContacts(scene: THREE.Scene, place: THREE.IUniform = { val
     }
     renderer.setRenderTarget(to);
   };
-  const loader = new THREE.TextureLoader();
+  const loader = new THREE.TextureLoader(), failed = new Map<string, number>(); // how often each lens's picture failed to load
   const load = async (url: string) => {
-    const tex = await loader.loadAsync(url);
+    const n = failed.get(url); // asked again under a new address: a cached 404 can't answer it (as frames, scene.ts)
+    const tex = await loader.loadAsync(n ? `${url}?retry=${n}` : url).catch((e) => (failed.set(url, (n ?? 0) + 1), Promise.reject(e)));
     tex.colorSpace = THREE.NoColorSpace; // blended as sRGB values in the shader
     return tex;
   };
@@ -645,8 +650,8 @@ export function createContacts(scene: THREE.Scene, place: THREE.IUniform = { val
       for (const m of meshes) (m.material as THREE.ShaderMaterial).uniforms.uOpacity.value = opacity;
     },
 
-    /** Follow the eyes. points: MediaPipe normalised landmarks; video: the current background texture. */
-    update(points: { x: number; y: number; z?: number }[] | undefined, video: THREE.Texture, w: number, h: number, live = true) {
+    /** Follow the eyes. points: MediaPipe normalised landmarks; video: the current background texture; head: its matrix (else facing the camera). */
+    update(points: { x: number; y: number; z?: number }[] | undefined, video: THREE.Texture, w: number, h: number, live = true, head: ArrayLike<number> = [1, 0, 0]) {
       hasEyes = Boolean(points);
       EYES.forEach((eye, k) => {
         const m = meshes[k];
@@ -692,6 +697,8 @@ export function createContacts(scene: THREE.Scene, place: THREE.IUniform = { val
         u.uAxis.value.fromArray(iris.axis).multiplyScalar(Math.sign(iris.axis[0]) || 1); // left to right (one eye's ring runs the other way), so its normal points down the eye
         s.usual = live && seen ? s.usual + (iris.deep - s.usual) * (1 - Math.exp((last - t) / USUAL_MS)) : iris.deep;
         u.uOpen.value = smooth(SHUT[0], SHUT[1], iris.open) * smooth(CLOSED[0], CLOSED[1], iris.deep / s.usual);
+        const [outer, inner] = eye.corners.map((i) => [points[i].x * w, points[i].y * h]);
+        u.uOpen.value *= 1 - smooth(Math.sin(FAR_DEG[0] * rad), Math.sin(FAR_DEG[1] * rad), turnedAway(inner, outer, head)[1]);
       });
     },
   };

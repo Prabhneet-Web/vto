@@ -121,12 +121,18 @@ test('a lens on its way takes the old one off; one that does not come leaves the
   expect(far(blue, bare)).toBeGreaterThan(15);
   expect(far(blue, hazel)).toBeGreaterThan(15);
 
-  await page.route('**/contacts/green/**', (r) => r.abort());
+  const asked: string[] = [];
+  await page.route('**/contacts/green/**', (r) => (asked.push(r.request().url()), asked.length > 1 ? r.continue() : r.abort()));
   await page.getByRole('button', { name: 'Green' }).click();
   await expect(prompt).toContainText("couldn't be loaded");
   await expect(name).toHaveText('Blue');
   await expect(page.locator('#contacts [aria-pressed="true"]')).toHaveAttribute('aria-label', 'Blue');
   expect(far(await iris(), blue)).toBeLessThan(3);
+
+  await page.getByRole('button', { name: 'Green' }).click(); // tapped again, it comes
+  await expect(prompt).toBeHidden();
+  await expect(name).toHaveText('Green');
+  expect(asked[1]).toContain('?retry='); // under a new address: a cached 404 can't answer it
 });
 
 // A camera that stops giving pictures: the last one stood there for good, with nothing said (19 Dec 2026).

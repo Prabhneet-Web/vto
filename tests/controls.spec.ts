@@ -92,12 +92,13 @@ test('by keyboard: one stop for each row, the arrows along it; the description i
   await expect(canvas).toHaveAttribute('aria-label', 'Camera view, wearing Green');
 });
 
-// A shade's picture is all that tells it from the next: lost while the line was down, it stayed a broken sign for the visit.
+// A shade's picture is all that tells it from the next: lost while the line was down, it stayed a broken sign for the visit; and
+// so did one the browser keeps a 404 for ("immutable for a year"), which answers its first address each time.
 test('a product\'s picture lost on the line comes by itself', async ({ page }) => {
   const lost = new Set<string>();
   await page.goto('/?delegate=CPU&sku=DEMO-OVAL-52');
   await photo(page);
-  await page.route('**/contacts/**', (r) => (lost.has(r.request().url()) || r.request().resourceType() !== 'image' ? r.continue() : (lost.add(r.request().url()), r.abort())));
+  await page.route(/\/contacts\/[^?]*$/, (r) => (r.request().resourceType() !== 'image' ? r.continue() : (lost.add(r.request().url()), r.fulfill({ status: 404 }))));
   await page.getByRole('button', { name: 'Contacts' }).click();
   const broken = () => page.locator('#contacts img').evaluateAll((all) => (all as HTMLImageElement[]).filter((i) => !i.naturalWidth).length);
   await expect.poll(() => lost.size).toBeGreaterThan(2);

@@ -55,12 +55,31 @@ test('an ear seen brings the arm back from a covering, which takes it no nearer 
       return canvas.captureStream(30);
     } });
   });
+  await page.addInitScript(() => { // each picture's time, and how deep the near arm goes in
+    const w = window as unknown as { vtoView?: { render(now?: number): void; templeEnds: { into: number }[] }; into: number[][] };
+    w.into = [];
+    const wrap = setInterval(() => {
+      const v = w.vtoView, render = v?.render;
+      if (!v || !render) return;
+      clearInterval(wrap);
+      v.render = (now = performance.now()) => (render(now), void w.into.push([now, v.templeEnds[1]?.into ?? NaN]));
+    }, 5);
+  });
   await page.goto('/c/demo/?stats&delegate=CPU&sku=DEMO-RECT-54');
   await page.getByRole('button', { name: 'Start camera' }).click();
   const info = () => page.evaluate(() => (window as unknown as { vtoView?: { coverInfo: string } }).vtoView?.coverInfo ?? '');
   // the hair over the ear: the near arm (the wearer's right) goes inside it, from 2 cm behind the hinge at the nearest
   await expect.poll(info, { timeout: 120_000 }).toMatch(/right inside a covering from [\d.]+ cm/);
   expect(Number((await info()).match(/right inside a covering from ([\d.]+) cm/)![1])).toBeGreaterThanOrEqual(2);
+  // …eased in: no picture takes more of the way than its share of the third of a second (four fifths, at GitHub's 2 fps).
+  // It went in one: an arm along a turban's edge jumped from whole to a stub and back (review, Dec 2026).
+  const pictures = () => page.evaluate(() => (window as unknown as { into: number[][] }).into.filter(([, z]) => z > -50)); // (−100: no arm drawn yet)
+  const seen = (await pictures()).length;
+  await expect.poll(async () => (await pictures()).length, { timeout: 60_000 }).toBeGreaterThan(seen + 20);
+  const into = await pictures();
+  const way = Math.max(1, into.at(-1)![1] - into[0][1]); // cm: 2.5, or the end of it where a slow computer's first picture is already part way
+  const share = Math.max(...into.slice(1).map(([at, z], i) => (z - into[i][1]) / way / (1 - Math.exp(-Math.min(200, at - into[i][0]) / 120))));
+  expect(share).toBeLessThan(1.15);
   await page.screenshot({ path: 'test-results/arms-covered.png' });
   await handMasks(page);
   await hairMask(page, 1, true); // and held in the hair by the hair mask as well (scene.ts setHair), with no mask after it
@@ -432,6 +451,7 @@ test('facing front 19° from above, both arms glide out from behind the face to 
   await expect.poll(() => page.evaluate(() => (window as unknown as Arms).vtoView?.templeEnds.filter((e) => e.bend).length), { timeout: 120_000 }).toBe(2);
   await looked(page, 2); // the page's own loop is running
   await handMasks(page);
+  await hairMask(page); // and none before them: three had come at times, and hair they say stays (the dark ground is hair to the model)
   type Posed = Arms & { pose(...ups: number[]): void; turned?: number };
   await page.evaluate(() => {
     const v = (window as unknown as Arms).vtoView, set = v.setHead.bind(v);
