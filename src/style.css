@@ -27,6 +27,7 @@ main {
 }
 .sr-only {
   position: absolute;
+  inset: 0 auto auto 0; /* (by itself #tick hung 4 px below the screen, and a message's focused button scrolled to it) */
   width: 1px;
   height: 1px;
   overflow: hidden;
@@ -120,6 +121,11 @@ button.ghost {
 }
 button:disabled {
   opacity: 0.5;
+}
+@media (forced-colors: active) {
+  button {
+    border: 1px solid; /* Windows' contrast themes take the background away: nothing said it is a button */
+  }
 }
 /* The start screen's buttons before the app's script is here (index.html): lit, as a tap on them counts, and once
    tapped a bar runs along the foot until it is done. */
@@ -464,6 +470,7 @@ select:focus-visible {
   background: rgb(0 0 0 / 0.6);
   font: 12px/1.4 ui-monospace, monospace;
   white-space: pre-wrap;
+  pointer-events: none; /* it lies over the picture, and swipes are the picture's */
 }
 
 /* Over the picture: the product kinds at the top, the zoom on the left, the tools on the right; then the dock, with the
@@ -1124,8 +1131,12 @@ body[data-mode='turn'] #actions {
   #flash.on,
   #scan svg,
   #prompt[data-busy]::after,
-  .early :checked + button::after {
+  .early :checked + button::after,
+  #ghost path {
     animation: none;
+  }
+  #ghost path:first-child {
+    opacity: 1; /* one outline, still */
   }
   #progress i {
     transition: none;

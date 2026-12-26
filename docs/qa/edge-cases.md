@@ -37,7 +37,7 @@ Do these first, on your own iPhone: **G1, G2, A1, A2, A4, A5, C1, C3, L1, L2, W1
 | G8 | Cover half your face with a hand, then uncover it | They return to the same place (not tried yet) | Live |
 | G9 | Hand the phone to someone else | The size is measured again for the new face | Live |
 | G10 | Have a second person lean into the picture | The glasses stay on one face and don't jump (not tried yet) | Live |
-| G11 | Move from arm's length to very close, until the glasses go; then move half out of the picture, each side, and wait 5 seconds each time | The size follows the face, with a hint if you are too close. Once the face is lost: "Move your face into the frame", then "Keep your face in the middle, about 40 cm away". Do as it says and the glasses are back | Live |
+| G11 | Move from arm's length to very close, until the glasses go; then move half out of the picture, each side, and wait 5 seconds each time | The size follows the face, with a hint if you are too close. Once the face is lost: "Move your face into the frame", then "Keep your face upright in the middle, about 40 cm away". Do as it says and the glasses are back | Live |
 
 ## A. Arms of the glasses
 
@@ -202,12 +202,16 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | S12 | The same with **Maybe Later**, and with **Agree & Try On** and then **Maybe Later** | It closes, and the camera never comes on | Live |
 | S13 | iPhone, first time on mobile data, with the phone's data counter (Settings, Mobile Service) before and after | About 8 MB for the first visit (it was 18), and next to nothing for the second soon after | Live |
 | S14 | Refuse the camera, allow it in the browser's settings, then tap **Try again** | It starts without loading the page again. The message also offers a photo, and never blames the connection | Live |
-| S15 | Do the same where there is no camera: a computer without one, or with another program using it | "No camera is available", with **Try again** and **Use a photo**; never the connection | Live |
+| S15 | Do the same where there is no camera: a computer without one | "No camera is available", with **Try again** and **Use a photo**; never the connection | Live |
 | S16 | If you see "The display was reset", wait a little before you tap it | When the display comes back the message goes by itself, and the camera or the photo is there again | Live |
 | S17 | In the shop, tap Try on and start the camera; while the phone asks for it, close the try-on with its X. Open it again, start and allow | It asks once more and goes live. After the X the phone shows no camera in use | Live |
 | S18 | First visit where the internet comes and goes (a lift, a car park, flight mode on and off while it loads), with `?stats` | It starts, if need be after **Try again**, and the numbers then say "worker", not "main" | Live |
 | S19 | If the live picture ever stands still while the camera is on, wait 15 seconds | It goes on by itself, or says that the camera has stopped, with **Try again** | Live |
 | S20 | Flight mode as soon as the start screen is there, on a first visit; pick a photo, turn flight mode off, tap **Try again** | The photo opens, and every pair of glasses in the row has its picture | Live |
+| S21 | Tap **Agree & Try On** in a browser that asks for the camera, and leave its question unanswered for 10 seconds. Then allow it | After about 6 seconds it says "If you are asked for the camera, please allow it"; once allowed, the live picture | Next |
+| S22 | On a computer, start the camera while another program (a video call) has it | "The camera may be in use. Close other apps or tabs that use it…", with **Try again** and **Use a photo**. (On a Mac both programs may have it: then it just starts) | Next |
+| S23 | Flight mode as soon as the start screen is there on a first visit with glasses, off again after 10 seconds, then **Agree & Try On** | Nothing is said over the start screen; the glasses are asked for again and come on. If they don't, the reason and the row of glasses are there at once, with no measuring first | Next |
+| S24 | Hold the phone just where "Hold your phone a little further away" comes and goes, and sway a little | The words come and go calmly: never up or gone for a blink | Next |
 
 ## P. Photos and the 180° view
 
@@ -229,6 +233,8 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | P15 | With a photo up, turn the phone on its side, on a small and a large phone; zoom in | The face is in the middle of the part beside the buttons, not under them, and stays there as it grows | Live |
 | P16 | Tap **Save picture** on an Android phone, on a computer and on an iPhone | Android and computer: the picture is in Downloads. iPhone: the share sheet, with "Save Image" | Live |
 | P17 | With a photo up, pick another one of a face turned the other way, and tap other frames while "Finding your face…" is there | Both arms of the glasses are there on the new photo, as when nothing was tapped | Live |
+| P18 | On a computer in Chrome or Edge, or on an Android phone, pick a photo that an iPhone took (its name ends in .HEIC) | "This browser can't open HEIC photos. Try a JPG, or a screenshot of the photo." On an iPhone the same photo opens | Next |
+| P19 | On slow internet, on a first visit, refuse the camera and tap **Use a photo** at once | "Getting the try-on ready (first time only)…" until it is, then "Finding your face…" | Next |
 
 ## D. Phones, computers and the shop
 
@@ -309,7 +315,7 @@ These are known, so they don't need a report unless they look worse than describ
 - The try-on sees only the eyes, so the size is less exact: usually within 5%, now and then 10% off. It doesn't say whether
   a frame is wide or narrow.
 - The face is found only up close: about 40 to 60 cm away, some veils not at all. When no face has been found for a few
-  seconds it says "Keep your face in the middle, about 40 cm away" (the same words when it is too near or half out).
+  seconds it says "Keep your face upright in the middle, about 40 cm away" (the same words when it is too near, half out or on its side).
 - Looking well down or up, the glasses tilt less than the head does: with the phone held far below, up to about 15° less. It
   asks you to hold the phone level then.
 - Cloth of nearly the skin's own colour, or light, warm-coloured cloth on brown or dark skin (cream, beige, pink, yellow,

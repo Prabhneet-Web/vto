@@ -126,6 +126,17 @@ test('a frame still downloading: an outline of glasses on the eyes', async ({ pa
   await expect(page.locator('#ghost')).toBeHidden();
 });
 
+// Its words, and "tap it again", lay under the measuring for 9 to 14 s: told to turn the head, with no glasses to be seen
+// (review, Dec 2026). Now the products are there at once, with the reason.
+test('glasses that cannot be loaded: no measuring for them, but the reason and the products to tap', async ({ page }) => {
+  await page.route(/frames\/.*\.glb/, (r) => r.abort());
+  await page.goto('/c/demo/?delegate=CPU');
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  await expect(page.locator('#frames')).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('#prompt')).toContainText("couldn't be loaded", { timeout: 15_000 });
+  expect(await stages(page)).toEqual(['load', '']);
+});
+
 test('nobody in the camera: the guided measuring ends on its own, and the controls are there', async ({ page }) => {
   await page.addInitScript(() => {
     navigator.mediaDevices.getUserMedia = async () => {
@@ -138,5 +149,5 @@ test('nobody in the camera: the guided measuring ends on its own, and the contro
   await page.getByRole('button', { name: 'Start camera' }).click();
   await expect(page.locator('#prompt')).toHaveText('Place your face in the oval', { timeout: 60_000 });
   await expect(page.locator('#frames')).toBeVisible({ timeout: 20_000 });
-  await expect(page.locator('#prompt')).toHaveText('Keep your face in the middle, about 40 cm away'); // nobody, or a face too far, too near or half out
+  await expect(page.locator('#prompt')).toHaveText('Keep your face upright in the middle, about 40 cm away'); // nobody, or a face too far, too near or half out
 });

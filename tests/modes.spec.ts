@@ -153,7 +153,13 @@ const pickFar = (page: Page, backAt = 0) =>
   }, [readFileSync('tests/fixtures/portrait.jpg').toString('base64'), backAt] as const);
 test('photo mode: a face that is small in a big photo is found, and the glasses sit on it', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    const w = window as unknown as { VTO: object; states: string[] };
+    w.states = [];
+    w.VTO = { postMessage: (m: string) => JSON.parse(m).type === 'vto:state' && w.states.push(JSON.parse(m).state) }; // in an app: told what it shows
+  });
   await page.goto('/?stats&delegate=CPU');
+  await expect(page.locator('#frames button').first()).toBeAttached({ timeout: 30_000 }); // (the product list is in: the app can be told)
   await pickFar(page);
   await expect(page.locator('#fit')).toHaveText(/ for your face$/, { timeout: 60_000 });
   await expect(page.locator('#message')).toBeHidden();
@@ -164,6 +170,7 @@ test('photo mode: a face that is small in a big photo is found, and the glasses 
   expect(await page.evaluate(() => (window as unknown as { opened: number }).opened)).toBeLessThanOrEqual(2);
   // The piece cut from it is 1800 px here (3600 of a phone's 48 megapixels, 52 MB, which stayed in memory): made small at once.
   expect(await page.evaluate(() => (window as unknown as { kept: number }).kept)).toBe(1600);
+  expect(await page.evaluate(() => (window as unknown as { states: string[] }).states)).toEqual(['photo']); // once, not for the piece as well
 });
 // On a head upside down (a scan; an app that dropped the note about it) the finder puts a face the right way up, in the whole photo
 // or only in a piece of it: that one was shown, chin up, the glasses behind the strip, where "No face found" is of more use
@@ -229,7 +236,7 @@ test('back to the camera while a photo is being found: the photo does not come u
   });
   await page.goto('/?stats&delegate=CPU');
   await page.locator('#photo-input').setInputFiles('tests/fixtures/portrait.jpg');
-  await expect(page.locator('#prompt')).toHaveText('Finding your face…'); // it waits for the hair model
+  await expect(page.locator('#prompt')).toHaveText('Getting the try-on ready (first time only)…'); // it waits for the hair model
   await page.locator('#live').click();
   await expect(page.locator('body')).toHaveAttribute('data-mode', 'live', { timeout: 60_000 });
   const hair = page.waitForResponse('**/hair_segmenter.tflite');
@@ -392,6 +399,7 @@ test('tune panel (?tune): moving a slider changes the seating JSON for the curre
   await page.getByRole('button', { name: 'Start camera' }).click();
   const panel = page.locator('#tune');
   await expect(panel.locator('pre')).toContainText('"sku":"DEMO-OVAL-52"', { timeout: 30_000 });
+  await expect(page.locator('#fit')).toBeVisible({ timeout: 60_000 }); // on a face: there it stopped with an error (review, Dec 2026)
   await panel.getByRole('slider', { name: /Up \/ down/ }).fill('-3');
   await expect(panel.locator('pre')).toContainText('"offsetCm":[0,-0.3,0]');
   await page.screenshot({ path: 'test-results/tune.png' });

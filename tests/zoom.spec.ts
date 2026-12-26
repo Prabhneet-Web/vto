@@ -116,7 +116,7 @@ test('a lens can be looked at up close: the zoom beside its strength, kept from 
   await page.evaluate(() => ((window as unknown as { face: number[] }).face = [-2000, -2000]));
   for (const tab of ['Contacts', 'Lashes']) {
     await page.getByRole('button', { name: tab, exact: true }).click();
-    await expect(page.locator('#prompt')).toHaveText(/Keep your face in the middle|Find more light/, { timeout: 60_000 });
+    await expect(page.locator('#prompt')).toHaveText(/Keep your face upright|Find more light/, { timeout: 60_000 });
     const [words, bar] = await page.evaluate(() => ['prompt', 'zoom'].map((id) => document.getElementById(id)!.getBoundingClientRect().toJSON()));
     expect(words.left >= bar.right || words.bottom <= bar.top, tab).toBe(true);
   }
