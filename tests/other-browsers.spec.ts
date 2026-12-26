@@ -112,9 +112,12 @@ for (const [what, wait, old] of [['before its list is in', 500, false], ['in a b
     await page.route('**/c/primzee/catalog.json', async (r) => (await new Promise((done) => setTimeout(done, wait)), r.fallback()));
     await shop(page, 'ar');
     const VTO = (what: 'open' | 'close') => page.evaluate((what) => (window as unknown as { VTO: Record<string, (sku: string) => void> }).VTO[what]('DEMO-CL-BLUE'), what);
-    await VTO('open');
-    const x = page.locator('dialog[open] > button');
-    expect(await x.boundingBox()).toMatchObject({ x: page.viewportSize()!.width - 60, y: 12 }); // on the right, as the Arabic try-on's own
+    // Measured as it opens: a moment later the same X with its Arabic name takes its place.
+    expect(await page.evaluate(() => {
+      (window as unknown as { VTO: { open(sku: string): void } }).VTO.open('DEMO-CL-BLUE');
+      const { x, y } = document.querySelector('dialog[open] > button')!.getBoundingClientRect();
+      return [x, y];
+    })).toEqual([page.viewportSize()!.width - 60, 12]); // on the right, as the Arabic try-on's own
     const tryOn = page.locator('dialog[open] iframe');
     await expect(tryOn).toHaveAttribute('src', /\/c\/primzee\/ar\/\?sku=DEMO-CL-BLUE$/, { timeout: 60_000 }); // (GitHub's machines take 6 s to start the try-on's page, on this page's own thread: it is of the same address)
     await expect(tryOn).toHaveAttribute('title', 'التجربة الافتراضية');
