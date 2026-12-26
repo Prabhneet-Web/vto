@@ -170,7 +170,7 @@ test('Save picture: not of a photo still being looked at; a share that is refuse
   });
   await page.goto('/?delegate=CPU');
   await page.locator('#photo-input').setInputFiles('tests/fixtures/portrait.jpg');
-  await expect(page.locator('#prompt')).toHaveText('Finding your face…');
+  await expect(page.locator('#prompt')).toHaveText('Getting the try-on ready (first time only)…');
   await expect(page.locator('#save')).toBeVisible();
   await expect(page.locator('#save')).toBeDisabled(); // a small black picture was saved
   release();

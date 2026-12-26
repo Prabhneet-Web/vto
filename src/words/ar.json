@@ -60,6 +60,7 @@
 
   "Getting ready": "جارٍ التجهيز",
   "Starting the camera…": "جارٍ تشغيل الكاميرا…",
+  "If you are asked for the camera, please allow it": "إذا طُلب الإذن باستخدام الكاميرا، يُرجى السماح به",
   "Getting the try-on ready (first time only)…": "جارٍ تجهيز التجربة (في المرة الأولى فقط)…",
   "Loading…": "جارٍ التحميل…",
   "Finding your face…": "جارٍ تحديد موضع الوجه…",
@@ -70,7 +71,7 @@
   "Now turn your head slowly, left and right": "والآن يُرجى إدارة الرأس ببطء يميناً ويساراً",
   "Find more light, facing a window or lamp": "الإضاءة ضعيفة، يُرجى توجيه الوجه نحو نافذة أو مصباح",
   "Move your face into the frame": "يُرجى إبقاء الوجه أمام الكاميرا",
-  "Keep your face in the middle, about 40 cm away": "يُرجى إبقاء الوجه في وسط الصورة، على بُعد 40 سم تقريباً",
+  "Keep your face upright in the middle, about 40 cm away": "يُرجى إبقاء الوجه مستقيماً في وسط الصورة، على بُعد 40 سم تقريباً",
   "Take off your glasses for the best fit": "للحصول على أفضل مقاس، يُرجى خلع النظارة",
   "Can't see? Take them off just for 180°": "الرؤية صعبة؟ يكفي خلعها عند تصوير \u200e180°",
   "Hold your phone level with your eyes": "يُرجى حمل الهاتف على مستوى العينين",
@@ -85,6 +86,7 @@
   "Camera access was blocked. Allow the camera in your browser settings, or use a photo instead.": "تم حظر الوصول إلى الكاميرا. يمكنك السماح بها من إعدادات المتصفح، أو استخدام صورة بدلاً من ذلك.",
   "Camera access was blocked. Open this page in your phone's browser from this app's menu, or use a photo instead.": "تم حظر الوصول إلى الكاميرا. يمكنك فتح هذه الصفحة في متصفح الهاتف من قائمة هذا التطبيق، أو استخدام صورة بدلاً من ذلك.",
   "No camera is available. You can use a photo instead.": "لا تتوفر كاميرا. يمكنك استخدام صورة بدلاً من ذلك.",
+  "The camera may be in use. Close other apps or tabs that use it and try again, or use a photo instead.": "قد تكون الكاميرا قيد الاستخدام. يُرجى إغلاق التطبيقات أو علامات التبويب الأخرى التي تستخدمها ثم إعادة المحاولة، أو استخدام صورة بدلاً من ذلك.",
   "The camera has stopped. Try again, or use a photo instead.": "توقفت الكاميرا. يمكنك إعادة المحاولة، أو استخدام صورة بدلاً من ذلك.",
   "The try-on couldn't start. Check your connection and try again.": "تعذّر بدء التجربة. يُرجى التحقق من الاتصال بالإنترنت ثم إعادة المحاولة.",
   "This try-on is not available right now. Please try again later.": "التجربة غير متاحة حالياً. يُرجى المحاولة مرة أخرى لاحقاً.",
@@ -92,5 +94,6 @@
   "The display was reset. Tap here to restart.": "توقّف العرض. يُرجى الضغط هنا لإعادة التشغيل.",
   "No face found in that photo. Try a clear, front-facing one.": "لم يتم العثور على وجه في هذه الصورة. يُرجى اختيار صورة واضحة من الأمام.",
   "The face in that photo is too small. Try a closer or larger photo.": "الوجه في هذه الصورة صغير جداً. يُرجى اختيار صورة أقرب أو أكبر.",
-  "That file couldn't be read as a photo. Try another one.": "تعذّرت قراءة هذا الملف كصورة. يُرجى اختيار ملف آخر."
+  "That file couldn't be read as a photo. Try another one.": "تعذّرت قراءة هذا الملف كصورة. يُرجى اختيار ملف آخر.",
+  "This browser can't open HEIC photos. Try a JPG, or a screenshot of the photo.": "هذا المتصفح لا يفتح صور HEIC. يُرجى اختيار صورة JPG، أو لقطة شاشة للصورة."
 }

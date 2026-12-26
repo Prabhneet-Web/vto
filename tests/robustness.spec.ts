@@ -19,7 +19,11 @@ test('a frame that fails to download says so, keeps saying so, and loads on the 
   const asked: string[] = [];
   await page.route(/frames\/.*\.glb/, (r) => (asked.push(r.request().url()), offline ? r.abort() : r.continue()));
   await page.goto('/?stats&delegate=CPU');
+  await expect.poll(() => asked.length).toBe(1);
+  await page.waitForTimeout(500);
+  await expect(page.locator('#prompt')).toBeHidden(); // the start screen: "tap it again" with nothing to tap, over the shop's name
   await page.getByRole('button', { name: 'Start camera' }).click();
+  await expect.poll(() => asked.length).toBeGreaterThan(1); // Start asks once more
   await expect(page.locator('#stats')).toContainText('face 100%', { timeout: 60_000 });
   // The live guidance rewrites the prompt every frame: the error used to vanish at once, leaving a face with no glasses.
   await page.waitForTimeout(1500);
@@ -73,6 +77,10 @@ test('a second frame that fails to download: the one worn stays, named, pressed 
   await expect(page.locator('#tints button:visible')).toHaveCount(4);
   await expect(page.locator('[data-tint="clear"]')).toHaveAttribute('aria-pressed', 'true');
   expect(Math.abs((await glasses()) - oval)).toBeLessThan(oval / 20);
+  await page.getByRole('button', { name: 'Round gold' }).click(); // …and one that fails at once, before anything is said of a wait
+  await expect(page.locator('#name')).toHaveText('Oval tortoise');
+  await expect(page.locator('#prompt')).toContainText("couldn't be loaded");
+  expect(Math.abs((await glasses()) - oval)).toBeLessThan(oval / 20);
 
   // Taken off, then a pair that fails: the one taken off came back on, under the other's name.
   await page.getByRole('button', { name: 'No glasses' }).click();
@@ -115,6 +123,13 @@ test('messages from a client app: unknown lens names and junk are ignored', asyn
   await expect(lens('clear')).toHaveAttribute('aria-pressed', 'true'); // was left with no lens selected
   await page.evaluate(() => window.vto?.receive({ v: 1, type: 'vto:setLens', lens: 'mirror' }));
   await expect(lens('mirror')).toHaveAttribute('aria-pressed', 'true');
+  // A prescription comes in quarter steps: the list, of half ones, said −2.00 for it (review, Dec 2026). As text too; and one
+  // that can't be shown leaves the last.
+  for (const sph of [5.75, '-2.25', -9, 'weak']) await page.evaluate((sph) => window.vto?.receive({ v: 1, type: 'vto:setRx', sph }), sph);
+  const rx = await page.locator('#rx').evaluate((s: HTMLSelectElement) => [s.selectedOptions[0].text, ...[...s.options].map((o) => o.value)]);
+  expect(rx[0]).toBe('−2.25');
+  expect(rx.slice(4, 8)).toEqual(['-1.5', '-2', '-2.25', '-2.5']);
+  expect(rx.slice(-3)).toEqual(['5.5', '5.75', '6']);
   expect(errors).toEqual([]);
 });
 
@@ -123,7 +138,12 @@ test('photos that cannot be used: a clear message and both ways on, never a blan
   await page.locator('#photo-input').setInputFiles({ name: 'holiday.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not an image') });
   await expect(page.getByRole('alert')).toContainText("couldn't be read as a photo", { timeout: 30_000 });
   await expect(page.getByRole('button', { name: 'Use the camera' })).toBeVisible();
+  // Nothing hangs below the screen: a hidden switch did, by 4 px, and the button's focus moved the page up by them (review, Dec 2026).
+  expect(await page.evaluate(() => document.querySelector('main')!.scrollHeight - innerHeight)).toBe(0);
   await expect(page.getByRole('button', { name: 'Save picture' })).toBeHidden();
+  // An iPhone's own kind: a good photo, which only Safari opens. The shopper tried the next one, of the same kind (review, Dec 2026).
+  await page.locator('#photo-input').setInputFiles({ name: 'IMG_2041.HEIC', mimeType: '', buffer: Buffer.from('as Chrome sees it') });
+  await expect(page.getByRole('alert')).toContainText("can't open HEIC photos", { timeout: 30_000 });
   // A face 20 px wide: its iris, the size ruler, is under 2 px; the same face read "narrow" here and "wide" full size.
   await page.locator('#photo-input').setInputFiles('tests/fixtures/tiny-face.jpg');
   await expect(page.getByRole('alert')).toContainText('too small', { timeout: 30_000 });
@@ -182,7 +202,7 @@ test('a camera that cannot be had never blames the connection, and always offers
   await page.goto('/?delegate=CPU');
   const said = page.getByRole('alert'), again = said.getByRole('button', { name: 'Try again' }), photo = said.getByRole('button', { name: 'Use a photo' });
   await page.getByRole('button', { name: 'Start camera' }).click();
-  for (const [next, text] of [['OverconstrainedError', 'No camera is available'], ['SecurityError', 'No camera is available'], ['none', 'No camera is available'], ['NotReadableError', 'No camera is available'], ['NotAllowedError', 'No camera is available'], ['', 'Camera access was blocked']]) {
+  for (const [next, text] of [['OverconstrainedError', 'No camera is available'], ['SecurityError', 'No camera is available'], ['none', 'No camera is available'], ['NotReadableError', 'No camera is available'], ['NotAllowedError', 'The camera may be in use'], ['', 'Camera access was blocked']]) {
     await expect(said).toContainText(text, { timeout: 30_000 });
     await expect(said).not.toContainText('connection');
     await expect(photo).toBeVisible();
@@ -190,6 +210,45 @@ test('a camera that cannot be had never blames the connection, and always offers
     await again.click();
   }
   await expect.poll(() => page.evaluate(() => document.body.dataset.mode), { timeout: 60_000 }).toBe('live');
+});
+
+// Review, Dec 2026: with the browser's question missed it said "Starting the camera…" for ever.
+test("the browser's question about the camera left unanswered: after a while it is named, and answered it goes on", async ({ page }) => {
+  await page.addInitScript(() => {
+    const md = navigator.mediaDevices, gum = md.getUserMedia.bind(md);
+    md.getUserMedia = async (c) => (await new Promise<void>((done) => ((window as unknown as { allow(): void }).allow = done)), gum(c));
+  });
+  await page.goto('/?delegate=CPU');
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  const prompt = page.locator('#prompt');
+  await expect(prompt).toHaveText('Starting the camera…');
+  await expect(prompt).toHaveText('If you are asked for the camera, please allow it', { timeout: 20_000 });
+  await page.evaluate(() => (window as unknown as { allow(): void }).allow());
+  await expect.poll(() => page.evaluate(() => document.body.dataset.mode), { timeout: 60_000 }).toBe('live');
+  await expect(prompt).toBeHidden({ timeout: 60_000 });
+});
+
+// At the edge of its rule a hint blinked: "Hold your phone a little further away" for a tenth of a second or two, gone, and up
+// again (26 Dec 2026). By the picture, so it holds at any speed: `on` says of each whether the shopper's own glasses are seen.
+test('a live hint does not blink: not up for one picture, nor off for one', async ({ page }) => {
+  await page.goto('/?stats&delegate=CPU');
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  await expect(page.locator('#fit')).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('#prompt')).toBeHidden({ timeout: 30_000 });
+  const seen = (on: string) => page.evaluate((on) => new Promise<string>((done) => {
+    const { vtoView } = window as unknown as { vtoView: { render(now: number): void } }, { render } = vtoView, prompt = document.getElementById('prompt')!;
+    let n = -1, said = '';
+    Object.defineProperty(vtoView, 'glassesWorn', { configurable: true, get: () => on[Math.max(0, n)] === '1' });
+    vtoView.render = (now) => { // the hint is said after the picture is drawn: what it was after the last one
+      if (n >= 0) said += prompt.hidden ? '0' : /^Take off your glasses|^Can't see/.test(prompt.textContent!) ? '1' : '?';
+      if (++n === on.length) (vtoView.render = render), (n = on.length - 1), done(said);
+      render.call(vtoView, now);
+    };
+  }), on);
+  expect(await seen('00101010100')).toBe('00000000000');
+  const up = await seen('1'.repeat(60));
+  expect(up).toMatch(/^0+1+$/); // half a second later, and it stays
+  expect(await seen('11010111')).toBe('11111111');
 });
 
 test('a photo picked while the connection is gone: it is the connection that is named, and Try again opens that photo', async ({ page }) => {
