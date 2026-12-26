@@ -156,16 +156,16 @@ body[data-cut]:not([data-mode='off'], [data-scan]) #sections {
     font: 700 9px/14px system-ui, sans-serif;
   }
 }
-/* A message covers no eye: it lies on the seam between two sections, or above them where they are side by side. */
+/* A message covers no eye, and no glasses: it lies on the seam between two sections, or above them where they are side by side (main.ts cutSections). */
 body[data-cut]:not([data-scan]) #prompt {
   top: var(--seam);
-  translate: 0 -50%;
+  translate: 0 var(--rise);
   max-width: calc(100% - 24px);
   padding: 5px 12px;
   border-radius: 14px;
   font-size: 13px;
   line-height: 1.25;
-  background: rgb(20 20 22 / 0.8);
+  background: rgb(20 20 22 / 0.94); /* (over the names of two sections: they must not show through its words) */
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }

@@ -2088,9 +2088,11 @@ function cutSections(worn: Worn[]): Sections {
     Object.assign(canvas.style, place, { position: 'absolute', maxHeight: 'none', objectFit: 'fill' });
     document.body.toggleAttribute('data-cut', true);
     // Where a message covers no eye: on the seam between two of them; side by side, above them. Under glasses, over the chins, where there is
-    // no room above: a tall frame reaches into it. (Above the names; in a low section on them.)
-    const chins = tab === 'frame' && top - y < 56 && H - (H > 200 ? 72 : 32);
-    document.body.style.setProperty('--seam', `${rows > 1 ? top + (rows >> 1) * (part.h + GAP) - GAP / 2 : chins ? top + chins : y + Math.max(28, (top - y) / 2)}px`);
+    // no room above: a tall frame reaches into it. (Above the names; in a low section on them.) Between two rows of glasses it ends where the
+    // lower row starts: on the seam, one of two lines lay over the frames below it.
+    const chins = tab === 'frame' && top - y < 56 && H - (H > 200 ? 72 : 32), over = rows > 1 && tab === 'frame', seam = top + (rows >> 1) * (part.h + GAP);
+    document.body.style.setProperty('--seam', `${over ? seam : rows > 1 ? seam - GAP / 2 : chins ? top + chins : y + Math.max(28, (top - y) / 2)}px`);
+    document.body.style.setProperty('--rise', over ? '-100%' : '-50%');
     document.body.style.setProperty('--info', `${$('info').getBoundingClientRect().top}px`); // (?stats)
   }
   const [pw, ph, k] = [px(part.w), px(part.h), fine * cut.zoom];

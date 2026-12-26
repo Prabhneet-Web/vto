@@ -392,7 +392,7 @@ for (const [url, rtl, sku] of [['/c/demo/', false, 'DEMO-OVAL-52'], ['/c/primzee
     for (const n of [2, 3, 4]) {
       if (await page.locator('#views button').nth(n - 1).isDisabled()) continue;
       if (n > 2) await show(page, n);
-      await page.locator('#prompt').evaluate((p) => ([p.textContent, (p as HTMLElement).hidden] = ['Your phone is struggling. A photo works better.', false]));
+      await page.locator('#prompt').evaluate((p) => ([p.textContent, (p as HTMLElement).hidden] = ["This product couldn't be loaded. Check your connection, then tap it again.", false])); // (the longest: two lines on a phone)
       const found = await page.evaluate(() => {
         const at = (e: Element) => e.getBoundingClientRect(), seen = (id: string) => [...document.querySelectorAll<HTMLElement>(id)].filter((e) => e.offsetParent);
         const boxes = seen('#close, #views, #live, #rx, #sections button, #groups, #contacts, #lashes, #chips, #frames, #info > *, #actions > button').map((e) => [e.id || e.getAttribute('aria-label')!, at(e)] as const);
