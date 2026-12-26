@@ -194,7 +194,7 @@ body[data-cut][data-scan] #stats {
 body[data-mode]:not([data-mode='off'], [data-enlarged]) :is(main, #controls, #kinds, #views, .carousel, .chips) {
   touch-action: pan-x pan-y;
 }
-body[data-enlarged] #canvas {
+body[data-enlarged] :is(#canvas, #sections button) {
   touch-action: auto;
 }
 
