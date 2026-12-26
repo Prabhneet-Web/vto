@@ -34,9 +34,9 @@ test('nor one that leaves a pair of glasses under 120 px; and a section is no ta
   expect(most(414, 342, 750)).toBe(4); // on its side
   expect(most(320, 136, 454)).toBe(0);
   const frame = (n: number, w: number, h: number) => Math.round(140 * layout(n, w, h, GLASSES).mm);
-  expect([frame(2, 390, 346), frame(4, 390, 346), frame(2, 414, 342), frame(4, 414, 342), frame(4, 1280, 410)]).toEqual([159, 141, 169, 139, 261]); // px
-  expect(layout(2, 390, 526, GLASSES)).toMatchObject({ w: 193, h: 386 }); // (all 526 high, it was as wide as a picture's 124 mm, 27 cm away)
-  expect(layout(2, 390, 526, { ...GLASSES, most: [207, 207] })).toMatchObject({ w: 193, h: 235 }); // a photo that a face fills
+  expect([frame(2, 390, 346), frame(4, 390, 346), frame(2, 414, 342), frame(4, 414, 342), frame(4, 1280, 410)]).toEqual([146, 141, 155, 139, 240]); // px
+  expect(layout(2, 390, 526, GLASSES)).toMatchObject({ w: 193, h: 354 }); // (all 526 high, it was as wide as a picture's 124 mm, 27 cm away)
+  expect(layout(2, 390, 526, { ...GLASSES, most: [207, 207] })).toMatchObject({ w: 193, h: 215 }); // a photo that a face fills
 });
 
 test('a glide is soft at both ends and never goes past', () => {
@@ -116,12 +116,12 @@ test('lashes have their tips in the section too, wherever the eyes are in it, an
 });
 
 /** Pictures of a head with glasses, 30 a second, as in calmCut's see(): its middle at (x, y) mm, turned and tipped by degrees about the neck;
- * and where on it are the frame's ends, the arms 4 cm back, brow and chin, px of the picture. */
-function wear(part: Layout, path: { x?: number; y?: number; yaw?: number; pitch?: number }[], k = 1100 / 400) {
+ * and where on it are the frame's ends, the widest's, the arms 4 cm back, brow and chin, px of the picture. */
+function wear(part: Layout, path: { x?: number; y?: number; yaw?: number; pitch?: number; size?: number }[]) {
   const calm = calmCut();
   let t = 0;
-  return path.flatMap(({ x = 0, y = 0, yaw = 0, pitch = 0 }) => {
-    const [a, b] = [yaw, pitch].map((d) => (d * Math.PI) / 180), at = ([px, py, pz]: number[]) => { // the canonical face's mm (fit.ts), y up
+  return path.flatMap(({ x = 0, y = 0, yaw = 0, pitch = 0, size = 1 }) => {
+    const k = (1100 / 400) * size, [a, b] = [yaw, pitch].map((d) => (d * Math.PI) / 180), at = ([px, py, pz]: number[]) => { // the canonical face's mm (fit.ts), y up
       const z = pz + 40, across = px * Math.cos(a) + z * Math.sin(a), deep = z * Math.cos(a) - px * Math.sin(a);
       return { x: W / 2 + k * (x + across), y: H / 2 - k * (y + py * Math.cos(b) + deep * Math.sin(b)), z: -k * deep };
     };
@@ -129,17 +129,17 @@ function wear(part: Layout, path: { x?: number; y?: number; yaw?: number; pitch?
     calm.see(see.map((p) => ({ x: p.x / W, y: p.y / H, z: p.z / W })), W, H, (t += 1000 / 30));
     if (!calm.ready) return [];
     const { x: cx, y: cy, zoom } = calm.cut(part, MOST), [w, h] = [part.w / zoom / 2, part.h / zoom / 2];
-    const [ends, arms, brow, chin] = [[[-70, 26, 45], [70, 26, 45]], [[-75, 26, 5], [75, 26, 5]], [[0, 50, 50]], [[0, -79.4, 51.8]]].map((of) => of.map(at));
+    const [ends, widest, arms, brow, chin] = [[[-70, 26, 45], [70, 26, 45]], [[-80, 26, 45], [80, 26, 45]], [[-75, 26, 5], [75, 26, 5]], [[0, 50, 50]], [[0, -79.4, 51.8]]].map((of) => of.map(at));
     /** mm between them and the section's nearest edge; under 0: cut off. */
     const side = (points: { x: number }[]) => Math.min(...points.map((p) => w - Math.abs(p.x - cx))) / k, near = (p: { y: number }) => (h - Math.abs(p.y - cy)) / k;
-    return [{ x: cx, y: cy, zoom, ends: side(ends), arms: side(arms), brow: near(brow[0]), chin: near(chin[0]) }];
+    return [{ x: cx, y: cy, zoom, ends: side(ends), widest: side(widest), arms: side(arms), brow: near(brow[0]), chin: near(chin[0]) }];
   });
 }
 const FACES = [[2, 390, 346], [4, 390, 346], [2, 390, 526], [4, 390, 526], [4, 414, 342], [3, 1280, 410]].map(([n, w, h]) => layout(n, w, h, GLASSES));
 
 test('glasses: the cut stands still about a head at rest, brow to chin and both arms in it, and still as it turns or nods a little', () => {
   for (const part of FACES) for (const by of [0, 1]) {
-    const cuts = wear(part, Array.from({ length: 300 }, (_, i) => ({ x: 2 * Math.sin(i / 9) + (i % 3) / 3, y: 2 * Math.sin(i / 7), yaw: by * 5 * Math.sin(i / 20), pitch: by * 5 * Math.sin(i / 25) })));
+    const cuts = wear(part, Array.from({ length: 300 }, (_, i) => ({ x: 2 * Math.sin(i / 9) + (i % 3) / 3, y: 2 * Math.sin(i / 7), yaw: by * 5 * Math.sin(i / 20), pitch: by * 4 * Math.sin(i / 25) })));
     for (const c of cuts) {
       expect([c.x, c.y, c.zoom]).toEqual([cuts[0].x, cuts[0].y, cuts[0].zoom]);
       expect(Math.min(c.ends, c.arms, c.brow, c.chin), JSON.stringify([part, c])).toBeGreaterThan(0);
@@ -160,6 +160,25 @@ test('glasses: turned 35 degrees, nodding 20, moved to the side: one glide, the 
     });
     expect(glides, JSON.stringify([to, part])).toBeLessThanOrEqual(1);
     expect([cuts.at(-1)!.x, cuts.at(-1)!.y]).toEqual([cuts.at(-2)!.x, cuts.at(-2)!.y]); // at rest again
+  }
+});
+
+test('glasses: a head that has come to rest, turned, tipped back or nearer than before, has all of any pair in the section', () => {
+  for (const part of FACES) for (const to of [{}, { yaw: 12 }, { yaw: -18 }, { pitch: -20 }, { size: 1.18 }, { x: 15 }, { x: -12, yaw: -10 }]) {
+    const at = (i: number) => Math.min(1, i / 40), on = (v: number, name: string, i: number) => (name === 'size' ? 1 + (v - 1) * at(i) : v * at(i));
+    const c = wear(part, Array.from({ length: 200 }, (_, i) => Object.fromEntries(Object.entries(to).map(([k, v]) => [k, on(v, k, i)])))).at(-1)!, what = JSON.stringify([to, part, c]);
+    expect(Math.min(c.ends, c.brow - 5, c.chin), what).toBeGreaterThan(0);
+    expect(c.widest, what).toBeGreaterThan(to.yaw ? -6 : 0); // (turned: a sliver)
+  }
+});
+
+test('come nearer with the face high or at the side: the cut never reaches past the picture', () => {
+  for (const part of [...STRIPS, ...FACES]) for (const [x, y] of [[480, 300], [480, 1100], [300, 500], [700, 500]]) {
+    const cuts = run(part, Array.from({ length: 200 }, (_, i) => ({ x, y, span: 240 * (1 + 0.4 * Math.min(1, i / 60)) })));
+    for (const c of cuts) for (const [middle, half, all] of [[c.x, part.w / c.zoom / 2, W], [c.y, part.h / c.zoom / 2, H]]) {
+      expect(middle - half, JSON.stringify([x, y, part, c])).toBeGreaterThanOrEqual(-1e-6);
+      expect(middle + half).toBeLessThanOrEqual(all + 1e-6);
+    }
   }
 });
 

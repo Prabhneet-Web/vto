@@ -12,16 +12,19 @@ const NEAR = 30 / 1280 / IRIS_MM; // a mm of a face 40 cm from a phone, of its c
 // open lid, 9 mm; and the section's name, which must not lie over the lower eye of a head aslant (10.5: with 12 the upper one was cut
 // off as often as this one was freed), nor over lashes, which hang to 6 mm below when the eyes look down.
 // least: px for a mm. A lens can't be judged on an iris under 24 px, so a number of sections that makes it smaller isn't offered.
-// across: as many at least side by side. most: the most of the picture that a section has room for, mm.
-export const LENSES = { wide: 130, high: 36, up: 9, past: 7, low: 10.5, least: 24 / IRIS_MM, across: 1, most: [Infinity, Infinity] };
+// across: as many at least side by side. most: the most of the picture that a section has room for, mm. near: how much larger the face
+// must have become for the cut's size to follow it.
+export const LENSES = { wide: 130, high: 36, up: 9, past: 7, low: 10.5, least: 24 / IRIS_MM, across: 1, most: [Infinity, Infinity], near: 1.2 };
 export const LASHES = { ...LENSES, high: 42, up: 16, past: 10, low: 12 };
 // Glasses: the front of the face, brow to chin, and where both arms start, about the middle of the head (calmCut see). A frame is 140
-// wide, and is to be 120 px. Upright, two whole faces side by side, however much room there is below them: but no higher than a picture
-// taken 27 cm away is (340), or it would have to be enlarged to fill them, and the frame's ends cut off with the face's sides.
-// past: on 24 recorded clips (26 Dec 2026) the cut stood still on heads at rest, in the hand too (one slow glide of a few px in 42 s), and went one
-// to four times in 8 to 14 s after those that turned, nodded or walked; the far end of a frame was cut by 9 mm at most, for a moment, on faces that
-// were whole in the picture. With 28 a head turning by 5 degrees moved it.
-export const GLASSES = { ...LENSES, wide: 170, high: 170, up: 40, past: 27, low: 98, least: 120 / 140, across: 2, most: [Infinity, 340] };
+// wide, and is to be 120 px. The front stands 4 cm nearer the camera than the eyes: it is drawn 1.12 times as wide as it is, so the widest
+// of the shops' (160) take 179; in 170 both their ends were cut off on a head at rest. Upright, two whole faces side by side, however much
+// room there is below them: but no higher than a picture taken 27 cm away is (340), or it would have to be enlarged to fill them, and the
+// frame's ends cut off with the face's sides.
+// past, near: over 27 clips' points (27 Dec 2026) no frame's end was cut by more than 5 mm on a head at rest, turned or not, nor the top of any
+// with the phone held low; and the cut stood still for 76% of the time, two on a phone, where with 170 wide it did for 59%.
+// ponytail: one width for all pairs, or the sections would move as one is changed; a wide pair on a small face still loses its ends' last mm.
+export const GLASSES = { ...LENSES, wide: 185, high: 170, up: 40, past: 30, low: 98, least: 120 / 140, across: 2, most: [Infinity, 340], near: 1.08 };
 const LARGE = 4; // px for a mm: an iris of 47, as large as today's zoom ever makes it; with more room a section shows more of the face
 export const EYES_MM = 90; // between the eyes' outer corners
 const LIFT = 0.05; // of a section's height: the eyes' place is this much above its middle, the name being in a lower corner
@@ -53,9 +56,10 @@ type Corner = { x: number; y: number; z?: number }; // 0–1 of the picture; z a
 export type Cut = { x: number; y: number; zoom: number }; // the middle of what each section shows, px of the picture, and the screen's px for one of those
 // Calibration knobs, from moving clips. calm: how far of the way to the section's edge the eyes may go before the cut moves
 // after them, and home: how near its middle it then takes them; slow, fast: how quickly (a second), at first and with the eyes
-// at the edge; near, away: how much larger or smaller the face must have become for the cut's size to follow it, and size: how
-// quickly.
-const CALM = { calm: 0.65, home: 0.45, slow: 2.5, fast: 12, near: 1.2, away: 0.8, size: 2 };
+// at the edge; away: how much smaller the face must have become for the cut's size to follow it (larger: near, above), and size: how
+// quickly. front: how far ahead of the middle of eyes and temples the glasses' cut is, up and down, of the way between the two: at 0.85 is
+// the frame.
+const CALM = { calm: 0.65, home: 0.45, slow: 2.5, fast: 12, away: 0.8, size: 2, front: 0.6 };
 const SIZED = 5, LAST = 9; // pictures: the size is known from so many, as the middle of the last so many
 
 /** The part of the picture that every section shows, so that the eyes stay in it and it is calm: it stands still while they are
@@ -68,12 +72,15 @@ export function calmCut(from = 0) {
   return {
     /** Each picture with a face: its eyes' outer corners. With glasses its temples too: the cut is about the middle of the four, inside
      * the head, which a head turning or nodding hardly moves (the eyes go 4 cm to the side at 30 degrees); and both the far end of a
-     * frame and the ear on the near side stay in the section. still: a photo, known from the one look. */
+     * frame and the ear on the near side stay in the section. But up and down it goes with the front of the face: with the phone held low that
+     * rises in the picture, glasses, brow and chin, and in a section no higher than a face their top was cut off. still: a photo, known from the
+     * one look. */
     see(corners: Corner[], w: number, h: number, t: number, still = false) {
-      const [a, b] = corners, mean = (k: 'x' | 'y') => corners.reduce((s, p) => s + p[k], 0) / corners.length;
+      const [a, b, c, d] = corners, mean = (k: 'x' | 'y') => corners.reduce((s, p) => s + p[k], 0) / corners.length;
+      const rise = d ? (CALM.front * (a.y + b.y - c.y - d.y)) / 2 : 0;
       if (still || size[0] !== w || size[1] !== h) [size, spans, held, at, resizing] = [[w, h], [], 0, undefined, false];
       const [dx, dy, dz] = [(a.x - b.x) * w, (a.y - b.y) * h, ((a.z ?? 0) - (b.z ?? 0)) * w];
-      [eyes, lean, now] = [[mean('x') * w, mean('y') * h], Math.abs(dy) / 2, t];
+      [eyes, lean, now] = [[mean('x') * w, (mean('y') + rise) * h], Math.abs(dy) / 2, t];
       spans = [...spans, Math.hypot(dx, dy, dz)].slice(-LAST); // (in depth too: a turned head is no smaller)
       if (still) spans = Array(SIZED).fill(spans[0]);
     },
@@ -91,7 +98,7 @@ export function calmCut(from = 0) {
       const dt = at ? Math.max(0, now - then) / 1000 : 0, span = median(spans);
       then = now;
       held ||= span;
-      if (span > held * CALM.near || span < held * CALM.away) resizing = true;
+      if (span > held * part.of.near || span < held * CALM.away) resizing = true;
       if (resizing) {
         const [to, by] = glide(Math.log(held), grow, Math.log(span), CALM.size, dt);
         [held, grow] = [Math.exp(to), by];
@@ -102,13 +109,15 @@ export function calmCut(from = 0) {
       // How far the eyes may be from the cut's middle, their lids and lashes whole. 4 mm at least: on a head far aslant, whose
       // eyes need all the height, it would shake with every point; an outer corner is cut off instead.
       const free = [half[0] - (EYES_MM / 2 + part.of.past) * mm, half[1] - lean - ((part.of.up + part.of.low) / 2) * mm].map((v) => Math.max(v, 4 * mm));
-      const middle = [eyes[0], eyes[1] + LIFT * 2 * half[1] - ((part.of.up - part.of.low) / 2) * mm].map((v, i) => Math.min(Math.max(v, half[i]), size[i] - half[i]));
+      const inside = (v: number, i: number) => Math.min(Math.max(v, half[i]), size[i] - half[i]);
+      const middle = [eyes[0], eyes[1] + LIFT * 2 * half[1] - ((part.of.up - part.of.low) / 2) * mm].map(inside);
       at ??= middle.map((x) => ({ x, v: 0, rest: x }));
       at = at.map(({ x, v, rest }, i) => {
         const [e, f] = [middle[i], free[i]];
         if (Math.abs(e - rest) > CALM.calm * f) rest = e - Math.sign(e - rest) * CALM.home * f;
         const hurry = Math.min(1, Math.max(0, (Math.abs(e - x) / f - CALM.calm) / (1 - CALM.calm)));
-        const [to, by] = glide(x, v, rest, CALM.slow + (CALM.fast - CALM.slow) * hurry * hurry, dt), kept = Math.min(Math.max(to, e - f), e + f);
+        // (inside: grown with a face come nearer, it reached past the picture's edge and stayed there: streaks over the head)
+        const [to, by] = glide(x, v, rest, CALM.slow + (CALM.fast - CALM.slow) * hurry * hurry, dt), kept = inside(Math.min(Math.max(to, e - f), e + f), i);
         if (kept !== to && dt) return { x: kept, v: (kept - x) / dt, rest }; // at the edge it goes with the eyes
         return Math.abs(to - rest) * zoom < 0.05 ? { x: rest, v: 0, rest } : { x: to, v: by, rest };
       });
