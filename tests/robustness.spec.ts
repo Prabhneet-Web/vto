@@ -19,7 +19,7 @@ test('a frame that fails to download says so, keeps saying so, and loads on the 
   const asked: string[] = [];
   await page.route(/frames\/.*\.glb/, (r) => (asked.push(r.request().url()), offline ? r.abort() : r.continue()));
   await page.goto('/?stats&delegate=CPU');
-  await expect.poll(() => asked.length).toBe(1);
+  await expect.poll(() => asked.length, { timeout: 30_000 }).toBe(1); // (drawn in software, as on GitHub, seconds after the page: 5 s were too few)
   await page.waitForTimeout(500);
   await expect(page.locator('#prompt')).toBeHidden(); // the start screen: "tap it again" with nothing to tap, over the shop's name
   await page.getByRole('button', { name: 'Start camera' }).click();
