@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
 
-// Compare: the picture in 2 to 4 sections, each with a lens of its own (main.ts, compare.ts).
+// Compare: the picture in 2 to 4 sections, each with a lens, or lashes, of its own (main.ts, compare.ts).
 test.use({ viewport: { width: 390, height: 844 } });
 
 type Sent = { type: string; sku?: string };
@@ -259,8 +259,8 @@ test('another photo, a lost display and what else the shop\'s page may say: Comp
 
 // The screens of layout.spec.ts, and an iPhone inside Safari's bars, which the strips were worked out for.
 const SCREENS = [[320, 454], [360, 640], [390, 664], [390, 844], [852, 393], [1280, 720]];
-for (const [url, rtl] of [['/c/demo/', false], ['/c/primzee/ar/', true]] as const) test(`the sections and their controls fit the screen, whatever it is (${url})`, async ({ page }) => {
-  await open(page, `${url}?stats&delegate=CPU&sku=DEMO-CL-BLUE`);
+for (const [url, rtl, sku] of [['/c/demo/', false, 'DEMO-CL-BLUE'], ['/c/primzee/ar/', true, 'DEMO-CL-BLUE'], ['/c/lashes/', false, 'LASH-11'], ['/c/primzee/ar/', true, 'LASH-11']] as const) test(`the sections and their controls fit the screen, whatever it is (${url}, ${sku})`, async ({ page }) => {
+  await open(page, `${url}?stats&delegate=CPU&sku=${sku}`);
   await page.locator('#split').click();
   for (const [width, height] of SCREENS) {
     await page.setViewportSize({ width, height });
@@ -271,12 +271,12 @@ for (const [url, rtl] of [['/c/demo/', false], ['/c/primzee/ar/', true]] as cons
       await page.locator('#prompt').evaluate((p) => ([p.textContent, (p as HTMLElement).hidden] = ['Your phone is struggling. A photo works better.', false]));
       const found = await page.evaluate(() => {
         const at = (e: Element) => e.getBoundingClientRect(), seen = (id: string) => [...document.querySelectorAll<HTMLElement>(id)].filter((e) => e.offsetParent);
-        const boxes = seen('#close, #views, #live, #sections button, #groups, #contacts, #info > *, #actions > button').map((e) => [e.id || e.getAttribute('aria-label')!, at(e)] as const);
+        const boxes = seen('#close, #views, #live, #sections button, #groups, #contacts, #lashes, #info > *, #actions > button').map((e) => [e.id || e.getAttribute('aria-label')!, at(e)] as const);
         const off = boxes.filter(([, r]) => r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1).map(([id]) => `${id} off the screen`);
         const meet = (r: DOMRect, q: DOMRect) => Math.min(r.right, q.right) - Math.max(r.left, q.left) > 1 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 1;
         const over = boxes.flatMap(([a, r], i) => boxes.slice(i + 1).filter(([, q]) => meet(r, q)).map(([b]) => `${a} over ${b}`)).filter((s) => !/ over close$/.test(s) || innerWidth < innerHeight); // (on its side the X lies in the picture's corner, as ever)
         const parts = seen('#sections button').map(at), names = seen('#sections span').map(at), numbers = seen('#views button').map(at);
-        // The eyes: what the first section's lens changes against the second, none on.
+        // The eyes, or their lashes: what the first section's product changes against the second, none on.
         const c = document.getElementById('canvas') as HTMLCanvasElement, all = at(c), k = c.width / all.width;
         (window as unknown as { vtoView: { render(): void } }).vtoView.render();
         const read = (r: DOMRect) => {
@@ -358,4 +358,172 @@ test('live: the sections are of the camera\'s picture; with nobody in it all of 
   await show(page, 1);
   await expect(page.locator('#stats')).toContainText('tracking', { timeout: 30_000 });
   expect(await page.locator('#canvas').boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 });
+});
+
+test('lashes, two to four at once: a style goes on the marked section only, the cart gets that one, and 1 is the usual view again', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await open(page, '/c/lashes/?stats&delegate=CPU&sku=LASH-11');
+  const usual = await look(page, 'usual'), box = await page.locator('#canvas').boundingBox(), style = (name: string) => page.locator('#lashes').getByRole('button', { name, exact: true }).click();
+  await page.getByRole('button', { name: 'Compare', exact: true }).click(); // the style worn, and the shopper's own lashes
+  expect(await worn(page)).toEqual(['1: Mega Volume ✓', '2: No lashes']);
+  expect((await look(page, 'two')).first2, 'what the lashes change').toBeGreaterThan(200);
+  await section(page, 2).click();
+  await expect(page.locator('#name')).toHaveText('No lashes');
+  await expect(page.locator('#cart')).toBeDisabled();
+  await style('Cat Eye');
+  expect(await worn(page)).toEqual(['1: Mega Volume', '2: Cat Eye ✓']);
+  await expect.poll(async () => (await look(page, 'cat', 'two')).each[1], { message: 'the second has it' }).toBeGreaterThan(200);
+  expect((await look(page, 'cat', 'two')).each[0], 'the first is as it was').toBe(0);
+  await page.locator('#cart').click();
+  await section(page, 1).click();
+  await page.locator('#cart').click();
+  expect(await sent(page)).toEqual(['LASH-06', 'LASH-11']);
+
+  await show(page, 4);
+  await style('Natural');
+  expect(await worn(page)).toEqual(['1: Mega Volume', '2: Cat Eye', '3: Natural ✓', '4: No lashes']);
+  await section(page, 2).click();
+  await style('No lashes');
+  await style('Mega Volume');
+  await expect.poll(async () => (await look(page, 'twice')).first2, { message: 'the same style twice, whatever was there before' }).toBe(0);
+  await show(page, 1);
+  const again = await look(page, 'again', 'usual');
+  expect([again.size, again.whole, await page.locator('#canvas').boundingBox()], 'the usual view').toEqual([usual.size, 0, box]);
+  await expect(page.locator('#name')).toHaveText('Mega Volume');
+  await expect(page.locator('#kinds')).toBeVisible();
+
+  // A lens put on after it, and Compare opened on its tab: the lashes stay on in every section, and the other way round.
+  await page.locator('[data-kind="contact"]').click();
+  await expect(page.locator('#name')).toHaveText('Honey Brown');
+  await page.locator('#split').click();
+  expect(await worn(page)).toEqual(['1: Honey Brown ✓', '2: No lenses']);
+  await show(page, 1);
+  await page.locator('[data-kind="lash"]').click();
+  await page.locator('#split').click();
+  expect(await worn(page)).toEqual(['1: Mega Volume ✓', '2: No lashes']);
+  await look(page, 'with a lens');
+  await show(page, 1);
+  await page.locator('[data-kind="contact"]').click();
+  await page.getByRole('button', { name: 'No lenses' }).click();
+  await page.locator('[data-kind="lash"]').click();
+  await page.locator('#split').click();
+  const bare = await look(page, 'without', 'with a lens');
+  expect(Math.min(...bare.each), 'the lens was on in both').toBeGreaterThan(200);
+  expect(errors).toEqual([]);
+});
+
+test('lashes that download late, or not at all: nothing under a wrong name, and the section is as it was', async ({ page }) => {
+  await open(page, '/c/lashes/?stats&delegate=CPU&sku=LASH-11');
+  const { lashes } = await page.evaluate(() => fetch('/c/lashes/catalog.json').then((r) => r.json())), style = (name: string) => page.locator('#lashes').getByRole('button', { name, exact: true }).click();
+  let go = () => {};
+  const held = new Promise<void>((resolve) => (go = resolve));
+  await page.route(`**${lashes.find((l: { sku: string }) => l.sku === 'LASH-06').texture}`, async (r) => (await held, await r.continue()));
+  await style('Cat Eye'); // still on its way as Compare opens: its section asks for it
+  await page.locator('#split').click();
+  await expect(page.locator('#prompt')).toHaveText('Loading…');
+  expect(await worn(page)).toEqual(['1: Cat Eye ✓', '2: No lashes']);
+  await expect.poll(async () => (await look(page, 'late')).first2, { message: 'the last style is off' }).toBe(0);
+  await section(page, 2).click();
+  await style('Natural');
+  await expect.poll(async () => (await look(page, 'now', 'late')).each[1]).toBeGreaterThan(200);
+  expect((await look(page, 'now', 'late')).each[0]).toBe(0);
+  go();
+  await expect.poll(async () => (await look(page, 'now', 'late')).each[0]).toBeGreaterThan(200);
+  await expect(page.locator('#prompt')).toBeHidden();
+  await look(page, 'both');
+  await page.route('**/lashes/**', (r) => r.abort());
+  await style('Dramatic');
+  await expect(page.locator('#prompt')).toContainText("couldn't be loaded");
+  expect(await worn(page)).toEqual(['1: Cat Eye', '2: Natural ✓']);
+  expect((await look(page, 'after', 'both')).whole).toBe(0);
+  await show(page, 1);
+  await expect(page.locator('#name')).toHaveText('Natural');
+  await page.locator('#cart').click();
+  expect(await sent(page)).toEqual(['LASH-01']);
+});
+
+test('each section is that style as worn alone, live and on a photo, whatever is worn beside it and was before it', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.addInitScript(() => { // the points and the head that the view is given
+    let view: { setEyes(p?: unknown[]): void; setHead(...a: unknown[]): void };
+    Object.defineProperty(window, 'vtoView', { get: () => view, set: (v) => {
+      const [eyes, head, w] = [v.setEyes, v.setHead, window as unknown as { points: unknown; head: unknown }];
+      view = Object.assign(v, { setEyes: (p?: unknown[]) => ((w.points = p ?? w.points), eyes(p)), setHead: (...a: unknown[]) => ((w.head = a), head.apply(v, a)) });
+    } });
+  });
+  await open(page, '/c/lashes/?stats&delegate=CPU&sku=LASH-11');
+  const found = await page.evaluate(async () => {
+    type P = { x: number; y: number; z: number };
+    type Style = { dispose(): void };
+    const { vtoView: v, points, head } = window as unknown as { points: P[]; head: [number[], ...number[]]; vtoView: {
+      render(t: number): void; setEyes(p?: P[]): void; setHead(...a: unknown[]): void; setSource(c: HTMLCanvasElement): void; setDetail(cap: number, shadows: boolean): void;
+      setLashes(l?: object): Promise<void>; lashStyle(l: object): Promise<Style>; putOn(p: object): void; setSections(s?: object): void;
+    } };
+    const canvas = document.getElementById('canvas') as HTMLCanvasElement, { lashes } = await (await fetch('/c/lashes/catalog.json')).json();
+    const [mega, natural, doll] = ['LASH-11', 'LASH-01', 'LASH-05'].map((sku) => lashes.find((l: { sku: string }) => l.sku === sku));
+    const read = (x: number, y: number, width: number, height: number) => {
+      const pen = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d')!;
+      pen.drawImage(canvas, -x, -y);
+      return pen.getImageData(0, 0, width, height);
+    };
+    const differ = (a: ImageData[], b: ImageData[]) => a.reduce((n, p, i) => n + p.data.reduce((m, value, j) => m + Number(Math.abs(value - b[i].data[j]) > 2), 0), 0);
+    await v.setLashes(undefined);
+    v.render(0);
+    const photo = read(0, 0, canvas.width, canvas.height), w = photo.width, h = photo.height, worn = [mega, undefined, natural, doll];
+    let now = 1e6, calls = 0;
+    performance.now = () => now;
+    const eyes = (p?: P[]) => (calls++, v.setEyes(p));
+    type Way = { from: number; size: number[]; cut: number[]; play: (P[] | undefined)[]; live: boolean }; // from: the cut's top on the usual view's canvas
+    /** The styles in sections (or one, in the usual view) over the pictures of `play`, one after the other. */
+    const run = async (wear: (object | undefined)[], alone: boolean, { from, size: [sw, sh], cut, play, live }: Way) => {
+      await v.setLashes(alone ? wear[0] : undefined);
+      calls++;
+      const styles = alone ? [] : await Promise.all(wear.map((l) => l && v.lashStyle(l)));
+      if (!alone) v.putOn({ lash: styles.find(Boolean) });
+      while (live && calls % 97) eyes(); // (the grain's pattern goes round in 97 pictures)
+      now += 1e5;
+      const out: ImageData[][] = wear.map(() => []);
+      for (const [i, p] of play.entries()) {
+        if (live || !i) eyes(p);
+        if (!alone) v.setSections({ size: [sw, sh * wear.length], cut, parts: styles.map((lash, j) => ({ x: 0, y: j * sh, w: sw, h: sh, lash })) });
+        v.render((now += 33));
+        out.forEach((o, j) => o.push(read(0, alone ? from : j * sh, sw, sh)));
+      }
+      if (!alone) v.setSections(undefined), v.putOn({ lash: undefined }), styles.forEach((s) => s?.dispose());
+      return out;
+    };
+    const compare = async (way: Way) => {
+      const by = new Map<object | undefined, ImageData[]>();
+      if (way.live) await run([mega], true, way); // (which eye's lid was read last goes on from one to the next)
+      for (const l of worn) by.set(l, (await run([l], true, way))[0]);
+      const each: number[] = [];
+      for (const order of [worn, [doll, mega, doll], [undefined, natural]]) (await run(order, false, way)).forEach((o, j) => each.push(differ(o, by.get(order[j])!)));
+      return { each, styles: [differ(by.get(mega)!, by.get(natural)!), differ(by.get(mega)!, by.get(doll)!), differ(by.get(natural)!, by.get(undefined)!)] };
+    };
+    const still = await compare({ from: 0, size: [w, h], cut: [0, 0, 820, 1024], play: [points], live: false });
+
+    // Live: the photo as the camera's picture, its face moving a little, blinking and nodding; first another place and size, shut,
+    // from which every hold starts anew.
+    const at = (i: number) => (j: number) => { const p = points[j], a = Math.sin(i / 2); return { ...p, x: p.x + 0.002 * a + (j % 3) * 0.0002 * a, y: p.y + 0.003 * Math.cos(i / 3) }; };
+    const UPPER = [[133, 173, 157, 158, 159, 160, 161, 246, 33], [362, 398, 384, 385, 386, 387, 388, 466, 263]], UNDER = [[133, 155, 154, 153, 145, 144, 163, 7, 33], [362, 382, 381, 380, 374, 373, 390, 249, 263]];
+    const face = (i: number, shut: number, size = 1) => {
+      const p = points.map((_, j) => at(i)(j));
+      UPPER.forEach((lid, k) => lid.forEach((a, j) => (p[a] = { ...p[a], y: p[a].y + shut * (p[UNDER[k][j]].y - p[a].y) })));
+      return p.map((q) => ({ x: 0.5 + (q.x - 0.5) * size, y: 0.5 + (q.y - 0.5) * size, z: q.z * size }));
+    };
+    const pictures = [undefined, face(0, 1, 0.6), ...[0, 0, 0, 0, 0.5, 0.9, 0.3, 0, 0, 0].map((shut, i) => face(i, shut))];
+    const camera = Object.assign(document.createElement('canvas'), { width: w, height: h });
+    camera.getContext('2d')!.putImageData(photo, 0, 0);
+    v.setDetail(1, true);
+    v.setSource(camera);
+    v.setHead(...head);
+    const y = 2 * Math.round(points[168].y * h * 0.5) - 100;
+    const live = await compare({ from: y, size: [w, 200], cut: [0, y, w, 200], play: pictures, live: true });
+    return { still, live };
+  });
+  for (const [name, { each, styles }] of Object.entries(found)) {
+    for (const n of styles) expect(n, `${name}: what a style changes`).toBeGreaterThan(2000);
+    for (const n of each) expect(n, `${name}: a section against that style alone`).toBeLessThan(20); // (1: a drawing's place on the canvas rounds a few by 1; a hold that styles share: 114 and more)
+  }
 });

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { calmCut, fits, GAP, glide, layout, type Layout } from './compare';
+import { calmCut, fits, GAP, glide, LASHES, layout, type Layout } from './compare';
 
 test('sections lie as shows the eyes larger, and fill their box', () => {
   // Between the tabs and the products: an iPhone's whole screen, the same in Safari, on its side, a laptop
@@ -79,6 +79,23 @@ test('a head that moves away: one glide after it, without a step and without goi
     });
     expect(glides).toBeLessThanOrEqual(1);
     expect([cuts.at(-1)!.x, cuts.at(-1)!.y]).toEqual([cuts.at(-2)!.x, cuts.at(-2)!.y]); // at rest again
+  }
+});
+
+test('lashes have their tips in the section too, wherever the eyes are in it, and clear of its name', () => {
+  expect(layout(4, 1280, 442, LASHES).row).toBe(true); // a laptop: whole faces side by side, not four low strips
+  for (const [n, w, h, long] of [[2, 390, 386, 664], [3, 390, 386, 664], [4, 390, 386, 664], [4, 390, 566, 844], [4, 360, 362, 640], [4, 1280, 442, 1280]]) {
+    expect(fits(n, w, h, long, LASHES), `${n} in ${w}×${h}`).toBe(true);
+    const part = layout(n, w, h, LASHES);
+    for (const [mx, my, steps] of [[0, -45, 400], [0, 45, 400], [-45, 0, 400], [45, 0, 400], [0, 90, 10], [90, 0, 10]]) { // slowly, and at once
+      const cuts = run(part, Array.from({ length: 400 }, (_, i) => ({ x: 480 + mx * Math.min(1, i / steps), y: 500 + my * Math.min(1, i / steps) }))), mm = 240 / 90;
+      for (const c of cuts) {
+        const [left, top, right] = [c.x - part.w / c.zoom / 2, c.y - part.h / c.zoom / 2, c.x + part.w / c.zoom / 2], [x, y] = c.eyes;
+        expect(y - 16 * mm, `${n} in ${w}×${h}, ${mx} ${my}: above`).toBeGreaterThanOrEqual(top - 0.01);
+        if (steps > 10) expect(c.y + (part.h / 2 - (part.h > 140 ? 36 : 26)) / c.zoom - y, `${n} in ${w}×${h}, ${mx} ${my}: the name (style.css) below`).toBeGreaterThan(3.5 * mm);
+        expect(Math.min(x - 120 - left, right - x - 120), 'past the corners').toBeGreaterThanOrEqual(10 * mm - 0.01);
+      }
+    }
   }
 });
 
