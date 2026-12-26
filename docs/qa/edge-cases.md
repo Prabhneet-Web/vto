@@ -179,9 +179,10 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | W31 | Choose −8 and −4 on a clear pair | A thin bright rim at the edge of each lens, and no dark oval on the cheeks inside it | Live |
 | W32 | Beside their shop photos, face front and turned 25 to 40° both ways: the pink kids' pair (G45), Translucent Rose (G27), the hearts (G37), Minimalist Round (G06) and the aviator G39; then the wayfarer (G02) turned in a dim room | G45 one pink inside its rims too, no bump under them, no gap at the hinge; G27 lets the face through, with no brown veins; G37 a thin wire from the side; G06's arms as dark as its front; G39's lenses taupe to pink, less orange than before (on dark skin they stay warm); the bar on G02's arm dims with the room | Live |
 
-## V. Compare: 2 to 4 lenses, or lash styles, at once
+## V. Compare: 2 to 4 lenses, lash styles or pairs of glasses, at once
 
-On the Contacts and the Lashes tab, the round button with a frame cut in two.
+On every tab, the round button with a frame cut in two. With the phone on its side it is at the end of the tabs' row.
+V1 to V24 are lenses and lashes, V25 on are glasses.
 
 | # | Do this | You should see | Ready |
 |---|---|---|---|
@@ -209,6 +210,24 @@ On the Contacts and the Lashes tab, the round button with a frame cut in two.
 | V22 | Wear glasses and lashes, and compare the lashes | No glasses in the pictures, which are of the eyes; with **1** they are back on | Next |
 | V23 | On a new phone (or in a private window): start with a photo, add lashes, compare them, then **Back to camera** | The dotted oval is over your whole face while it asks you to turn your head; then the pictures of your eyes are back | Next |
 | V24 | On a laptop, go to the second picture with the Tab key, look away for 3 seconds and come back | The keyboard is on the number (1 to 4) then, not at the start of the page | Next |
+| V25 | Wear a pair of glasses and tap **Compare**; then 3 and 4 | Whole faces, brow to chin, both arms' start in the picture: that pair (white ring, tick, its name) and **No glasses**. On a phone two side by side, 3 and 4 in two rows; with 3, one place stays black. On a laptop all in one row | Next |
+| V26 | Tap the second picture, then a pair; then ring one after the other | Only the ringed picture changes. The name, "Good fit for your face" and the lens colours below are the ringed pair's; no picture moves or changes its size as you ring another, **No glasses** too | Next |
+| V27 | Fill all four and hold the phone still for 10 seconds | No pair moves on the face, in none of the pictures, and the pictures stand still | Next |
+| V28 | Put on the four pairs that you know best, one after the other alone (**1**), then together | Each sits on the nose and ears as it does alone: height, size, where the arms end in hair or under a cap or turban, its shadow | Next |
+| V29 | With four on: turn your head slowly to both sides, nod, lean, come nearer, walk about | Each pair stays on your nose. All four pictures glide after you together, softly, once for each move; they don't swim. Both ends of the glasses stay in, but for a sliver of the far one as you turn | Next |
+| V30 | Put a pair in two pictures and choose another lens colour for each | Each has its own: "Oval tortoise" and "Oval tortoise · Grey". The other pictures stay as they are | Next |
+| V31 | Sunglasses, a clear pair, a gold wire and a black pair at once; then change one | Each has its own lens, shine and shadow; nothing of one shows on another, and the other three don't change at all | Next |
+| V32 | Choose −4 under **No Rx** (beside the numbers), with a clear pair in two pictures; then **No Rx** again | The lenses change in both alike | Next |
+| V33 | **Add to cart** with each picture ringed; then **1** | The ringed pair goes in, in its lens colour; **1** shows that pair in that colour | Next |
+| V34 | Swipe sideways over the pictures; tap **Fits me** | The ringed picture gets the next pair; the row shows only pairs that fit, for whichever picture is ringed | Next |
+| V35 | Slow or no internet: tap a new pair for one picture, then at once another for the next | "Loading…", over no glasses. Each pair comes by itself, in its own picture. One that can't be loaded says so, and that picture stays as it was | Next |
+| V36 | Wear lashes, then compare glasses | The same lashes in every picture, and under the picture that you save | Next |
+| V37 | **Save picture** with 4 pairs | All four, each with its name, and its lens colour if it isn't clear | Next |
+| V38 | Phone on its side, all three tabs, before and in Compare, with 2, 3 and 4 | Compare is at the end of the tabs' row, every button free of the next. No name, no message and not the X lies over glasses | Next |
+| V39 | A photo that your face fills, and one of you from far away | Both ends of the glasses are in every picture, as far as the photo has them | Next |
+| V40 | A very small phone (iPhone SE, the first one), or one with big letters | A number that would show the glasses too small to judge is grey. With none that fits there is no Compare button | Next |
+| V41 | Compare glasses in Arabic | The first picture is at the right, and with 3 the black place is at the left | Next |
+| V42 | 5 minutes with four pairs, on your iPhone; then **1** | As V17. The soft shadow under the glasses may go when the phone gets warm, the glasses don't shake, and **1** has it again | Next |
 
 ## F. Fit and size
 
@@ -412,6 +431,9 @@ These are known, so they don't need a report unless they look worse than describ
 - Two shades that differ only in their pattern look alike, as in the usual view from that far. So do two like lash styles in a soft picture.
 - With three or four pictures of lashes, a name can lie over the end of the lashes while your eyes are shut or looking down, or your head is aslant.
 - With three or four pictures of lenses in Safari, a name can lie over part of the lower eye while your head is aslant; the other eye is free.
+- Glasses are smaller in Compare than alone (on an iPhone in Safari 159 px wide with two, 141 with four, 190 alone): the last look is **1**.
+- With the head turned far, the ear at the far side of the arm can be outside the picture.
+- A long name is cut with "…"; the whole name is below the row while its picture is ringed.
 
 **Lashes**
 - Opening the eyes wider doesn't swing the lashes out any further.
