@@ -1,37 +1,46 @@
 import { IRIS_MM, median } from './fit';
 
-// Compare (main.ts): 2 to 4 sections of the same camera picture at the same moment, each with a lens, or lashes, of its own. Here only its
+// Compare (main.ts): 2 to 4 sections of the same camera picture at the same moment, each with a lens, lashes or glasses of its own. Here only its
 // arithmetic: how the sections lie on the screen, and which part of the picture all of them show.
 
 export const GAP = 4; // between the sections, px of the screen (style.css #sections)
-const LEAST = 24; // px: a lens can't be judged on a smaller iris, so a number of sections that makes it smaller isn't offered
-const NEAR = 30 / 1280; // an iris 40 cm from a phone, of its camera picture's long side
-// What a section shows at least, mm: both eyes with the lashes past their corners, the lids, and a head held a little aslant.
-const WIDE = 130;
-// So much of its height; and what must not be cut off as the eyes move about in it: above the line between the eyes' outer corners,
-// past each, and below that line. Strip lashes reach further than lids: on 70 photos of open eyes the tips of the fullest styles stood
+const NEAR = 30 / 1280 / IRIS_MM; // a mm of a face 40 cm from a phone, of its camera picture's long side
+// What a section shows at least, mm, wide and high: both eyes with the lashes past their corners, the lids, and a head held a little
+// aslant. And what must not be cut off as the eyes move about in it: above the line between the eyes' outer corners, past each, and
+// below that line. Strip lashes reach further than lids: on 70 photos of open eyes the tips of the fullest styles stood
 // 13 mm above it (one in ten 16, the most 18), Cat Eye's 6 past the corner (one in ten 10, the most 13). Below it is the edge of an
 // open lid, 9 mm; and the section's name, which must not lie over the lower eye of a head aslant (10.5: with 12 the upper one was cut
 // off as often as this one was freed), nor over lashes, which hang to 6 mm below when the eyes look down.
-export const LENSES = { high: 36, up: 9, past: 7, low: 10.5 }, LASHES = { high: 42, up: 16, past: 10, low: 12 };
+// least: px for a mm. A lens can't be judged on an iris under 24 px, so a number of sections that makes it smaller isn't offered.
+// across: as many at least side by side. most: the most of the picture that a section has room for, mm.
+export const LENSES = { wide: 130, high: 36, up: 9, past: 7, low: 10.5, least: 24 / IRIS_MM, across: 1, most: [Infinity, Infinity] };
+export const LASHES = { ...LENSES, high: 42, up: 16, past: 10, low: 12 };
+// Glasses: the front of the face, brow to chin, and where both arms start, about the middle of the head (calmCut see). A frame is 140
+// wide, and is to be 120 px. Upright, two whole faces side by side, however much room there is below them: but no higher than a picture
+// taken 27 cm away is (340), or it would have to be enlarged to fill them, and the frame's ends cut off with the face's sides.
+// past: on 24 recorded clips (26 Dec 2026) the cut stood still on heads at rest, in the hand too (one slow glide of a few px in 42 s), and went one
+// to four times in 8 to 14 s after those that turned, nodded or walked; the far end of a frame was cut by 9 mm at most, for a moment, on faces that
+// were whole in the picture. With 28 a head turning by 5 degrees moved it.
+export const GLASSES = { ...LENSES, wide: 170, high: 170, up: 40, past: 27, low: 98, least: 120 / 140, across: 2, most: [Infinity, 340] };
 const LARGE = 4; // px for a mm: an iris of 47, as large as today's zoom ever makes it; with more room a section shows more of the face
-const EYES_MM = 90; // between the eyes' outer corners
+export const EYES_MM = 90; // between the eyes' outer corners
 const LIFT = 0.05; // of a section's height: the eyes' place is this much above its middle, the name being in a lower corner
 
-export type Layout = { row: boolean; w: number; h: number; mm: number; of: typeof LENSES }; // a section, px of the screen; mm: how large a mm is in it
-/** n sections in a box w × h: side by side, or one above the other, whichever shows the eyes larger. Side by side if they are
- * nearly as large so: on a laptop three strips had them 7% larger, each 1280 × 126 px, and a head at rest hardly room to move. */
+export type Layout = { cols: number; w: number; h: number; mm: number; of: typeof LENSES }; // so many side by side; a section, px of the screen; mm: how large a mm is in it
+/** n sections in a box w × h: side by side, or one above the other (glasses: in rows of two), whichever shows the face larger. Side
+ * by side if it is nearly as large so: on a laptop three strips had it 7% larger, each 1280 × 126 px, and a head at rest hardly room to move. */
 export function layout(n: number, w: number, h: number, of = LENSES): Layout {
   const part = (all: number, of: number) => Math.max(1, Math.floor((all - GAP * (of - 1)) / of));
-  const [stack, row] = [false, true].map((row) => {
-    const [pw, ph] = [part(w, row ? n : 1), part(h, row ? 1 : n)];
-    return { row, w: pw, h: ph, mm: Math.min(pw / WIDE, ph / of.high, LARGE), of };
+  const [stack, row] = [of.across, n].map((cols) => {
+    const [pw, ph] = [part(w, cols), part(h, Math.ceil(n / cols))], mm = Math.min(pw / of.wide, ph / of.high, LARGE);
+    const [mw, mh] = of.most.map((v) => Math.floor(v * mm));
+    return { cols, w: Math.min(pw, mw), h: Math.min(ph, mh), mm, of };
   });
   return row.mm * 1.15 > stack.mm ? row : stack;
 }
-/** Whether n of them show the eyes of somebody who holds the phone as usual large enough. long: the screen's longer side, which the
+/** Whether n of them show the eyes, or the glasses, of somebody who holds the phone as usual large enough. long: the screen's longer side, which the
  * camera picture's is as long as; the sections show it no more than twice as large, as the zoom does. */
-export const fits = (n: number, w: number, h: number, long: number, of = LENSES) => Math.min(layout(n, w, h, of).mm * IRIS_MM, 2 * NEAR * long) >= LEAST;
+export const fits = (n: number, w: number, h: number, long: number, of = LENSES) => Math.min(layout(n, w, h, of).mm, 2 * NEAR * long) >= of.least;
 
 /** One step, dt seconds, of a glide from x at speed v to `to`: a critically damped spring of w a second, which starts and ends
  * softly. A speed that would carry it past is held: it never goes too far and back. */
@@ -57,11 +66,14 @@ export function calmCut(from = 0) {
   let eyes = [0, 0], lean = 0, size = [0, 0], spans: number[] = [], held = 0, grow = 0, resizing = false, now = 0, then = 0;
   let at: { x: number; v: number; rest: number }[] | undefined; // the cut's middle, across and down, and where it is to stand
   return {
-    /** Each picture with a face: its eyes' outer corners. still: a photo, known from the one look. */
-    see([a, b]: Corner[], w: number, h: number, t: number, still = false) {
+    /** Each picture with a face: its eyes' outer corners. With glasses its temples too: the cut is about the middle of the four, inside
+     * the head, which a head turning or nodding hardly moves (the eyes go 4 cm to the side at 30 degrees); and both the far end of a
+     * frame and the ear on the near side stay in the section. still: a photo, known from the one look. */
+    see(corners: Corner[], w: number, h: number, t: number, still = false) {
+      const [a, b] = corners, mean = (k: 'x' | 'y') => corners.reduce((s, p) => s + p[k], 0) / corners.length;
       if (still || size[0] !== w || size[1] !== h) [size, spans, held, at, resizing] = [[w, h], [], 0, undefined, false];
       const [dx, dy, dz] = [(a.x - b.x) * w, (a.y - b.y) * h, ((a.z ?? 0) - (b.z ?? 0)) * w];
-      [eyes, lean, now] = [[((a.x + b.x) / 2) * w, ((a.y + b.y) / 2) * h], Math.abs(dy) / 2, t];
+      [eyes, lean, now] = [[mean('x') * w, mean('y') * h], Math.abs(dy) / 2, t];
       spans = [...spans, Math.hypot(dx, dy, dz)].slice(-LAST); // (in depth too: a turned head is no smaller)
       if (still) spans = Array(SIZED).fill(spans[0]);
     },

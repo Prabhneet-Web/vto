@@ -2,7 +2,7 @@ import './no-statistics'; // first: before any of MediaPipe's code
 import type { FaceLandmarker, ImageSegmenter, ImageSegmenterResult } from '@mediapipe/tasks-vision';
 import { closeNow, createBridge, holder, inApp, type Message } from './bridge';
 import { type Contact, type Frame, keepTried, type Lash, loadCatalog } from './catalog';
-import { calmCut, fits, GAP, LASHES, layout, LENSES } from './compare';
+import { calmCut, EYES_MM, fits, GAP, GLASSES, LASHES, layout, LENSES } from './compare';
 import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceShape, irisTrust, leanSize, nearPdMm, noteWidthMm, hairDown, levelVeiled, readSize, resize, steadyHead, veiledSize, type FitBand, fitBand, median, type P, project, type Size, TAN_HALF_FOV, tanHalfFov, turnPath, USUAL_SCALE } from './fit';
 import { eyeMotion } from './flow';
 import { createScene, type Sections, TINTS, type Tint, type Worn } from './scene';
@@ -112,6 +112,7 @@ let pendingTurn: Promise<unknown>[] = [];
 let frame: Frame | undefined; // the glasses being tried on
 let contact: Contact | undefined; // or the coloured contacts…
 let onFace: Frame | undefined; // the glasses on the face…
+let pair: Pair['frame'] | undefined; // (as the scene has them)
 let onEyes: Contact | undefined; // …and those on the eyes: the last ones, while the ones chosen are on their way
 let onLids: Lash | undefined; // …and the lashes, in the same way
 let lash: Lash | undefined; // strip lashes: worn with either, or alone
@@ -146,6 +147,8 @@ const view = (() => {
  * 1.25×, 2.11 at 1× without the shadow; the glasses' hop the same (20 Dec 2026). */
 const detail = () => view.setDetail(level === 0 ? 1.25 : level < 3 || parts.length ? 1 : 1.5, level === 0);
 let parts: Section[] = []; // Compare's sections; none: the usual view
+/** Glasses are chosen for the face: that pair; where glasses are compared, whether any section has one. */
+const onHead = () => (parts.length && tab === 'frame' ? parts.some((s) => s.product) : frame);
 detail();
 if (params.has('stats')) {
   Object.assign(window, { vtoView: view }); // for checks on a device and in tests
@@ -275,7 +278,7 @@ const startWorker = () =>
       worker = masker = trackerPromise = hairPromise = undefined;
       workerHair = false;
       if (mode === 'live') say('One moment…'); // the picture stands still until this thread can track (guide)
-      getTracker().then(() => frame && getHair().catch(() => {}), () => (mode === 'live' || mode === 'turn') && offline(() => startLive()));
+      getTracker().then(() => onHead() && getHair().catch(() => {}), () => (mode === 'live' || mode === 'turn') && offline(() => startLive()));
     };
     Promise.all([getModel(), getRuntime()])
       .then(([model, wasm]) => askOf<{ delegate: Delegate }>(w, { type: 'init', mp: MP, wasm, model, delegate })) // (the model copied, not moved: if this worker can't track, this thread needs it)
@@ -388,7 +391,7 @@ function noSecond(w: Worker, why: string) {
   if (masker !== w || !workerHair) return; // (still starting: hairInto goes on to the tracking worker)
   masker = hairPromise = undefined;
   workerHair = false;
-  if (frame) getHair().catch(() => {});
+  if (onHead()) getHair().catch(() => {});
 }
 const second = () => {
   const w = spawn();
@@ -578,8 +581,7 @@ function onHostMessage(m: Message) {
   if (!m || typeof m !== 'object') return; // apps call vto.receive() directly: anything may arrive
   if (m.type === 'vto:setFrame' && typeof m.sku === 'string') selectProduct(m.sku);
   if (m.type === 'vto:setLens' && Object.keys(TINTS).includes(m.lens as string)) { // unknown names once threw
-    tapped = m.lens as Tint; // (asked for while a frame without it is worn: for the next one that has it)
-    if (frame?.lenses.includes(tapped)) setTint(tapped);
+    askTint(m.lens as Tint);
   }
   if (m.type === 'vto:setRx') setRx(Number(m.sph ?? NaN)); // ("-2.25" too)
   if (m.type === 'vto:setPd' && typeof m.mm === 'number') setPd(m.mm);
@@ -628,11 +630,13 @@ async function selectProduct(sku: string) {
   const lashes = c.lashes ?? [];
   const asLash = lashes.find((l) => sameSku(l.sku, sku));
   const asLens = contacts.find((l) => sameSku(l.sku, sku));
-  if (parts.length && (tab === 'lash' ? asLash : asLens)) return dress(parts[marked], asLash ?? asLens);
+  const asFrame = c.frames.find((f) => sameSku(f.sku, sku));
+  const compared = parts.length ? { frame: asFrame, contact: asLens, lash: asLash }[tab] : undefined;
+  if (compared) return dress(parts[marked], compared);
   if (parts.length) leaveCompare(), view.setContactOpacity(lensOpacity()); // (the shop asks for something else: the marked one's product, still on its way, is not waited for)
   if (asLash) return wearLash(asLash);
   contact = asLens;
-  frame = contact ? undefined : c.frames.find((f) => sameSku(f.sku, sku));
+  frame = contact ? undefined : asFrame;
   if (!frame && !contact) {
     console.warn(`${sku}: not in this catalogue; showing the first product`); // the shop's own SKU typed wrong (QA, Dec 2026)
     if (!c.frames.length && lashes.length) return wearLash(lashes[0]); // as on opening: frames, else lashes, else lenses
@@ -653,12 +657,11 @@ async function selectProduct(sku: string) {
     await view.setContacts(lens);
     if (lens === contact) (onEyes = lens), view.setContactOpacity(lensOpacity());
     if (!chosen) return;
-    const i = c.frames.indexOf(chosen);
     getHair().catch(() => {}); // the first frame worn: its hair and person models (once)
     await view.loadFrame(chosen.glb, chosen.fit, () => tint); // (in its colour from its first picture, the last frame in its own to its last)
-    if (frame === chosen) (onFace = chosen), view.showGlasses($('compare').getAttribute('aria-pressed') !== 'true'); // not while comparing
-    // Instant swipes, once tracking is up: earlier, they compete with the tracker's 6 MB download.
-    getTracker().then(() => [c.frames[i + 1], c.frames[i - 1]].forEach((f) => f && view.preload(f.glb)), () => {});
+    const got = await view.getFrame(chosen.glb); // (at once)
+    if (frame === chosen) (onFace = chosen), (pair = got), view.showGlasses($('compare').getAttribute('aria-pressed') !== 'true'); // not while comparing
+    preloadBeside(chosen);
   }, () => (chosen ? view.showGlasses(false) : view.setContactOpacity(0)));
   if (on || pick !== layers.worn.pick) return; // (chosen again since, or Compare opened: what is asked for now speaks for itself)
   // Glasses that could not be loaded: the pair on the face stays, so its name, button, lens colour and cart are back too (as
@@ -676,6 +679,12 @@ async function selectProduct(sku: string) {
   view.setContactOpacity(lensOpacity());
   refresh();
   showTab(tab);
+}
+
+/** Instant swipes, once tracking is up: earlier, they compete with the tracker's 6 MB download. */
+function preloadBeside(f: Frame) {
+  const i = frames.indexOf(f);
+  getTracker().then(() => [frames[i + 1], frames[i - 1]].forEach((f) => f && view.preload(f.glb)), () => {});
 }
 
 /** Something chosen goes on: a frame or a lens (layers.worn), lashes, or what a section of Compare is to have. Not downloaded
@@ -725,6 +734,7 @@ function keepWorn() {
   trying = window.setTimeout(() => mode !== 'off' && [onLids, onFace ?? onEyes, ...parts.map((s) => s.on)].forEach((p) => p && keepTried(p.sku)), 3000);
 }
 let trying = 0;
+const NONE: Record<Kind, Word> = { frame: 'No glasses', contact: 'No lenses', lash: 'No lashes' };
 const LOADING: Word = 'Loading…';
 let loadError: Word | '' = '';
 /** What could not be loaded is asked for once more, as the camera starts or a photo is picked. */
@@ -745,6 +755,7 @@ function unwait() {
 /** The outline of glasses (index.html #ghost) on the face while a frame downloads: on the outer eye corners, as they are
  * in the picture shown. */
 let eyes: Point[] | undefined; // the outer corners in the picture shown, 0–1
+let temples: Point[] | undefined; // …and the sides of the head at their height
 function ghost() {
   const on = Boolean(eyes && frame && !parts.length && layers.worn.late && loadError === LOADING && (mode === 'live' || mode === 'photo'));
   $('ghost').toggleAttribute('hidden', !on);
@@ -764,7 +775,7 @@ function eyesOnScreen(corners: Point[]) {
 
 /** "No glasses" or "No lenses": off (one still downloading too), the lashes kept. */
 async function takeOff(kind: 'frame' | 'contact') {
-  if (parts.length) return dress(parts[marked], undefined); // (only "No lenses" is there to tap)
+  if (parts.length) return dress(parts[marked], undefined);
   frame = contact = onFace = onEyes = undefined;
   view.showGlasses(false);
   showTab(kind);
@@ -822,10 +833,10 @@ function showTab(kind: Kind) {
     $('kinds').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === kind)));
     $('name').textContent = { lash: lash?.name ?? t('No lashes'), contact: contact ? shadeOf(contact) : t('No lenses'), frame: frame?.name ?? t('No glasses') }[kind];
     $('intensity').hidden = !contact || kind !== 'contact';
-    $('rx').hidden = !frame || kind !== 'frame';
+    $('rx').hidden = !onHead() || kind !== 'frame';
     showFit();
     $<HTMLButtonElement>('cart').disabled = !{ lash, contact, frame }[kind];
-    wearing = named(parts.length ? contact : frame ?? contact, lash); // (no glasses in Compare)
+    wearing = named(parts.length && kind !== 'frame' ? contact : frame ?? contact, lash); // (no glasses where lenses or lashes are compared)
     describe();
     offerCompare();
     centreChosen(mode === 'off' || underway ? 'instant' : 'smooth'); // (a photo given at once: gliding there, every picture on the way was fetched beside the face model)
@@ -868,8 +879,15 @@ function wearTint(name: Tint) {
 }
 function setTint(name: Tint) {
   wearTint(name);
-  view.setTint(name);
+  if (parts.length && tab === 'frame') dye(parts[marked], name), mark(marked);
+  else view.setTint(name);
   refresh();
+}
+/** One asked for, by the shopper or the shop. (While a frame without it is worn: for the next one that has it.) */
+function askTint(name: Tint) {
+  tapped = name;
+  if (parts.length) parts[marked].tapped = name;
+  if (frame?.lenses.includes(name)) setTint(name);
 }
 
 /** The size drawn `now`: on its way to the one measured, then exactly that. Set in one step, as it was, the glasses jumped
@@ -925,7 +943,8 @@ function showFit() {
   // a row, and a finger on its way to one round button pressed the next (review, Dec 2026).
   $('fits-me').hidden = tab !== 'frame' || frames.length < 2 || frames.every((f) => f.size.assumed);
   $('fits-me').style.visibility = some ? '' : 'hidden';
-  $('chips').hidden = $('fits-me').hidden && $('tints').hidden;
+  // In Compare the row keeps its place under a section without a lens colour to choose: all the sections would grow and shrink by it.
+  $('chips').hidden = $('fits-me').hidden && $('tints').hidden && !(parts.length && tab === 'frame' && frames.some((f) => f.lenses.length > 1));
 }
 $('fits-me').onclick = () => {
   fitsOnly = !fitsOnly;
@@ -1076,7 +1095,7 @@ async function startLive() {
   if (!video.srcObject) return startLive();
   // Glasses' hair and person models, for a frame worn now: usually the load already made (consent screen, or when it was
   // chosen); if that failed (no connection then), now.
-  if (frame) getHair().catch(() => {});
+  if (onHead()) getHair().catch(() => {});
   view.setSource(camFrame);
   canvas.classList.add('mirror');
   canvas.classList.remove('whole');
@@ -1184,14 +1203,14 @@ function send(gen: number) {
       // older, overtaken, would be shown after the newer. It is dropped, and leaves its room as one back does.
       if (no < posted) return void image.close();
       posted = no;
-      if (hasHair() && frame && level < 2 && ++sent >= (view.hairLearning ? MASK_LEARN : MASK_EVERY) && !cutting && now - lastSeen < 1000) { // (a face seen: nothing to cut out without one)
-        const [t, worn, c] = [performance.now(), frame, (cut = {} as Cut)];
+      if (hasHair() && onHead() && level < 2 && ++sent >= (view.hairLearning ? MASK_LEARN : MASK_EVERY) && !cutting && now - lastSeen < 1000) { // (a face seen: nothing to cut out without one)
+        const [t, worn, c] = [performance.now(), onHead(), (cut = {} as Cut)];
         [cutting, sent] = [true, 0];
         askMasks(image)
           .then(
             (m) => {
               // Not for a camera stopped or started again since, or a frame changed or taken off (the lenses tab).
-              if (gen !== loopGen || (mode !== 'live' && mode !== 'turn') || frame !== worn) return;
+              if (gen !== loopGen || (mode !== 'live' && mode !== 'turn') || onHead() !== worn) return;
               // ponytail: masks later than their picture are a picture or two old when the scene checks the ears on
               // the picture then shown (scene.ts coverTemples); give it their own picture's points if a turning
               // head's ears are misread
@@ -1202,7 +1221,7 @@ function send(gen: number) {
           .finally(() => (cutting = false));
         win.copyMs += performance.now() - t; // (the second copy is this thread's work)
       }
-      return ask<Result>({ type: 'frame', image, w, h, bar: barFor(w, h), t: now, move: Boolean(frame) && !moveOff }, [image]).catch((e) => {
+      return ask<Result>({ type: 'frame', image, w, h, bar: barFor(w, h), t: now, move: Boolean(onHead()) && !moveOff }, [image]).catch((e) => {
         // A worker that fails on every picture (its WebGL context lost) would leave the picture still for good: after
         // a second of it, tracking comes back to this thread, as after a crash.
         if (++failed === 30) worker?.onerror?.call(worker, new ErrorEvent('error', { message: String(e) }));
@@ -1307,7 +1326,7 @@ function draw(taken: number, now: number, points: Point3[] | undefined, m: numbe
     // glasses: lenses and lashes sit on the eyes' own points (unread, its last patches are dropped).
     const sinceMove = performance.now();
     const px = points && toPx(points, w, h), [mx, my, sd] = tracked?.move ?? [];
-    const move = tracked ? (sd === undefined ? undefined : { x: mx!, y: my!, sd }) : moved(camFrame, frame && !moveOff ? px : undefined);
+    const move = tracked ? (sd === undefined ? undefined : { x: mx!, y: my!, sd }) : moved(camFrame, onHead() && !moveOff ? px : undefined);
     win.moveMs += tracked ? tracked.moveMs : performance.now() - sinceMove;
     if (move) win.moved++;
     if (points && m) {
@@ -1332,7 +1351,7 @@ function draw(taken: number, now: number, points: Point3[] | undefined, m: numbe
       // A worker's go on with this picture's own points and head: now if they are back already, when they come if
       // not (send). Here they run now.
       if (cut) cut.masks ? applyMasks(cut.masks, points, lastM) : (cut.face = [points, lastM]);
-      else if (!worker && hair && frame && level < 2 && frameNo % MASK_EVERY === 0) {
+      else if (!worker && hair && onHead() && level < 2 && frameNo % MASK_EVERY === 0) {
         const t = performance.now();
         segmentHair(camFrame, w, h, points, lastM, now);
         win.hairMs += performance.now() - t;
@@ -1346,13 +1365,14 @@ function draw(taken: number, now: number, points: Point3[] | undefined, m: numbe
     }
     view.setEyes(points);
     eyes = points && [points[33], points[263]];
-    if (eyes) calm.see(eyes, w, h, now);
+    temples = points && [points[127], points[356]];
+    if (eyes) calm.see(cutAbout(), w, h, now);
     else if (now - lastSeen > GONE_MS) calm = calmCut(now + BACK_MS); // whoever comes back is somewhere else
     ghost();
     const lash = view.lashTipAt; // the lashes' outer hair tip, steadied, against the eyelid as tracked
     if (points && lash) (win.lash.push(lash), win.lid.push({ x: points[159].x * w, y: points[159].y * h }));
   }
-  view.expectMasks(Boolean(frame && hairPromise) && level < 2); // (its models still loading: they will come)
+  view.expectMasks(Boolean(onHead() && hairPromise) && level < 2); // (its models still loading: they will come)
   if (lastM && now - lastSeen < LOST_MS && !params.has('bare')) view.setHead(lastM, scale, scaleAt(now));
   else view.hideHead();
   const t = performance.now();
@@ -1466,7 +1486,7 @@ function guideScan(now: number) {
   const yaw = seen ? (yawOf(lastM!) * 180) / Math.PI : 0;
   turned = [Math.max(turned[0], yaw), Math.max(turned[1], -yaw)];
   const measuredBy = pd ? 1 : Math.min(samples.length / 10, 1);
-  const turnedBy = frame ? turned.reduce((s, d) => s + Math.min(d / SCAN_TURN, 1), 0) / 2 : 1;
+  const turnedBy = onHead() ? turned.reduce((s, d) => s + Math.min(d / SCAN_TURN, 1), 0) / 2 : 1;
   if (now - scanFrom > SCAN_MS || (pd && turnedBy === 1)) return endScan();
   setScan(pd ? 'turn' : 'face', 0.5 + 0.25 * measuredBy + (pd ? 0.25 * turnedBy : 0));
   if (!seen) say(view.luma < 0.12 ? 'Find more light, facing a window or lamp' : 'Place your face in the oval');
@@ -1494,7 +1514,7 @@ function hint(text: Word | '', now: number) {
 }
 function guide(now: number) {
   if (scan) return guideScan(now);
-  const say = (text: Word | '') => hint(text, now), glasses = frame && !parts.length ? lastM : undefined; // the head they are on (none are, in Compare)
+  const say = (text: Word | '') => hint(text, now), glasses = (parts.length && tab !== 'frame' ? undefined : onHead()) && lastM; // the head they are on (none are, where lenses or lashes are compared)
   if (loadError) say(loadError);
   else if (now < toldUntil) say(told);
   // Nobody there, or a face the finder misses: too far (a veiled one often from arm's length on), too near, half out of the
@@ -1764,7 +1784,7 @@ async function usePhoto(file: File | ImageBitmap): Promise<void> {
     canvas.classList.remove('boxed');
     photoFace = { x: (px[33].x + px[263].x) / 2, y: (px[33].y + px[263].y) / 2, span, w: image.width, h: image.height };
     framePhoto();
-    eyes = [points[33], points[263]];
+    [eyes, temples] = [[points[33], points[263]], [points[127], points[356]]];
     setZoom(1); // whole, as framed: the face enlarged before it was elsewhere
     view.setSource(image);
     view.setHead(m, scale);
@@ -1834,14 +1854,17 @@ async function closeUp(file: File, image: ImageBitmap, wanted: () => boolean) {
 /** A photo that can't be used: say why, with both ways on (not a blank picture with "Save picture" under it). */
 const photoFailed = (text: Word) => fail(text, true, ['Use the camera', () => startLive()]);
 
-// ---------- Compare: 2 to 4 sections of the same picture at the same moment, each with a lens, or lashes, of its own ----------
+// ---------- Compare: 2 to 4 sections of the same picture at the same moment, each with a lens, lashes or glasses of its own ----------
 
 // How they lie and what they show is worked out in compare.ts, and drawn by scene.ts drawSections. All have products of the tab
-// it was opened on. One is marked: `contact`, or `lash`, is its product, so the product row, the name, the strength and the cart
-// are its own, as in the usual view.
-type Section = Layer & { product?: Contact | Lash; on?: Contact | Lash; picture?: Picture }; // chosen, and on the eyes: the last one, while that is on its way
-type Picture = NonNullable<ReturnType<typeof usually>['picture']>;
+// it was opened on. One is marked: `frame`, `contact` or `lash` is its product, and `tint` and `tapped` its lens colour, so the
+// product row, the name, the strength, the size note and the cart are its own, as in the usual view.
+type Product = Frame | Contact | Lash;
+type Section = Layer & { product?: Product; on?: Product; picture?: Picture; tint: Tint; tapped?: Tint }; // chosen, and on the face: the last one, while that is on its way
+type Pair = Extract<Worn, { frame: unknown }>; // glasses as the scene has them, in their lens colour
+type Picture = Pair | Awaited<ReturnType<typeof view.lensPicture | typeof view.lashStyle>>;
 let marked = 0;
+let before: Section | undefined; // the last one marked that had a product
 let unasked = false; // it is marked by itself, a new one without a product; not by the shopper
 let atOnce = 0; // as many as the shop has at most (its file's "compare"): 0, none of this
 // A lost face is waited for this long; then all of the picture is back, for the shopper to see where they are, and stays this long
@@ -1858,11 +1881,19 @@ function space() {
   const { left } = $('controls').getBoundingClientRect(), y = $('top').offsetTop + 56; // (the row's 48, and 8 below it)
   return left > 0 ? { y: 0, w: left, h: innerHeight } : { y, w: innerWidth, h: $('dock').getBoundingClientRect().top - y };
 }
+/** What a section has to show. Of a photo no more than there is of it: where a face fills it, a taller section would show less of its width. */
+function toShow() {
+  if (tab !== 'frame') return tab === 'lash' ? LASHES : LENSES;
+  const k = photoFace && EYES_MM / photoFace.span, [wide, high] = GLASSES.most;
+  return k ? { ...GLASSES, most: [Math.min(wide, photoFace!.w * k), Math.min(high, photoFace!.h * k)] } : GLASSES;
+}
+/** What the cut is about (compare.ts): the eyes; for glasses the middle of the head. */
+const cutAbout = () => (tab === 'frame' ? [...eyes!, ...temples!] : eyes!);
 /** The round button and the switch, as the screen, the product row and what is open have them. */
 function offerCompare() {
-  const { w, h } = space(), n = parts.length, long = Math.max(innerWidth, innerHeight), of = tab === 'lash' ? LASHES : LENSES;
+  const { w, h } = space(), n = parts.length, long = Math.max(innerWidth, innerHeight), of = toShow();
   document.body.toggleAttribute('data-compare', n > 0);
-  $('split').hidden = atOnce < 2 || tab === 'frame' || (mode !== 'live' && mode !== 'photo') || !fits(2, w, h, long, of);
+  $('split').hidden = atOnce < 2 || (mode !== 'live' && mode !== 'photo') || !fits(2, w, h, long, of);
   $('views').querySelectorAll('button').forEach((b, i) => {
     b.setAttribute('aria-pressed', String(i + 1 === n));
     b.disabled = i >= n && !fits(i + 1, w, h, long, of);
@@ -1870,18 +1901,18 @@ function offerCompare() {
   });
 }
 
-/** The tab's product, as the usual view has it: chosen, the last one chosen, and the one on the eyes with its picture. */
-const usually = () => tab === 'lash'
-  ? { product: lash, last: lastLash, on: onLids, picture: view.lashOn, layer: layers.lash }
-  : { product: contact, last: lastContact, on: onEyes, picture: onEyes && view.lensOn, layer: layers.worn };
-/** So many at once (the switch). From the usual view, the first has what is worn and the others are the shopper's own eyes;
+/** The tab's product, as the usual view has it: chosen, and the one on the face with its picture. */
+const usually = () =>
+  tab === 'lash' ? { product: lash, on: onLids, picture: view.lashOn as Picture | undefined, layer: layers.lash }
+  : tab === 'contact' ? { product: contact, on: onEyes, picture: (onEyes && view.lensOn) as Picture | undefined, layer: layers.worn }
+  : { product: frame, on: onFace, picture: onFace && pair ? { frame: pair, ...onFace.fit, tint: onFace === frame ? tint : tintOf(onFace) } : undefined, layer: layers.worn };
+/** So many at once (the switch). From the usual view, the first has what is worn and the others are the shopper's own face;
  * going on from there the first new one is marked, for a product of its own. 1: the marked one, in the usual view again. */
 function showSections(n: number) {
-  const from = parts.length, { product, last: was, on, picture, layer } = usually();
+  const from = parts.length, { product, on, picture, layer } = usually();
   // Fewer, with a new one still marked that has no product yet: the one marked before it is again. Its product was lost. (Marked by
-  // the shopper, their own eyes stay.)
-  const before = parts.findIndex((s) => s.product && s.product === was);
-  if (n < from && unasked && !product && before >= 0) mark(before);
+  // the shopper, their own face stays.)
+  if (n < from && unasked && !product && before?.product && parts.includes(before)) mark(parts.indexOf(before));
   if (n === 1) {
     const s = parts[marked];
     leaveCompare();
@@ -1893,7 +1924,7 @@ function showSections(n: number) {
     usualQuality = { level, drops: { ...drops }, moveOff };
     if (tab === 'contact' && !onEyes) view.lensOn.dispose(); // (the last one worn: nothing else has it once a section puts on its own)
     if (share() < 1) calm = calmCut(); // (whole pictures from here on)
-    parts = [{ product, on, picture, pick: 0, late: false }];
+    parts = [{ product, on, picture, pick: 0, late: false, tint, tapped }];
     marked = 0;
     // One still downloading for the usual view is asked for again, by its section.
     layer.pick++;
@@ -1907,7 +1938,7 @@ function showSections(n: number) {
     marked -= Number(i < marked);
   }
   if (from && from < n) [marked, unasked] = [from, true];
-  while (parts.length < n) parts.push({ pick: 0, late: false });
+  while (parts.length < n) parts.push({ pick: 0, late: false, tint: 'clear' });
   recut();
   mark(marked);
 }
@@ -1915,8 +1946,10 @@ function showSections(n: number) {
 function discard(s: Section) {
   s.pick++;
   s.late = false;
-  s.picture?.dispose();
+  free(s.picture);
 }
+/** (Glasses are kept for the visit: scene.ts getFrame.) */
+const free = (picture?: Picture) => picture && 'dispose' in picture && picture.dispose();
 /** Another number of sections, or none. Drawn at once: until the camera's next picture the old ones lay in the new places. */
 function recut() {
   [since, minFps, $('stats').hidden] = [performance.now(), Infinity, true];
@@ -1934,10 +1967,15 @@ function leaveCompare() {
   parts.forEach(discard);
   parts = [];
   if (tab === 'lash') lash = onLids = on as Lash | undefined;
-  else contact = onEyes = on as Contact | undefined;
+  else if (tab === 'contact') contact = onEyes = on as Contact | undefined;
+  else {
+    frame = onFace = on as Frame | undefined;
+    if (picture) (pair = (picture as Pair).frame), wearTint((picture as Pair).tint);
+  }
   uncut();
   view.setSections(undefined);
   view.putOn(worn(picture, late ? 0 : lensOpacity())); // (late: it was off already, and would flash up before the next one is on)
+  if (tab === 'frame') view.showGlasses(Boolean(on) && !late);
   // Too slow for sections is not too slow for one picture: left at Compare's level, the usual view was half as fine and said the phone
   // was struggling for a minute, and after a second time for good (report: a level dropped twice isn't tried again).
   level = Math.min(level, usualQuality.level);
@@ -1949,8 +1987,15 @@ function leaveCompare() {
 /** The section that a tap on a product, the strength and the cart are for. */
 function mark(i: number) {
   marked = i;
-  if (tab === 'lash') lastLash = (lash = parts[i].product as Lash | undefined) ?? lastLash;
-  else lastContact = (contact = parts[i].product as Contact | undefined) ?? lastContact;
+  const s = parts[i];
+  if (tab === 'lash') lastLash = (lash = s.product as Lash | undefined) ?? lastLash;
+  else if (tab === 'contact') lastContact = (contact = s.product as Contact | undefined) ?? lastContact;
+  else {
+    lastFrame = (frame = s.product as Frame | undefined) ?? lastFrame;
+    tapped = s.tapped;
+    wearTint(s.tint);
+  }
+  if (s.product) before = s;
   showTab(tab);
   const all = $('sections');
   while (all.childElementCount > parts.length) all.lastElementChild!.remove();
@@ -1959,36 +2004,53 @@ function mark(i: number) {
     b.append(document.createElement('span'));
     all.append(b);
   }
-  parts.forEach(({ product }, j) => {
-    const b = all.children[j], name = product ? shadeOf(product) : t(tab === 'lash' ? 'No lashes' : 'No lenses');
+  parts.forEach((s, j) => {
+    const b = all.children[j], name = called(s);
     b.firstElementChild!.textContent = name;
     b.setAttribute('aria-label', `${j + 1}: ${name}`);
     b.setAttribute('aria-pressed', String(j === i));
   });
 }
-/** A lens or lashes, or none, on one section: the others' downloads go on. Not loaded, the section stays as it was. */
-async function dress(s: Section, product: Contact | Lash | undefined) {
+/** A section's name, in its corner. Of glasses their lens colour too, where it isn't clear: the same pair may be in two sections. */
+function called({ product, tint }: Section) {
+  if (!product) return t(NONE[tab]);
+  if (!('glb' in product)) return shadeOf(product);
+  return product.name + (product.lenses.length > 1 && tint !== 'clear' ? ` · ${$('tints').querySelector(`[data-tint="${tint}"]`)!.textContent}` : '');
+}
+/** A lens, lashes or glasses, or none, on one section: the others' downloads go on. Not loaded, the section stays as it was. */
+async function dress(s: Section, product: Product | undefined) {
   if (!product) unasked = false; // ("No lenses" tapped)
   s.product = product;
+  if (product && 'glb' in product) dye(s, tintOf(product)), getHair().catch(() => {});
   mark(marked);
   const on = await wear(s, async () => {
     if (product === s.on) return;
-    const picture = product && (await (tab === 'lash' ? view.lashStyle(product as Lash) : view.lensPicture(product.texture)));
-    if (s.product !== product || !parts.includes(s)) return picture?.dispose(); // another chosen since, or the section gone
-    s.picture?.dispose();
+    const picture = product && (await pictureOf(product));
+    if (s.product !== product || !parts.includes(s)) return void free(picture); // another chosen since, or the section gone
+    free(s.picture);
     [s.on, s.picture] = [product, picture];
+    if (product && 'glb' in product) dye(s, s.tint), preloadBeside(product);
   });
   if (on || s.product !== product || !parts.includes(s)) return;
   s.product = s.on;
+  if (s.picture && 'tint' in s.picture) s.tint = s.picture.tint;
   mark(marked);
 }
+const pictureOf = async (p: Product): Promise<Picture> =>
+  'glb' in p ? { frame: await view.getFrame(p.glb), ...p.fit, tint: 'clear' } : 'ratio' in p ? view.lashStyle(p) : view.lensPicture(p.texture);
+/** The lens colour of a section's glasses, those on it or on their way to it. */
+function dye(s: Section, name: Tint) {
+  s.tint = name;
+  if (s.product === s.on && s.picture && 'tint' in s.picture) s.picture.tint = name;
+}
 
-const worn = (picture: Picture | undefined, opacity: number) => (tab === 'lash' ? { lash: picture } : { picture, opacity }) as Worn; // as the scene has it
+const worn = (picture: Picture | undefined, opacity: number) => // as the scene has it
+  (tab === 'lash' ? { lash: picture } : tab === 'contact' ? { picture, opacity } : picture ?? { frame: null, offsetCm: [0, 0, 0], tiltDeg: 0, tint: 'clear' }) as Worn;
 /** Draws the picture. In Compare its sections; with no face to cut them about, all of it, the marked one's product on. */
 function drawNext(now = performance.now()) {
   if (parts.length) {
     const all = parts.map((s) => worn(s.late ? undefined : s.picture, (((s.on as Contact | undefined)?.opacity ?? 0) * Number(intensity.value)) / 100));
-    if (mode === 'photo' && eyes) calm.see(eyes, photoFace!.w, photoFace!.h, now, true);
+    if (mode === 'photo' && eyes) calm.see(cutAbout(), photoFace!.w, photoFace!.h, now, true);
     // (The first visit's measuring wants the whole face in its oval.)
     if (mode === 'photo' ? eyes : calm.ready && scan !== 'face' && scan !== 'turn') view.setSections(cutSections(all));
     else {
@@ -2003,33 +2065,41 @@ function drawNext(now = performance.now()) {
 }
 /** The sections for the scene to draw, and their place on the screen. */
 function cutSections(worn: Worn[]): Sections {
-  const { y, w, h } = space(), n = parts.length, part = layout(n, w, h, tab === 'lash' ? LASHES : LENSES), at = JSON.stringify([n, part, y]);
+  const { y, w, h } = space(), n = parts.length, of = toShow(), x = $('close').getBoundingClientRect(); // the X
+  // On a phone on its side the X is in the corner of the first section: over hair in a high one, but in one of two rows over the
+  // glasses. They have width to spare there: it stands beside them.
+  const aside = !y && x.width && layout(n, w, h, of).cols < n && tab === 'frame' ? (rtl ? w - x.left : x.right) + GAP : 0;
+  const part = layout(n, w - aside, h, of), { cols } = part, rows = Math.ceil(n / cols);
+  const [W, H] = [cols * (part.w + GAP) - GAP, rows * (part.h + GAP) - GAP], [left, top] = [(rtl ? 0 : aside) + ((w - aside - W) >> 1), y + ((h - H) >> 1)], at = JSON.stringify([n, part, left, top]);
   const picture = mode === 'photo' ? photoFace! : { w: camFrame.width, h: camFrame.height };
   if (!cutAt) usual = Math[canvas.classList.contains('whole') ? 'min' : 'max'](canvas.clientWidth / picture.w, canvas.clientHeight / picture.h); // object-fit
   // As large as the zoom makes them, at most; on a phone on its side, as it does with the phone upright. (There the usual view shows
   // the picture smaller: the iris was 20 px, and is 30 to 45.)
   const upright = w === innerWidth ? 0 : mode === 'photo' ? asSelfie(innerHeight, innerWidth, photoFace!.span) : innerWidth / Math.max(picture.w, picture.h);
   const cut = calm.cut(part, 2 * Math.max(usual, upright));
-  const px = (v: number) => Math.round(v * fine), along = (i: number) => px(i * ((part.row ? part.w : part.h) + GAP));
+  const px = (v: number) => Math.round(v * fine);
   if (at !== cutAt || Math.abs(Math.log(cut.zoom / fineAt)) > 0.1) {
     // Drawn as finely as the usual view (scene.ts render) and stretched as its zoom is: at the screen's own px a lens's edge at
     // the lid would be three times as hard.
     fine = Math.min(Math.max(1, cut.zoom * devicePixelRatio), mode === 'photo' ? 1.5 : 1.25) / cut.zoom;
     [fineAt, cutAt] = [cut.zoom, at];
-    const place = { left: '0', top: `${y}px`, width: `${part.row ? n * (part.w + GAP) - GAP : part.w}px`, height: `${part.row ? part.h : n * (part.h + GAP) - GAP}px` };
-    Object.assign($('sections').style, place, { gridAutoFlow: part.row ? 'column' : 'row' });
+    const place = { left: `${left}px`, top: `${top}px`, width: `${W}px`, height: `${H}px` };
+    Object.assign($('sections').style, place, { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` });
     Object.assign(canvas.style, place, { position: 'absolute', maxHeight: 'none', objectFit: 'fill' });
     document.body.toggleAttribute('data-cut', true);
-    // Where a message covers no eye: on the seam between two of them; side by side, above them.
-    document.body.style.setProperty('--seam', `${part.row ? y + 28 : y + (n >> 1) * (part.h + GAP) - GAP / 2}px`);
+    // Where a message covers no eye: on the seam between two of them; side by side, above them. Under glasses, over the chins, where there is
+    // no room above: a tall frame reaches into it. (Above the names; in a low section on them.)
+    const chins = tab === 'frame' && top - y < 56 && H - (H > 200 ? 72 : 32);
+    document.body.style.setProperty('--seam', `${rows > 1 ? top + (rows >> 1) * (part.h + GAP) - GAP / 2 : chins ? top + chins : y + Math.max(28, (top - y) / 2)}px`);
     document.body.style.setProperty('--info', `${$('info').getBoundingClientRect().top}px`); // (?stats)
   }
   const [pw, ph, k] = [px(part.w), px(part.h), fine * cut.zoom];
-  const from = (i: number) => along(rtl !== canvas.classList.contains('mirror') ? n - 1 - i : i); // side by side, the first is where reading starts; and the canvas is flipped (style.css .mirror)
+  const flip = rtl !== canvas.classList.contains('mirror'); // side by side, the first is where reading starts; and the canvas is flipped (style.css .mirror)
+  const across = (col: number) => px(col * (part.w + GAP)), down = (row: number) => px(row * (part.h + GAP));
   return {
-    size: part.row ? [along(n - 1) + pw, ph] : [pw, along(n - 1) + ph],
+    size: [across(cols - 1) + pw, down(rows - 1) + ph],
     cut: [cut.x - pw / k / 2, cut.y - ph / k / 2, pw / k, ph / k],
-    parts: worn.map((p, i) => ({ ...p, x: part.row ? from(i) : 0, y: part.row ? 0 : along(i), w: pw, h: ph })),
+    parts: worn.map((p, i) => ({ ...p, x: across(flip ? cols - 1 - (i % cols) : i % cols), y: down(Math.floor(i / cols)), w: pw, h: ph })),
   };
 }
 /** The picture back in its own place. */
@@ -2170,7 +2240,7 @@ $('turn-done').onclick = () => {
 };
 $('tints').onclick = (e) => {
   const b = (e.target as HTMLElement).closest('button');
-  if (b) setTint((tapped = b.dataset.tint as Tint));
+  if (b) askTint(b.dataset.tint as Tint);
 };
 // Hold to see yourself without the product; back on release.
 const compare = $('compare');
@@ -2252,7 +2322,7 @@ $('save').onclick = async () => {
     const { name, origins: [site], brandColor } = await catalog;
     // (One still on its way isn't on the picture. In Compare each section has its own name on it: here, what else they all have on.)
     const compared = parts.length ? tab : undefined;
-    const lines = [named(layers.worn.late || compared === 'contact' ? undefined : (compared ? undefined : onFace) ?? onEyes, compared === 'lash' ? undefined : onLids), [name, site !== location.origin && new URL(site).host.replace(/^www\./, '')].filter(Boolean).join(' · ')].filter(Boolean);
+    const lines = [named(layers.worn.late || compared === 'contact' || compared === 'frame' ? undefined : (compared ? undefined : onFace) ?? onEyes, compared === 'lash' ? undefined : onLids), [name, site !== location.origin && new URL(site).host.replace(/^www\./, '')].filter(Boolean).join(' · ')].filter(Boolean);
     const cut = onScreen(), larger = 1080 / Math.min(cut[2] * canvas.width, cut[3] * canvas.height); // as wide as a phone's screen, its words sharp: a small photo zoomed in was 390 px
     const blob = await view.snapshot(canvas.classList.contains('mirror'), cut, Math.min(4, Math.max(1, larger)), (ctx, w, h, foot) => {
       ctx.fillStyle = brandColor;
