@@ -189,17 +189,19 @@ On the Contacts and the Lashes tab, the round button with a frame cut in two.
 | V9 | Hold the phone nearer and further, tilt and turn your head | The eyes stay in the pictures; their size changes slowly, and only when you come clearly nearer or go away | Next |
 | V10 | Turn the phone on its side and back, with 2, 3 and 4 | The eyes are about as large as upright, and no name lies over one | Next |
 | V11 | Use a photo, then another one, then **Back to camera** | Each photo is whole until its face is found, then cut as before, with the same lenses; so is the camera | Next |
-| V12 | **Save picture** with 3 lenses | One picture of all three, each with its name, sharp enough to send. Below it the shop's name, and the lashes if you wear some | Next |
+| V12 | **Save picture** with 3 lenses | One picture of all three, each with its name, sharp enough to send. Below it the shop's name, and the lashes if you wear some. A lens that still says "Loading…" is not on it, and nor is its name | Next |
 | V13 | Wear lashes, then compare lenses | The same lashes in every picture | Next |
 | V14 | The same in Arabic | 1 is at the right, the names are at the right, the faces are not turned round | Next |
 | V15 | Go to another app for 10 seconds and back; close the try-on in the middle and open it again | It goes on in Compare; opened again, it is the usual view | Next |
 | V16 | Slow or no internet: tap a shade for one picture, then at once another for the next | "Loading…" on the line between the pictures, over no eye. Each comes by itself. One that can't be loaded says so, and that picture stays as it was | Next |
-| V17 | 5 minutes with four lenses, on your iPhone | The picture stays smooth, and never gets blurred; the phone may get warm | Next |
+| V17 | 5 minutes with four lenses, on your iPhone; then **1** | The picture stays smooth, and never gets blurred; the phone may get warm. With **1** the whole picture is as sharp as before, and doesn't say that your phone is struggling | Next |
 | V18 | A shop without Compare, our test shop NSS Global (`/c/nssglobal/`), Contacts tab | No Compare button, everything as before | Next |
 | V19 | On the Lashes tab wear a style and tap **Compare**; tap the second picture, then another style; then 3 and 4 | The same as with lenses: only the ringed picture changes, **No lashes** is your own, and the ringed one goes in the cart and stays with **1** | Next |
 | V20 | Compare lashes: blink, look down, shut your eyes for a few seconds, turn your head | The lashes move with your lids in every picture, all alike, as in the usual view | Next |
 | V21 | Wear a lens, then compare lashes | The same lens in every picture; it is still on after **1** | Next |
 | V22 | Wear glasses and lashes, and compare the lashes | No glasses in the pictures, which are of the eyes; with **1** they are back on | Next |
+| V23 | On a new phone (or in a private window): start with a photo, add lashes, compare them, then **Back to camera** | The dotted oval is over your whole face while it asks you to turn your head; then the pictures of your eyes are back | Next |
+| V24 | On a laptop, go to the second picture with the Tab key, look away for 3 seconds and come back | The keyboard is on the number (1 to 4) then, not at the start of the page | Next |
 
 ## F. Fit and size
 
@@ -397,6 +399,7 @@ These are known, so they don't need a report unless they look worse than describ
 - The further you are from the phone, the smaller the eyes: the picture is made no larger than the zoom makes it, or it would be blurred.
 - Two shades that differ only in their pattern look alike, as in the usual view from that far. So do two like lash styles in a soft picture.
 - With three or four pictures of lashes, a name can lie over the end of the lashes while your eyes are shut or looking down, or your head is aslant.
+- With three or four pictures of lenses in Safari, a name can lie over part of the lower eye while your head is aslant; the other eye is free.
 
 **Lashes**
 - Opening the eyes wider doesn't swing the lashes out any further.
