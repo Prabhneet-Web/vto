@@ -955,22 +955,23 @@ float templeFade() {
   };
   /** With a prescription, or plain lenses. */
   const setSight = (pair: Frame) => pair.glasses.traverse((o) => o.userData.refract && (o.userData.refract.visible = rx !== 0));
-  /** The pairs in use from now on. One that was not goes on as if it had been changed for the last one in the usual view: with what has been
-   * seen of the wearer so far, seated at once, and in a photo its own arms looked at in the next drawing. */
-  const use = (next: Glasses[]) => {
-    const before = JSON.stringify(on.held), news = new Set<Frame>(), all = new Set<Frame>();
-    for (const { frame, offsetCm, tiltDeg } of next) {
+  /** The pairs in use from now on. One that was not goes on as if it had been changed in the usual view for the one its section had (was), else
+   * for the last one: with what has been seen of the wearer so far, seated at once, and in a photo its own arms looked at in the next drawing. */
+  const use = (next: Glasses[], was: Sections['parts'] = []) => {
+    const last = on, news = new Set<Frame>(), all = new Set<Frame>();
+    for (const [i, { frame, offsetCm, tiltDeg }] of next.entries()) {
       if (!frame) continue;
       all.add(frame);
       if (!pairs.includes(frame) && !news.has(frame)) {
-        frame.held = JSON.parse(before);
+        const had = was[i], from = (had && 'frame' in had && had.frame) || last;
+        frame.held = JSON.parse(JSON.stringify(from.held));
         news.add(frame);
         setSight(frame);
       } else if (frame.fit.tiltDeg === tiltDeg && String(frame.fit.offsetCm) === String(offsetCm)) continue;
       wear(frame);
       setFit({ offsetCm, tiltDeg }); // ponytail: one seating a pair; the same pair in two sections with two of them would be seated anew for each picture
     }
-    if (all.size) pairs = [...all]; // (none: the last one stays, not shown, as in the usual view)
+    pairs = all.size ? [...all] : [last]; // (none: the last one stays, not shown, as in the usual view)
     wear(pairs[0]);
     if (news.size && source === still) lightCheckedAt = -Infinity;
     return news;
@@ -1549,15 +1550,16 @@ float templeFade() {
   };
 
   return {
-    /** Show a frame. fit.offsetCm / tiltDeg are the per-frame seating values from the catalogue; tint: its lens colour
-     * when it is in. */
+    /** Show a frame, and give it (getFrame). fit.offsetCm / tiltDeg are the per-frame seating values from the catalogue; tint: its lens
+     * colour when it is in. */
     async loadFrame(url: string, fit: { offsetCm: number[]; tiltDeg: number }, tint: () => Tint) {
       const ticket = ++loading;
       const frame = await getFrame(url);
-      if (ticket !== loading) return; // a later choice won the race
+      if (ticket !== loading) return frame; // a later choice won the race
       pairs = []; // (chosen again, too, it is seated anew)
       use([{ frame, ...fit, tint: tint() }]);
       setTint(tint()); // at once: a frame without its own lens must not be drawn as the last one's (WORN), not for one picture
+      return frame;
     },
 
     /** Every shader compiled ahead (three.js compileAsync, in parallel where the GPU can), so the first frame with a
@@ -1584,11 +1586,12 @@ float templeFade() {
 
     /** Compare (main.ts): draw these sections of the picture, or all of it again (putOn says with what). */
     setSections(next: Sections | undefined) {
+      const was = sections?.parts;
       sections = next;
       const worn = next?.parts.filter((p) => 'frame' in p) ?? [];
       if (!worn.length) return;
       loading++; // (one still downloading for loadFrame is given up)
-      for (const pair of use(worn)) if (source === still) { // a photo is looked at once: what was told from another pair's hinges is told from its own
+      for (const pair of use(worn, was)) if (source === still) { // a photo is looked at once: what was told from another pair's hinges is told from its own
         pair.held.covers = unseen().covers; // (held, one within 7 mm of the other pair's stayed at that)
         seeHair(pair);
         wear(pair);
@@ -1605,10 +1608,11 @@ float templeFade() {
     get lensOn() {
       return contacts.picture;
     },
-    putOn(p: Worn, any?: boolean) {
+    /** beside: what the sections have on, for a while not shown (nobody in the picture). Their pairs stay in use, each with what it has seen. */
+    putOn(p: Worn, any?: boolean, beside: Worn[] = []) {
       if ('frame' in p) {
         loading++;
-        use([p]);
+        use([...beside.filter((q): q is Glasses => 'frame' in q && q.frame !== p.frame), p]); // (the last is the one drawn: render)
         showing = Boolean(p.frame);
       }
       putOn(p, any);

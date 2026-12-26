@@ -658,8 +658,7 @@ async function selectProduct(sku: string) {
     if (lens === contact) (onEyes = lens), view.setContactOpacity(lensOpacity());
     if (!chosen) return;
     getHair().catch(() => {}); // the first frame worn: its hair and person models (once)
-    await view.loadFrame(chosen.glb, chosen.fit, () => tint); // (in its colour from its first picture, the last frame in its own to its last)
-    const got = await view.getFrame(chosen.glb); // (at once)
+    const got = await view.loadFrame(chosen.glb, chosen.fit, () => tint); // (in its colour from its first picture, the last frame in its own to its last)
     if (frame === chosen) (onFace = chosen), (pair = got), view.showGlasses($('compare').getAttribute('aria-pressed') !== 'true'); // not while comparing
     preloadBeside(chosen);
   }, () => (chosen ? view.showGlasses(false) : view.setContactOpacity(0)));
@@ -2058,7 +2057,7 @@ function drawNext(now = performance.now()) {
       if ($('sections').contains(document.activeElement)) $('views').querySelector<HTMLElement>('[aria-pressed="true"]')!.focus();
       uncut();
       view.setSections(undefined);
-      view.putOn(all[marked]);
+      view.putOn(all[marked], undefined, all); // (the others stay in use: put on anew, they took over where the marked one's arms go into a cap)
     }
   }
   view.render(now);
