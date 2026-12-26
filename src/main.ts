@@ -2044,7 +2044,8 @@ addEventListener('resize', () => {
 /** The sections' names on a picture saved, where they are on the screen. */
 function nameSections(ctx: CanvasRenderingContext2D) {
   const all = canvas.getBoundingClientRect(), k = ctx.canvas.width / all.width;
-  for (const name of $('sections').querySelectorAll('span')) {
+  for (const [i, name] of $('sections').querySelectorAll('span').entries()) {
+    if (parts[i].product !== parts[i].on) continue; // (still on its way: it isn't on the picture)
     const r = name.getBoundingClientRect(), { fontSize, fontFamily } = getComputedStyle(name), h = r.height * k;
     Object.assign(ctx, { font: `600 ${parseFloat(fontSize) * k}px ${fontFamily}`, textAlign: 'center', textBaseline: 'middle' });
     const w = ctx.measureText(name.textContent!).width + 0.7 * h; // (without the tick of the marked one)
