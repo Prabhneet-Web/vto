@@ -214,20 +214,21 @@ V1 to V24 are lenses and lashes, V25 on are glasses.
 | V26 | Tap the second picture, then a pair; then ring one after the other | Only the ringed picture changes. The name, "Good fit for your face" and the lens colours below are the ringed pair's; no picture moves or changes its size as you ring another, **No glasses** too | Next |
 | V27 | Fill all four and hold the phone still for 10 seconds | No pair moves on the face, in none of the pictures, and the pictures stand still | Next |
 | V28 | Put on the four pairs that you know best, one after the other alone (**1**), then together | Each sits on the nose and ears as it does alone: height, size, where the arms end in hair or under a cap or turban, its shadow | Next |
-| V29 | With four on: turn your head slowly to both sides, nod, lean, come nearer, walk about | Each pair stays on your nose. All four pictures glide after you together, softly, once for each move; they don't swim. Both ends of the glasses stay in, but for a sliver of the far one as you turn | Next |
+| V29 | With four on: turn your head slowly to both sides, nod, lean, come nearer, walk about | Each pair stays on your nose. All four pictures glide after you together, softly, once for each move; they don't swim. Both ends of the glasses stay in, but for a sliver of the far one as you turn; and when you stop (nearer, turned a little, or with the phone held low) all of each pair is in, top and ends, and no streaks are over your head | Next |
 | V30 | Put a pair in two pictures and choose another lens colour for each | Each has its own: "Oval tortoise" and "Oval tortoise · Grey". The other pictures stay as they are | Next |
 | V31 | Sunglasses, a clear pair, a gold wire and a black pair at once; then change one | Each has its own lens, shine and shadow; nothing of one shows on another, and the other three don't change at all | Next |
 | V32 | Choose −4 under **No Rx** (beside the numbers), with a clear pair in two pictures; then **No Rx** again | The lenses change in both alike | Next |
 | V33 | **Add to cart** with each picture ringed; then **1** | The ringed pair goes in, in its lens colour; **1** shows that pair in that colour | Next |
 | V34 | Swipe sideways over the pictures; tap **Fits me** | The ringed picture gets the next pair; the row shows only pairs that fit, for whichever picture is ringed | Next |
-| V35 | Slow or no internet: tap a new pair for one picture, then at once another for the next | "Loading…", over no glasses. Each pair comes by itself, in its own picture. One that can't be loaded says so, and that picture stays as it was | Next |
+| V35 | Slow or no internet: tap a new pair for one picture, then at once another for the next | "Loading…", over no glasses. Each pair comes by itself, in its own picture. One that can't be loaded says so, and that picture stays as it was. Tap **1** while a pair is loading: the one before it doesn't come back for a moment | Next |
 | V36 | Wear lashes, then compare glasses | The same lashes in every picture, and under the picture that you save | Next |
-| V37 | **Save picture** with 4 pairs | All four, each with its name, and its lens colour if it isn't clear | Next |
-| V38 | Phone on its side, all three tabs, before and in Compare, with 2, 3 and 4 | Compare is at the end of the tabs' row, every button free of the next. No name, no message and not the X lies over glasses | Next |
+| V37 | **Save picture** with 4 pairs | All four, each with its whole name, and its lens colour if it isn't clear; a long one in smaller letters, inside its own picture | Next |
+| V38 | Phone on its side, all three tabs, before and in Compare, with 2, 3 and 4 | Compare is at the end of the tabs' row, every button free of the next. No name, no message, no notch and not the X lies over glasses; a short message covers no name either | Next |
 | V39 | A photo that your face fills, and one of you from far away | Both ends of the glasses are in every picture, as far as the photo has them | Next |
 | V40 | A very small phone (iPhone SE, the first one), or one with big letters | A number that would show the glasses too small to judge is grey. With none that fits there is no Compare button | Next |
 | V41 | Compare glasses in Arabic | The first picture is at the right, and with 3 the black place is at the left | Next |
 | V42 | 5 minutes with four pairs, on your iPhone; then **1** | As V17. The soft shadow under the glasses may go when the phone gets warm, the glasses don't shake, and **1** has it again | Next |
+| V43 | In a turban, a cap or with hair over your temples: compare four pairs, look away or leave the picture for 3 seconds, come back | All of the picture for a second, then the four again, each arm going in where it did before. With **No glasses** ringed, none are on you in that second | Next |
 
 ## F. Fit and size
 
