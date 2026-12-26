@@ -179,6 +179,37 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | W31 | Choose −8 and −4 on a clear pair | A thin bright rim at the edge of each lens, and no dark oval on the cheeks inside it | Live |
 | W32 | Beside their shop photos, face front and turned 25 to 40° both ways: the pink kids' pair (G45), Translucent Rose (G27), the hearts (G37), Minimalist Round (G06) and the aviator G39; then the wayfarer (G02) turned in a dim room | G45 one pink inside its rims too, no bump under them, no gap at the hinge; G27 lets the face through, with no brown veins; G37 a thin wire from the side; G06's arms as dark as its front; G39's lenses taupe to pink, less orange than before (on dark skin they stay warm); the bar on G02's arm dims with the room | Live |
 
+## V. Compare: 2 to 4 lenses, or lash styles, at once
+
+On the Contacts and the Lashes tab, the round button with a frame cut in two.
+
+| # | Do this | You should see | Ready |
+|---|---|---|---|
+| V1 | Wear a lens and tap **Compare** | Two pictures of both your eyes: that lens (white ring, tick, its name) and **No lenses**. Where the tabs were: 1 2 3 4 | Live |
+| V2 | Tap the second picture, then a shade; another one; then the first picture | Only the ringed picture changes. The name, the strength and the shade marked in the row are always the ringed one's | Live |
+| V3 | Tap **4** and fill all four. Hold the phone still for 10 seconds, then move about as usual | All four show the same moment. They stand still while you do, glide after you softly when you move away, all together, and the lenses don't tremble | Live |
+| V4 | Ring one lens and tap **1** | That lens, on the whole picture | Live |
+| V5 | Tap the picture with **No lenses**, then **1** | Your own eyes. Without tapping it (just after **3** or **4**, whose new picture is ringed by itself), **1** goes back to the lens you had chosen before | Live |
+| V6 | Swipe sideways over the pictures | The ringed one gets the next shade | Live |
+| V7 | **Add to cart** with each picture ringed | The ringed lens goes in; with **No lenses** ringed the button is off | Live |
+| V8 | Pass a hand over your eyes, or rub them; then leave the picture altogether, and come back | A hand for a second or so: the pictures stay as they are. Gone for about 2 seconds: the whole picture is back and says "Move your face into the frame"; about a second after you are there again, so are the sections. It never flashes up and away | Live |
+| V9 | Hold the phone nearer and further, tilt and turn your head | The eyes stay in the pictures; their size changes slowly, and only when you come clearly nearer or go away | Live |
+| V10 | Turn the phone on its side and back, with 2, 3 and 4 | The eyes are about as large as upright, and no name lies over one | Live |
+| V11 | Use a photo, then another one, then **Back to camera** | Each photo is whole until its face is found, then cut as before, with the same lenses; so is the camera | Live |
+| V12 | **Save picture** with 3 lenses | One picture of all three, each with its name, sharp enough to send. Below it the shop's name, and the lashes if you wear some. A lens that still says "Loading…" is not on it, and nor is its name | Live |
+| V13 | Wear lashes, then compare lenses | The same lashes in every picture | Live |
+| V14 | The same in Arabic | 1 is at the right, the names are at the right, the faces are not turned round | Live |
+| V15 | Go to another app for 10 seconds and back; close the try-on in the middle and open it again | It goes on in Compare; opened again, it is the usual view | Live |
+| V16 | Slow or no internet: tap a shade for one picture, then at once another for the next | "Loading…" on the line between the pictures, over no eye. Each comes by itself. One that can't be loaded says so, and that picture stays as it was | Live |
+| V17 | 5 minutes with four lenses, on your iPhone; then **1** | The picture stays smooth, and never gets blurred; the phone may get warm. With **1** the whole picture is as sharp as before, and doesn't say that your phone is struggling | Live |
+| V18 | A shop without Compare, our test shop NSS Global (`/c/nssglobal/`), Contacts tab | No Compare button, everything as before | Live |
+| V19 | On the Lashes tab wear a style and tap **Compare**; tap the second picture, then another style; then 3 and 4 | The same as with lenses: only the ringed picture changes, **No lashes** is your own, and the ringed one goes in the cart and stays with **1** | Live |
+| V20 | Compare lashes: blink, look down, shut your eyes for a few seconds, turn your head | The lashes move with your lids in every picture, all alike, as in the usual view | Live |
+| V21 | Wear a lens, then compare lashes | The same lens in every picture; it is still on after **1** | Live |
+| V22 | Wear glasses and lashes, and compare the lashes | No glasses in the pictures, which are of the eyes; with **1** they are back on | Live |
+| V23 | On a new phone (or in a private window): start with a photo, add lashes, compare them, then **Back to camera** | The dotted oval is over your whole face while it asks you to turn your head; then the pictures of your eyes are back | Live |
+| V24 | On a laptop, go to the second picture with the Tab key, look away for 3 seconds and come back | The keyboard is on the number (1 to 4) then, not at the start of the page | Live |
+
 ## F. Fit and size
 
 | # | Do this | You should see | Ready |
@@ -297,9 +328,9 @@ Then, in the shop on one phone:
 | D35 | After a release, change one shade in the shop's admin and press Publish | It says "Live" within some minutes, and nothing else of the try-on has changed | Live |
 | D36 | In a shop's Android app that has the guide's new lines: **Use a photo**, then **Save picture** | The photo picker opens; the picture is in the phone's photos | Live |
 | D37 | A small phone (iPhone SE) on its side, on Contacts, with a lens on | The strength, the lenses, **Save picture** and **Add to cart** are all in sight, without scrolling | Live |
-| D38 | Start the camera on Glasses and tap **Compare** in the first seconds | The round buttons stay where they are as **Fits me** comes | Live |
+| D38 | Start the camera on Glasses and hold the round button on top (half white) in the first seconds | The round buttons stay where they are as **Fits me** comes | Live |
 | D39 | On Glasses, swipe sideways just above the row of glasses, beside **Fits me** | The next pair comes on, as anywhere on the picture | Live |
-| D40 | Wear glasses, tap **No glasses**, turn the internet off and tap a pair not worn yet; hold **Compare** and let go | A message, and no glasses on the face: the pair taken off doesn't come back | Live |
+| D40 | Wear glasses, tap **No glasses**, turn the internet off and tap a pair not worn yet; hold the round button on top (half white) and let go | A message, and no glasses on the face: the pair taken off doesn't come back | Live |
 | D41 | On a train or in a lift: open **Contacts** while the internet drops for a moment | The shades' pictures that are missing come by themselves within some seconds, or when you tap a tab | Live |
 | D42 | On a computer, with the keys only: Tab from a product, and the left and right arrows in the row; the same with a screen reader. On an iPhone with VoiceOver, swipe through the row | Tab leaves the row at once; the arrows go along it; VoiceOver still visits every product and says what you wear. Alt or Cmd with the left arrow is still the browser's Back | Live |
 | D43 | Keep your own glasses on for more than 5 seconds. Then do as it says | "Take off your glasses for the best fit", then the way with **180°**: record without them, put them on, and swipe and change frames on the recording | Live |
@@ -374,6 +405,13 @@ These are known, so they don't need a report unless they look worse than describ
 - In thick haze (a very smeared camera) a lens can go off one eye for a moment.
 - A wink behind your own glasses: the lens goes, the strip of lashes stays up. In a photo, a shut lid painted black keeps both.
 - Pearl Gray looks bright on a dark eye with a very white eyeball.
+
+**Compare**
+- With the head tilted far, the outer corners of the eyes can be cut off where three or four pictures are low (an iPhone in Safari).
+- The further you are from the phone, the smaller the eyes: the picture is made no larger than the zoom makes it, or it would be blurred.
+- Two shades that differ only in their pattern look alike, as in the usual view from that far. So do two like lash styles in a soft picture.
+- With three or four pictures of lashes, a name can lie over the end of the lashes while your eyes are shut or looking down, or your head is aslant.
+- With three or four pictures of lenses, a name can lie over part of the lower eye while your head is aslant; the other eye is free.
 
 **Lashes**
 - Opening the eyes wider doesn't swing the lashes out any further.

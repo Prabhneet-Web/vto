@@ -283,7 +283,7 @@ test('on a photo: swipe to the next frame, hold to compare, lens intensity', asy
     }, [a.toString('base64'), b.toString('base64')]);
   await page.waitForTimeout(500); // the frame is in
   const worn = await picture();
-  const compare = page.getByRole('button', { name: 'Hold to compare' });
+  const compare = page.getByRole('button', { name: 'Hold to see yourself without it' });
   await compare.hover();
   await page.mouse.down();
   await expect(compare).toHaveAttribute('aria-pressed', 'true');

@@ -26,7 +26,7 @@ test('gallery: every product on a real face', async ({ page }) => {
   // Each product must be on the picture: with none drawn at all this only saved bare faces, and passed (review, Dec 2026).
   const clip = { x: 90, y: 136, width: 210, height: 74 }; // the eyes; below them are the page's buttons, which hide while comparing
   const shot = async () => (await page.screenshot({ clip, scale: 'css' })).toString('base64');
-  await page.getByRole('button', { name: 'Hold to compare' }).focus();
+  await page.getByRole('button', { name: 'Hold to see yourself without it' }).focus();
   await page.keyboard.down(' ');
   await page.waitForTimeout(1500);
   const bare = await shot();
