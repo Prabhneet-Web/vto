@@ -114,8 +114,8 @@
         at.searchParams.delete('tryon');
         history.replaceState(history.state, '', at);
         // (among those the page shows it with, as from its button there: a product page's cart may know no others. So once the
-        // page is read to its end: this script can be there first)
-        const go = () => open(sku, [...document.querySelectorAll('[data-vto-only]')].map((el) => el.getAttribute('data-vto-only') ?? '').find((only) => only.toLowerCase().split(/\s+/).includes(sku.toLowerCase())));
+        // page is read to its end: this script can be there first. Unless the shopper has opened one meanwhile: that is theirs.)
+        const go = () => opener || open(sku, [...document.querySelectorAll('[data-vto-only]')].map((el) => el.getAttribute('data-vto-only') ?? '').find((only) => only.toLowerCase().split(/\s+/).includes(sku.toLowerCase())));
         if (document.readyState === 'loading') addEventListener('DOMContentLoaded', go, { once: true });
         else go();
       }

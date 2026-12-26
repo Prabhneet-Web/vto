@@ -323,6 +323,23 @@ test('?tryon on a page still being read: with the products the page shows it wit
   await expect(page.locator('dialog[open] iframe')).toHaveAttribute('src', /sku=DEMO-OVAL-52&only=DEMO-OVAL-52%2CDEMO-ROUND-49$/);
 });
 
+test('?tryon on a page still being read gives way to a try-on the shopper opened meanwhile', async ({ page }) => {
+  let come!: () => void;
+  const held = new Promise<void>((done) => (come = done));
+  await serve(page, `<script src="${VTO}/v1/sdk.js" data-client="demo" async></script><button data-vto-sku="DEMO-RECT-54" hidden>Try on</button>
+    <script src="https://shop.example/slow.js"></script>`);
+  await page.route('https://shop.example/slow.js', async (r) => (await held, r.fulfill({ contentType: 'text/javascript', body: '' })));
+  await page.goto(`${AT}&tryon=DEMO-OVAL-52`, { waitUntil: 'commit' });
+  await page.locator('[data-vto-sku="DEMO-RECT-54"]').click();
+  await expect(page.locator('dialog[open] iframe')).toHaveAttribute('src', /sku=DEMO-RECT-54/);
+  await page.evaluate(() => (window as unknown as { VTO: { close(): void } }).VTO.close());
+  await expect(page.locator('dialog')).toHaveCount(0);
+  come();
+  await page.waitForLoadState();
+  await page.waitForTimeout(300);
+  await expect(page.locator('dialog'), 'closed, and stays so').toHaveCount(0);
+});
+
 // A SKU in small letters kept its button hidden, though the try-on takes either; a tap inside a web component opened
 // nothing; and a speed plugin that puts scripts into the page left no buttons at all.
 test('a SKU in either case, a button in a web component, and the script put into the page by a speed plugin', async ({ page }) => {
