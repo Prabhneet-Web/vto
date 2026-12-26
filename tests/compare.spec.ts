@@ -381,19 +381,20 @@ test('another photo, a lost display and what else the shop\'s page may say: Comp
 });
 
 // The screens of layout.spec.ts, and an iPhone inside Safari's bars, which the strips were worked out for.
-const SCREENS = [[320, 454], [360, 640], [390, 664], [390, 844], [750, 342], [852, 393], [1280, 720]];
+const SCREENS = [[320, 454], [360, 640], [390, 664], [390, 844], [667, 375], [750, 342], [852, 393], [1280, 720]];
 for (const [url, rtl, sku] of [['/c/demo/', false, 'DEMO-OVAL-52'], ['/c/primzee/ar/', true, 'DEMO-OVAL-52'], ['/c/demo/', false, 'DEMO-CL-BLUE'], ['/c/primzee/ar/', true, 'DEMO-CL-BLUE'], ['/c/lashes/', false, 'LASH-11'], ['/c/primzee/ar/', true, 'LASH-11']] as const) test(`the sections and their controls fit the screen, whatever it is (${url}, ${sku})`, async ({ page }) => {
   await open(page, `${url}?stats&delegate=CPU&sku=${sku}`);
   await page.locator('#split').click();
   for (const [width, height] of SCREENS) {
-    if (width === 750 && sku === 'LASH-11') continue; // (there the X touches the end of the brow, and of the longest lashes' box)
+    if ((width === 750 && sku === 'LASH-11') || (width === 667 && sku !== 'DEMO-OVAL-52')) continue; // (there the X touches the end of the brow, and of the longest lashes' box)
     await page.setViewportSize({ width, height });
     await show(page, 2);
+    if (width === 667) await expect.soft(page.locator('#views button:disabled'), 'beside the X the frames of 3 and 4 would be under 120 px').toHaveText(['3', '4']);
     for (const n of [2, 3, 4]) {
       if (await page.locator('#views button').nth(n - 1).isDisabled()) continue;
       if (n > 2) await show(page, n);
       await page.locator('#prompt').evaluate((p) => ([p.textContent, (p as HTMLElement).hidden] = ["This product couldn't be loaded. Check your connection, then tap it again.", false])); // (the longest: two lines on a phone)
-      const found = await page.evaluate(() => {
+      const found = await page.evaluate((glasses) => {
         const at = (e: Element) => e.getBoundingClientRect(), seen = (id: string) => [...document.querySelectorAll<HTMLElement>(id)].filter((e) => e.offsetParent);
         const boxes = seen('#close, #views, #live, #rx, #sections button, #groups, #contacts, #lashes, #chips, #frames, #info > *, #actions > button').map((e) => [e.id || e.getAttribute('aria-label')!, at(e)] as const);
         const off = boxes.filter(([, r]) => r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1).map(([id]) => `${id} off the screen`);
@@ -418,6 +419,7 @@ for (const [url, rtl, sku] of [['/c/demo/', false, 'DEMO-OVAL-52'], ['/c/primzee
         });
         const [message, x] = ['prompt', 'close'].map((id) => at(document.getElementById(id)!));
         const hidden = parts.flatMap((p, i) => eyes.map(([l, t, r, b]) => new DOMRect(p.left + l, p.top + t, r - l, b - t)).flatMap((eye) => [...(meet(eye, names[i]) ? [`a name over an eye of ${i + 1}`] : []), ...(meet(eye, message) ? [`a message over an eye of ${i + 1}`] : []), ...(meet(eye, x) ? ['the X over an eye'] : [])]));
+        if (glasses) hidden.push(...names.filter((n) => meet(n, message)).map(() => 'a message over a name'));
         return {
           wrong: [...off, ...over, ...hidden, ...(document.documentElement.scrollWidth > innerWidth ? ['the page wider than the screen'] : [])],
           equal: new Set(parts.map((p) => `${Math.round(p.width)}×${Math.round(p.height)}`)).size,
@@ -426,7 +428,7 @@ for (const [url, rtl, sku] of [['/c/demo/', false, 'DEMO-OVAL-52'], ['/c/primzee
           eyes: eyes.map(([l, , r]) => Math.round(r - l)),
           offered: !document.getElementById('split')!.hidden, // (left open on a screen turned or made smaller, it stays)
         };
-      });
+      }, sku === 'DEMO-OVAL-52' && n > 2);
       expect.soft(found.wrong, `${width}×${height}, ${n}: ${JSON.stringify(found.eyes)}`).toEqual([]);
       expect.soft(found.equal, 'all as large').toBe(1);
       if (found.offered) expect.soft(Math.min(...found.eyes), `${width}×${height}, ${n}: an iris of 24 px, its soft edge aside; half a pair of 120`).toBeGreaterThan(sku === 'DEMO-OVAL-52' ? 45 : 20);
@@ -762,6 +764,14 @@ test('glasses, two to four at once: a pair and its lens colour go on the marked 
   await expect(page.locator('#canvas')).toHaveAttribute('aria-label', /Rectangle black/);
   await page.locator('#cart').click();
   expect((await inCart()).at(-1)).toBe('DEMO-RECT-54 grey');
+  await page.locator('#split').click(); // opened again: that one, by its name and in the picture
+  expect(await worn(page)).toEqual(['1: Rectangle black · Grey ✓', '2: No glasses']);
+  await section(page, 2).click();
+  await frame('Rectangle black');
+  await tint('Grey');
+  await expect(page.locator('#prompt')).toBeHidden();
+  expect((await look(page, 'twice')).first2, 'the pair named is the one drawn').toBe(0);
+  await show(page, 1);
   await look(page, 'left');
   await tint('Clear');
   await frame('Round gold');
@@ -787,16 +797,28 @@ test('glasses, two to four at once: a pair and its lens colour go on the marked 
 });
 
 test('glasses that download late, or not at all, are their own section\'s only', async ({ page }) => {
-  await open(page, '/c/demo/?stats&delegate=CPU&sku=DEMO-OVAL-52');
+  const { frames } = await (await page.request.get('/c/demo/catalog.json')).json();
+  await open(page, '/c/demo/?stats&delegate=CPU&sku=DEMO-OVAL-52', { frames: frames.map((f: { sku: string }) => (f.sku === 'DEMO-OVAL-52' ? { ...f, lenses: ['grey'] } : f)) });
   await sameGrain(page);
   const frame = (name: string) => page.locator('#frames').getByRole('button', { name: new RegExp(`^${name}`) }).click();
-  await page.locator('#split').click();
-  await show(page, 3);
   await page.evaluate(() => { // (downloaded ahead already, as the next in the row: asked of the view, by hand)
-    const w = window as unknown as { vtoView: Record<string, (url: string) => Promise<object>>; go(ok: boolean): void }, own = w.vtoView.getFrame;
-    w.vtoView.getFrame = (url) => (/rect-black/.test(url) ? new Promise<void>((yes, no) => (w.go = (ok) => (ok ? yes() : no(new Error('lost'))))).then(() => own.call(w.vtoView, url)) : own.call(w.vtoView, url));
+    const w = window as unknown as { vtoView: Record<string, (url: string, ...a: unknown[]) => Promise<object>>; go(ok: boolean): void };
+    for (const name of ['getFrame', 'loadFrame']) {
+      const own = w.vtoView[name];
+      w.vtoView[name] = (url, ...a) => (/rect-black/.test(url) ? new Promise<void>((yes, no) => (w.go = (ok) => (ok ? yes() : no(new Error('lost'))))).then(() => own.call(w.vtoView, url, ...a)) : own.call(w.vtoView, url, ...a));
+    }
   });
   const come = (ok: boolean) => page.evaluate((ok) => (window as unknown as { go(ok: boolean): void }).go(ok), ok);
+  // Compare opened on a pair still on its way, which is then lost: the one on the face is back in its own lens, not in the lost one's
+  await frame('Rectangle black');
+  await page.locator('#split').click();
+  await expect(page.locator('#prompt')).toHaveText('Loading…');
+  await come(false);
+  await expect(page.locator('#prompt')).toContainText("couldn't be loaded");
+  expect(await worn(page)).toEqual(['1: Oval tortoise ✓', '2: No glasses']);
+  await page.locator('#cart').click();
+  expect(await page.evaluate(() => (window as unknown as { sent: Sent[] }).sent.filter((m) => m.type === 'vto:addToCart').map((m) => `${m.sku} ${m.lens}`))).toEqual(['DEMO-OVAL-52 grey']);
+  await show(page, 3);
   await look(page, 'before');
   await section(page, 2).click();
   await frame('Rectangle black');
@@ -811,6 +833,15 @@ test('glasses that download late, or not at all, are their own section\'s only',
   expect(await worn(page)).toEqual(['1: Oval tortoise', '2: Rectangle black', '3: Round gold ✓']);
   await page.locator('#tints').getByRole('button', { name: 'Brown' }).click();
   await look(page, 'three');
+  await frame('Rectangle black'); // a slow one, and the one before it at once: when the slow one comes it is nobody's
+  await expect(page.locator('#prompt')).toHaveText('Loading…');
+  await frame('Round gold');
+  await expect(page.locator('#prompt')).toBeHidden();
+  await come(true);
+  await page.waitForTimeout(300);
+  await page.evaluate(() => dispatchEvent(new Event('resize'))); // (a photo is drawn again when something changes)
+  expect(await worn(page)).toEqual(['1: Oval tortoise', '2: Rectangle black', '3: Round gold · Brown ✓']);
+  expect((await look(page, 'both', 'three')).whole).toBe(0);
   await frame('Rectangle black');
   await come(false);
   await expect(page.locator('#prompt')).toContainText("couldn't be loaded");
@@ -819,6 +850,41 @@ test('glasses that download late, or not at all, are their own section\'s only',
   await show(page, 1);
   await expect(page.locator('#name')).toHaveText('Round gold');
   await expect(page.locator('#tints [aria-pressed="true"]')).toHaveText('Brown');
+  // 1 while a section waits: the pair before it doesn't flash up under the new one's name
+  await page.locator('#split').click();
+  await frame('Rectangle black');
+  await expect(page.locator('#prompt')).toHaveText('Loading…');
+  await page.evaluate(() => {
+    const w = window as unknown as { shown: boolean[]; vtoView: { showGlasses(on: boolean): void } }, own = w.vtoView.showGlasses;
+    w.shown = [];
+    w.vtoView.showGlasses = (on) => (w.shown.push(on), own(on));
+  });
+  const shown = () => page.evaluate(() => (window as unknown as { shown: boolean[] }).shown);
+  await show(page, 1);
+  await expect(page.locator('#name')).toHaveText('Rectangle black');
+  await expect(page.locator('#prompt')).toHaveText('Loading…');
+  expect(await shown()).not.toContain(true);
+  await come(true);
+  await expect.poll(async () => (await shown()).at(-1)).toBe(true);
+});
+
+test('a pair marked and 1 tapped at once: the row goes on to that pair', async ({ page }) => {
+  const { frames } = await (await page.request.get('/c/demo/catalog.json')).json();
+  await open(page, '/c/demo/?stats&delegate=CPU&sku=DEMO-OVAL-52', { frames: [0, 1, 2, 3, 4].flatMap((i) => frames.map((f: { sku: string }) => (i ? { ...f, sku: `${f.sku}-${i}` } : f))) }); // (a row far longer than the screen)
+  const card = page.locator('#frames [aria-pressed="true"]'), off = async () => Math.abs((await card.boundingBox())!.x + (await card.boundingBox())!.width / 2 - 195);
+  await page.locator('#split').click();
+  await section(page, 2).click();
+  await page.locator('#frames button').last().evaluate((b: HTMLElement) => b.click());
+  await expect.poll(off).toBeLessThan(3);
+  await section(page, 1).click();
+  await expect.poll(off).toBeLessThan(3);
+  await page.evaluate(() => { // (by hand: in the middle of the row's glide)
+    document.querySelectorAll<HTMLElement>('#sections button')[1].click();
+    setTimeout(() => document.querySelector<HTMLElement>('#views button')!.click(), 250);
+  });
+  await expect(page.locator('#sections')).toBeHidden();
+  await expect(page.locator('#name')).toHaveText('Round gold');
+  await expect.poll(off).toBeLessThan(3);
 });
 
 test('glasses, and what the shop\'s page says: a pair and a lens colour go on the marked section, strength and eye distance are for all, a lens ends it', async ({ page }) => {
@@ -848,11 +914,12 @@ test('glasses, and what the shop\'s page says: a pair and a lens colour go on th
 
 test('glasses: a swipe, and the picture saved with each pair\'s name and lens colour, and at the foot the lashes all have on', async ({ page }) => {
   await page.addInitScript(() => {
-    const { fillText } = CanvasRenderingContext2D.prototype, w = window as unknown as { drawn: [string, number, number][] };
+    const { fillText } = CanvasRenderingContext2D.prototype, w = window as unknown as { drawn: [string, number, number, number][] };
     w.drawn = [];
-    CanvasRenderingContext2D.prototype.fillText = function (...a) { return w.drawn.push([a[0], a[1] / this.canvas.width, a[2] / this.canvas.height]), fillText.apply(this, a); };
+    CanvasRenderingContext2D.prototype.fillText = function (...a) { return w.drawn.push([a[0], a[1] / this.canvas.width, a[2] / this.canvas.height, this.measureText(a[0]).width / this.canvas.width]), fillText.apply(this, a); };
   });
-  await open(page, '/c/demo/?stats&delegate=CPU&sku=DEMO-OVAL-52');
+  const { frames } = await (await page.request.get('/c/demo/catalog.json')).json(), oval = 'Oval tortoise wraparound sports sunglasses';
+  await open(page, '/c/demo/?stats&delegate=CPU&sku=DEMO-OVAL-52', { frames: frames.map((f: { sku: string }) => (f.sku === 'DEMO-OVAL-52' ? { ...f, name: oval } : f)) });
   await page.locator('[data-kind="lash"]').click();
   await page.locator('#lashes').getByRole('button', { name: 'Mega Volume' }).click();
   await page.locator('[data-kind="frame"]').click();
@@ -864,16 +931,17 @@ test('glasses: a swipe, and the picture saved with each pair\'s name and lens co
   await page.mouse.down();
   await page.mouse.move(x + 0.2 * width, y + 44, { steps: 5 });
   await page.mouse.up();
-  await expect.poll(() => worn(page)).toEqual(['1: Oval tortoise', '2: Oval tortoise ✓', '3: No glasses']); // (after "No glasses", the first in the row)
+  await expect.poll(() => worn(page)).toEqual([`1: ${oval}`, `2: ${oval} ✓`, '3: No glasses']); // (after "No glasses", the first in the row)
   await page.locator('#tints').getByRole('button', { name: 'Grey' }).click();
   const picture = () => page.evaluate(() => (window as unknown as { sent: { type: string; picture?: string }[] }).sent.find((m) => m.type === 'vto:savePicture')?.picture);
   await page.locator('#save').click();
   await expect.poll(picture).toBeTruthy();
   mkdirSync('test-results', { recursive: true });
   writeFileSync('test-results/saved-glasses.jpg', Buffer.from((await picture())!.split(',')[1], 'base64')); // to look at
-  const [[lashes], [shop], ...names] = await page.evaluate(() => (window as unknown as { drawn: [string, number, number][] }).drawn);
+  const [[lashes], [shop], ...names] = await page.evaluate(() => (window as unknown as { drawn: [string, number, number, number][] }).drawn);
   expect([lashes, shop.split(' · ')[0]]).toEqual(['Mega Volume lashes', 'Demo Optics']);
-  expect(names.map(([name]) => name)).toEqual(['Oval tortoise', 'Oval tortoise · Grey', 'No glasses']);
+  expect(names.map(([name]) => name)).toEqual([oval, `${oval} · Grey`, 'No glasses']);
+  for (const [name, x, , w] of names) expect(Math.min(x - w / 2, 1 - x - w / 2, Math.abs(x - 0.5) - w / 2), `${name}: whole, in its own section`).toBeGreaterThan(0.01);
   expect(names.map(([, x, y]) => `${x < 0.5 ? 'left' : 'right'} ${y < 0.5 ? 'above' : 'below'}`)).toEqual(['left above', 'right above', 'left below']);
 });
 
@@ -899,6 +967,33 @@ test('live, glasses in one section and the shopper\'s own face marked: hair, cov
   });
   expect(told).toEqual({ on: [true], move: [true] });
   await expect(page.locator('#stats')).toHaveText(/^×2 · /, { timeout: 30_000 });
-  await show(page, 1);
+  // Nobody there: the pairs stay in use, each with its own arms (put on anew they took over the marked one's: 0.5 to 8 cm off in a cap or turban).
+  // And back, with "No glasses" marked: none on the whole picture that is shown first.
+  await page.locator('#frames').getByRole('button', { name: /^Rectangle black/ }).click();
+  await expect(page.locator('#prompt')).toBeHidden({ timeout: 30_000 });
+  await page.evaluate(() => Object.assign(window, { away: true }));
+  await expect(page.locator('#sections')).toBeHidden({ timeout: 30_000 });
+  expect(await page.evaluate(() => (window as unknown as { vtoView: { templeEnds: object[] } }).vtoView.templeEnds.length), 'the arms of two pairs').toBe(4);
+  await show(page, 3);
   await expect(page.locator('#name')).toHaveText('No glasses');
+  const changed = await page.evaluate(() => new Promise<number[]>((done) => { // how much of each whole picture with a face in it is not the camera's own
+    const w = window as unknown as { away: boolean; vtoFrame: HTMLCanvasElement; vtoView: { eyesDrawn: object | null; render(t: number): void } }, { vtoView: v } = w, { render } = v, found: number[] = [];
+    const small = (c: HTMLCanvasElement) => {
+      const pen = Object.assign(document.createElement('canvas'), { width: 180, height: 320 }).getContext('2d')!;
+      pen.drawImage(c, 0, 0, 180, 320);
+      return pen.getImageData(0, 0, 180, 320).data;
+    };
+    v.render = (t) => {
+      render(t);
+      if ('cut' in document.body.dataset) return found.length ? ((v.render = render), done(found)) : undefined;
+      if (!v.eyesDrawn) return;
+      const [a, b] = [document.getElementById('canvas') as HTMLCanvasElement, w.vtoFrame].map(small);
+      found.push(a.reduce((n, q, i) => n + Number(Math.abs(q - b[i]) > 60), 0));
+    };
+    w.away = false;
+  }));
+  expect(changed.length).toBeGreaterThan(0);
+  expect(Math.max(...changed)).toBeLessThan(50);
+  await show(page, 1); // (the pair marked before the new, empty section was)
+  await expect(page.locator('#name')).toHaveText('Rectangle black');
 });

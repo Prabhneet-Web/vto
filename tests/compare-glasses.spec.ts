@@ -131,6 +131,7 @@ async function open(page: Page) {
         now += 150;
         const m = turned(deg, 6 * Math.sin(i / 3));
         for (const c of later) if (c.at === i) parts[c.place] = c.to;
+        if (alone) for (const [at, , to] of changes) if (to && at === i) await v.loadFrame(to.glb, to.fit, () => to.tint);
         if (i === 8) v.setRx(-4);
         if (i === 13) canvas.classList.add('mirror');
         if (i === 20) v.setHeadWidth(1.08);
@@ -201,13 +202,16 @@ test('each section has its pair as worn alone: its place, its arms, its shadow a
 test('a pair changed, taken off or put on moves nothing in the sections beside it, and goes on as it would in the usual view', async ({ page }) => {
   test.setTimeout(600_000);
   await open(page);
-  const { beside, itself, after } = await page.evaluate(async ([rect, round, plain, shop]) => {
+  const { beside, itself, first, after } = await page.evaluate(async ([rect, round, plain, shop]) => {
     const { play, against } = window as unknown as Tools;
     const alone = [(await play([rect], true))[0], (await play([plain], true))[0], (await play([shop], true))[0]];
     const [a, b, c] = await play([rect, round, plain], false, { changes: [[6, 1, shop], [12, 1, null], [16, 1, shop]] });
-    return { beside: [against(a, alone[0]), against(c, alone[1])], itself: against(b, alone[2], 22), after: against((await play([rect], true))[0], alone[0]) }; // (22: from there on nothing that glides is still on its way)
+    const [changed] = await play([rect], true, { changes: [[12, 0, shop]] }), [d] = await play([rect, null, round], false, { changes: [[12, 0, shop]] });
+    return { first: against(d, changed), beside: [against(a, alone[0]), against(c, alone[1])], itself: against(b, alone[2], 22), after: against((await play([rect], true))[0], alone[0]) }; // (22: from there on nothing that glides is still on its way)
   }, [rect, round, plain, shop]);
-  console.log(JSON.stringify({ beside, itself, after }));
+  console.log(JSON.stringify({ beside, itself, first, after }));
+  expect(first.into, 'from its first picture on: it takes over what was seen of the wearer with the pair it replaces, not with another section\'s').toBeLessThan(1e-6);
+  expect(first.px).toBeLessThan(1e-6);
   expect(after.values, 'the usual view, once the sections are closed').toBe(0);
   for (const { px, into, values } of beside) {
     expect(px).toBeLessThan(1e-6);
