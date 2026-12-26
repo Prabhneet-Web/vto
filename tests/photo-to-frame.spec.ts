@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { getBounds, NodeIO, type Root } from '@gltf-transform/core';
+import { getBounds, type Material, NodeIO, type Root } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { png } from '../tools/png.mjs';
 
@@ -310,4 +310,90 @@ test('photo to frame: a shield is one deeply curved lens with its nose notch, it
   const top = Math.max(...glass.map(([, y]) => y));
   expect([[30.3, top - 20], [30.3, top + 2.3], [7, top - 22.6], [64.1, top - 20.4], [30.3, top - 43.9]].map(([x, y]) => over(pos, x, y, [0, 1]))).toEqual([false, true, true, true, true]);
   expect([35, 80].map((d) => over(arm, hinge[2] - d, mid, [2, 1]))).toEqual([false, true]);
+});
+
+// Drawn frames (10 px a mm), each with a fault PRIMZEE's own had on a face (26 Dec 2026).
+const box = (x: number, y: number, x0: number, x1: number, y0: number, y1: number) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
+const draw = (name: string, h: number, at: (x: number, y: number) => number[]) => (mkdirSync('test-results/translucent', { recursive: true }), writeFileSync(`test-results/${name}.png`, png(1600, h * 10, 4, (u: number, v: number) => at(u * 160, v * h))));
+const round = (x: number, y: number, wide: number, tall: number) => ((Math.abs(x - 80) - 35) / wide) ** 4 + ((y - 30) / tall) ** 4 < 1;
+const front = (body: (x: number, y: number) => number[]) => (x: number, y: number) =>
+  round(x, y, 25, 18) || !(round(x, y, 33, 24) || box(Math.abs(x - 80), y - 30, 0, 10, -14, -8)) ? [255, 255, 255, 0] : body(x, y);
+const build = async (name: string, material: string, side?: string, out = `test-results/${name}.glb`) => {
+  const log = execFileSync('node', ['tools/photo-to-frame.mjs', `test-results/${name}.png`, '52-18-140', material, out, ...(side ? [`test-results/${side}.png`] : [])], { encoding: 'utf8' });
+  console.log(log.trim());
+  await MeshoptDecoder.ready;
+  const root = (await new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder }).read(out)).getRoot(), paint = (part: string) => root.listMaterials().filter((m) => m.getName() === part).at(-1)!; // (the plain arm's comes before the photo's)
+  return { log, root, paint };
+};
+/** A texture's colour at places in it (0 to 1), of 255. */
+const seen = (page: Page, m: Material, at: number[][]) => page.evaluate(async ([b64, type, at]) => {
+  const bitmap = await createImageBitmap(await (await fetch(`data:${type};base64,${b64}`)).blob()), ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!;
+  ctx.drawImage(bitmap, 0, 0);
+  return (at as number[][]).map(([u, v]) => [...ctx.getImageData(u * bitmap.width, v * bitmap.height, 1, 1).data].slice(0, 3));
+}, [Buffer.from(m.getBaseColorTexture()!.getImage()!).toString('base64'), m.getBaseColorTexture()!.getMimeType(), at] as [string, string, number[][]]);
+
+// A vivid pink front under white studio lights is one pink (its rims had white streaks inside, G45); a browline of wire alone is as
+// thin as a wire front (its gold was a 4.5 mm deep band, G37); a dark wire arm on a metal front stays dark to the picture's edge (pale grey, G06).
+test('photo to frame: a vivid front is one paint, a wire heart is thin, a dark arm is dark', async ({ page }) => {
+  test.setTimeout(300_000); // three models
+  draw('vivid', 60, front((x, y) => (y % 6 < 2 ? [246, 120, 168, 255] : [232, 28, 124, 255]))); // the same white light on the pink, in bands
+  expect((await build('vivid', 'acetate')).log).toMatch(/→ one colour/);
+
+  const heart = (ax: number, y: number, out: number) => box(ax, y, 10 - out, 60 + out, -20 - out, 20 + out) && y > Math.abs(ax - 35) * -1 - 8 - 1.4 * out;
+  draw('wire-heart', 60, (x, y) => ((x = Math.abs(x - 80)), (y -= 30), heart(x, y, 0) ? [245, 165, 190, 255] : heart(x, y, 1.5) || box(x, y, 0, 9, -6, -4) ? [200, 160, 80, 255] : [0, 0, 0, 0]));
+  const bridge = corners((await build('wire-heart', 'browline')).root, 'front').filter(([x]) => Math.abs(x) < 5).map(([, , z]) => z);
+  expect(Math.max(...bridge) - Math.min(...bridge)).toBeLessThan(2.2); // mm deep: 1.6 and the bridge's own curve
+
+  draw('wire-side', 30, (x, y) => (box(x, y - Math.max(0, x - 114) * 0.4, 14, 154, 9, 10.4) ? [24, 36, 48, 255] : [255, 255, 255, 0]));
+  draw('blue', 60, front(() => [24, 36, 48, 255]));
+  const { paint } = await build('blue', 'metal', 'wire-side');
+  expect(paint('arm').getExtras().acetate).toBe(true); // out of the white room's reflection (src/scene.ts)
+  for (const c of await seen(page, paint('arm'), [[0.4, 0.05], [0.4, 0.95], [0.7, 0.95]])) expect(Math.max(...c)).toBeLessThan(70);
+});
+
+// A front sold as translucent lets the face through and keeps its pale rose (it had brown veins, G27); the pale inlays of a black
+// pair are said to be so, and are as dim as the room they are worn in (G02).
+test('photo to frame: a translucent front shows the face behind it, a black pair\'s inlays dim with the room', async ({ page }) => {
+  test.setTimeout(300_000); // two models, and the try-on twice
+  draw('rose', 60, front((x, y) => (Math.abs(((x + y) % 7) - 3) < 0.4 ? [196, 150, 152, 255] : [226, 196, 196, 255]))); // rose, with finer, deeper lines
+  const rose = (await build('rose', 'acetate', undefined, 'test-results/translucent/rose.glb')).paint('frame');
+  expect(rose.getBaseColorFactor()[3]).toBeCloseTo(0.65, 2);
+  const [line, corner] = await seen(page, rose, [[0.5, 20.9 / 60], [0.004, 0.01]]);
+  console.log({ line, corner });
+  expect(Math.min(...line)).toBeGreaterThan(140); // no light taken off it
+  [226, 196, 196].forEach((v, k) => expect(Math.abs(corner[k] - v)).toBeLessThan(12)); // where its walls are coloured from
+
+  draw('bar-side', 30, (x, y) => (box(x, y, 40, 60, 13, 17) ? [235, 235, 238, 255] : box(x, y - Math.max(0, x - 114) * 0.4, 14, 154, 9, 21) ? [12, 12, 12, 255] : [0, 0, 0, 0]));
+  draw('black', 60, front((x, y) => (box(Math.abs(x - 80), y, 62.5, 65.5, 18, 22) ? [235, 235, 238, 255] : [12, 12, 12, 255])));
+  const black = await build('black', 'acetate', 'bar-side');
+  for (const part of ['frame', 'arm']) expect(black.paint(part).getExtras().dark).toBe(true);
+
+  // Worn, in place of two of the demo's.
+  await page.route('**/frames/rect-black/v7.glb', (route) => route.fulfill({ path: 'test-results/translucent/rose.glb', contentType: 'model/gltf-binary' }));
+  await page.route('**/frames/oval-tortoise/v7.glb', (route) => route.fulfill({ path: 'test-results/black.glb', contentType: 'model/gltf-binary' }));
+  const worn = async (sku: string, photo: string | { name: string; mimeType: string; buffer: Buffer }) => {
+    await page.goto(`/c/demo/?stats&delegate=CPU&sku=${sku}`);
+    await page.locator('#photo-input').setInputFiles(photo);
+    await expect(page.locator('#canvas')).not.toHaveClass(/mirror/, { timeout: 60_000 });
+    return () => page.evaluate(async () => { // how far it follows what is behind it, and its palest parts' level (a two-hundredth of it)
+      const v = (window as unknown as { vtoView: { snapshot(m: boolean): Promise<Blob>; showGlasses(on: boolean): void; setDetail(k: number, shadow: boolean): void } }).vtoView;
+      v.setDetail(1.25, false); // no contact shadow
+      const grab = async (on: boolean) => {
+        v.showGlasses(on);
+        const bm = await createImageBitmap(await v.snapshot(false)), g = new OffscreenCanvas(bm.width, bm.height).getContext('2d')!;
+        g.drawImage(bm, 0, 0);
+        return g.getImageData(0, 0, bm.width, bm.height).data;
+      };
+      const bare = await grab(false), worn = await grab(true), on: number[] = []; // its pixels' green
+      for (let i = 1; i < bare.length; i += 4) if ([-1, 0, 1].reduce((n, k) => n + Math.abs(worn[i + k] - bare[i + k]), 0) > 24) on.push(i);
+      const mean = (of: Uint8ClampedArray) => on.reduce((n, i) => n + of[i], 0) / on.length, [b, w] = [mean(bare), mean(worn)];
+      const through = on.reduce((n, i) => n + (bare[i] - b) * (worn[i] - w), 0) / on.reduce((n, i) => n + (bare[i] - b) ** 2, 0);
+      return { through: on.length < 500 ? -1 : Number(through.toFixed(2)), bright: on.map((i) => worn[i]).sort((a, b) => b - a)[Math.floor(on.length / 600)] ?? 0 };
+    });
+  };
+  const seenThrough = await worn('DEMO-RECT-54', 'tests/fixtures/portrait.jpg');
+  await expect.poll(async () => { const got = await seenThrough(); console.log(got); return got.through; }, { timeout: 60_000 }).toBeGreaterThan(0.3); // 0.45; 0.18 drawn solid
+  const dim = readFileSync('tests/fixtures/dim.mjpeg');
+  const inTheDark = await worn('DEMO-OVAL-52', { name: 'dim.jpg', mimeType: 'image/jpeg', buffer: dim.subarray(0, dim.indexOf(Buffer.from([0xff, 0xd9])) + 2) });
+  await expect.poll(async () => { const got = await inTheDark(); console.log(got); return got.bright > 60 && got.bright < 130; }, { timeout: 60_000 }).toBe(true); // 92 of 255; 184 lit as gold is in a dim room
 });

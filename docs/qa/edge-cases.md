@@ -174,6 +174,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | W29 | Wear any black pair in daylight and in lamp light, live and on a photo, beside its shop photo | Black, not olive brown | Next |
 | W30 | Wear a clear pair in hard light from one side (sun, a bare lamp) and turn a little | No small white dot on either lens | Next |
 | W31 | Choose −8 and −4 on a clear pair | A thin bright rim at the edge of each lens, and no dark oval on the cheeks inside it | Next |
+| W32 | Beside their shop photos, face front and turned 25 to 40° both ways: the pink kids' pair (G45), Translucent Rose (G27), the hearts (G37), Minimalist Round (G06) and the aviator G39; then the wayfarer (G02) turned in a dim room | G45 one pink inside its rims too, no bump under them, no gap at the hinge; G27 lets the face through, with no brown veins; G37 a thin wire from the side; G06's arms as dark as its front; G39's lenses taupe to pink, less orange than before (on dark skin they stay warm); the bar on G02's arm dims with the room | Next |
 
 ## F. Fit and size
 

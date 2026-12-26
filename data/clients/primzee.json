@@ -364,7 +364,7 @@
     {
       "sku": "PRZ-G05-GOLD",
       "name": "Gold Aviator Glasses",
-      "glb": "/frames/primzee/prz-g05-gold/v5.glb",
+      "glb": "/frames/primzee/prz-g05-gold/v7.glb",
       "poster": "/frames/primzee/prz-g05-gold/v6.png",
       "size": {
         "lens": 58,
@@ -410,8 +410,8 @@
     {
       "sku": "PRZ-G45-HOT-PINK",
       "name": "Hot Pink Kids Glasses",
-      "glb": "/frames/primzee/prz-g45-hot-pink/v4.glb",
-      "poster": "/frames/primzee/prz-g45-hot-pink/v5.png",
+      "glb": "/frames/primzee/prz-g45-hot-pink/v6.glb",
+      "poster": "/frames/primzee/prz-g45-hot-pink/v6.png",
       "size": {
         "lens": 44,
         "bridge": 17,
@@ -433,7 +433,7 @@
     {
       "sku": "PRZ-G06-NAVY",
       "name": "Minimalist Round Frame",
-      "glb": "/frames/primzee/prz-g06-navy/v4.glb",
+      "glb": "/frames/primzee/prz-g06-navy/v6.glb",
       "poster": "/frames/primzee/prz-g06-navy/v5.png",
       "size": {
         "lens": 49,
@@ -479,7 +479,7 @@
     {
       "sku": "PRZ-G10-GOLD",
       "name": "Gold Aviator Sunglasses",
-      "glb": "/frames/primzee/prz-g10-gold/v7.glb",
+      "glb": "/frames/primzee/prz-g10-gold/v9.glb",
       "poster": "/frames/primzee/prz-g10-gold/v8.png",
       "size": {
         "lens": 58,
@@ -502,7 +502,7 @@
     {
       "sku": "PRZ-G39-ROSE-GOLD",
       "name": "Rose Gold Aviator Sunglasses",
-      "glb": "/frames/primzee/prz-g39-rose-gold/v3.glb",
+      "glb": "/frames/primzee/prz-g39-rose-gold/v5.glb",
       "poster": "/frames/primzee/prz-g39-rose-gold/v4.png",
       "size": {
         "lens": 58,
@@ -571,7 +571,7 @@
     {
       "sku": "PRZ-G08-GUNMETAL",
       "name": "Semi-Rimless Eyeglasses",
-      "glb": "/frames/primzee/prz-g08-gunmetal/v2.glb",
+      "glb": "/frames/primzee/prz-g08-gunmetal/v3.glb",
       "poster": "/frames/primzee/prz-g08-gunmetal/v2.png",
       "size": {
         "lens": 55,
@@ -594,7 +594,7 @@
     {
       "sku": "PRZ-G09-SILVER",
       "name": "Silver Geometric Eyeglasses",
-      "glb": "/frames/primzee/prz-g09-silver/v4.glb",
+      "glb": "/frames/primzee/prz-g09-silver/v6.glb",
       "poster": "/frames/primzee/prz-g09-silver/v5.png",
       "size": {
         "lens": 53,
@@ -617,7 +617,7 @@
     {
       "sku": "PRZ-G17-SILVER",
       "name": "Sleek Silver Round Sunglasses",
-      "glb": "/frames/primzee/prz-g17-silver/v6.glb",
+      "glb": "/frames/primzee/prz-g17-silver/v8.glb",
       "poster": "/frames/primzee/prz-g17-silver/v7.png",
       "size": {
         "lens": 50,
@@ -686,8 +686,8 @@
     {
       "sku": "PRZ-G27-TRANSLUCENT-RO",
       "name": "Translucent Rose Cat Eye",
-      "glb": "/frames/primzee/prz-g27-translucent-ro/v4.glb",
-      "poster": "/frames/primzee/prz-g27-translucent-ro/v5.png",
+      "glb": "/frames/primzee/prz-g27-translucent-ro/v6.glb",
+      "poster": "/frames/primzee/prz-g27-translucent-ro/v6.png",
       "size": {
         "lens": 51,
         "bridge": 18,
@@ -709,7 +709,7 @@
     {
       "sku": "PRZ-G02-BLACK",
       "name": "Classic Black Wayfarer",
-      "glb": "/frames/primzee/prz-g02-black/v2.glb",
+      "glb": "/frames/primzee/prz-g02-black/v4.glb",
       "poster": "/frames/primzee/prz-g02-black/v3.png",
       "size": {
         "lens": 52,
@@ -943,8 +943,8 @@
     {
       "sku": "PRZ-G37-PINK-GOLD",
       "name": "Pink Heart Sunglasses",
-      "glb": "/frames/primzee/prz-g37-pink-gold/v2.glb",
-      "poster": "/frames/primzee/prz-g37-pink-gold/v3.png",
+      "glb": "/frames/primzee/prz-g37-pink-gold/v4.glb",
+      "poster": "/frames/primzee/prz-g37-pink-gold/v4.png",
       "size": {
         "lens": 55,
         "bridge": 17,
@@ -1012,7 +1012,7 @@
     {
       "sku": "PRZ-G07-SILVER-BLACK",
       "name": "Rimless Silver & Black",
-      "glb": "/frames/primzee/prz-g07-silver-black/v2.glb",
+      "glb": "/frames/primzee/prz-g07-silver-black/v4.glb",
       "poster": "/frames/primzee/prz-g07-silver-black/v3.png",
       "size": {
         "lens": 54,
@@ -1035,7 +1035,7 @@
     {
       "sku": "PRZ-G38-GOLD",
       "name": "Rimless Gold Sunglasses",
-      "glb": "/frames/primzee/prz-g38-gold/v2.glb",
+      "glb": "/frames/primzee/prz-g38-gold/v4.glb",
       "poster": "/frames/primzee/prz-g38-gold/v3.png",
       "size": {
         "lens": 57,
