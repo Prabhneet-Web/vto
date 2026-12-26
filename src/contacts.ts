@@ -193,9 +193,12 @@ const findIris = /* glsl */ `
   // The kohl on a lid is as dark and its middle no less a spot, but the iris's own edge is then far the stronger: that circle
   // needs about as much edge as the other, unless the other's is faint too. And only a lens off to one side is moved: up or
   // down it did so in single pictures of a half-shut eye, and the lens hopped.
+  // How clearly: more so to leave the last picture's place (last, as findIris has it), less to stay there. A pupil that
+  // was one in some pictures and not in others had the lens hop 0.3 of the radius and back on a face at rest (25 Dec 2026).
+  // Not in the first picture, nor on a photo (last 9): there is nothing to hop from, and the lens lay 0.4 of it off the pupil.
   // ponytail: only a pupil the camera shows can say anything. On a brown iris the edges are strong, and alone.
-  void askPupil(inout vec2 c, inout vec2 R) {
-    float need = 0.055 + 2.0 * pupilOf(c, R);
+  void askPupil(float last, inout vec2 c, inout vec2 R) {
+    float need = (last < 9.0 ? 0.07 : 0.055) + 2.0 * pupilOf(c, R);
     if (need > 0.12) return;
     vec2 down = vec2(-uAxis.y, uAxis.x), at = vec2(0.0), R2 = uRadii * 0.91;
     float dark[45];
@@ -212,6 +215,8 @@ const findIris = /* glsl */ `
       at = sum.xy / sum.z;
     }
     vec2 c2 = c + uAxis * at.x * R.x + down * at.y * R.y;
+    vec2 before = uCenterPx + uAxis * last * R2.x;
+    if (last < 5.0) need += 0.04 * clamp((abs(dot(c2 - before, uAxis)) - abs(dot(c - before, uAxis))) / (0.2 * R2.x), -1.0, 1.0);
     if (pupilOf(c2, R2) < need) return;
     fitIris(false, vec3(1.0), 0.0, c2, R2);
     float edge = edgeOf(c, R), t = smoothstep(need, need + 0.03, pupilOf(c2, R2))
@@ -220,8 +225,8 @@ const findIris = /* glsl */ `
     c = mix(c, c2, t);
     R = mix(R, R2, t);
   }
-  // last: how far across from the start it lay in the picture before, in its radii (none: 9). Of two places that look nearly
-  // alike it is the nearer; where the edges are clear it says nothing, and so holds nothing back.
+  // last: how far across from the start it lay in the picture before, in its radii (6: not said, 9: there was none). Of two
+  // places that look nearly alike it is the nearer; where the edges are clear it says nothing, and so holds nothing back.
   void findIris(vec4 held, float last, out vec2 c, out vec2 R) {
     bool known = stays(held, c, R);
     if (!known) {
@@ -234,7 +239,7 @@ const findIris = /* glsl */ `
       c = uCenterPx + uAxis * slide.x / slide.y * R.x;
     }
     fitIris(known, known ? vec3(4.0) : vec3(1.0, 0.05, 0.12), known ? 0.0 : dot(uCenterPx - c, uAxis) / R.x, c, R);
-    if (!known) askPupil(c, R);
+    if (!known) askPupil(last, c, R);
   }
   // A lid contour point, for the clip. MediaPipe's lower lid runs 0.1 of the iris's radius above the real one (77 eyes),
   // so each point there goes to the step from iris to lid along its ray, and one past the iris gets out of its way.
@@ -333,7 +338,7 @@ const vertexShader = /* glsl */ `
   }
   void main() {
     vec4 held = texelFetch(uCircle, ivec2(0), 0), was = texelFetch(uWas, ivec2(0), 0);
-    findIris(was.z > 0.0 ? mix(was, held, uGlide) : held, 9.0, vCenter, vRadii);
+    findIris(was.z > 0.0 ? mix(was, held, uGlide) : held, held.z > 0.0 ? 6.0 : 9.0, vCenter, vRadii);
     vUv = inside > 0.5 ? videoUv : lidPoint(videoUv * uVideoPx, vCenter, vRadii) / uVideoPx;
     vInside = inside;
     readLight(vCenter, vRadii);
@@ -356,7 +361,7 @@ const findShader = /* glsl */ `
     vec4 held = texelFetch(uCircle, ivec2(0), 0);
     vec2 c, R, from = uRadii * 0.91;
     bool kept = !uMoves && stays(held, c, R);
-    findIris(vec4(0.0), uMoves && held.z > 0.0 ? held.x : 9.0, c, R);
+    findIris(vec4(0.0), held.z > 0.0 ? uMoves ? held.x : 6.0 : 9.0, c, R);
     vec3 found = vec3(dot(c - uCenterPx, uAxis) / from.x, dot(c - uCenterPx, vec2(-uAxis.y, uAxis.x)) / from.y, R.y / from.y);
     if (kept) found = held.xyz + clamp(0.4 * (found - held.xyz), -0.15, 0.15);
     vCircle = vec4(found, edgeAt(vec4(found, 0.0), c, R));
@@ -376,8 +381,13 @@ const findShader = /* glsl */ `
 // behind a window's reflection there is none, and a coloured ring lay on the white or the lid. By a fifth darker counts
 // whole, and four tenths of it are enough: a pale iris, or one behind glasses with a veil of light on them, has little more
 // (700 eyes: 0.38 and up; shut mostly 0.3 at most, rolled up below 0.25). A third of the darkest reading there comes off
-// both first: a veil of light lifts the dark as much as the light (half of it, and a shut lid's lashes counted). Or a clear pupil in its middle is enough: a pale iris
-// beside a shaded white is no darker, and a wide open eye lost its lens for a second at a time (25 Dec 2026).
+// both first: a veil of light lifts the dark as much as the light (half of it, and a shut lid's lashes counted). Or a clear
+// pupil in its middle is enough: a pale iris beside a shaded white is no darker, and a wide open eye lost its lens for a
+// second at a time (25 Dec 2026).
+// Asked in good light only, and the lens takes a second to go: in a dim or soft picture an open eye's iris hardly stands
+// out, and the lens went off and on where it had lain still (on 1074 eyes 1332 pictures without it, now 414, nearly all of
+// them with no iris there; 26 Dec 2026).
+// ponytail: so in dim light a coloured ring can lie on the white or on a winking lid.
 const lightShader = /* glsl */ `
   ${findIris}
   ${readWhite}
@@ -410,9 +420,9 @@ const lightShader = /* glsl */ `
     least *= 0.35;
     for (int i = 0; i < 36; i++) dark += w[i] * (1.0 - smoothstep(0.8, 0.92, (v[i] - least) / max(lit - least, 0.02)));
     white = mix(white, between.rgb * max(1.0, 0.75 * all / own), sure * smoothstep(1.5, 1.9, all / own) * smoothstep(1.8, 3.0, own / max(seen / iris - 0.05, 0.01)));
-    float there = max(smoothstep(0.2, 0.4, dark / seen), smoothstep(0.03, 0.06, pupilOf(c, R)));
+    float there = max(max(smoothstep(0.2, 0.4, dark / seen), smoothstep(0.03, 0.06, pupilOf(c, R))), 1.0 - smoothstep(0.55, 0.65, all));
     vCircle = vec4(white, mix(was.r > 0.0 ? was.a : 1.0, there, smoothstep(4.0, 8.0, seen)));
-    if (was.r > 0.0) vCircle = mix(vCircle, was, vec4(vec3(uKeep), vCircle.a > was.a ? pow(uKeep, 4.0) : uKeep)); // an eye that opens again has its lens back in 2-3 pictures
+    if (was.r > 0.0) vCircle = mix(vCircle, was, vec4(vec3(uKeep), vCircle.a > was.a ? pow(uKeep, 4.0) : pow(uKeep, 0.2))); // an eye that opens again has its lens back in 2-3 pictures
     gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
     gl_PointSize = 1.0;
   }`;

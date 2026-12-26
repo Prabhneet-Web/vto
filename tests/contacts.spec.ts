@@ -252,6 +252,16 @@ for (const [eyes, o, aside, seen] of [['a pale iris, a window over half of it', 
     for (const k of seen) for (const e of run) expect(Math.abs(e[k].left + e[k].right) / 2).toBeLessThan(0.5); // 0.7-0.8 in half the pictures
   });
 
+// A dark iris in shade, a window beside its pupil: clear enough to be a pupil in some pictures and not in others, and the lens
+// hopped onto it and back on a face at rest (26 Dec 2026).
+test('a pupil the camera only half shows, a window beside it: the lens stays where it lies', async ({ page }) => {
+  const shaded = { iris: '#424a44', pupil: '#333333', white: '#5e5854', glints: [[-0.7, -0.7, 0.64, 1.3]], shine: '#ced2d2' };
+  const run = await paintedRun(page, 0.85, { ...shaded, aside: [-0.43, -0.33, -0.48, -0.31, -0.51, -0.34, -0.44, -0.3], live: true });
+  const middles = run.map(([e]) => (e.left + e.right) / 2);
+  console.log(middles.map((m) => m.toFixed(2)).join(' '));
+  for (const [i, m] of middles.slice(1).entries()) expect(Math.abs(m - middles[i])).toBeLessThan(0.2); // 0.07 at most; was 0.4, in GitHub's software drawing 0.3
+});
+
 // MediaPipe has the painted eye's lower lid 0.15 of the iris's radius low, so 0.4 up is 0.25 too high: on 68 marked eyes
 // 0.27 at most.
 test('lids over the iris: the lens ends at the lids in the picture, the lower one where MediaPipe has it too high', async ({ page }) => {
@@ -271,15 +281,15 @@ test('eyeliner under the lower lid: the lens ends at the lid, not at the liner',
 });
 
 // Eyes rolled up, or a window's reflection over them: a coloured ring lay on the white (24 Dec 2026).
-test('no iris to be seen, only white: the lens fades out over a few pictures, and is back with the iris', async ({ page }) => {
-  const look = [...Array(8).fill(0), ...Array(10).fill(6), ...Array(10).fill(0)]; // 6 radii to one side: out of the eye
+test('no iris to be seen, only white: the lens fades out within a second, and is back with the iris', async ({ page }) => {
+  const look = [...Array(8).fill(0), ...Array(22).fill(6), ...Array(6).fill(0)]; // 6 radii to one side: out of the eye
   const run = await paintedRun(page, 0.85, { aside: look.map(() => 0), look, live: true });
   for (const k of [0, 1]) {
     const seen = run.map((e) => e[k].n / run[7][k].n);
     console.log(seen.map((n) => n.toFixed(2)).join(' '));
-    expect(seen[8]).toBeGreaterThan(0.5); // not switched off by one picture
-    expect(seen[17]).toBe(0);
-    expect(seen[27]).toBeGreaterThan(0.95);
+    expect(seen[14]).toBeGreaterThan(0.5); // not switched off by a few pictures
+    expect(seen[29]).toBe(0);
+    expect(seen[35]).toBeGreaterThan(0.95);
   }
 });
 
@@ -290,6 +300,16 @@ for (const [eyes, lids, o] of [['a pale iris as light as its white', 1.1, { iris
     const [seen, dark] = [await paintedEyes(page, lids, o), await paintedEyes(page, lids)];
     for (const k of [0, 1]) expect(seen[k].n / dark[k].n).toBeGreaterThan(0.6); // none on one eye or both before
   });
+
+// In a dim, soft picture it hardly stands out at all, and the lens went off and on on open eyes (26 Dec 2026).
+test('open eyes in a dim, soft picture: the lens stays on', async ({ page }) => {
+  const run = await paintedRun(page, 0.85, { iris: '#8a8480', pupil: '#807a76', white: '#948e8a', dim: 0.8, aside: Array(14).fill(0), live: true });
+  for (const k of [0, 1]) {
+    const seen = run.map((e) => e[k].n);
+    console.log(seen.join(' '));
+    expect(Math.min(...seen) / Math.max(...seen)).toBeGreaterThan(0.6); // 0.9; was none on one eye, on and off on the other
+  }
+});
 
 // A wink: MediaPipe has both eyes alike, so the shut one reads half open, and a bright box of the lens lay on its lid.
 test('a shut eye whose points are half open: no lens on the lid', async ({ page }) => {
