@@ -1,7 +1,7 @@
 import './no-statistics'; // first: before any of MediaPipe's code
 import type { FaceLandmarker, ImageSegmenter, ImageSegmenterResult } from '@mediapipe/tasks-vision';
 import { closeNow, createBridge, holder, inApp, type Message } from './bridge';
-import { type Contact, type Frame, type Lash, loadCatalog } from './catalog';
+import { type Contact, type Frame, keepTried, type Lash, loadCatalog } from './catalog';
 import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceShape, irisTrust, leanSize, nearPdMm, noteWidthMm, hairDown, levelVeiled, readSize, resize, steadyHead, veiledSize, type FitBand, fitBand, median, type P, project, type Size, TAN_HALF_FOV, tanHalfFov, USUAL_SCALE } from './fit';
 import { eyeMotion } from './flow';
 import { createScene, TINTS, type Tint } from './scene';
@@ -201,6 +201,9 @@ function card(name: string, image: string | undefined, kind: 'card' | 'swatch', 
     img.src = image;
     img.alt = '';
     img.decoding = 'async';
+    // Lost on the line: once more by itself, then as a tab is tapped or the line is back (askAgain). A shade's picture is all
+    // that tells it from the next, and it stayed a broken sign for the whole visit (review, Dec 2026).
+    img.onerror = () => setTimeout(() => ((img.onerror = null), (img.src = img.src)), 2000);
     b.append(img);
   }
   // …and an iPhone, where Safari has no vibrate(): its switch control gives a tap when a finger moves it, and a tap on a
@@ -551,6 +554,7 @@ catalog.then(
     $('tip-glasses').hidden = !c.frames.length;
     if (!c.frames.length) $('size').textContent = t('The first try-on downloads about 7 MB.'); // no hair, person or frame models
     $('kinds').onclick = (e) => {
+      askAgain();
       const kind = (e.target as HTMLElement).closest('button')?.dataset.kind;
       if (kind === 'frame') frame ? showTab('frame') : selectProduct((lastFrame ?? c.frames[0]).sku);
       if (kind === 'contact') contact ? showTab('contact') : selectProduct((lastContact ?? contacts[0]).sku);
@@ -587,8 +591,20 @@ function centreChosen(behavior: ScrollBehavior) {
     }
     const chosen = strip.querySelector<HTMLElement>('[aria-pressed="true"]:not([hidden])') ?? strip.querySelector<HTMLElement>('[data-fits]'); // (what is worn need not fit: then the first that does)
     if (chosen) strip.scrollTo({ left: chosen.offsetLeft - (strip.clientWidth - chosen.offsetWidth) / 2, behavior });
+    const stop = chosen ?? strip.querySelector('button:not([hidden])');
+    strip.querySelectorAll('button').forEach((b) => (b.tabIndex = b === stop ? 0 : -1));
   }
 }
+// One Tab stop for each row, and the arrows go along it: Save picture was 46 presses of Tab away (review, Dec 2026).
+$('dock').onkeydown = (e) => {
+  const from = e.target as HTMLElement, strip = from.closest('.carousel, #groups'), step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+  if (!strip || !step) return;
+  e.preventDefault(); // (the row would scroll by itself)
+  const shown = [...strip.querySelectorAll<HTMLElement>('button:not([hidden])')], to = shown[shown.indexOf(from) + (rtl ? -step : step)];
+  if (!to) return;
+  [from.tabIndex, to.tabIndex] = [-1, 0];
+  to.focus();
+};
 
 /** Try on a product: a frame (glasses), a coloured contact lens or a strip lash. A frame and a lens take each other's
  * place; lashes stay on with either. Unknown SKUs fall back to the first product. */
@@ -679,8 +695,12 @@ async function wear(layer: 'worn' | 'lash', load: () => Promise<unknown>, off?: 
   // face is being found or the camera is starting: their messages stay until they are done.)
   if (error || (was && !underway)) say(mode === 'off' && !error ? '' : loadError);
   ghost();
+  // Worn for 3 s it was tried on, not passed on the way to another: there again when the try-on is opened again (catalog.ts).
+  clearTimeout(trying);
+  trying = window.setTimeout(() => [lash, frame ?? contact].forEach((p) => p && keepTried(p.sku)), 3000);
   return !error;
 }
+let trying = 0;
 const LOADING = 'Loading…';
 let loadError: Word | '' = '';
 
@@ -761,10 +781,17 @@ function showTab(kind: Kind) {
     $('rx').hidden = !frame || kind !== 'frame';
     showFit();
     $<HTMLButtonElement>('cart').disabled = !{ lash, contact, frame }[kind];
-    const worn = [(frame ?? contact)?.name, lash && (/lash|رموش/i.test(lash.name) ? lash.name : t('{name} lashes', lash.name))].filter(Boolean).join(t(' and '));
-    canvas.setAttribute('aria-label', worn ? t('Camera view, wearing {products}', worn) : t('Camera view, wearing nothing'));
+    wearing = [(frame ?? contact)?.name, lash && (/lash|رموش/i.test(lash.name) ? lash.name : t('{name} lashes', lash.name))].filter(Boolean).join(t(' and '));
+    describe();
     centreChosen(mode === 'off' ? 'instant' : 'smooth');
   });
+}
+
+let wearing = ''; // by name: for the picture's description, and under one that is saved
+/** (As it is at the time: holding #compare put back the words of before, whatever had been chosen meanwhile.) */
+function describe() {
+  const on = compare.getAttribute('aria-pressed') !== 'true' && wearing;
+  canvas.setAttribute('aria-label', on ? t('Camera view, wearing {products}', on) : t('Camera view, wearing nothing'));
 }
 
 // Prescription preview: how strong lenses change the look of the eyes (scene.ts setRx). Dioptres, SPH.
@@ -1386,16 +1413,18 @@ function endScan() {
   } catch {}
 }
 
+let ownSince = 0; // the shopper's own glasses, first seen
 function guide(now: number) {
   if (scan) return guideScan(now);
   if (loadError) say(loadError);
-  else if (now < hintUntil) say('Turn your head a little further left and right, then try again');
+  else if (now < hintUntil) say(hint);
   // Nobody there, or a face the finder misses: too far (a veiled one often from arm's length on), too near, half out of the
   // picture. Nothing tells which, so the words are right for each: "come closer" sent the last two the wrong way.
   else if (now - lastSeen > LOST_MS)
     say(now - Math.max(lastSeen, liveSince) < WHERE_MS ? 'Move your face into the frame' : view.luma < 0.12 ? 'Find more light, facing a window or lamp' : 'Keep your face in the middle, about 40 cm away');
   else if (view.luma < 0.12) say('Find more light, facing a window or lamp');
-  else if (view.glassesWorn) say('Take off your glasses for the best fit');
+  // Who needs them can't see the screen then, and was told no more than that: the 180° view is their way (review, Dec 2026).
+  else if (view.glassesWorn) say(now - (ownSince ||= now) < 5000 ? 'Take off your glasses for the best fit' : "Can't see? Take them off just for 180°");
   // Frames only (coloured lenses look right from any angle, and best up close): from far below, any glasses ride up
   // above the eyes; closer than ~25 cm, the camera's perspective swells the nose and shrinks the face's edges, so
   // frames look oversized. (Under a veil: held near level, 18° from below is 30° as read, and past that it is true.)
@@ -1476,11 +1505,16 @@ function recordTurn(m: number[], points: Point[]) {
   pendingTurn.push(
     createImageBitmap(camFrame, { resizeWidth: w >> 1, resizeHeight: h >> 1 }).then((image) =>
       turnFrames.push({ image, m, points, yaw: yawOf(m) }),
-    ),
+    ).catch(() => {}), // (one picture less: with it the whole recording was lost, and nothing was shown)
   );
 }
 
-let hintUntil = 0; // "Turn your head a little further…" over the live picture (guide)
+let hint: Word = 'Turn your head a little further left and right, then try again', hintUntil = 0; // over the live picture (guide)
+/** Said for 3 s: live, where every picture says something (guide), and on a still one. */
+function tell(text: Word) {
+  [hint, hintUntil] = [text, performance.now() + 3000];
+  if (mode === 'photo' || mode === 'review') say(text), setTimeout(() => $('prompt').textContent === t(text) && say(loadError), 3000);
+}
 async function finishTurn() {
   const mine = startNo;
   setMode('review');
@@ -1494,7 +1528,7 @@ async function finishTurn() {
   if (turnFrames.length < 6 || span < 20) {
     closeTurn();
     await startLive();
-    hintUntil = performance.now() + 3000;
+    tell('Turn your head a little further left and right, then try again');
     return;
   }
   slider.max = String(turnFrames.length - 1);
@@ -1659,7 +1693,7 @@ async function usePhoto(file: File | ImageBitmap): Promise<void> {
     if (by !== worker) return void usePhoto(file); // the worker stopped at it: once more, on this thread
     photoFailed("That file couldn't be read as a photo. Try another one.");
   } finally {
-    if (startNo === mine) underway = false;
+    if (startNo === mine) underway = $<HTMLButtonElement>('save').disabled = false;
   }
 }
 /** No face in the whole photo, which the finder looks at made very small: it misses one under about an eighth of the
@@ -1717,6 +1751,8 @@ function setMode(next: Mode) {
   $('turn-start').hidden = next !== 'live';
   $('live').hidden = next !== 'photo';
   $('save').hidden = next === 'turn';
+  $<HTMLButtonElement>('save').disabled = next === 'photo' && underway; // (its face still being found: a small black picture was saved)
+  canvas.setAttribute('aria-hidden', String(next === 'off')); // no picture yet: a screen reader told of one, with the glasses on
   // Keyboard and screen-reader users keep their place: if the control they were on went away with the old mode
   // ("Start camera", "180° view"), focus moves to the first control of the new one instead of falling to the page.
   const lost = focused instanceof HTMLElement && focused !== document.body && !focused.offsetParent;
@@ -1726,7 +1762,8 @@ function setMode(next: Mode) {
   bridge?.send('vto:state', { state: next });
 }
 
-const focusControls = () => [...$('controls').querySelectorAll<HTMLElement>('button, input, select')].find((el) => el.offsetParent)?.focus();
+// (The tab that is chosen, first: from the first of them, Glasses, Enter took the lens off.)
+const focusControls = () => ['#kinds [aria-pressed="true"]', 'button, input, select'].flatMap((s) => [...$('controls').querySelectorAll<HTMLElement>(s)]).find((el) => el.offsetParent)?.focus();
 
 /** Re-render stills after a change; the live loop renders on its own. */
 const refresh = () => (mode === 'review' || mode === 'photo') && view.render();
@@ -1741,7 +1778,7 @@ $<HTMLInputElement>('photo-input').onchange = (e) => {
   input.value = '';
 };
 $('live').onclick = () => startLive();
-// Closer, to look at a detail. ponytail: the picture on screen only; "Save picture" keeps the whole view
+// Closer, to look at a detail; a picture saved is as close.
 // The picture grows about the shopper's eyes, brought to the middle of what the tabs and the products leave of it (they
 // lay at a fixed point of the screen: at 2x three faces in five had slid out of view, Dec 2026). They are looked at once,
 // when a finger starts to go closer, and never followed: a picture that moves with the face swims. Let go, and moved again
@@ -1798,12 +1835,10 @@ $('tints').onclick = (e) => {
 };
 // Hold to compare: yourself without the product, back on release.
 const compare = $('compare');
-let wornLabel = ''; // the picture's description, kept while holding
 const peek = (on: boolean) => {
   if (compare.getAttribute('aria-pressed') === String(on)) return;
   compare.setAttribute('aria-pressed', String(on));
-  if (on) (wornLabel = canvas.getAttribute('aria-label') ?? ''), canvas.setAttribute('aria-label', t('Camera view, wearing nothing'));
-  else canvas.setAttribute('aria-label', wornLabel);
+  describe();
   view.showGlasses(!on && Boolean(frame) && frame === onFace);
   view.setContactOpacity(on ? 0 : lensOpacity());
   view.showLashes(!on);
@@ -1853,28 +1888,60 @@ $('close').onclick = () => {
   shut();
   bridge ? bridge.send('vto:close') : closeNow();
 };
+/** The part of the picture that is on the screen, as it is seen there: left, top, width, height, 0–1 of it. */
+function onScreen() {
+  const r = canvas.getBoundingClientRect(), s = Math[canvas.classList.contains('whole') ? 'min' : 'max'](r.width / canvas.width, r.height / canvas.height); // object-fit
+  const along = (from: number, box: number, px: number, screen: number) => {
+    const size = px * s, at = from + (box - size) / 2, start = Math.max(0, from, at);
+    return [(start - at) / size, (Math.min(screen, from + box, at + size) - start) / size];
+  };
+  const [x, w] = along(r.left, r.width, canvas.width, $('controls').getBoundingClientRect().left || innerWidth); // (as framePhoto)
+  const [y, h] = along(r.top, r.height, canvas.height, innerHeight);
+  return [x, y, w, h];
+}
+// As it is on the screen: it was all of the camera's picture whatever the zoom, a lens in it two hundredths of its width. And
+// under it, for whoever gets it sent, what it is and where: it was a picture and nothing else (review, Dec 2026). Not as words
+// sent with it: some apps then drop the picture. The address is the first the client gave; our own test customers have none.
 $('save').onclick = async () => {
   $('flash').classList.remove('on');
   void $('flash').offsetWidth; // restart the animation
   $('flash').classList.add('on');
   navigator.vibrate?.(10);
-  const blob = await view.snapshot(canvas.classList.contains('mirror'));
-  const file = new File([blob], 'try-on.jpg', { type: 'image/jpeg' });
-  // The share sheet only on an iPhone or iPad, whose sheet has "Save Image" (known by a style no other browser has):
-  // Android's and a Mac's offer apps to send it to, and nothing was saved (review, Dec 2026).
-  if (CSS.supports('-webkit-touch-callout', 'none') && navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] }).catch(() => {});
-  // In a client's Android app a page can't save a file: the app does (docs/integration.md). Not from a frame in it, where the
-  // page around would be sent the picture too.
-  if (bridge?.native && window.parent === window) {
-    const reader = new FileReader();
-    reader.onload = () => bridge?.send('vto:savePicture', { picture: reader.result });
-    return reader.readAsDataURL(blob);
+  try {
+    const { name, origins: [site], brandColor } = await catalog;
+    const lines = [loadError ? '' : wearing, [name, site !== location.origin && new URL(site).host.replace(/^www\./, '')].filter(Boolean).join(' · ')].filter(Boolean); // (one still on its way isn't on the picture)
+    const cut = onScreen(), larger = 1080 / Math.min(cut[2] * canvas.width, cut[3] * canvas.height); // as wide as a phone's screen, its words sharp: a small photo zoomed in was 390 px
+    const blob = await view.snapshot(canvas.classList.contains('mirror'), cut, Math.min(4, Math.max(1, larger)), (ctx, w, h, foot) => {
+      ctx.fillStyle = brandColor;
+      ctx.fillRect(0, h, w, foot);
+      Object.assign(ctx, { fillStyle: '#fff', textAlign: 'center', textBaseline: 'middle', direction: rtl ? 'rtl' : 'ltr' });
+      lines.forEach((text, i) => {
+        ctx.font = `${i < lines.length - 1 ? 600 : 400} ${0.28 * foot}px ${getComputedStyle(document.body).fontFamily}`;
+        ctx.fillText(text, w / 2, h + (foot * (i + 1)) / (lines.length + 1), 0.94 * w); // (a long one is set narrower)
+      });
+    });
+    const file = new File([blob], `${lines.length > 1 ? lines[0].replace(/[\\/:*?"<>|]+/g, ' ') : 'try-on'}.jpg`, { type: 'image/jpeg' });
+    // The share sheet only on an iPhone or iPad, whose sheet has "Save Image" (known by a style no other browser has):
+    // Android's and a Mac's offer apps to send it to, and nothing was saved (review, Dec 2026).
+    if (CSS.supports('-webkit-touch-callout', 'none') && navigator.canShare?.({ files: [file] })) {
+      const failed = await navigator.share({ files: [file] }).then(() => '', (e: Error) => e.name);
+      if (!failed || failed === 'AbortError' || failed === 'InvalidStateError') return; // (closed by the shopper; or open already, by the tap before)
+    }
+    // In a client's Android app a page can't save a file: the app does (docs/integration.md). Not from a frame in it, where the
+    // page around would be sent the picture too.
+    if (bridge?.native && window.parent === window) {
+      const reader = new FileReader();
+      reader.onload = () => bridge?.send('vto:savePicture', { picture: reader.result });
+      return reader.readAsDataURL(blob);
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = file.name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  } catch {
+    tell("The picture couldn't be saved. Try again."); // (the flash had said that it was)
   }
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = file.name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 
 for (const id of ['start', 'photo-instead', 'later']) $<HTMLButtonElement>(id).disabled = false; // handlers are attached now

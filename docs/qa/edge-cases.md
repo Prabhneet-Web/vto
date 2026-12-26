@@ -168,6 +168,9 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | W23 | The semi-rimless pair (G08), and G20, G32, G40 and G42, beside their shop photos: face front, turn 25 to 40° both ways, chin down | G08 is a metal brow over two bare lenses with a clear lower edge, with its own arms and nose pads, and sits a little higher on the nose than before. The others have clean edges: no slivers along the top, no bumps at the corners, whole lower rims | Live |
 | W24 | Look along the row of glasses, beside the shop's photos | Every small picture has the shop's colours: G37's lenses pink, not plum; gold, white and bright frames as bright as in the photo | Live |
 | W25 | Classic Black Wayfarer and the five Glossy Black pairs (G04, G19 to G22) | No lens colours to choose: the shop sells them clear. (W8 and W15 can be tried on our demo page only, the try-on address without `/c/primzee/`) | Live |
+| W26 | From a product page of clear glasses, then from one of sunglasses, go along the row of glasses | Clear glasses first, then the sunglasses, then the kids' pairs, not mixed | Next |
+| W27 | Open a pair, put two others on for a few seconds each, close with the X, and open the same pair again. Then close the shop's tab, and come back | The two are right beside it in the row, the last one first; after the tab was closed the row is as it was | Next |
+| W28 | The chosen product in each row, in the shop | A white ring around it that is easy to see | Next |
 
 ## F. Fit and size
 
@@ -219,7 +222,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | P4 | Use a photo with two people | It picks one face and shows it large | Live |
 | P5 | Use a wide photo, and one taken sideways | The face is not cut off. On a sideways photo, the glasses turn with the face | Live |
 | P6 | Go back to the camera from a photo | The live picture fills its place as before | Live |
-| P7 | Tap **Save picture** with glasses, lenses and lashes | The saved picture shows what you wore | Live |
+| P7 | Tap **Save picture** with glasses, lenses and lashes, not zoomed and zoomed in, live, on a photo and in the 180° view, in English and in Arabic | The saved picture is what is on the screen, as close as it is there, without the buttons. Under it, in the shop's colour: what you wore, the shop's name and its address. The file has the product's name | Next |
 | P8 | Record a 180° view | It asks you to turn, then you can swipe through it | Live |
 | P9 | With the camera on, tap the photo button and take or choose a picture in an app that fills the screen (the camera, a file manager) | The picture you chose, with the glasses on it, and the camera off; it isn't replaced by the live picture | Live |
 | P10 | In flight mode, on a first visit, pick a photo. Then turn flight mode off and tap **Try again** | "Check your connection", not "couldn't be read as a photo"; then the same photo opens | Live |
@@ -229,6 +232,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | P15 | With a photo up, turn the phone on its side, on a small and a large phone; zoom in | The face is in the middle of the part beside the buttons, not under them, and stays there as it grows | Live |
 | P16 | Tap **Save picture** on an Android phone, on a computer and on an iPhone | Android and computer: the picture is in Downloads. iPhone: the share sheet, with "Save Image" | Live |
 | P17 | With a photo up, pick another one of a face turned the other way, and tap other frames while "Finding your face…" is there | Both arms of the glasses are there on the new photo, as when nothing was tapped | Live |
+| P18 | Pick a photo and tap **Save picture** while "Finding your face…" is there | The button is pale and does nothing until the photo is up | Next |
 
 ## D. Phones, computers and the shop
 
@@ -281,6 +285,9 @@ Then, in the shop on one phone:
 | D38 | Start the camera on Glasses and tap **Compare** in the first seconds | The round buttons stay where they are as **Fits me** comes | Live |
 | D39 | On Glasses, swipe sideways just above the row of glasses, beside **Fits me** | The next pair comes on, as anywhere on the picture | Live |
 | D40 | Wear glasses, tap **No glasses**, turn the internet off and tap a pair not worn yet; hold **Compare** and let go | A message, and no glasses on the face: the pair taken off doesn't come back | Live |
+| D41 | On a train or in a lift: open **Contacts** while the internet drops for a moment | The shades' pictures that are missing come by themselves within some seconds, or when you tap a tab | Next |
+| D42 | On a computer, with the keys only: Tab from a product, and the left and right arrows in the row; the same with a screen reader. On an iPhone with VoiceOver, swipe through the row | Tab leaves the row at once; the arrows go along it; VoiceOver still visits every product and says what you wear | Next |
+| D43 | Keep your own glasses on for more than 5 seconds. Then do as it says | "Take off your glasses for the best fit", then the way with **180°**: record without them, put them on, and swipe and change frames on the recording | Next |
 
 ## Known limits
 
@@ -356,8 +363,7 @@ These are known, so they don't need a report unless they look worse than describ
   face again. Seen from well below, a few lashes can lie on a big nose that stands before that eye.
 
 **Other**
-- Zoomed in, the picture doesn't follow you: move your head away and you leave it, until you move the zoom again. **Save picture**
-  still saves the whole view.
+- Zoomed in, the picture doesn't follow you: move your head away and you leave it, until you move the zoom again.
 - Zoomed in, a lens on an eye in deep shade can be seen to tremble a little, up to about a pixel; behind dark sunglasses, where the
   eye is guessed, a few.
 - A face on the line between two size notes can get the other one on another visit; while you look it stays as it is.

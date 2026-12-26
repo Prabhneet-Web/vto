@@ -57,7 +57,7 @@ test('180° view: record a head turn, swipe through it, save a picture', async (
 
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Save picture' }).click();
-  expect((await download).suggestedFilename()).toBe('try-on.jpg');
+  expect((await download).suggestedFilename()).toBe('Oval tortoise.jpg');
 
   await page.getByRole('button', { name: 'Back to live' }).click();
   await expect(page.getByRole('button', { name: '180° view' })).toBeVisible();
@@ -325,7 +325,7 @@ test('Save picture: an iPhone shares it, its sheet saves it; an Android app gets
     CSS.supports = (...a: string[]) => a[0] === '-webkit-touch-callout' || supports.apply(CSS, a as [string]); // as Safari on an iPhone or iPad
   });
   await save.click();
-  await expect.poll(() => page.evaluate(() => (window as unknown as { shared?: ShareData }).shared?.files?.[0]?.name)).toBe('try-on.jpg');
+  await expect.poll(() => page.evaluate(() => (window as unknown as { shared?: ShareData }).shared?.files?.[0]?.name)).toBe('Oval tortoise.jpg');
   expect(await sent()).toHaveLength(1);
 });
 

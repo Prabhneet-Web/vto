@@ -877,7 +877,7 @@ select:focus-visible {
   inset: 0;
 }
 :is(.card, .swatch)[aria-pressed='true'] {
-  box-shadow: 0 0 0 2px #000, 0 0 0 4px var(--brand);
+  box-shadow: 0 0 0 2px var(--brand), 0 0 0 4px #fff; /* the white is what shows where a client's colour is dark (1.7:1 on the row, Dec 2026) */
   transform: scale(1.15);
 }
 

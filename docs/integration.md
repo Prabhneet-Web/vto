@@ -258,6 +258,8 @@ You can describe it like this. Have your lawyer confirm the wording for your cou
 
 The try-on shows its own consent screen before the camera starts.
 
+The shopper's browser remembers which products they tried on (the SKUs, nothing about the face) until your page's tab is closed, so that the try-on opened again has them beside the product. Neither you nor we get that list.
+
 ## Adding frames
 For each frame, send us its SKU, printed size (for example 52-18-140), lens options and a 3D model: your supplier's CAD files, a GLB made to our model rules, or product photos for us to model from. The full checklist and the model rules are in [Supplying frames](frame-models.md).
 

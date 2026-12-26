@@ -72,6 +72,7 @@
   "Move your face into the frame": "يُرجى إبقاء الوجه أمام الكاميرا",
   "Keep your face in the middle, about 40 cm away": "يُرجى إبقاء الوجه في وسط الصورة، على بُعد 40 سم تقريباً",
   "Take off your glasses for the best fit": "للحصول على أفضل مقاس، يُرجى خلع النظارة",
+  "Can't see? Take them off just for 180°": "الرؤية صعبة؟ يكفي خلعها عند تصوير \u200e180°",
   "Hold your phone level with your eyes": "يُرجى حمل الهاتف على مستوى العينين",
   "Hold your phone a little further away": "يُرجى إبعاد الهاتف قليلاً",
   "Your phone is struggling. A photo works better.": "يعمل الهاتف ببطء الآن. استخدام صورة سيكون أفضل.",
@@ -79,6 +80,7 @@
   "Turn your head a little further left and right, then try again": "يُرجى إدارة الرأس أكثر قليلاً يميناً ويساراً، ثم إعادة المحاولة",
   "For the best fit, use a photo without glasses": "للحصول على أفضل مقاس، يُرجى استخدام صورة بدون نظارة",
 
+  "The picture couldn't be saved. Try again.": "تعذّر حفظ الصورة. يُرجى إعادة المحاولة.",
   "This product couldn't be loaded. Check your connection, then tap it again.": "تعذّر تحميل هذا المنتج. يُرجى التحقق من الاتصال بالإنترنت ثم اختيار المنتج مرة أخرى.",
   "Camera access was blocked. Allow the camera in your browser settings, or use a photo instead.": "تم حظر الوصول إلى الكاميرا. يمكنك السماح بها من إعدادات المتصفح، أو استخدام صورة بدلاً من ذلك.",
   "Camera access was blocked. Open this page in your phone's browser from this app's menu, or use a photo instead.": "تم حظر الوصول إلى الكاميرا. يمكنك فتح هذه الصفحة في متصفح الهاتف من قائمة هذا التطبيق، أو استخدام صورة بدلاً من ذلك.",

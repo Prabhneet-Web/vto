@@ -1,3 +1,4 @@
+import { KIDS_ARM_MM } from './fit';
 import type { Tint } from './scene';
 import { lang, nameOf, type Names } from './words';
 
@@ -26,8 +27,36 @@ export async function loadCatalog(): Promise<Catalog> {
   const url = import.meta.env.DEV ? `/data/clients/${clientId}.json` : `/c/${clientId}/catalog.json`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`catalog ${res.status}`);
-  return only(named({ id: clientId, ...(await res.json()) }), new URLSearchParams(location.search));
+  const params = new URLSearchParams(location.search), c = only(named({ id: clientId, ...(await res.json()) }), params);
+  // The shop sends its frames by their English names, so nothing alike lay side by side: glasses first, then sunglasses (with no
+  // clear lens), then the kids' of each, in the shop's own order (review, Dec 2026).
+  const kind = (f: Frame) => 2 * Number(!f.size.assumed && f.size.temple < KIDS_ARM_MM) + Number(!f.lenses.includes('clear'));
+  const near = beside(params.get('sku') ?? '');
+  return { ...c, frames: near(c.frames.sort((a, b) => kind(a) - kind(b))), contacts: near(c.contacts), lashes: near(c.lashes) };
 }
+
+// What was tried on, by SKU, the newest first: closed and opened again from the same product, the try-on had lost it among 44
+// small pictures (review, Dec 2026). Kept by this browser until the shop's tab is closed, and sent nowhere, not to the shop
+// either; nothing about the face.
+const TRIED = 'vto-tried';
+const tried = (): string[] => {
+  try {
+    return JSON.parse(sessionStorage.getItem(TRIED) ?? '[]');
+  } catch {
+    return []; // no storage (a shop's frame in a strict browser)
+  }
+};
+export function keepTried(sku: string) {
+  try {
+    sessionStorage.setItem(TRIED, JSON.stringify([sku, ...tried().filter((s) => s !== sku)].slice(0, 8)));
+  } catch {}
+}
+/** …and they lie right after the product it opens on; in the other rows, first. */
+const beside = (sku: string) => <T extends { sku: string }>(items: T[] = []) => {
+  const opened = (p: T) => p.sku.toLowerCase() === sku.toLowerCase();
+  const old = tried().flatMap((s) => items.filter((p) => p.sku === s && !opened(p))), rest = items.filter((p) => !old.includes(p)), at = rest.findIndex(opened) + 1;
+  return [...rest.slice(0, at), ...old, ...rest.slice(at)];
+};
 
 /** Each product and lens collection by its name in the page's language: the one the shop's list sends (`names`), else the
  *  one in the page (words.ts), else the English one. A collection takes the name any of its shades has, so a new shade
@@ -36,8 +65,10 @@ function named(c: Catalog): Catalog {
   type Item = { sku: string; name: string; group?: string; names?: Record<string, Names | undefined> };
   const called = (p: Item, what: 'name' | 'group') => p.names?.[lang]?.[what] || nameOf(p.sku)?.[what] || p[what];
   const own = <T extends Item>(items: T[] = []) => items.map((p) => ({ ...p, name: called(p, 'name')! }));
+  // "Amber & Golden Amber Gold": where the collection ends and the shade begins can be seen, as in Arabic (review, Dec 2026).
+  const apart = (l: Contact) => (l.group && l.name.startsWith(`${l.group} `) ? { ...l, name: `${l.group} · ${l.name.slice(l.group.length).replace(/^[ ·]+/, '')}` } : l);
   const groups = new Map((c.contacts ?? []).flatMap((l) => (called(l, 'group') === l.group ? [] : [[l.group, called(l, 'group')]])));
-  return { ...c, frames: own(c.frames), contacts: own(c.contacts).map((l) => ({ ...l, group: groups.get(l.group) ?? l.group })), lashes: own(c.lashes) };
+  return { ...c, frames: own(c.frames), contacts: own(c.contacts).map((l) => apart({ ...l, group: groups.get(l.group) ?? l.group })), lashes: own(c.lashes) };
 }
 
 /** ?only=A,B,C: the shop's filtered list (sdk.js data-vto-only), so the try-on shows just those, and ?sku. Tabs left
