@@ -11,8 +11,9 @@ const WIDE = 130;
 // So much of its height; and what must not be cut off as the eyes move about in it: above the line between the eyes' outer corners,
 // past each, and below that line. Strip lashes reach further than lids: on 70 photos of open eyes the tips of the fullest styles stood
 // 13 mm above it (one in ten 16, the most 18), Cat Eye's 6 past the corner (one in ten 10, the most 13). Below it is the edge of an
-// open lid; and with lashes, which hang to 6 mm below when the eyes look down, the section's name that must not lie over them.
-export const LENSES = { high: 36, up: 9, past: 7, low: 9 }, LASHES = { high: 42, up: 16, past: 10, low: 12 };
+// open lid, 9 mm; and the section's name, which must not lie over the lower eye of a head aslant (10.5: with 12 the upper one was cut
+// off as often as this one was freed), nor over lashes, which hang to 6 mm below when the eyes look down.
+export const LENSES = { high: 36, up: 9, past: 7, low: 10.5 }, LASHES = { high: 42, up: 16, past: 10, low: 12 };
 const LARGE = 4; // px for a mm: an iris of 47, as large as today's zoom ever makes it; with more room a section shows more of the face
 const EYES_MM = 90; // between the eyes' outer corners
 const LIFT = 0.05; // of a section's height: the eyes' place is this much above its middle, the name being in a lower corner
@@ -45,14 +46,14 @@ export type Cut = { x: number; y: number; zoom: number }; // the middle of what 
 // after them, and home: how near its middle it then takes them; slow, fast: how quickly (a second), at first and with the eyes
 // at the edge; near, away: how much larger or smaller the face must have become for the cut's size to follow it, and size: how
 // quickly.
-export const CALM = { calm: 0.65, home: 0.45, slow: 2.5, fast: 12, near: 1.2, away: 0.8, size: 2 };
+const CALM = { calm: 0.65, home: 0.45, slow: 2.5, fast: 12, near: 1.2, away: 0.8, size: 2 };
 const SIZED = 5, LAST = 9; // pictures: the size is known from so many, as the middle of the last so many
 
 /** The part of the picture that every section shows, so that the eyes stay in it and it is calm: it stands still while they are
  * about its middle; when they leave that, it glides just far enough to have them there again, and faster only as they near its
  * edge. Cut round the eyes of each picture, all sections swam with each move of the head. Its size is the face's, taken once
  * and held. from: not before this time. */
-export function calmCut(from = 0, k = CALM) {
+export function calmCut(from = 0) {
   let eyes = [0, 0], lean = 0, size = [0, 0], spans: number[] = [], held = 0, grow = 0, resizing = false, now = 0, then = 0;
   let at: { x: number; v: number; rest: number }[] | undefined; // the cut's middle, across and down, and where it is to stand
   return {
@@ -78,9 +79,9 @@ export function calmCut(from = 0, k = CALM) {
       const dt = at ? Math.max(0, now - then) / 1000 : 0, span = median(spans);
       then = now;
       held ||= span;
-      if (span > held * k.near || span < held * k.away) resizing = true;
+      if (span > held * CALM.near || span < held * CALM.away) resizing = true;
       if (resizing) {
-        const [to, by] = glide(Math.log(held), grow, Math.log(span), k.size, dt);
+        const [to, by] = glide(Math.log(held), grow, Math.log(span), CALM.size, dt);
         [held, grow] = [Math.exp(to), by];
         if (Math.abs(to - Math.log(span)) < 0.01) [resizing, grow] = [false, 0];
       }
@@ -93,9 +94,9 @@ export function calmCut(from = 0, k = CALM) {
       at ??= middle.map((x) => ({ x, v: 0, rest: x }));
       at = at.map(({ x, v, rest }, i) => {
         const [e, f] = [middle[i], free[i]];
-        if (Math.abs(e - rest) > k.calm * f) rest = e - Math.sign(e - rest) * k.home * f;
-        const hurry = Math.min(1, Math.max(0, (Math.abs(e - x) / f - k.calm) / (1 - k.calm)));
-        const [to, by] = glide(x, v, rest, k.slow + (k.fast - k.slow) * hurry * hurry, dt), kept = Math.min(Math.max(to, e - f), e + f);
+        if (Math.abs(e - rest) > CALM.calm * f) rest = e - Math.sign(e - rest) * CALM.home * f;
+        const hurry = Math.min(1, Math.max(0, (Math.abs(e - x) / f - CALM.calm) / (1 - CALM.calm)));
+        const [to, by] = glide(x, v, rest, CALM.slow + (CALM.fast - CALM.slow) * hurry * hurry, dt), kept = Math.min(Math.max(to, e - f), e + f);
         if (kept !== to && dt) return { x: kept, v: (kept - x) / dt, rest }; // at the edge it goes with the eyes
         return Math.abs(to - rest) * zoom < 0.05 ? { x: rest, v: 0, rest } : { x: to, v: by, rest };
       });
