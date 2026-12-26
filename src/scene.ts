@@ -1424,7 +1424,6 @@ float templeFade() {
     get lensOn() {
       return contacts.picture;
     },
-    putLens: contacts.put,
     putOn,
     /** The same of a lash style: its hairs, and those last put on. */
     lashStyle: lashes.load,
@@ -1693,18 +1692,20 @@ float templeFade() {
       return luma;
     },
 
-    /** JPEG of exactly what is on screen (mirrored like the selfie view if asked). larger: this wide (Compare's canvas is a
-     * phone's screen at its least), and what goes over it. */
-    snapshot(mirror: boolean, larger?: { width: number; over(ctx: CanvasRenderingContext2D): void }): Promise<Blob> {
+    /** JPEG of the picture (mirrored like the selfie view if asked): the part that is on screen (left, top, width, height, 0–1
+     * of it as it is seen), so much larger, and under it a foot for `write` to fill. */
+    snapshot(mirror: boolean, cut = [0, 0, 1, 1], larger = 1, write?: (ctx: CanvasRenderingContext2D, w: number, h: number, foot: number) => void): Promise<Blob> {
       render();
-      const out = document.createElement('canvas'), k = larger ? larger.width / canvas.width : 1;
-      [out.width, out.height] = [canvas.width * k, canvas.height * k].map(Math.round);
+      const out = document.createElement('canvas');
+      const [x, y, w, h] = cut.map((v, i) => v * (i % 2 ? canvas.height : canvas.width)), [W, H] = [w, h].map((v) => Math.round(v * larger));
+      const foot = write ? Math.round(0.12 * Math.min(W, H)) : 0;
+      [out.width, out.height] = [W, H + foot];
       const ctx = out.getContext('2d')!;
       ctx.imageSmoothingQuality = 'high';
-      if (mirror) ctx.setTransform(-1, 0, 0, 1, out.width, 0);
-      ctx.drawImage(canvas, 0, 0, out.width, out.height); // same task as render(), so no preserveDrawingBuffer needed
+      if (mirror) ctx.setTransform(-1, 0, 0, 1, W, 0);
+      ctx.drawImage(canvas, mirror ? canvas.width - x - w : x, y, w, h, 0, 0, W, H); // same task as render(), so no preserveDrawingBuffer needed
       ctx.resetTransform();
-      larger?.over(ctx);
+      write?.(ctx, W, H, foot);
       return new Promise((resolve, reject) =>
         out.toBlob((b) => (b ? resolve(b) : reject(new Error('snapshot failed'))), 'image/jpeg', 0.92),
       );

@@ -191,7 +191,7 @@ export const noteWidthMm = ({ edges, pd }: { edges: number; pd: number }) => 0.6
 // ponytail: adults measured, children not (expected ~120–130 mm here); refine both with tape-measured faces.
 const FRAME_TO_FACE = 0.925;
 const FIT_TOLERANCE_MM = 7;
-const KIDS_ARM_MM = 133;
+export const KIDS_ARM_MM = 133;
 const ADULT_FACE_MM = 136;
 const KEEP_MM = 2;
 export type FitBand = 'narrow' | 'good' | 'wide' | 'small';

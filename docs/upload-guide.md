@@ -10,7 +10,7 @@ Each product goes through three steps:
 
 1. **Photograph** each product colour as described below. Send the photos, one row per colour in a spreadsheet, to the developer.
 2. **The developer imports them.** A glasses frame is built in 3D at its true size, a lens pattern is cut out, and a lash strip is straightened. The developer checks the result and deploys it. The new items then appear in PRIMZEE Admin's lists.
-3. **In PRIMZEE Admin**, go to **Catalog → Try-on**. Give each product colour its frame, lens image or lash strip. Turn on its **Try on button** and press **Publish to try-on**. Shoppers see the change within a minute or two, once the page says **Live: the try-on shows version N**.
+3. **In PRIMZEE Admin**, go to **Catalog → Try-on**. Give each product colour its frame, lens image or lash strip. Turn on its **Try on button**. See it on your own face first, at `https://tryon.primzee.com/c/primzee/?library`: everything you could publish is there. Then press **Publish to try-on**. Shoppers see the change within a minute or two, once the page says **Live: the try-on shows version N**.
 
 ---
 

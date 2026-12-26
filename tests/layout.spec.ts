@@ -81,6 +81,24 @@ for (const { url, kinds } of PAGES) test(`the controls fit the screen, whatever 
   expect(lost, 'letters twice as big: tabs, photo, save, cart; the tabs over the X').toEqual([false, false, false, false, false]);
 });
 
+// On a small phone's low screen the top round button lay over the message, in Arabic over the "180°" that it is about.
+test('on a low screen a message has a place of its own, beside the round buttons and the zoom', async ({ page }) => {
+  await page.route('**/c/primzee/catalog.json', async (r) => r.fulfill({ response: await r.fetch({ url: new URL('/c/demo/catalog.json', r.request().url()).href }) }));
+  await page.setViewportSize({ width: 320, height: 454 });
+  for (const url of ['/c/demo/', '/c/primzee/ar/']) {
+    await page.goto(`${url}?delegate=CPU`);
+    await page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
+    await expect(page.locator('#canvas')).toHaveClass(/whole/, { timeout: 60_000 });
+    await expect(page.locator('#prompt')).toBeHidden({ timeout: 60_000 });
+    const [message, ...others] = await page.evaluate(() => {
+      Object.assign(document.getElementById('prompt')!, { hidden: false, textContent: "Can't see? Take them off just for 180°" });
+      return [...document.querySelectorAll<HTMLElement>('#prompt, #rail > *, #zoom')].filter((e) => e.offsetParent).map((e) => e.getBoundingClientRect()).map((r) => [r.left, r.right]);
+    });
+    expect(others.length).toBeGreaterThan(2);
+    for (const [left, right] of others) expect(Math.min(right, message[1]) - Math.max(left, message[0]), url).toBeLessThan(0);
+  }
+});
+
 // Review, Dec 2026: white words on the buttons' grey glass were 2.8:1 before a white wall, where 4.5 is the least that reads.
 // And a slow press on an iPhone selected the page's words, from "Glasses" to "Save picture", instead of pressing the button.
 test('the words over the picture read before a white wall, and no press selects them', async ({ page }) => {

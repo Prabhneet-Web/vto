@@ -2,8 +2,8 @@
 // Web: postMessage to the embedding page, only to one of the client's allowed origins (never '*'),
 // and only accepting messages from it (a close alone goes out before that list is in: closeNow). Apps: the native
 // channel the app installed (docs/integration.md).
-// Face data never goes through here: only states, frame/lens ids and add-to-cart, and to an app the picture its shopper
-// saves (main.ts), which only the app can put on the phone.
+// Face data never goes through here: only states, the messages the shopper is shown when something fails, frame/lens ids and
+// add-to-cart, and to an app the picture its shopper saves (main.ts), which only the app can put on the phone.
 export type Message = { v?: number; type: string; [key: string]: unknown };
 type Native = { postMessage(message: string | object): void };
 
@@ -45,10 +45,12 @@ export function closeNow() {
 
 export function createBridge(allowedOrigins: string[], onMessage: (m: Message) => void) {
   const { embedded, ancestor, native, send } = holder();
-  const parentOrigin = embedded && allowedOrigins.includes(ancestor) ? ancestor : undefined;
+  // (or a page on the developer's own computer: a new shop tries it there first, as sdk.js and frame-ancestors allow)
+  const allowed = (origin: string) => allowedOrigins.includes(origin) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+  const parentOrigin = embedded && allowed(ancestor) ? ancestor : undefined;
 
   addEventListener('message', (e) => {
-    if (e.source === window.parent && allowedOrigins.includes(e.origin) && e.data?.v === 1) onMessage(e.data);
+    if (e.source === window.parent && allowed(e.origin) && e.data?.v === 1) onMessage(e.data);
   });
   window.vto = { receive: onMessage }; // apps (WebView): vto.receive({ type: 'vto:setFrame', sku })
 

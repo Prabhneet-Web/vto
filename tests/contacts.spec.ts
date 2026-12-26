@@ -92,7 +92,7 @@ test('lenses that all fit: the row is centred as a group', async ({ page }) => {
   await page.getByRole('button', { name: 'Start camera' }).click();
   const strip = page.getByRole('group', { name: 'Coloured lenses' });
   const lenses = strip.getByRole('button');
-  await expect(page.getByRole('button', { name: 'Hazel' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Hazel' })).toHaveAttribute('aria-pressed', 'true', { timeout: 60_000 }); // (the camera's start)
   const [s, first, last] = [await strip.boundingBox(), await lenses.first().boundingBox(), await lenses.last().boundingBox()];
   expect(Math.abs((first!.x + last!.x + last!.width) / 2 - (s!.x + s!.width / 2))).toBeLessThan(8);
 });

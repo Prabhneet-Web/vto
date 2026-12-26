@@ -72,7 +72,7 @@ test('the name printed on a lens is where the shop\'s photo has it, and reads, i
   await page.goto('/c/demo/?delegate=CPU&sku=DEMO-RECT-54');
   await page.locator('#photo-input').setInputFiles('tests/fixtures/portrait.jpg');
   await expect(page.locator('#canvas')).not.toHaveClass(/mirror/, { timeout: 60_000 });
-  await page.getByRole('button', { name: 'Grey', exact: true }).click(); // a dark lens: the name stands out
+  await page.getByRole('button', { name: 'Grey', exact: true }).click({ timeout: 60_000 }); // a dark lens: the name stands out
   const shown = async () => name(page, await page.locator('#canvas').screenshot());
   await expect.poll(shown, { timeout: 60_000 }).toBe('left, reads');
   expect(await name(page, await saved(page))).toBe('left, reads');
@@ -113,7 +113,7 @@ test('the name on an arm reads the right way on both arms, in a photo and in the
     await expect.poll(() => page.evaluate(() => {
       const { vtoView } = window as unknown as { vtoView?: { render(): void } };
       return (vtoView?.render(), document.getElementById('prompt')!.textContent);
-    }), { timeout: 120_000, intervals: [100] }).not.toMatch(/^Finding/);
+    }), { timeout: 120_000, intervals: [100] }).not.toMatch(/…$/);
     await expect(canvas).not.toHaveClass(/mirror/);
     for (const mirrored of [false, true]) {
       await expect.soft.poll(async () => {

@@ -107,9 +107,18 @@ test('"Fits me": the frames that fit are marked, and it shows only those', async
     await expect(page.locator('#cart'), `${height} px high`).toBeInViewport({ ratio: 1 });
   }
   await expect(chip).toBeVisible();
+  // Measured again with it on, so that the one worn doesn't fit: the row's one Tab stop went with it, and no key reached the row.
+  await chip.click();
+  const stop = page.locator('#frames button[tabindex="0"]');
+  await expect(stop).toHaveAttribute('title', 'Rectangle black');
+  await page.evaluate(() => (window as unknown as { vto: { receive(m: object): void } }).vto.receive({ type: 'vto:setPd', mm: 56 }));
+  await expect(page.locator('#fit')).toHaveText('Wide for your face');
+  await expect(cards).toHaveCount(2); // (the two others)
+  await expect(stop).toHaveCount(1);
+  await expect(stop).toBeVisible();
 });
 
-// It came seconds after the first picture and lifted the round buttons by a row: a finger on its way to Compare pressed the
+// It came seconds after the first picture and lifted the round buttons by a row: a finger on its way to the top one pressed the
 // next one. And before the lens colours it moved those along, the last one off the edge of a phone (review, Dec 2026).
 for (const colours of [1, 4])
   test(`live, "Fits me" comes without moving a button (${colours} lens colour${colours > 1 ? 's' : ''})`, async ({ page }) => {

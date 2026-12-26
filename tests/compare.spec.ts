@@ -159,22 +159,60 @@ test('a lens that downloads is not lost to another section\'s, and one that fail
   await expect(page.locator('#name')).toHaveText('Green');
 });
 
-test('a lens still downloading when Compare opened, whose first download fails and the section\'s own comes', async ({ page }) => {
-  await open(page, '/c/demo/?stats&delegate=CPU&sku=DEMO-CL-BLUE');
+for (const [what, url, sku, set, next, name, none] of [
+  ['a lens', '/c/demo/', 'DEMO-CL-BLUE', 'setContacts', 'Honey', 'DEMO-CL-HONEY', 'No lenses'],
+  ['a lash style', '/c/lashes/', 'LASH-11', 'setLashes', 'Cat Eye', 'LASH-06', 'No lashes'],
+] as const) test(`${what} still downloading when Compare opened, whose first download fails and the section's own comes`, async ({ page }) => {
+  await open(page, `${url}?stats&delegate=CPU&sku=${sku}`);
   // (By hand: whether a browser asks for the file once or twice is its own affair.)
-  await page.evaluate(() => {
-    const w = window as unknown as { vtoView: { setContacts(): Promise<void> }; fail(): void };
-    w.vtoView.setContacts = () => new Promise((_, no) => (w.fail = () => no(new Error('lost'))));
-  });
-  await page.getByRole('button', { name: 'Honey', exact: true }).click();
+  await page.evaluate((set) => {
+    const w = window as unknown as { vtoView: Record<string, () => Promise<void>>; fail(): void };
+    w.vtoView[set] = () => new Promise((_, no) => (w.fail = () => no(new Error('lost'))));
+  }, set);
+  await page.getByRole('button', { name: next, exact: true }).click();
   await page.locator('#split').click();
   await expect.poll(async () => (await look(page, 'now')).first2).toBeGreaterThan(200);
   await page.evaluate(() => (window as unknown as { fail(): void }).fail());
   await page.waitForTimeout(300);
-  expect(await worn(page)).toEqual(['1: Honey ✓', '2: No lenses']);
-  await expect(page.locator('#name')).toHaveText('Honey');
+  expect(await worn(page)).toEqual([`1: ${next} ✓`, `2: ${none}`]);
+  await expect(page.locator('#name')).toContainText(next);
   await page.locator('#cart').click();
-  expect(await sent(page)).toEqual(['DEMO-CL-HONEY']);
+  expect(await sent(page)).toEqual([name]);
+});
+
+test('the shop asks for lashes while a section\'s lens downloads: the lens on the eyes stays, under its own name', async ({ page }) => {
+  await open(page, '/c/demo/?stats&delegate=CPU&sku=DEMO-CL-BLUE');
+  await page.locator('#split').click();
+  await page.route('**/contacts/**', () => {}); // (never comes)
+  await page.getByRole('button', { name: 'Honey', exact: true }).click();
+  await expect(page.locator('#prompt')).toHaveText('Loading…');
+  await page.evaluate(() => (window as unknown as { vto: { receive(m: object): void } }).vto.receive({ type: 'vto:setFrame', sku: 'LASH-11' }));
+  await expect(page.locator('#sections')).toBeHidden();
+  await expect(page.locator('#prompt')).toBeHidden();
+  await expect(page.locator('#canvas')).toHaveAttribute('aria-label', /Blue.*Mega Volume/);
+  await page.locator('[data-kind="contact"]').click();
+  await expect(page.locator('#name')).toHaveText('Blue');
+});
+
+test('Save picture: the sections as they are on the screen, their names, and at the foot what all of them have on and the shop', async ({ page }) => {
+  await page.addInitScript(() => {
+    const { fillText } = CanvasRenderingContext2D.prototype, w = window as unknown as { drawn: [string, number, number, number][] };
+    w.drawn = [];
+    CanvasRenderingContext2D.prototype.fillText = function (...a) { return w.drawn.push([a[0], a[1] / this.canvas.width, a[2], this.canvas.height]), fillText.apply(this, a); };
+  });
+  await open(page, '/c/demo/?stats&delegate=CPU&sku=LASH-11');
+  await page.locator('[data-kind="contact"]').click();
+  await page.locator('#split').click();
+  await show(page, 3);
+  await expect.poll(async () => (await look(page, 'now')).first2).toBeGreaterThan(200);
+  const file = page.waitForEvent('download');
+  await page.locator('#save').click();
+  expect((await file).suggestedFilename()).toBe('try-on.jpg');
+  await (await file).saveAs('test-results/saved-compare.jpg');
+  const [[lashes], [shop], ...names] = await page.evaluate(() => (window as unknown as { drawn: [string, number, number, number][] }).drawn);
+  expect([lashes, shop.split(' · ')[0]]).toEqual(['Mega Volume lashes', 'Demo Optics']);
+  expect(names.map(([name]) => name)).toEqual((await worn(page)).map((s) => s.replace(/^\d: | ✓$/g, '')));
+  expect(names.every(([, x, y, h], i) => x < 0.3 && y < h && (!i || y > names[i - 1][2])), JSON.stringify(names)).toBe(true); // each in its own strip, where reading starts
 });
 
 test('a swipe over the sections tries the next shade on the marked one, and is no tap on the one under it', async ({ page }) => {
@@ -345,7 +383,7 @@ test('live: the sections are of the camera\'s picture; with nobody in it all of 
   await expect(page.locator('#stats')).toHaveText(/^×3 · [\d.]+ fps/, { timeout: 30_000 });
   await page.evaluate(() => Object.assign(window, { away: true }));
   await expect(page.locator('#sections')).toBeHidden({ timeout: 30_000 });
-  await expect(page.locator('#prompt')).toHaveText(/Move your face into the frame|Keep your face in the middle/);
+  await expect(page.locator('#prompt')).toHaveText(/Move your face into the frame|Keep your face upright in the middle/);
   expect(await page.locator('#canvas').boundingBox(), 'all of the picture').toEqual({ x: 0, y: 0, width: 390, height: 844 });
   const back = await page.evaluate(() => new Promise<number>((done) => {
     const from = performance.now();
