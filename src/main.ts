@@ -187,9 +187,9 @@ function fail(text: Word, offerPhoto = false, action?: [label: Word, run: () => 
 const offline = (again: () => void) =>
   fail("The try-on couldn't start. Check your connection and try again.", false, ['Try again', () => (bridge ? (askAgain(), again()) : location.reload())]);
 /** A lost picture, asked for again under a new address: a cached 404 can't answer it (as frames, scene.ts). */
-const newAddress = (img: HTMLImageElement) => (img.src = `${img.src.split('?retry=')[0]}?retry=${Date.now()}`);
+const newAddress = (img: HTMLImageElement) => img.complete && !img.naturalWidth && (img.src = `${img.src.split('?retry=')[0]}?retry=${Date.now()}`);
 /** The strip's pictures that failed meanwhile, too: a browser never asks again by itself. */
-const askAgain = () => [...document.images].forEach((img) => img.complete && !img.naturalWidth && newAddress(img));
+const askAgain = () => [...document.images].forEach(newAddress);
 addEventListener('online', askAgain);
 
 /** Carousel item: product thumbnail (or lens swatch); the chosen one's name shows above the strip. */
