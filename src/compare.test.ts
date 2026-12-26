@@ -89,6 +89,16 @@ test('its size is held, and follows only a face clearly nearer or further away, 
   zooms.slice(1).forEach((z, i) => expect(Math.abs(z / zooms[i] - 1)).toBeLessThan(0.03));
 });
 
+test('opened again, or in another number, it starts at the size the face has now', () => {
+  const [part] = STRIPS, calm = calmCut(), at = (span: number, n: number) => Array(n).fill({ x: 480, y: 500, span });
+  const [near] = run(part, at(240, 10), calm);
+  for (const { x, y, span } of at(330, 20)) calm.see([{ x: (x - span / 2) / W, y: y / H }, { x: (x + span / 2) / W, y: y / H }], W, H, 2000); // (in the usual view meanwhile: seen, not cut)
+  calm.fresh();
+  const again = run(part, at(330, 60), calm, 2000).map((c) => c.zoom);
+  expect(again[0] / near.zoom).toBeCloseTo(240 / 330, 5);
+  expect(new Set(again).size).toBe(1); // and stays: it grew or shrank for 2 s
+});
+
 test('it never shows beyond the picture, nor larger than it may, and a turned head is no smaller', () => {
   const [part] = STRIPS;
   for (const [x, y, span] of [[20, 20, 240], [940, 1270, 240], [480, 500, 900], [480, 500, 60]]) {

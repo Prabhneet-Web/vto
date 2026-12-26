@@ -1743,7 +1743,9 @@ const photoFailed = (text: Word) => fail(text, true, ['Use the camera', () => st
 // its lens, so the product row, the name, the strength and the cart are its own, as in the usual view.
 type Section = Layer & { lens?: Contact; on?: Contact; picture?: Sections['parts'][number]['picture'] }; // chosen, and on the eyes: the last one, while that is on its way
 let marked = 0;
-const GONE_MS = 800; // a lost face is waited for this long; then all of the picture is back, for the shopper to see where they are
+// A lost face is waited for this long; then all of the picture is back, for the shopper to see where they are. (At 0.8 s a hand
+// through the hair made it flash up for a third of a second, just as the eyes were there again.)
+const GONE_MS = 1500;
 let calm = calmCut();
 let cutAt = ''; // how the sections lie on the screen; '' while all of the picture is shown
 let usual = 1; // the screen's px for one of the picture's in the usual view

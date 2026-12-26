@@ -61,9 +61,10 @@ export function calmCut(k = CALM) {
     get ready() {
       return spans.length >= SIZED;
     },
-    /** Other sections: the next cut starts with the eyes in the middle. */
+    /** Other sections: the next cut starts with the eyes in the middle, at the size the face has now. (With the size held from
+     * the last time, opened again from further away they started small and grew by half in 2 s.) */
     fresh() {
-      at = undefined;
+      [at, held, grow, resizing] = [undefined, 0, 0, false];
     },
     /** For the picture last seen. part: a section; most: the screen's px for one of the picture's, at most. */
     cut(part: Layout, most: number): Cut {
