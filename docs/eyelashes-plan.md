@@ -28,7 +28,7 @@ Same free stack: no new libraries or servers.
   - Turned with the head's pose, so lashes foreshorten on a turned or tilted head.
   - Tipped down as the lid closes, from an openness of 0.17 (lid gap / eye width; open eyes read 0.35–0.45 in selfies): a shut eye's lashes hang down, a narrow or relaxed open one's stay up. (Lowered by 18° between 0.3 and 0.17, tried 26 Dec 2026, they rocked up to twice as much with the tracker's noise on half-lowered eyes, and looked no better on 25 faces.) On a shut lid the hairs curl half as much (`SHUT_CURL`) and the outer ones hang less far down (`SHUT_CORNER`): with their whole curl they lay folded on top of each other, a black fish tail at the outer end in every blink. An eye that opens less than 0.3 at its widest lately (hooded or drooping) is read against its own open, so its lashes stand as an open eye's do: a strongly hooded eye read 0.15 most of the time, and its lashes were tipped 5–40° down, the other eye's not. In a photo, its own open is the picture's, credited with at least 0.18, so a shut eye still reads shut.
 - **Size:** the longest hairs are `ratio` of the band, as worn (the four volume styles 0.42–0.50, read off their close-ups); without one the importer takes 2.6 times their share of it in the product photo, at most half. With `lengthMm` given, they use the iris ruler (11.7 mm) instead.
-- **Short to long along the band** (`WORN`): worn, the hairs grow from the inner end (0.32 of the longest) through the middle (0.48) to the outer corner. A style worn otherwise brings its own (`worn`: Wet Look and Doll Eye, longer over the middle).
+- **Short to long along the band** (`WORN`): worn, the hairs grow from the inner end (0.32 of the longest) through the middle (0.48) to the outer corner. A style worn otherwise brings its own (`worn`: Wet Look and Doll Eye, longer over the middle; Fox Eye, short till past it).
 - **Like the camera's picture:** as soft as it (over at least 1.1 of its pixels, `SOFT`), with its grain (measured on the eyelid's skin; less in the dark hairs), lit by the light on the eyelid.
 - **The wearer's own lashes** are taken out along the band, up to 30% of the eye's width above the lash line: thin dark lines across the lid are filled from the skin beside them. Brows, creases and eyeliner run along the lid and stay. Filled from just above the lash line (the band covers their roots), never brighter than the lid's skin: right at the line the brightest pixel beside can be the lid's wet edge or the eye's white, and between the hairs' roots it showed as pale dots.
 - **The band:** a solid line under the roots, along the lid's edge, as in the brand's close-ups, its lower edge soft over a pixel (cut there it was a stair).
@@ -54,7 +54,7 @@ Same free stack: no new libraries or servers.
   | Wispy | C | 0.45 |  | 0.3 0.6 |
   | Doll Eye | D | 0.46 | 0.4 0.55 0.62 0.65 0.8 0.96 0.88 | 0.8 1.5 |
   | Cat Eye | C | 0.5 |  | 0.4 0.8 |
-  | Fox Eye | C | 0.48 |  | 0.35 0.7 |
+  | Fox Eye | C | 0.5 | 0.28 0.36 0.4 0.44 0.66 1 1 | 0.2 0.8 |
   | Hybrid | C | 0.45 |  | 0.6 1.8 |
   | Wet Look | C | 0.46 | 0.5 0.68 0.78 0.8 0.88 1 0.9 | 1.5 2 |
 

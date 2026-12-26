@@ -421,7 +421,6 @@ These are known, so they don't need a report unless they look worse than describ
 
 **Lashes**
 - Opening the eyes wider doesn't swing the lashes out any further.
-- Fox Eye is a little fuller over the middle than in its close-up.
 - On heavy or hooded lids the strip can sit on the lid's skin, a little above the eye.
 - In a blurred picture, eyes looking up can turn the lashes grey.
 - Your own outer lashes can show under the strip's outer end.
