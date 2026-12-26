@@ -104,7 +104,7 @@ let shapeCount = 0;
 let glassesWorn = false; // as last seen by measure()
 let veil = 0; // likewise: a face veil or a mask on (scene.ts veil)
 let veilShare = 0; // 0–1, gliding: how far the head's tilt is held level for it (fit.ts levelVeiled)
-const drops: Record<number, number> = {}; // quality drops per level
+let drops: Record<number, number> = {}; // quality drops per level
 let goodSince = 0;
 let slowWindows = 0;
 let turnFrames: TurnFrame[] = [];
@@ -1846,6 +1846,7 @@ let calm = calmCut();
 let cutAt = ''; // how the sections lie on the screen; '' while all of the picture is shown
 let usual = 1; // the screen's px for one of the picture's in the usual view
 let fine = 1, fineAt = 0; // the canvas's px for one of the screen's, and the cut's zoom that was for
+let usualQuality = { level, drops, moveOff }; // as Compare opened
 
 /** What the tabs' row and the products leave of the screen; on a phone on its side, all beside them. */
 function space() {
@@ -1884,6 +1885,7 @@ function showSections(n: number) {
   }
   if (!from) {
     peek(false);
+    usualQuality = { level, drops: { ...drops }, moveOff };
     if (tab === 'contact' && !onEyes) view.lensOn.dispose(); // (the last one worn: nothing else has it once a section puts on its own)
     if (share() < 1) calm = calmCut(); // (whole pictures from here on)
     parts = [{ product, on, picture, pick: 0, late: false }];
@@ -1931,6 +1933,11 @@ function leaveCompare() {
   uncut();
   view.setSections(undefined);
   view.putOn(worn(picture, late ? 0 : lensOpacity())); // (late: it was off already, and would flash up before the next one is on)
+  // Too slow for sections is not too slow for one picture: left at Compare's level, the usual view was half as fine and said the phone
+  // was struggling for a minute, and after a second time for good (report: a level dropped twice isn't tried again).
+  level = Math.min(level, usualQuality.level);
+  ({ drops, moveOff } = usualQuality);
+  slowWindows = goodSince = 0;
   recut();
   showTab(tab); // (glasses worn are back: in the picture's description too)
 }
