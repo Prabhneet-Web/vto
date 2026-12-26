@@ -86,7 +86,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | C2 | Squint, or half close the eyes | The lids cover the lens; no colour on the skin | Live |
 | C3 | Blink, wink, keep the eyes shut | No coloured sliver on the lid | Live |
 | C4 | Look left, right, up and down without moving the head | The lens moves with the iris, with no lag | Live |
-| C5 | Turn the head 30 to 45°, and tilt it | Both lenses stay on the iris | Live |
+| C5 | Turn the head 30 to 45°, and tilt it; then turn on, almost to a profile | Both lenses stay on the iris; past about 60° the far eye's fades out | Next |
 | C6 | Hold still for 10 seconds, bright room and dim room | No trembling, no flicker in brightness | Live |
 | C7 | Light shades on dark eyes, dark shades on light eyes | Looks worn: your own iris shows through a little and the pupil stays clear | Live |
 | C8 | Compare each shade with its close-up photo in the shop | Same colour, a soft darker rim, no pale ring at the pupil | Live |
@@ -115,7 +115,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | C31 | On a photo: open a dark one, a bright one, then the first again. The same after a break in front of the camera, and with another person | A photo looks the same whichever was open before it, both eyes in the same colour | Live |
 | C32 | Light eyes, a dim room, or a picture with a veil of light over it (a window behind you, a smeared camera): look at the camera for 10 seconds, then a little aside | The lens stays on, on both eyes; it never goes off an open eye | Live |
 | C33 | Move out of the picture at one side until one eye is outside, and come back | That eye's lens has its right colour at once | Live |
-| C34 | On slow internet, wear a shade (and again with glasses), then tap another; then turn the internet off and tap a third | The old shade comes off while the new one is on its way. With no internet: a message, and what you had stays on, with its own name and ring, and goes into the cart | Live |
+| C34 | On slow internet, wear a shade (and again with glasses), then tap another; then turn the internet off and tap a third; turn it on again and tap that one once more | The old shade comes off while the new one is on its way. With no internet: a message, and what you had stays on, with its own name and ring, and goes into the cart. With the internet back, the third goes on | Next |
 
 ## L. Lashes
 
@@ -131,12 +131,12 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | L8 | Wear glasses and lashes together | The glasses are in front of the lashes | Live |
 | L9 | Use a dim room | No trembling at the tips | Live |
 | L10 | Wear Volume, then Mega Volume, beside their worn close-ups | Black at the lid; clusters with skin between them higher up; uneven tips; short at the nose, longest at the temple. No flat wall | Live |
-| L11 | Look at the corner by the nose | The lashes start a little out from the corner, and none point past it to the nose | Live |
+| L11 | Look at the corner by the nose, with Doll Eye too | The lashes start a little out from the corner, and none point past it to the nose | Next |
 | L12 | Open your eyes wide, relax them, and do it again | The strip goes back onto the lid's edge within about a second, with no lid showing under it | Live |
 | L13 | Look at the outer corner, with Cat Eye, Classic and Wispy too | The hairs sweep out and curl up; no flat line running on past the eye | Live |
 | L14 | Wear Wispy, Fox Eye and Natural | Single hairs you can tell apart, lighter than the volume styles | Live |
 | L15 | Wear Wet Look | Spiky clusters that stay clear of the brow | Live |
-| L16 | Go from bright light to a dim room | Black in both, not grey-brown, and not darker than your pupils | Live |
+| L16 | Go from bright light to a dim room, then under a warm lamp, and with your eyes in deep shade | Black in all of them, not grey-brown or blue, and not darker than your pupils. No grey, speckled patch on a dark lid | Next |
 | L17 | Compare the lashes of your two eyes, more so with light eyes or a lamp in front of you | Both equally black, with no glasses on | Live |
 | L18 | Wear Mega Volume and look closely at the lid, in bright light | One black line into the roots, no thin light line above it | Live |
 | L19 | Look down at the keyboard for 5 seconds and up again, three times | The strip goes down with the lid and stays down: it doesn't stand up and lie down again in between | Live |
@@ -337,7 +337,8 @@ These are known, so they don't need a report unless they look worse than describ
 - After a very small eye movement on a blurry picture the lens can be a moment late.
 - On a few eyes the lens comes out too small or to one side: a big brown iris on a strongly tilted head, orange light from
   one side, or glasses in shade while looking aside.
-- With the head turned almost to a profile, the far eye's lens can show on the hair or skin beside the face.
+- With the head turned about 55 to 60°, the far eye's lens can still show faintly beside the eye before it is gone. Turned
+  less, but seen from well below, it can lie on the nose that stands before that eye.
 - In a dim, warm room the lens can still change brightness now and then, and the two eyes can differ a little.
 - A thin strip of your own iris can show under the upper lid.
 - With the phone held low and very close, a strip of your own iris can show above the lower lid. Mostly on a

@@ -1583,7 +1583,7 @@ float templeFade() {
     setEyes(points: { x: number; y: number; z?: number }[] | undefined) {
       eyes = points ?? eyes;
       const [w, h] = sizeOf(source);
-      contacts.update(points, scene.background as THREE.Texture, w, h, source !== still);
+      contacts.update(points, scene.background as THREE.Texture, w, h, source !== still, head.matrix.elements);
       lashes.update(points, head.matrix.elements, scene.background as THREE.Texture, w, h, source !== still);
     },
 

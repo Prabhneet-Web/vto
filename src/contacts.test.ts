@@ -55,6 +55,24 @@ test('the clip and the iris\'s size: still on a still eye, with the lids in a bl
   clock.mockRestore();
 });
 
+test("a head turned almost to a profile: the far eye's lens fades out, the near eye's stays", () => {
+  const scene = new Scene(), contacts = createContacts(scene), clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+  const p = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5 }));
+  EYES.forEach((eye, k) => { // two open eyes 90 px wide, 200 px apart
+    const set = (i: number, x: number, y: number) => (p[i] = { x: (400 + 200 * k + (k ? -x : x)) / 1000, y: (500 + y) / 1000 });
+    eye.contour.forEach((i, j) => set(i, -45 * Math.cos((j * Math.PI) / 8), 15 * Math.sin((j * Math.PI) / 8)));
+    [[0, 0], [16, 0], [0, -16], [-16, 0], [0, 16]].forEach(([x, y], n) => set(eye.center + n, x, y));
+  });
+  const open = (turn: number) => {
+    contacts.update(p, new Texture(), 1000, 1000, false, [Math.cos((turn * Math.PI) / 180), 0, -Math.sin((turn * Math.PI) / 180)]);
+    return [0, 1].map((k) => ((scene.children[k] as Mesh).material as ShaderMaterial).uniforms.uOpen.value as number);
+  };
+  for (const turn of [0, 40, -40]) expect(open(turn)).toEqual([1, 1]);
+  expect([open(48), open(-48)].sort()).toEqual([[0, 1], [1, 0]]);
+  expect(Math.min(...open(44))).toBeCloseTo(0.5, 1); // eased, no switch
+  clock.mockRestore();
+});
+
 test('the circle is held only on an eye at rest: let go the frame it moves, its lids do, or after a gap', () => {
   const scene = new Scene(), contacts = createContacts(scene), mesh = scene.children[0] as Mesh, eye = EYES[0];
   const u = (mesh.material as ShaderMaterial).uniforms, clock = vi.spyOn(performance, 'now');
