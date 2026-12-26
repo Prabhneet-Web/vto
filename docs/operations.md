@@ -26,6 +26,7 @@ A rollback also restores that version's client catalogues. If a shop has publish
 For the shop's team: [upload-guide.md](upload-guide.md), how to photograph and publish glasses, lenses and lashes for the best result.
 
 1. `data/clients/<id>.json`: name, brand colour, the client's `https://` origins, frames and lenses. The build checks every field.
+   - `"compare": 4` gives their shoppers the **Compare** button: up to four lenses, or lash styles, on the same face at once; `2`, two at most. Left out, or `0`: no button, and nothing else changes. A Publish keeps it.
 2. Frames from a spreadsheet: `node tools/import-catalog.mjs <id> frames.csv` (docs/frame-models.md).
    Coloured lenses from a spreadsheet: `node tools/import-lenses.mjs <id> lenses.csv`, columns `sku,name,image,opacity,worn` (image: the printed pattern straight on, on a plain light background; a file or a link; worn, optional: a close-up of an eye wearing it, for the colours it has there: none of that picture goes into the texture). A client may have only lenses, only frames, or both: the try-on shows only what they have.
    Strip lashes from a spreadsheet: `node tools/import-lashes.mjs <id> lashes.csv --sheet check.png`, columns `sku,name,image,thumb,lengthMm,curl,density`.

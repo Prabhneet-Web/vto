@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
 // flank and flanks mirror the room (L* 61, hue 91). The product tent (scene.ts studio) with the metal's measured
 // colour gave L* 65, hue 91: lemon next to the shop's listing photo, which is a deeper amber gold (QA, Dec 2026); a
 // warmer gold (scene.ts METALS) in a warm room gives hue 75. A gold frame built from a shop's photo takes its photo's
-// shade of gold (scene.ts flatMetal). The frame's pixels are those "Hold to compare" changes; their colour in CIE Lab:
+// shade of gold (scene.ts flatMetal). The frame's pixels are those "Hold to see yourself without it" changes; their colour in CIE Lab:
 // every L*, sorted, and the median hue.
 test.use({ viewport: { width: 402, height: 874 } });
 
@@ -17,7 +17,7 @@ async function worn(page: Page, sku: string, photo: Parameters<ReturnType<Page['
   await page.waitForTimeout(1500);
   const clip = { x: 0, y: 100, width: 402, height: 440 };
   const worn = (await page.screenshot({ clip })).toString('base64');
-  await page.getByRole('button', { name: 'Hold to compare' }).focus();
+  await page.getByRole('button', { name: 'Hold to see yourself without it' }).focus();
   await page.keyboard.down(' ');
   await page.waitForTimeout(600);
   const bare = (await page.screenshot({ clip })).toString('base64');
@@ -90,7 +90,7 @@ test('with a window behind the face the glasses are in the shade with it, on dar
 
 // PRIMZEE's gold photos are a yellower gold than NSS's (CIE hue 83–91 against 77–78): its G23 (a clear-lens wire
 // frame, in the demo round's place) is drawn in the yellow gold. Its lit metal only (L* over 55, chroma over 20): a
-// thin wire is under half of what "Hold to compare" changes, so the median of it all sat on the lenses' glare (297) as
+// thin wire is under half of what "Hold to see yourself without it" changes, so the median of it all sat on the lenses' glare (297) as
 // soon as a few gold pixels went. Lit hue 79 (71 in the amber; the photo's 83).
 test('a gold frame built from a photo takes the shade of gold in it', async ({ page }) => {
   await page.route('**/frames/round-gold/v7.glb', (r) => r.continue({ url: r.request().url().replace('round-gold/v7', 'primzee/prz-g23-gold/v4') }));

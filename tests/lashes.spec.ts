@@ -299,8 +299,8 @@ test('lashes and a lens together: choosing one keeps the other', async ({ page }
   await page.getByRole('button', { name: 'Mega Volume' }).click();
   await expect(page.locator('canvas')).toHaveAttribute('aria-label', 'Camera view, wearing Sky Blue and Mega Volume lashes');
 
-  // Hold to compare: yourself without either, and the picture described so.
-  await page.getByRole('button', { name: 'Hold to compare' }).focus();
+  // Hold to see yourself without it: yourself without either, and the picture described so.
+  await page.getByRole('button', { name: 'Hold to see yourself without it' }).focus();
   await page.keyboard.down(' ');
   expect(await view(page)).toEqual([0, 0]);
   await expect(page.locator('canvas')).toHaveAttribute('aria-label', 'Camera view, wearing nothing');

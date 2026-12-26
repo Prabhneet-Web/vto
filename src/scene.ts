@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createContacts } from './contacts';
-import { createLashes } from './lashes';
+import { createLashes, type LashStyle } from './lashes';
 import { backlit, fitLight, shadeFresh, shadeLook, SKIN } from './light';
 import { type Arm, armSeen, cameraElevationDeg, coverEither, coverFresh, coverLook, coverStart, CHEEK, cheekSkin, EAR_OUTLINE, earInPicture, earMoves, glassesEdges, glassesOnFace, HAIR, hairAtTemple, hairSeen, hairShown, hairSlot, noHairSide, sideOn, skinHue, skinTest, tanHalfFov, veilHides, ycc } from './fit';
 
@@ -144,6 +144,11 @@ function studio() {
   return room;
 }
 
+/** Compare's: the canvas's size; the part of the picture every section shows (left, top, width, height, px of the picture); and
+ * each section's place on the canvas, in whole px, with what it wears of the kind compared. */
+export type Sections = { size: number[]; cut: number[]; parts: ({ x: number; y: number; w: number; h: number } & Worn)[] };
+export type Worn = { picture?: THREE.Texture; opacity: number } | { lash?: LashStyle }; // a lens, by its picture; or lashes
+
 const sizeOf = (s: Source) => (s instanceof HTMLVideoElement ? [s.videoWidth, s.videoHeight] : [s.width, s.height]);
 
 export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) {
@@ -212,8 +217,9 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   const SEAT = new THREE.Vector3(0, 2.77, 5.58);
   glasses.position.copy(SEAT);
   head.add(glasses);
-  const contacts = createContacts(scene);
-  const lashes = createLashes(scene, renderer.capabilities.getMaxAnisotropy());
+  const WHOLE = [1, 1, 0, 0], place = { value: new THREE.Vector4(...WHOLE) }; // the part of the picture drawn (drawSections)
+  const contacts = createContacts(scene, place);
+  const lashes = createLashes(scene, place, renderer.capabilities.getMaxAnisotropy());
 
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   let faceMesh: THREE.Mesh | undefined;
@@ -1213,6 +1219,34 @@ float templeFade() {
   let renderedAt = 0;
   let cap = 1.25; // live pictures' detail (main.ts quality levels, setDetail): the canvas's most px per camera px…
   let shadows = true; // …and the frame's contact shadow on the face
+  let sections: Sections | undefined;
+  let shape = ''; // the picture's size, as the canvas was last made for
+  /** A lens, or lashes, for the next drawing; what else is worn stays on. any: some section has one on (contacts.ts, lashes.ts put). */
+  const putOn = (p: Worn, any?: boolean) => ('opacity' in p ? contacts.put(p.picture, p.opacity, any) : lashes.put(p.lash, any));
+  /** Compare: the same picture and face once for each section, each with its own lens or lashes. All of it is found and sent to the
+   * graphics once; a section is one more drawing of the cut. The cut is made in the drawing, to a fraction of a px: by the
+   * drawing's place on the canvas, which is in whole px, a slow glide went in steps of 3 px on a phone's screen. */
+  const drawSections = ({ cut: [x, y, cw, ch], parts }: Sections, w: number, h: number) => {
+    const bg = scene.background as THREE.Texture, was = head.visible, any = parts.some((p) => ('opacity' in p ? p.picture : p.lash));
+    bg.repeat.set(cw / w, ch / h);
+    bg.offset.set(x / w, 1 - (y + ch) / h);
+    place.value.set(w / cw, h / ch, (w - 2 * x) / cw - 1, 1 - (h - 2 * y) / ch);
+    head.visible = renderer.shadowMap.autoUpdate = false; // (no glasses in Compare: nothing of the head is seen, nothing throws a shadow)
+    renderer.setScissorTest(true);
+    for (const p of parts) {
+      putOn(p, any);
+      const at = [p.x, canvas.height - p.y - p.h, p.w, p.h] as const;
+      renderer.setViewport(...at);
+      renderer.setScissor(...at);
+      renderer.render(scene, camera);
+    }
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, canvas.width, canvas.height);
+    head.visible = was;
+    place.value.fromArray(WHOLE);
+    bg.repeat.set(1, 1);
+    bg.offset.set(0, 0);
+  };
   const render = (now = performance.now()) => {
     const [w, h] = sizeOf(source);
     if (!w || !h) return; // video between streams (quality change)
@@ -1227,9 +1261,10 @@ float templeFade() {
     // The contact shadow off: its shadow-map pass and the catchers' draws skipped (~2.2 ms of 5.65), not the shadow map
     // itself, which would compile every lit shader again (a stall like a frame's first draw).
     skinShadow.visible = renderer.shadowMap.autoUpdate = !live || shadows;
-    const [W, H] = [Math.round(w * k), Math.round(h * k)];
-    if (canvas.width !== W || canvas.height !== H) {
-      if (!(source instanceof HTMLVideoElement)) setBackground(); // fixed-size texture storage
+    const [W, H] = sections?.size ?? [Math.round(w * k), Math.round(h * k)];
+    const other = shape !== (shape = `${w}×${h}`); // the picture's size (in Compare it can change without the canvas's, and the other way)
+    if (other && !(source instanceof HTMLVideoElement)) setBackground(); // fixed-size texture storage
+    if (other || canvas.width !== W || canvas.height !== H) {
       renderer.setSize(W, H, false); // video size changes when the phone rotates
       camera.aspect = w / h;
       camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(tanHalfFov(w, h)));
@@ -1275,13 +1310,14 @@ float templeFade() {
       mark.scale.x = templeUniforms.uMirror.value ? -1 : 1;
       (mark.children[0] as Print).material.color.setScalar(paint);
     }
-    if (rx && head.visible) aimLenses();
+    if (rx && head.visible && !sections) aimLenses(); // (no glasses in Compare)
     else lashes.seenThrough(1, []);
     if (head.visible) {
       glasses.getWorldPosition(key.target.position); // the light (and its shadow camera) follows the head
       key.position.copy(key.target.position).addScaledVector(keyDir.clone().normalize(), 40);
     }
-    renderer.render(scene, camera);
+    if (sections) drawSections(sections, w, h);
+    else renderer.render(scene, camera);
   };
 
   return {
@@ -1378,6 +1414,22 @@ float templeFade() {
     },
 
     setContactOpacity: contacts.setOpacity,
+
+    /** Compare (main.ts): draw these sections of the picture, or all of it again. */
+    setSections(next: Sections | undefined) {
+      sections = next;
+    },
+    /** The picture of a lens, for a section to wear; the one worn in the usual view; and that one put on again. */
+    lensPicture: contacts.load,
+    get lensOn() {
+      return contacts.picture;
+    },
+    putOn,
+    /** The same of a lash style: its hairs, and those last put on. */
+    lashStyle: lashes.load,
+    get lashOn() {
+      return lashes.worn;
+    },
 
     preload(url: string) {
       fetchFrame(url).catch(() => {});

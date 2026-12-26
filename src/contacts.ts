@@ -306,6 +306,7 @@ const vertexShader = /* glsl */ `
   uniform sampler2D uCircle, uWas; // the circle held (createContacts) and the one before it, empty where there is none
   uniform float uGlide; // how far it is from that one to this
   uniform sampler2D uLight; // the light on the eye and whether an iris is seen (lightShader), empty where there is none
+  uniform vec4 uPlace; // the part of the picture drawn (scene.ts sections); (1, 1, 0, 0): all of it
   void readLight(vec2 center, vec2 radii) {
     vec2 down = vec2(-uAxis.y, uAxis.x);
     vec4 known = texelFetch(uLight, ivec2(0), 0), between;
@@ -341,7 +342,7 @@ const vertexShader = /* glsl */ `
     vUv = inside > 0.5 ? videoUv : lidPoint(videoUv * uVideoPx, vCenter, vRadii) / uVideoPx;
     vInside = inside;
     readLight(vCenter, vRadii);
-    gl_Position = vec4(vUv.x * 2.0 - 1.0, 1.0 - vUv.y * 2.0, 0.0, 1.0);
+    gl_Position = vec4(vec2(vUv.x * 2.0 - 1.0, 1.0 - vUv.y * 2.0) * uPlace.xy + uPlace.zw, 0.0, 1.0);
   }`;
 
 // The circle an eye at rest is held on: the one found as it came to rest, then every few pictures a step from there towards
@@ -479,7 +480,8 @@ const fragmentShader = /* glsl */ `
     gl_FragColor = vec4(max(color, glint * eye), 1.0);
   }`;
 
-export function createContacts(scene: THREE.Scene) {
+/** place: the shaders' uPlace. */
+export function createContacts(scene: THREE.Scene, place: THREE.IUniform = { value: new THREE.Vector4(1, 1, 0, 0) }) {
   const lens = new THREE.Texture(); // replaced per product
   // Shut eyes: the lid contour still leaves a 1–5 px slit along the lashes (0.01–0.05 of the eye's width on real blink
   // footage, a shut lid with long lashes up to 0.1; the narrowest eye held open, 0.14, still shows the lens). And a lid on
@@ -514,6 +516,7 @@ export function createContacts(scene: THREE.Scene) {
       uRaw: { value: false },
       uOpen: { value: 1 }, // 0: shut
       uOpacity: { value: 0.85 },
+      uPlace: place,
     };
     const texel = (vertexShader: string, own: Record<string, THREE.IUniform>) => new THREE.Points(point, new THREE.ShaderMaterial({
       vertexShader,
@@ -569,6 +572,11 @@ export function createContacts(scene: THREE.Scene) {
     renderer.setRenderTarget(to);
   };
   const loader = new THREE.TextureLoader();
+  const load = async (url: string) => {
+    const tex = await loader.loadAsync(url);
+    tex.colorSpace = THREE.NoColorSpace; // blended as sRGB values in the shader
+    return tex;
+  };
   const centres = EYES.map(() => steadyIris());
   const lids = EYES.map((e) => e.contour.map(() => holdStill())); // the clip's points: smoothed, they trailed blinks
   let active = false;
@@ -601,15 +609,35 @@ export function createContacts(scene: THREE.Scene) {
     async set(product: { texture: string; opacity: number } | undefined) {
       [active, chosen] = [Boolean(product), product];
       if (!product) return meshes.forEach((m) => (m.visible = false));
-      const tex = await loader.loadAsync(product.texture);
+      const tex = await load(product.texture);
       if (chosen !== product) return tex.dispose(); // another lens, or none, chosen while this one downloaded
-      tex.colorSpace = THREE.NoColorSpace; // blended as sRGB values in the shader
       for (const m of meshes) {
         const u = (m.material as THREE.ShaderMaterial).uniforms;
         (u.uLens.value as THREE.Texture).dispose();
         u.uLens.value = tex;
         u.uOpacity.value = product.opacity;
         m.visible = hasEyes; // stills have no frame loop to show them later
+      }
+    },
+
+    /** A lens's picture, to put on: whoever asked for it disposes of it. */
+    load,
+
+    /** The picture last put on. */
+    get picture() {
+      return (meshes[0].material as THREE.ShaderMaterial).uniforms.uLens.value as THREE.Texture;
+    },
+
+    /** Put on for the next drawing, at once: a lens's picture, or none. The eyes are followed as for a lens either way while
+     * `any` section has one on: how still it lies, and its light, are found once for all of them. (One still downloading for set()
+     * is given up.) */
+    put(picture: THREE.Texture | undefined, opacity: number, any = Boolean(picture)) {
+      [active, chosen] = [any, undefined];
+      for (const m of meshes) {
+        const u = (m.material as THREE.ShaderMaterial).uniforms;
+        if (picture) u.uLens.value = picture;
+        u.uOpacity.value = opacity;
+        m.visible = hasEyes && Boolean(picture);
       }
     },
 

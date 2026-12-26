@@ -118,7 +118,7 @@ test('"Fits me": the frames that fit are marked, and it shows only those', async
   await expect(stop).toBeVisible();
 });
 
-// It came seconds after the first picture and lifted the round buttons by a row: a finger on its way to Compare pressed the
+// It came seconds after the first picture and lifted the round buttons by a row: a finger on its way to the top one pressed the
 // next one. And before the lens colours it moved those along, the last one off the edge of a phone (review, Dec 2026).
 for (const colours of [1, 4])
   test(`live, "Fits me" comes without moving a button (${colours} lens colour${colours > 1 ? 's' : ''})`, async ({ page }) => {

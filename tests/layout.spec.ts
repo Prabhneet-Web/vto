@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 // Every control on the screen and none over another, with all three kinds of product, on the screens that once failed
 // in review (Dec 2026): a small iPhone inside Safari's bars (the cart fell off the bottom), narrow phones (the kinds
-// covered the close button), a phone on its side with a notch (the zoom covered "Hold to compare").
+// covered the close button), a phone on its side with a notch (the zoom covered "Hold to see yourself without it").
 const SCREENS = [
   { name: 'small iPhone in Safari', width: 320, height: 454 },
   { name: 'narrow phone', width: 360, height: 640 },
@@ -81,7 +81,7 @@ for (const { url, kinds } of PAGES) test(`the controls fit the screen, whatever 
   expect(lost, 'letters twice as big: tabs, photo, save, cart; the tabs over the X').toEqual([false, false, false, false, false]);
 });
 
-// On a small phone's low screen Compare lay over the message, in Arabic over the "180°" that it is about.
+// On a small phone's low screen the top round button lay over the message, in Arabic over the "180°" that it is about.
 test('on a low screen a message has a place of its own, beside the round buttons and the zoom', async ({ page }) => {
   await page.route('**/c/primzee/catalog.json', async (r) => r.fulfill({ response: await r.fetch({ url: new URL('/c/demo/catalog.json', r.request().url()).href }) }));
   await page.setViewportSize({ width: 320, height: 454 });
