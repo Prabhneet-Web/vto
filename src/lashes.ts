@@ -49,6 +49,10 @@ const WORN = [0.35, 0.45, 0.48, 0.58, 0.77, 0.93, 1];
 // share falling to CORNER.end at its end, as Volume's own photo has them. Cat Eye's, Classic's and Wispy's longest hairs
 // are those last ones: a flat tail half the eye's width long, where the close-ups' wings rise (Dec 2026).
 const CORNER = { from: 0.94, end: 0.6 };
+// A hair that comes further in than this past the band's inner end in the photo is left out, as a make-up artist trims a
+// strip: Doll Eye's last two clusters lay 16% of the eye's width past its inner corner, on the nose's skin; no other
+// style's hairs come in further than 0.055 (26 Dec 2026).
+const INWARD = 0.06;
 // Each hair curls: it leaves the lid up and forward, as the eyeball's surface faces there, and bends up towards its tip
 // (degrees above straight ahead, at the root and at the tip, eye open; J curl is the flattest). Roots at 0–10° pointed
 // at the camera: from the front, hairs showed at a third of the height the styles' close-ups have.
@@ -479,6 +483,10 @@ export function hairPath(m: ArrayLike<number>, side: number, b: number, open: nu
 export const hairPx = (look: Pick<LashLook, 'ratio' | 'lengthMm'>, band: number, irisRadius: number) =>
   look.lengthMm ? (look.lengthMm * 2 * irisRadius) / IRIS_MM : Math.min(LONGEST, look.ratio * CURLED) * band;
 
+/** How far in a hair of a strip's photo comes, along the band (0: its inner end, less: past it, towards the nose). */
+const innermost = (pts: ArrayLike<number>, h: number) =>
+  Math.min(...Array.from({ length: K }, (_, k) => pts[(h * K + k) * 2])) * (1 + STRIP.inner + STRIP.outer) - STRIP.inner;
+
 /** A style's hairs (strandsFrom) as a mesh: each a ribbon of K pairs of points, one either side of the hair, which the
  * strand shader places on the face. Each hair its own curl and turn, a little off its neighbours'. */
 function strandGeometry(s: Strands) {
@@ -487,6 +495,7 @@ function strandGeometry(s: Strands) {
   const data = Object.fromEntries(Object.entries(sizes).map(([k, d]) => [k, new Float32Array(n * d)])) as Record<keyof typeof sizes, Float32Array>;
   for (let h = 0; h < s.count; h++) {
     const own = [s.pts[h * K * 2], (rand() - 0.5) * 2 * CURL_JITTER, (rand() - 0.5) * 2 * WRAP_JITTER];
+    if (innermost(s.pts, h) < -INWARD) continue;
     for (let k = 0; k < K; k++) {
       const p = h * K + k, q = k < K - 1 ? p + 1 : p - 1; // its neighbour along the hair, for its way on screen
       const taper = 1 - TAPER[1] * smooth(TAPER[0], 1, k / (K - 1)); // tips taper to a point
@@ -516,6 +525,12 @@ export function halfPlane(a: number[], b: number[], inside: number[]) {
   const d = [b[0] - a[0], b[1] - a[1]], l = Math.hypot(d[0], d[1]) || 1, n = [d[1] / l, -d[0] / l];
   const c = -(n[0] * a[0] + n[1] * a[1]), s = Math.sign(n[0] * inside[0] + n[1] * inside[1] + c) || 1;
   return [s * n[0], s * n[1], s * c];
+}
+/** Which way an eye's outer corner lies along the head's x (±1), and how far the eye is turned away from the camera: the sine
+ * of it, by the head's matrix (its corners in px). */
+export function turnedAway(inner: number[], outer: number[], head: ArrayLike<number>) {
+  const side = Math.sign((outer[0] - inner[0]) * head[0] - (outer[1] - inner[1]) * head[1]) || 1;
+  return [side, (-side * head[2]) / (Math.hypot(head[0], head[1], head[2]) || 1)];
 }
 /** uNose: the line of the nose's ridge, through two points of it; or, seen from well below, its side (NOSE_SIDE), which then
  * stands over the eye with the ridge far above it: the lashes lay on the nose (the steep test clip; before 24 Dec 2026 a
@@ -600,7 +615,8 @@ const picture = /* glsl */ `
   float ink(float cover) { return 1.0 - pow(1.0 - cover, 0.4545); }
   // Glued on the wearer's own lash line (from the lash line up uRoots px: the seat), the strip is never lighter than
   // it: band, roots and line read as one dark line along the eye. Drawn as is, PRIMZEE's grey band and roots (0.15–0.2)
-  // lit a 0.05 line grey.
+  // lit a 0.05 line grey. Its hairs never are lighter than what they lie on, in any colour, to their tips: on a lid in deep
+  // shade they lay as a grey, speckled patch, and in warm lamplight they looked blue (26 Dec 2026).
   uniform float uRoots;
   uniform vec3 uUp; // up on screen (unit) and a step across the lash line (px)
   varying vec3 vGlare; // over the lashes here (glareAt)
@@ -692,7 +708,7 @@ const ribbonFragment = /* glsl */ `
       (1.0 - smoothstep(0.7 * uOwnV, uOwnV, vStrip.y));
     missed.a = ink(missed.a);
     float a = 1.0 - (1.0 - own) * (1.0 - missed.a);
-    gl_FragColor = vec4(rooted((behind(missed.rgb * lit()) * missed.a + fill * own * (1.0 - missed.a)) / max(a, 1e-4), vPx, vRoot), a * seen(vPx));
+    gl_FragColor = vec4(rooted((min(behind(missed.rgb * lit()), c) * missed.a + fill * own * (1.0 - missed.a)) / max(a, 1e-4), vPx, vRoot), a * seen(vPx));
   }`;
 
 // A hair from the photo (strandsFrom) on the face: its point (u, v) is the lash line's point u, plus v of the hair's
@@ -712,7 +728,6 @@ const strandVertex = /* glsl */ `
   uniform vec3 uX, uY, uZ; // the head's axes
   uniform float uSide, uA, uBend, uHair, uStripLen, uMinW, uAA;
   varying vec2 vPx;
-  varying vec2 vRoot; // its root on the lash line
   varying vec3 vRgb;
   varying float vAcross, vW;
   // ponytail: repeats fallen/curlOffset in GLSL, checked against the JS only by hand (run on the GPU by transform
@@ -740,8 +755,7 @@ const strandVertex = /* glsl */ `
     vAcross = aSide.x * (max(vW, uMinW) + uAA) * 0.5;
     vPx = p + n * vAcross;
     vRgb = aRgb;
-    vRoot = hairAt(vec2(aHair.x, 0.0));
-    vGlare = glareAt(vRoot);
+    vGlare = glareAt(hairAt(vec2(aHair.x, 0.0))); // at its root
     gl_Position = placed(vPx);
   }`;
 
@@ -749,7 +763,6 @@ const strandFragment = /* glsl */ `
   ${picture}
   uniform float uMinW, uAA, uGrain, uSeed;
   varying vec2 vPx;
-  varying vec2 vRoot;
   varying vec3 vRgb;
   varying float vAcross, vW;
   void main() {
@@ -763,7 +776,7 @@ const strandFragment = /* glsl */ `
       d += abs(luma(picture(s + vec2(1.0, 0.0))) - c) + abs(luma(picture(s + vec2(0.0, 1.0))) - c);
     }
     float noise = fract(sin(dot(floor(vPx) + uSeed, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-    gl_FragColor = vec4(rooted(behind(vRgb * lit()) + 2.0 * min(0.06, uGrain * d / 6.0) * noise, vPx, vRoot), ink(cover) * seen(vPx));
+    gl_FragColor = vec4(min(behind(vRgb * lit()) + 2.0 * min(0.06, uGrain * d / 6.0) * noise, picture(vPx)), ink(cover) * seen(vPx));
   }`;
 
 /** A strip photo's hairs (strandsFrom), traced by a worker (trace.worker.ts): the live picture goes on meanwhile. Here
@@ -932,10 +945,7 @@ export function createLashes(scene: THREE.Scene, anisotropy = 1) {
       });
       const [inner, outer] = [lid[0], lid[lid.length - 1]];
       if (Math.hypot(outer[0] - inner[0], outer[1] - inner[1]) < 10) return; // too small to see
-      // Which way the eye's outer corner lies along the head's x, and whether this eye is turned away from the camera.
-      const X = [head[0], head[1], head[2]], lx = Math.hypot(...X) || 1;
-      const side = Math.sign((outer[0] - inner[0]) * X[0] - (outer[1] - inner[1]) * X[1]) || 1;
-      const away = (-side * X[2]) / lx; // sine of the turn away
+      const [side, away] = turnedAway(inner, outer, head);
       const facing = 1 - smooth(Math.sin(FADE_DEG[0] * rad), Math.sin(FADE_DEG[1] * rad), away);
       if (facing <= 0) return;
       wide[k] = live ? Math.max(iris.open, wide[k] * 0.999) : iris.open;
