@@ -6,6 +6,7 @@
     "https://vto-demo-client.imailcode.workers.dev"
   ],
   "brandColor": "#1a73e8",
+  "compare": 4,
   "frames": [
     {
       "sku": "DEMO-OVAL-52",

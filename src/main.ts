@@ -545,7 +545,7 @@ catalog.then(
         return b;
       }),
     );
-    frames = c.frames;
+    [frames, atOnce] = [c.frames, c.compare ?? 0];
     const kinds = { frame: c.frames.length, contact: contacts.length, lash: lashes.length };
     $('kinds').querySelectorAll('button').forEach((b) => (b.hidden = !kinds[b.dataset.kind as Kind]));
     $('kinds').hidden = Object.values(kinds).filter(Boolean).length < 2;
@@ -1746,6 +1746,7 @@ const photoFailed = (text: Word) => fail(text, true, ['Use the camera', () => st
 // its lens, so the product row, the name, the strength and the cart are its own, as in the usual view.
 type Section = Layer & { lens?: Contact; on?: Contact; picture?: Sections['parts'][number]['picture'] }; // chosen, and on the eyes: the last one, while that is on its way
 let marked = 0;
+let atOnce = 0; // as many as the shop has at most (its file's "compare"): 0, none of this
 // A lost face is waited for this long; then all of the picture is back, for the shopper to see where they are. (At 0.8 s a hand
 // through the hair made it flash up for a third of a second, just as the eyes were there again.)
 const GONE_MS = 1500;
@@ -1763,10 +1764,11 @@ function space() {
 function offerCompare() {
   const { w, h } = space(), n = parts.length;
   document.body.toggleAttribute('data-compare', n > 0);
-  $('split').hidden = tab !== 'contact' || (mode !== 'live' && mode !== 'photo') || !fits(2, w, h);
+  $('split').hidden = atOnce < 2 || tab !== 'contact' || (mode !== 'live' && mode !== 'photo') || !fits(2, w, h);
   $('views').querySelectorAll('button').forEach((b, i) => {
     b.setAttribute('aria-pressed', String(i + 1 === n));
     b.disabled = i >= n && !fits(i + 1, w, h);
+    b.hidden = i >= atOnce;
   });
 }
 

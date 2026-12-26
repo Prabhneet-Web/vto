@@ -42,6 +42,8 @@ product list, each product can carry its own, which comes first (`group`: a lens
 ```
 A product with neither shows its English name. The events you receive are the same in every language.
 
+**Compare.** If we have it on for you, your shoppers can see 2 to 4 coloured lenses on themselves at once. Nothing changes for your page: "Add to cart" sends the one they marked, as always.
+
 Other events on `window`:
 - `vto:ready`: the try-on loaded.
 - `vto:state`: `detail.state` is `live`, `photo`, `review` or `off`.
