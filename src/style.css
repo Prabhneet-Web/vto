@@ -83,11 +83,7 @@ body:not([data-compare]) #views {
   display: none;
 }
 body[data-compare] #canvas {
-  translate: none;
-  transform: none;
-}
-body[data-compare] #canvas.mirror {
-  transform: scaleX(-1);
+  --zoom: 1; /* (not "translate: none": the build drops it before a transform, and the picture lay beside its frames) */
 }
 #sections {
   position: absolute;
@@ -159,7 +155,7 @@ body[data-cut]:not([data-mode='off'], [data-scan]) #sections {
   }
 }
 /* A message covers no eye: it lies on the seam between two sections, or above them where they are side by side. */
-body[data-cut] #prompt {
+body[data-cut]:not([data-scan]) #prompt {
   top: var(--seam);
   translate: 0 -50%;
   max-width: calc(100% - 24px);

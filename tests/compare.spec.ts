@@ -46,9 +46,20 @@ test('two to four at once: a lens goes on the marked section only, the cart gets
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await open(page, '/c/demo/?stats&delegate=CPU&sku=DEMO-CL-BLUE');
+  await page.locator('#zoom-slider').fill('2');
   const usual = await look(page, 'usual'), box = await page.locator('#canvas').boundingBox();
+  const starting = () => page.evaluate(() => { // where the message is while the camera starts
+    const said = document.getElementById('prompt')!;
+    [document.body.dataset.scan, said.textContent, said.hidden] = ['load', 'Starting the camera…', false];
+    const { top, height } = said.getBoundingClientRect();
+    said.hidden = true;
+    delete document.body.dataset.scan;
+    return [top, height];
+  }), message = await starting();
 
   await page.getByRole('button', { name: 'Compare', exact: true }).click(); // the shade worn, and the shopper's own eyes
+  expect(await page.locator('#canvas').boundingBox(), 'the picture lies in its frames, zoomed in before or not').toEqual(await page.locator('#sections').boundingBox());
+  expect(await starting(), 'the camera starting again').toEqual(message);
   expect(await worn(page)).toEqual(['1: Blue ✓', '2: No lenses']);
   await expect(page.locator('#kinds')).toBeHidden();
   await expect(page.locator('#zoom')).toBeHidden();
@@ -68,11 +79,11 @@ test('two to four at once: a lens goes on the marked section only, the cart gets
   await page.locator('#cart').click();
   expect(await sent(page)).toEqual(['DEMO-CL-HONEY', 'DEMO-CL-BLUE']);
 
-  await show(page, 4); // the first new one is marked; going down, the last that isn't goes
+  await show(page, 4); // the first new one is marked; going down, the one marked before it is again, and the last that isn't goes
   expect(await worn(page)).toEqual(['1: Blue', '2: Honey', '3: No lenses ✓', '4: No lenses']);
   await show(page, 2);
-  expect(await worn(page)).toEqual(['1: Blue', '2: No lenses ✓']);
-  await section(page, 1).click();
+  expect(await worn(page)).toEqual(['1: Blue ✓', '2: Honey']);
+  await show(page, 3);
   await show(page, 1);
   const again = await look(page, 'again', 'usual');
   expect([again.size, again.whole, await page.locator('#canvas').boundingBox()], 'the usual view').toEqual([usual.size, 0, box]);
@@ -114,6 +125,24 @@ test('a lens that downloads is not lost to another section\'s, and one that fail
   await expect(page.locator('#name')).toHaveText('Green');
 });
 
+test('a lens still downloading when Compare opened, whose first download fails and the section\'s own comes', async ({ page }) => {
+  await open(page, '/c/demo/?stats&delegate=CPU&sku=DEMO-CL-BLUE');
+  // (By hand: whether a browser asks for the file once or twice is its own affair.)
+  await page.evaluate(() => {
+    const w = window as unknown as { vtoView: { setContacts(): Promise<void> }; fail(): void };
+    w.vtoView.setContacts = () => new Promise((_, no) => (w.fail = () => no(new Error('lost'))));
+  });
+  await page.getByRole('button', { name: 'Honey', exact: true }).click();
+  await page.locator('#split').click();
+  await expect.poll(async () => (await look(page, 'now')).first2).toBeGreaterThan(200);
+  await page.evaluate(() => (window as unknown as { fail(): void }).fail());
+  await page.waitForTimeout(300);
+  expect(await worn(page)).toEqual(['1: Honey ✓', '2: No lenses']);
+  await expect(page.locator('#name')).toHaveText('Honey');
+  await page.locator('#cart').click();
+  expect(await sent(page)).toEqual(['DEMO-CL-HONEY']);
+});
+
 test('a swipe over the sections tries the next shade on the marked one, and is no tap on the one under it', async ({ page }) => {
   await open(page, '/c/demo/?stats&delegate=CPU&sku=DEMO-CL-BLUE');
   await page.locator('#split').click();
@@ -137,8 +166,16 @@ test('the shop asks for glasses, or closes the try-on: Compare is over, not half
   await receive({ type: 'vto:setFrame', sku: 'DEMO-CL-GREEN' }); // a lens goes on the marked section
   await expect.poll(() => worn(page)).toEqual(['1: Green ✓', '2: No lenses']);
   const { frames } = await page.evaluate(() => fetch('/c/demo/catalog.json').then((r) => r.json()));
+  let fail = () => {};
+  const held = new Promise<void>((resolve) => (fail = resolve));
+  await page.route('**/contacts/**', async (r) => (await held, await r.abort()));
+  await page.getByRole('button', { name: 'Honey', exact: true }).click(); // still on its way
   await receive({ type: 'vto:setFrame', sku: frames[1].sku });
   await expect(page.locator('#name')).toHaveText(frames[1].name);
+  fail();
+  await page.waitForTimeout(500);
+  await expect(page.locator('#prompt'), 'nothing is said of the lens').toBeHidden();
+  await page.unroute('**/contacts/**');
   await expect(page.locator('#sections')).toBeHidden();
   await expect(page.locator('#kinds')).toBeVisible();
   await expect(page.locator('#split')).toBeHidden();

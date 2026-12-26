@@ -623,7 +623,7 @@ async function selectProduct(sku: string) {
   showFit();
   const chosen = frame, lens = contact;
   if (!onEyes) view.setContactOpacity(0); // (the last lens worn would be back until this one is here)
-  const on = await wear(layers.worn, async () => {
+  const pick = layers.worn.pick + 1, on = await wear(layers.worn, async () => {
     await view.setContacts(lens);
     if (lens === contact) (onEyes = lens), view.setContactOpacity(lensOpacity());
     if (!chosen) return;
@@ -634,7 +634,7 @@ async function selectProduct(sku: string) {
     // Instant swipes, once tracking is up: earlier, they compete with the tracker's 6 MB download.
     getTracker().then(() => [c.frames[i + 1], c.frames[i - 1]].forEach((f) => f && view.preload(f.glb)), () => {});
   }, () => (chosen ? view.showGlasses(false) : view.setContactOpacity(0)));
-  if (on) return;
+  if (on || pick !== layers.worn.pick) return; // (chosen again since, or Compare opened: what is asked for now speaks for itself)
   // Glasses that could not be loaded: the pair on the face stays, so its name, button, lens colour and cart are back too (as
   // wearLash). With none on, those that failed keep them: they are what "tap it again" is about.
   if (chosen && chosen === frame && onFace) {
@@ -1774,6 +1774,9 @@ function offerCompare() {
  * going on from there the first new one is marked, for a lens of its own. 1: the marked one, in the usual view again. */
 function showSections(n: number) {
   const from = parts.length;
+  // Fewer, with one still without a lens marked (a new one is, by itself): the one marked before it is again. Its lens was lost.
+  const before = parts.findIndex((s) => s.lens && s.lens === lastContact);
+  if (n < from && !contact && before >= 0) mark(before);
   if (n === 1) {
     leaveCompare();
     if (from && contact && contact !== onEyes) void selectProduct(contact.sku); // (it was still on its way)
@@ -1781,6 +1784,7 @@ function showSections(n: number) {
   }
   if (!from) {
     peek(false);
+    if (!onEyes) view.lensOn.dispose(); // (the last one worn: nothing else has it once a section puts on its own)
     if (share() < 1) calm = calmCut(); // (whole pictures from here on)
     parts = [{ lens: contact, on: onEyes, picture: onEyes && view.lensOn, pick: 0, late: false }];
     marked = 0;
@@ -1818,6 +1822,7 @@ function recut() {
 /** The usual view again, with what the marked section wears. */
 function leaveCompare() {
   if (!parts.length) return;
+  parts[marked].pick++; // (its lens still on its way: "Loading…", or that it failed, was said of what is worn next)
   const [{ on, picture }] = parts.splice(marked, 1);
   parts.forEach(discard);
   parts = [];
