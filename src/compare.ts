@@ -44,8 +44,8 @@ const SIZED = 5, LAST = 9; // pictures: the size is known from so many, as the m
 /** The part of the picture that every section shows, so that the eyes stay in it and it is calm: it stands still while they are
  * about its middle; when they leave that, it glides just far enough to have them there again, and faster only as they near its
  * edge. Cut round the eyes of each picture, all sections swam with each move of the head. Its size is the face's, taken once
- * and held. */
-export function calmCut(k = CALM) {
+ * and held. from: not before this time. */
+export function calmCut(from = 0, k = CALM) {
   let eyes = [0, 0], lean = 0, size = [0, 0], spans: number[] = [], held = 0, grow = 0, resizing = false, now = 0, then = 0;
   let at: { x: number; v: number; rest: number }[] | undefined; // the cut's middle, across and down, and where it is to stand
   return {
@@ -59,7 +59,7 @@ export function calmCut(k = CALM) {
     },
     /** The face's size is known: until then there is no cut. */
     get ready() {
-      return spans.length >= SIZED;
+      return spans.length >= SIZED && now >= from;
     },
     /** Other sections: the next cut starts with the eyes in the middle, at the size the face has now. (With the size held from
      * the last time, opened again from further away they started small and grew by half in 2 s.) */

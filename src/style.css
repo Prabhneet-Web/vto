@@ -185,6 +185,10 @@ body[data-cut] #stats {
   pointer-events: none;
 }
 
+body[data-cut][data-scan] #stats {
+  display: none; /* "Starting the camera…" is there meanwhile */
+}
+
 /* Two fingers move the picture's zoom (main.ts); on the controls, nothing: they blew up the whole page. The start screen and
    the messages keep the browser's zoom, and a page enlarged there keeps it everywhere, to be made small again. (Named one by
    one: what scrolls doesn't take it from what it is in.) */

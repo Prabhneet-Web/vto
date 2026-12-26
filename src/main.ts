@@ -1281,7 +1281,7 @@ function draw(taken: number, now: number, points: Point3[] | undefined, m: numbe
     view.setEyes(points);
     eyes = points && [points[33], points[263]];
     if (eyes) calm.see(eyes, w, h, now);
-    else if (now - lastSeen > GONE_MS) calm = calmCut(); // whoever comes back is somewhere else
+    else if (now - lastSeen > GONE_MS) calm = calmCut(now + BACK_MS); // whoever comes back is somewhere else
     ghost();
     const lash = view.lashTipAt; // the lashes' outer hair tip, steadied, against the eyelid as tracked
     if (points && lash) (win.lash.push(lash), win.lid.push({ x: points[159].x * w, y: points[159].y * h }));
@@ -1748,9 +1748,9 @@ type Section = Layer & { lens?: Contact; on?: Contact; picture?: Sections['parts
 let marked = 0;
 let unasked = false; // it is marked by itself, a new one without a lens; not by the shopper
 let atOnce = 0; // as many as the shop has at most (its file's "compare"): 0, none of this
-// A lost face is waited for this long; then all of the picture is back, for the shopper to see where they are. (At 0.8 s a hand
-// through the hair made it flash up for a third of a second, just as the eyes were there again.)
-const GONE_MS = 1500;
+// A lost face is waited for this long; then all of the picture is back, for the shopper to see where they are, and stays this long
+// after the face is there again. (Gone with it, it flashed up for a fifth of a second, however long a hand over the eyes was waited for.)
+const GONE_MS = 1800, BACK_MS = 1000;
 let calm = calmCut();
 let cutAt = ''; // how the sections lie on the screen; '' while all of the picture is shown
 let usual = 1; // the screen's px for one of the picture's in the usual view
