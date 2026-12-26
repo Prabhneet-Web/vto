@@ -386,7 +386,7 @@ test('each section is that style as worn alone, live and on a photo, whatever is
       pen.drawImage(canvas, -x, -y);
       return pen.getImageData(0, 0, width, height);
     };
-    const differ = (a: ImageData[], b: ImageData[]) => a.reduce((n, p, i) => n + p.data.reduce((m, value, j) => m + Number(Math.abs(value - b[i].data[j]) > 8), 0), 0);
+    const differ = (a: ImageData[], b: ImageData[]) => a.reduce((n, p, i) => n + p.data.reduce((m, value, j) => m + Number(Math.abs(value - b[i].data[j]) > 2), 0), 0);
     await v.setLashes(undefined);
     v.render(0);
     const photo = read(0, 0, canvas.width, canvas.height), w = photo.width, h = photo.height, worn = [mega, undefined, natural, doll];
@@ -443,6 +443,6 @@ test('each section is that style as worn alone, live and on a photo, whatever is
   });
   for (const [name, { each, styles }] of Object.entries(found)) {
     for (const n of styles) expect(n, `${name}: what a style changes`).toBeGreaterThan(2000);
-    for (const n of each) expect(n, `${name}: a section against that style alone`).toBeLessThan(200);
+    for (const n of each) expect(n, `${name}: a section against that style alone`).toBeLessThan(20); // (1: a drawing's place on the canvas rounds a few by 1; a hold that styles share: 114 and more)
   }
 });
