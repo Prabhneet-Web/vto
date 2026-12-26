@@ -1589,6 +1589,7 @@ float templeFade() {
       if (!worn.length) return;
       loading++; // (one still downloading for loadFrame is given up)
       for (const pair of use(worn)) if (source === still) { // a photo is looked at once: what was told from another pair's hinges is told from its own
+        pair.held.covers = unseen().covers; // (held, one within 7 mm of the other pair's stayed at that)
         seeHair(pair);
         wear(pair);
         for (const t of temples()) {

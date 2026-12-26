@@ -107,13 +107,23 @@ async function open(page: Page) {
       }
       for (let i = 0; i < 6; i++) v.setHeadWidth(1), v.setHead(front, size); // (each seating swings the arms from where the last left them: 1 px, until they rest)
       const pictures = () => pairs.map((_, j) => (alone ? read(x, y) : read((j % 2) * (sw + 4), (j >> 1) * (sh + 4))));
-      if (photo) { // a photo, once: of the pairs only the first was on as it was looked at
-        for (const px of [0, 1]) v.setSections(undefined), v.setPerson(ones, 64, 64), hair && !px && v.setHair(high, 1, 512, [true, true]), draw();
-        worn();
-        for (let i = 0; i < 12; i++) draw();
-        const ends = v.templeEnds;
+      const ends = () => { // each picture's own arms
+        const all = v.templeEnds, order = [...new Set(parts.flatMap(({ frame }) => frame ?? []))];
+        return pairs.map((_, j) => (alone ? all : all.slice(2 * order.indexOf(parts[j].frame!)).slice(0, 2)));
+      };
+      if (photo) { // a photo, with hair straight on, else turned: looked at with the first pair on, and only then the others put on beside it
         v.setSections(undefined);
-        return pictures().map((px, j) => [{ px, ends: alone || !j ? ends.slice(0, 2) : [] }]);
+        if (!alone) v.putOn(parts[0]);
+        v.forgetCoverings();
+        const pose = hair ? front : turned(-32, 0);
+        v.setHead(pose, size);
+        if (hair) v.setHair(high, 1, 512, [true, true]);
+        for (let i = 0; i < 3; i++) v.setPerson(ones, 64, 64), draw();
+        worn();
+        for (let i = 0; i < 6; i++) v.setHeadWidth(1), v.setHead(pose, size);
+        for (let i = 0; i < 12; i++) draw();
+        const at = ends();
+        return pictures().map((px, j) => [{ px, ends: at[j] }]);
       }
       v.setSource(cloth ? camera : bare);
       const out = pairs.map((): { ends: End[]; px: Uint8ClampedArray }[] => []);
@@ -132,8 +142,8 @@ async function open(page: Page) {
         v.setHead(m, size, size * (1 + Math.max(0, 0.06 - i / 100))); // (as a new size is eased in)
         worn();
         draw();
-        const all = v.templeEnds, frames = parts.flatMap(({ frame }) => frame ?? []), order = [...new Set(frames)];
-        pictures().forEach((px, j) => out[j].push({ px, ends: alone ? all : all.slice(2 * order.indexOf(parts[j].frame!)).slice(0, 2) }));
+        const at = ends();
+        pictures().forEach((px, j) => out[j].push({ px, ends: at[j] }));
       }
       v.setSections(undefined);
       return out;
