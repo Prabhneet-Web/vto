@@ -1114,6 +1114,7 @@ body[data-mode='turn'] #actions {
 @media (orientation: landscape) and (max-height: 520px) {
   :root {
     --side: calc(21rem + env(safe-area-inset-right)); /* the notch's side is not part of the column */
+    --notch: env(safe-area-inset-left); /* (main.ts space) */
   }
   #canvas {
     width: calc(100% - var(--side));
@@ -1216,7 +1217,7 @@ body[data-mode='turn'] #actions {
     width: 21rem;
   }
   #sections span {
-    margin-left: max(8px, env(safe-area-inset-left)); /* clear of a notch */
+    margin-left: max(8px, calc(env(safe-area-inset-left) - var(--from))); /* clear of a notch, where they start under it (main.ts cutSections) */
   }
   #scan svg {
     width: min(30vw, 46vh);

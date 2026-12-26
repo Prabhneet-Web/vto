@@ -1874,10 +1874,16 @@ let usual = 1; // the screen's px for one of the picture's in the usual view
 let fine = 1, fineAt = 0; // the canvas's px for one of the screen's, and the cut's zoom that was for
 let usualQuality = { level, drops, moveOff }; // as Compare opened
 
-/** What the tabs' row and the products leave of the screen; on a phone on its side, all beside them. */
-function space() {
+/** What the tabs' row and the products leave of the screen for n sections; on a phone on its side, all beside them. */
+function space(n: number, of: typeof LENSES) {
   const { left } = $('controls').getBoundingClientRect(), y = $('top').offsetTop + 56; // (the row's 48, and 8 below it)
-  return left > 0 ? { y: 0, w: left, h: innerHeight } : { y, w: innerWidth, h: $('dock').getBoundingClientRect().top - y };
+  if (left <= 0) return { x: 0, y, w: innerWidth, h: $('dock').getBoundingClientRect().top - y };
+  if (tab !== 'frame') return { x: 0, y: 0, w: left, h: innerHeight };
+  // Glasses start beside a notch; an iPhone's lay over the end of them. And in one of two rows beside the X, which is in the corner of the first
+  // section: over hair in a high one, but there over the glasses. They have width to spare.
+  const notch = parseFloat(getComputedStyle(document.body).getPropertyValue('--notch')) || 0, close = $('close').getBoundingClientRect(); // the X
+  const rows = close.width && layout(n, left - notch, innerHeight, of).cols < n, from = rows && !rtl ? Math.max(notch, close.right + GAP) : notch;
+  return { x: from, y: 0, w: (rows && rtl ? close.left - GAP : left) - from, h: innerHeight };
 }
 /** What a section has to show. Of a photo no more than there is of it: where a face fills it, a taller section would show less of its width. */
 function toShow() {
@@ -1889,12 +1895,15 @@ function toShow() {
 const cutAbout = () => (tab === 'frame' ? [...eyes!, ...temples!] : eyes!);
 /** The round button and the switch, as the screen, the product row and what is open have them. */
 function offerCompare() {
-  const { w, h } = space(), n = parts.length, long = Math.max(innerWidth, innerHeight), of = toShow();
+  const n = parts.length, of = toShow(), offered = (i: number) => {
+    const { w, h } = space(i, of);
+    return fits(i, w, h, Math.max(innerWidth, innerHeight), of);
+  };
   document.body.toggleAttribute('data-compare', n > 0);
-  $('split').hidden = atOnce < 2 || (mode !== 'live' && mode !== 'photo') || !fits(2, w, h, long, of);
+  $('split').hidden = atOnce < 2 || (mode !== 'live' && mode !== 'photo') || !offered(2);
   $('views').querySelectorAll('button').forEach((b, i) => {
     b.setAttribute('aria-pressed', String(i + 1 === n));
-    b.disabled = i >= n && !fits(i + 1, w, h, long, of);
+    b.disabled = i >= n && !offered(i + 1);
     b.hidden = i >= atOnce;
   });
 }
@@ -2063,17 +2072,13 @@ function drawNext(now = performance.now()) {
 }
 /** The sections for the scene to draw, and their place on the screen. */
 function cutSections(worn: Worn[]): Sections {
-  const { y, w, h } = space(), n = parts.length, of = toShow(), x = $('close').getBoundingClientRect(); // the X
-  // On a phone on its side the X is in the corner of the first section: over hair in a high one, but in one of two rows over the
-  // glasses. They have width to spare there: it stands beside them.
-  const aside = !y && x.width && layout(n, w, h, of).cols < n && tab === 'frame' ? (rtl ? w - x.left : x.right) + GAP : 0;
-  const part = layout(n, w - aside, h, of), { cols } = part, rows = Math.ceil(n / cols);
-  const [W, H] = [cols * (part.w + GAP) - GAP, rows * (part.h + GAP) - GAP], [left, top] = [(rtl ? 0 : aside) + ((w - aside - W) >> 1), y + ((h - H) >> 1)], at = JSON.stringify([n, part, left, top]);
+  const n = parts.length, of = toShow(), { x, y, w, h } = space(n, of), part = layout(n, w, h, of), { cols } = part, rows = Math.ceil(n / cols);
+  const [W, H] = [cols * (part.w + GAP) - GAP, rows * (part.h + GAP) - GAP], [left, top] = [x + ((w - W) >> 1), y + ((h - H) >> 1)], at = JSON.stringify([n, part, left, top]);
   const picture = mode === 'photo' ? photoFace! : { w: camFrame.width, h: camFrame.height };
   if (!cutAt) usual = Math[canvas.classList.contains('whole') ? 'min' : 'max'](canvas.clientWidth / picture.w, canvas.clientHeight / picture.h); // object-fit
   // As large as the zoom makes them, at most; on a phone on its side, as it does with the phone upright. (There the usual view shows
   // the picture smaller: the iris was 20 px, and is 30 to 45.)
-  const upright = w === innerWidth ? 0 : mode === 'photo' ? asSelfie(innerHeight, innerWidth, photoFace!.span) : innerWidth / Math.max(picture.w, picture.h);
+  const upright = y ? 0 : mode === 'photo' ? asSelfie(innerHeight, innerWidth, photoFace!.span) : innerWidth / Math.max(picture.w, picture.h);
   const cut = calm.cut(part, 2 * Math.max(usual, upright));
   const px = (v: number) => Math.round(v * fine);
   if (at !== cutAt || Math.abs(Math.log(cut.zoom / fineAt)) > 0.1) {
@@ -2086,11 +2091,13 @@ function cutSections(worn: Worn[]): Sections {
     Object.assign(canvas.style, place, { position: 'absolute', maxHeight: 'none', objectFit: 'fill' });
     document.body.toggleAttribute('data-cut', true);
     // Where a message covers no eye: on the seam between two of them; side by side, above them. Under glasses, over the chins, where there is
-    // no room above: a tall frame reaches into it. (Above the names; in a low section on them.) Between two rows of glasses it ends where the
-    // lower row starts: on the seam, one of two lines lay over the frames below it.
-    const chins = tab === 'frame' && top - y < 56 && H - (H > 200 ? 72 : 32), over = rows > 1 && tab === 'frame', seam = top + (rows >> 1) * (part.h + GAP);
-    document.body.style.setProperty('--seam', `${over ? seam : rows > 1 ? seam - GAP / 2 : chins ? top + chins : y + Math.max(28, (top - y) / 2)}px`);
-    document.body.style.setProperty('--rise', over ? '-100%' : '-50%');
+    // no room above: a tall frame reaches into it. (Above the names; in a low section on them.) Between two rows of glasses it ends above the upper
+    // row's names: on the seam, one of two lines lay over the frames below it, and any over the names for as long as it was there. (Where two
+    // lines have no room above them, it starts at the middle of the section, below the frames, and lies on the names.)
+    const chins = tab === 'frame' && top - y < 56 && H - (H > 200 ? 72 : 32), over = rows > 1 && tab === 'frame', seam = top + (rows >> 1) * (part.h + GAP), below = part.h > 140 ? 37 : 27; // (style.css #sections span)
+    document.body.style.setProperty('--seam', `${over ? seam - GAP - below : rows > 1 ? seam - GAP / 2 : chins ? top + chins : y + Math.max(28, (top - y) / 2)}px`);
+    document.body.style.setProperty('--from', `${left}px`);
+    document.body.style.setProperty('--rise', over ? `max(-100%, ${below - part.h / 2}px)` : '-50%');
     document.body.style.setProperty('--info', `${$('info').getBoundingClientRect().top}px`); // (?stats)
   }
   const [pw, ph, k] = [px(part.w), px(part.h), fine * cut.zoom];
@@ -2122,8 +2129,12 @@ function nameSections(ctx: CanvasRenderingContext2D) {
   for (const [i, name] of $('sections').querySelectorAll('span').entries()) {
     if (parts[i].product !== parts[i].on) continue; // (still on its way: it isn't on the picture)
     const r = name.getBoundingClientRect(), { fontSize, fontFamily } = getComputedStyle(name), h = r.height * k;
-    Object.assign(ctx, { font: `600 ${parseFloat(fontSize) * k}px ${fontFamily}`, textAlign: 'center', textBaseline: 'middle' });
-    const w = ctx.measureText(name.textContent!).width + 0.7 * h; // (without the tick of the marked one)
+    const size = parseFloat(fontSize) * k, set = (px: number) => (ctx.font = `600 ${px}px ${fontFamily}`);
+    set(size);
+    const long = ctx.measureText(name.textContent!).width, most = (name.parentElement!.clientWidth - 16) * k - 0.7 * h;
+    if (long > most) set((size * most) / long); // whole, in smaller letters: it ran into the next one's
+    Object.assign(ctx, { textAlign: 'center', textBaseline: 'middle' });
+    const w = Math.min(long, most) + 0.7 * h; // (without the tick of the marked one)
     const [x, y] = [(rtl ? r.right - all.left : r.left - all.left) * k - (rtl ? w : 0), (r.top - all.top) * k];
     ctx.fillStyle = 'rgb(20 20 22 / 0.8)';
     ctx.beginPath();
