@@ -60,7 +60,7 @@ product list, each product can carry its own, which comes first (`group`: a lens
 ```
 A product with neither shows its English name. The events you receive are the same in every language.
 
-**Compare.** If we have it on for you, your shoppers can see 2 to 4 pairs of glasses, coloured lenses or lash styles on themselves at once. Nothing changes for your page: "Add to cart" sends the one they marked, as always, a pair with its lens colour. What your page sends goes the same way: `vto:setFrame` with a product of the kind they compare, and `vto:setLens`, go on the marked one (another kind ends Compare); `vto:setRx` and `vto:setPd` are for all of them.
+**Compare.** Your shoppers can see 2 to 4 pairs of glasses, coloured lenses or lash styles on themselves at once. Nothing changes for your page: "Add to cart" sends the one they marked, as always, a pair with its lens colour. What your page sends goes the same way: `vto:setFrame` with a product of the kind they compare, and `vto:setLens`, go on the marked one (another kind ends Compare); `vto:setRx` and `vto:setPd` are for all of them.
 
 Other events on `window`:
 - `vto:ready`: the try-on loaded.

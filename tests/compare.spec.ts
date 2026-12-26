@@ -227,7 +227,8 @@ for (const [what, url, sku, set, late, next] of [
   await page.locator('#split').click();
   await look(page, 'late');
   await choose(next);
-  await expect.poll(async () => (await look(page, 'now', 'late')).each[0]).toBeGreaterThan(200);
+  // On, not only the one before it off (wear): on a slow machine that is a change too.
+  await expect.poll(async () => (await look(page, 'now', 'late')).each[0] > 200 && (await page.locator('#prompt').isHidden())).toBe(true);
   await show(page, 1);
   await look(page, 'chosen');
   go();
