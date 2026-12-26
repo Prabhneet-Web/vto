@@ -584,8 +584,10 @@ function onHostMessage(m: Message) {
 function centreChosen(behavior: ScrollBehavior) {
   for (const strip of tab === 'frame' ? [$('frames')] : tab === 'lash' ? [$('lashes')] : [$('groups'), $('contacts')]) {
     if (strip.classList.contains('carousel')) {
+      const at = strip.scrollLeft;
       strip.classList.add('fits');
       strip.classList.toggle('fits', strip.scrollWidth <= strip.clientWidth);
+      strip.scrollLeft = at; // (that had moved it; and an iPhone, asked to scroll smoothly back to where it was before, stays there)
     }
     const chosen = strip.querySelector<HTMLElement>('[aria-pressed="true"]:not([hidden])') ?? strip.querySelector<HTMLElement>('[data-fits]'); // (what is worn need not fit: then the first that does)
     if (chosen) strip.scrollTo({ left: chosen.offsetLeft - (strip.clientWidth - chosen.offsetWidth) / 2, behavior });
