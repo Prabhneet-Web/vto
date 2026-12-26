@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
 
 // Compare: the picture in 2 to 4 sections, each with a lens, or lashes, of its own (main.ts, compare.ts).
@@ -205,10 +205,11 @@ test('Save picture: the sections as they are on the screen, their names, and at 
   await page.locator('#split').click();
   await show(page, 3);
   await expect.poll(async () => (await look(page, 'now')).first2).toBeGreaterThan(200);
-  const file = page.waitForEvent('download');
   await page.locator('#save').click();
-  expect((await file).suggestedFilename()).toBe('try-on.jpg');
-  await (await file).saveAs('test-results/saved-compare.jpg');
+  const picture = () => page.evaluate(() => (window as unknown as { sent: { type: string; picture?: string }[] }).sent.find((m) => m.type === 'vto:savePicture')?.picture); // (an app saves it itself)
+  await expect.poll(picture).toBeTruthy();
+  mkdirSync('test-results', { recursive: true });
+  writeFileSync('test-results/saved-compare.jpg', Buffer.from((await picture())!.split(',')[1], 'base64')); // to look at
   const [[lashes], [shop], ...names] = await page.evaluate(() => (window as unknown as { drawn: [string, number, number, number][] }).drawn);
   expect([lashes, shop.split(' · ')[0]]).toEqual(['Mega Volume lashes', 'Demo Optics']);
   expect(names.map(([name]) => name)).toEqual((await worn(page)).map((s) => s.replace(/^\d: | ✓$/g, '')));
