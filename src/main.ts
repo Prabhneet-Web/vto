@@ -648,7 +648,7 @@ async function selectProduct(sku: string) {
   if (frame) wearTint(tintOf(frame));
   else onFace = undefined; // (a lens takes their place)
   showTab(frame ? 'frame' : 'contact');
-  view.showGlasses(Boolean(frame && onFace)); // (with none on, the pair taken off is still in the scene)
+  view.showGlasses(Boolean(frame && onFace) && !layers.worn.late); // (with none on, the pair taken off is still in the scene; late: it is off for the last one chosen)
   tune?.show(frame, contact);
   showFit();
   const chosen = frame, lens = contact;
@@ -1915,7 +1915,7 @@ function showSections(n: number) {
   if (n === 1) {
     const s = parts[marked];
     leaveCompare();
-    if (from && s.product && s.product !== s.on) void selectProduct(s.product.sku); // (it was still on its way)
+    if (from && s.product && s.product !== s.on) (layer.late = s.late), void selectProduct(s.product.sku); // (it was still on its way; late: what it replaces stays off)
     return;
   }
   if (!from) {
