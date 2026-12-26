@@ -5,6 +5,7 @@ import { IRIS_MM, median } from './fit';
 
 export const GAP = 4; // between the sections, px of the screen (style.css #sections)
 const LEAST = 24; // px: a lens can't be judged on a smaller iris, so a number of sections that makes it smaller isn't offered
+const NEAR = 30 / 1280; // an iris 40 cm from a phone, of its camera picture's long side
 // What a section shows at least, mm: both eyes with the lashes past their corners, the lids, and a head held a little aslant.
 const WIDE = 130, HIGH = 36;
 const LARGE = 4; // px for a mm: an iris of 47, as large as today's zoom ever makes it; with more room a section shows more of the face
@@ -23,7 +24,9 @@ export function layout(n: number, w: number, h: number): Layout {
   });
   return row.mm * 1.15 > stack.mm ? row : stack;
 }
-export const fits = (n: number, w: number, h: number) => layout(n, w, h).mm * IRIS_MM >= LEAST;
+/** Whether n of them show the eyes of somebody who holds the phone as usual large enough. long: the screen's longer side, which the
+ * camera picture's is as long as; the sections show it no more than twice as large, as the zoom does. */
+export const fits = (n: number, w: number, h: number, long: number) => Math.min(layout(n, w, h).mm * IRIS_MM, 2 * NEAR * long) >= LEAST;
 
 /** One step, dt seconds, of a glide from x at speed v to `to`: a critically damped spring of w a second, which starts and ends
  * softly. A speed that would carry it past is held: it never goes too far and back. */

@@ -923,11 +923,12 @@ video.addEventListener('resize', fitView); // the stream's size is known (or cha
 // A photo is shown around the face, about as big as a selfie shows it (outer eye corners 40% of a phone's width; a
 // fifth of a laptop's height), never smaller than the whole photo and never cut through the face. Shown whole, a
 // landscape portrait was a strip across a phone's middle, the face a third of its width, the glasses tiny (Nov 2026).
+const asSelfie = (w: number, h: number, span: number) => Math.min(0.4 * w, 0.2 * h) / span;
 function framePhoto() {
   if (!photoFace) return;
   const { x, y, span, w, h } = photoFace, H = innerHeight;
   const W = $('controls').getBoundingClientRect().left || innerWidth; // beside them on a phone on its side: half the face was under them
-  const s = Math.max(Math.min(innerWidth / w, H / h), Math.min(0.4 * W, 0.2 * H) / span); // screen px per photo px
+  const s = Math.max(Math.min(innerWidth / w, H / h), asSelfie(W, H, span)); // screen px per photo px
   // Eyes at the middle across and 38% down (the controls cover the bottom third), the photo kept on screen.
   const edge = (size: number, screen: number, want: number) => Math.min(Math.max(want, Math.min(0, screen - size)), Math.max(0, screen - size));
   Object.assign(canvas.style, {
@@ -1763,12 +1764,12 @@ function space() {
 }
 /** The round button and the switch, as the screen, the product row and what is open have them. */
 function offerCompare() {
-  const { w, h } = space(), n = parts.length;
+  const { w, h } = space(), n = parts.length, long = Math.max(innerWidth, innerHeight);
   document.body.toggleAttribute('data-compare', n > 0);
-  $('split').hidden = atOnce < 2 || tab !== 'contact' || (mode !== 'live' && mode !== 'photo') || !fits(2, w, h);
+  $('split').hidden = atOnce < 2 || tab !== 'contact' || (mode !== 'live' && mode !== 'photo') || !fits(2, w, h, long);
   $('views').querySelectorAll('button').forEach((b, i) => {
     b.setAttribute('aria-pressed', String(i + 1 === n));
-    b.disabled = i >= n && !fits(i + 1, w, h);
+    b.disabled = i >= n && !fits(i + 1, w, h, long);
     b.hidden = i >= atOnce;
   });
 }
@@ -1891,7 +1892,10 @@ function cutSections(worn: Pick<Sections['parts'][number], 'picture' | 'opacity'
   const { y, w, h } = space(), n = parts.length, part = layout(n, w, h), at = JSON.stringify([n, part, y]);
   const picture = mode === 'photo' ? photoFace! : { w: camFrame.width, h: camFrame.height };
   if (!cutAt) usual = Math[canvas.classList.contains('whole') ? 'min' : 'max'](canvas.clientWidth / picture.w, canvas.clientHeight / picture.h); // object-fit
-  const cut = calm.cut(part, 2 * usual); // (as large as the zoom makes them, at most)
+  // As large as the zoom makes them, at most; on a phone on its side, as it does with the phone upright. (There the usual view shows
+  // the picture smaller: the iris was 20 px, and is 30 to 45.)
+  const upright = w === innerWidth ? 0 : mode === 'photo' ? asSelfie(innerHeight, innerWidth, photoFace!.span) : innerWidth / Math.max(picture.w, picture.h);
+  const cut = calm.cut(part, 2 * Math.max(usual, upright));
   const px = (v: number) => Math.round(v * fine), along = (i: number) => px(i * ((part.row ? part.w : part.h) + GAP));
   if (at !== cutAt || Math.abs(Math.log(cut.zoom / fineAt)) > 0.1) {
     // Drawn as finely as the usual view (scene.ts render) and stretched as its zoom is: at the screen's own px a lens's edge at
