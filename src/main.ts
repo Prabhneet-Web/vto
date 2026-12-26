@@ -1984,8 +1984,11 @@ function drawNext(now = performance.now()) {
   if (parts.length) {
     const all = parts.map((s) => worn(s.late ? undefined : s.picture, (((s.on as Contact | undefined)?.opacity ?? 0) * Number(intensity.value)) / 100));
     if (mode === 'photo' && eyes) calm.see(eyes, photoFace!.w, photoFace!.h, now, true);
-    if (mode === 'photo' ? eyes : calm.ready) view.setSections(cutSections(all));
+    // (The first visit's measuring wants the whole face in its oval.)
+    if (mode === 'photo' ? eyes : calm.ready && scan !== 'face' && scan !== 'turn') view.setSections(cutSections(all));
     else {
+      // The sections' buttons go: from one of them the keyboard would be left at the top of the page (as setMode).
+      if ($('sections').contains(document.activeElement)) $('views').querySelector<HTMLElement>('[aria-pressed="true"]')!.focus();
       uncut();
       view.setSections(undefined);
       view.putOn(all[marked]);
