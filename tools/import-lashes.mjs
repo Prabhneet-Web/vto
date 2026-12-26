@@ -17,6 +17,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
+import { photo } from './photo.mjs';
 
 // The strip's ends past its band, as shares of the band's length (src/lashes.ts STRIP): the outer end's hairs sweep
 // well past it (Fox, Cat Eye), the inner end's barely.
@@ -46,7 +47,6 @@ if (!client || !csvFile || !existsSync(configFile)) {
 const rows = readFileSync(csvFile, 'utf8').trim().split(/\r?\n/).map((l) => l.split(','));
 const header = rows.shift().map((h) => h.trim().toLowerCase());
 const col = (row, name) => row[header.indexOf(name)] ?? '';
-const read = async (src) => (/^https?:\/\//.test(src) ? Buffer.from(await (await fetch(src)).arrayBuffer()) : readFileSync(src));
 
 const browser = await chromium.launch({ channel: 'chrome' });
 const page = await browser.newPage();
@@ -68,7 +68,7 @@ for (const row of rows) {
     if (density !== undefined && !(density >= 0.2 && density <= 1)) throw new Error(`density ${density}: 0.2 to 1`);
     const old = config[list].find((l) => l.sku === sku);
     if (thumbsOnly && !(old && thumb)) throw new Error(old ? 'no thumb in its row' : 'not imported yet: import it without --thumbs first');
-    const out = thumbsOnly ? undefined : await page.evaluate(straighten, { b64: (await read(image)).toString('base64'), strip: STRIP });
+    const out = thumbsOnly ? undefined : await page.evaluate(straighten, { b64: (await photo(image)).toString('base64'), strip: STRIP });
     if (out?.error) throw new Error(out.error);
     const slug = sku.toLowerCase();
     const dir = `public/lashes/${client}/${slug}`;
@@ -79,7 +79,7 @@ for (const row of rows) {
     if (out) writeFileSync(`${dir}/v${v}.webp`, Buffer.from(out.webp));
     const entry = out ? { sku, name: name || sku, texture: `${dir}/v${v}.webp`.slice('public'.length), ratio: out.ratio, ...(old?.thumb && { thumb: old.thumb }) } : old; // its button stays till a new thumb
     if (thumb) {
-      const t = await page.evaluate(thumbnail, (await read(thumb)).toString('base64'));
+      const t = await page.evaluate(thumbnail, (await photo(thumb)).toString('base64'));
       writeFileSync(`${dir}/thumb-v${v}.webp`, Buffer.from(t));
       entry.thumb = `${dir}/thumb-v${v}.webp`.slice('public'.length);
     }

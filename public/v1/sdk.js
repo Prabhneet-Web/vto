@@ -89,8 +89,8 @@
   (old ? Promise.reject(new Error('this browser is too old for it')) : list().catch(() => new Promise((wait) => setTimeout(wait, 3000)).then(list))) // once more: one request lost on the move hid every button until the next page
     .then((/** @type {{origins: string[], frames: {sku: string}[], contacts?: {sku: string}[], lashes?: {sku: string}[], warm?: string[], warmFrames?: string[], languages?: string[], labels?: Record<string, string>, closeLabels?: Record<string, string>}} */ c) => {
       // A site the client hasn't listed can't show the try-on (its page refuses to be framed there): no buttons,
-      // rather than a blank overlay. Tells the developer why.
-      if (location.origin !== base && !c.origins.includes(location.origin)) throw new Error(`${location.origin} is not on this client's list of sites`);
+      // rather than a blank overlay. Tells the developer why. (On the developer's own computer it can: src/bridge.ts)
+      if (location.origin !== base && !c.origins.includes(location.origin) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(location.origin)) throw new Error(`${location.origin} is not on this client's list of sites`);
       skus = new Set([...c.frames, ...(c.contacts ?? []), ...(c.lashes ?? [])].map((p) => p.sku));
       warm = c.warm ?? [];
       warmFrames = c.warmFrames ?? [];

@@ -5,6 +5,7 @@
 1. Commit to `main` and push. GitHub Actions runs the type check, unit tests and browser tests on every push.
 2. `npm run deploy` on a developer machine (Node 22 or newer). It runs the unit and browser tests, deploys only if they pass, then runs a smoke test against the live site. Only from a commit that is on GitHub: a shop's Publish builds the commit that is live again.
    - Every `wrangler deploy` first compares the shops' lists with the live ones (`tools/check-live.mjs`). If a shop pressed Publish since the build, it stops: run `VTO_DEPLOY=1 npm run build && npx wrangler deploy` (without `VTO_DEPLOY=1` a build doesn't have the shops' lists).
+   - The smoke test is the last step, and by then the release is live. If it fails, run it again alone (`npm run smoke`). If it fails again, roll back first and look for the cause after.
 3. Open `https://<try-on address>/c/<client>/?stats` and check the `build` line shows the new commit.
 
 Models, textures and scripts are cached for a year under versioned names (`v7.glb`, hashed script names). A changed file must get a new name; the build refuses unversioned model paths.
@@ -32,11 +33,11 @@ For the shop's team: [upload-guide.md](upload-guide.md), how to photograph and p
    - `lengthMm` (optional): the longest hair, from the box; without it hairs are drawn in proportion to the band. `curl`: J, C or D (default C). `density` (optional, 0.2 to 1): for a light style whose strip looks much fuller lying flat than worn, the share of its hairs to draw; judge it by its worn close-up (Natural, Classic, Fox Eye 0.45, Cat Eye 0.6, Hybrid 0.75, Wispy 0.3; leave volume styles without one). After a re-import of Natural, set its `ratio` back to 0.19 in the client's file: its photo gives 0.251, which wears it as long as Volume.
    - Open `check.png` before deploying: each photo with its band marked in red (ends in blue), and the straightened strip. A band that stops short of the strip's end means a hair-covered end was missed: re-shoot that photo or accept a shorter band.
    - Lashes are worn alone or with a lens or glasses; the Lashes tab appears only for a client that has them.
-3. `npm run deploy`. Send the client docs/integration.md with their id.
+3. `npm run deploy`. Send the client [new-shop.md](new-shop.md) (what each side does, in order, and the pieces for Shopify and WooCommerce), [integration.md](integration.md) and their id.
 
-The test customer `lashes` ("Lash Studio (test)", `/c/lashes/`) shows 11 sample lash styles with 4 lenses, for testing lashes on real phones. Remove it with its file (and `public/lashes/lashes/`) once a real client has lashes.
+Three clients are ours, for testing: `demo` (the browser tests and the smoke test need it), `lashes` ("Lash Studio (test)": 11 sample lash styles with 4 lenses, for lashes on real phones; the browser tests need it) and `nssglobal` (an early trial; its file can go, but `lashes` wears its lens pictures). Every client's page is at the same address, so whoever knows an id can open it. Search engines are told to leave them all out.
 
-Removing a client: delete the file and deploy. Their pages then answer "not set up" and the SDK hides their try-on buttons.
+Removing a client: delete the file (and its pictures, `public/{frames,contacts,lashes}/<id>/`) and deploy. Their pages then answer "not set up" and the SDK hides their try-on buttons.
 
 ### A shop that manages its own lenses (PRIMZEE)
 
@@ -49,6 +50,9 @@ Removing a client: delete the file and deploy. Their pages then answer "not set 
   - The build checks each lens like a hand-written one. A lens may only use the client's own textures, under `/contacts/<id>/`.
   - The workflow then deploys, with the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
   - The shop's admin shows "Live" once `/c/<id>/catalog.json` has `contactsVersion` equal to what it published.
+  - The last step of the run looks at the live page: the new list, and a script that loads. If that fails, the run is red and GitHub sends an email, but the Publish was deployed: open the page, and roll back if it is broken.
+- **Look before publishing:** `https://<try-on address>/c/<id>/?library` is the try-on with every frame, lens and lash the shop could publish, on a face, before any shopper sees it (it says "preview for the shop's staff"; add `&sku=PRZ-G46-BLACK` to open on one). What is in it was released with the last deploy. Lenses go by their picture's name there until they are published. The shop's admin can link to it.
+- **A new shop of this kind:** its first deploy finds no list for it on the live site and puts its page live without products, so that its admin can pick from `textures.json`. Its first Publish fills it. Any other failure to read a live list still stops a deploy, so an outage can't empty a shop.
 - **Other deploys** (`npm run deploy`): they keep the lenses the live try-on serves now. CI and test builds leave them out and print a warning. A Publish run with an unusable list fails, and the live try-on stays as it was.
 - **New textures:** run `node tools/import-lenses.mjs <id> lenses.csv`, commit and deploy. The shop's admin then lists them. A shade cut again (the next version in its folder) takes over from the one the shop picked, on the next deploy, without a Publish.
 - **Lash strips:** as the lens textures: a strip imported again (`import-lashes.mjs` writes the next version and its size and curl in the client's `lashStrips`; its button's picture stays) takes over the style the shop published, on the next deploy, without a Publish.
@@ -66,6 +70,35 @@ Removing a client: delete the file and deploy. Their pages then answer "not set 
   - Create `data/clients/<id>.local.json` (git-ignored), for example `{"origins": ["http://localhost:3000"], "contactsUrl": "http://127.0.0.1:8000/api/v1/store/vto/catalog"}`.
   - Then run `npm run build && npx wrangler dev` (Node 22 or newer).
   - Deploys ignore this file.
+
+### A new product, step by step
+
+| Who | What | How long |
+|---|---|---|
+| Shop | Photographs it ([upload-guide.md](upload-guide.md)) and sends the pictures with their details, one row each | |
+| Us | Imports the row, looks at the result on a face (`npm run build && npx wrangler dev`, then `/c/<id>/?library`), adds its Arabic name | minutes for a lens or a strip of lashes, up to a day for a frame |
+| Us | Commits, waits for GitHub's tests, merges, waits for them again, then `npm run deploy` | about 13 minutes for each run of the tests on GitHub; `npm run deploy` runs them once more |
+| Shop | Looks at it at `/c/<id>/?library`, gives it to a product in their admin, switches it on, presses Publish | under a minute until it is live |
+
+Collect a shop's new products and release them together: the tests take as long for one as for thirty. A name the shop's admin sends itself (`names`, above) needs no release.
+
+### Before a second shop publishes by itself
+
+Today one shop (PRIMZEE) has a Publish button. The build is ready for a second one; the way a list arrives is not:
+
+1. **Its key could change another shop's list.** The GitHub token starts a Publish for whichever `client` the request names. Don't give a second shop such a token. Put a small Worker between (free up to 100,000 requests a day): each shop has a secret of its own, and the Worker holds the GitHub token and fills in `client` itself.
+2. **Two shops pressing Publish within a minute or so:** GitHub keeps one waiting run and cancels the one before it, so a shop's list can be lost. For one shop that is right: its newest list wins. `queue: max` under `concurrency` in publish.yml keeps up to 100 waiting, but [doesn't promise their order](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency), so an older list of the same shop could land last. Let the Worker send them one after another instead.
+
+## A shop's own address for the try-on
+
+On `tryon.theirshop.com` the try-on starts sooner (docs/integration.md, "Head start on your own domain"), and the address that asks for the camera is one the shopper knows. It needs a domain of ours in the Cloudflare account; `workers.dev` can't do it. The first 100 shop addresses are free, then $0.10 a month each ([Cloudflare for SaaS](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/plans/)). Not done yet for any shop; from Cloudflare's guides ([start](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/start/getting-started/), [a Worker as origin](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/start/advanced-settings/worker-as-origin/)):
+
+1. **Once, on our domain:** a proxied DNS record `shops AAAA 100::`; SSL/TLS → Custom Hostnames → that name as the fallback origin; Workers Routes → `*/*` → the worker `vto`.
+2. **For each shop:** Custom Hostnames → add `tryon.theirshop.com`. Cloudflare shows the records that prove it is theirs.
+3. **The shop,** where it manages its DNS: those records, and `tryon CNAME shops.<our domain>`.
+4. When Cloudflare shows it as active, open `https://tryon.theirshop.com/c/<id>/`, then give the shop that address for its script tag. Its app and its security policy need it too.
+
+A shop whose domain is already in our Cloudflare account needs none of this: Workers → `vto` → Domains → add `tryon.<domain>`.
 
 ## Adding a language
 
@@ -92,8 +125,19 @@ A new text in the app needs its Arabic too: in `src/main.ts` it doesn't compile 
 
 The try-on uploads nothing and calls no third-party service, by design: that is the privacy promise on the consent screen and in the security policy. So there is no error reporting and no usage count today. A failure on shoppers' phones is only known when a client reports it. Options are in docs/plan.md ("Production readiness").
 
+One exception, which is Cloudflare's: it adds the headers `NEL` and `Report-To` to every answer. With them Chrome tells Cloudflare when a file could not be downloaded: the file's address and the kind of failure, never a picture or anything about a face. It can't be switched off on a `workers.dev` address. Once the try-on is on a domain in our own Cloudflare account: that domain → Network → Network Error Logging → off ([Cloudflare's page](https://developers.cloudflare.com/network-error-logging/)). Say so if a client's lawyer asks.
+
 ## Limits of the free hosting
 
-- 20,000 files and 25 MB per file (today: 25 files, 21 MB).
-- 100 header rules, one per client: about 95 clients. Past that, a small Worker sets the embedding rule.
-- No per-client usage numbers (needed for billing by use): also a Worker.
+Counted on 26 Dec 2026, from [Cloudflare's limits](https://developers.cloudflare.com/workers/platform/limits/#static-assets):
+
+- **Visits:** free and without a limit.
+- **Files:** 20,000 a release, 25 MB each. A release has 631 (68 MB); a shop like PRIMZEE is 536 of them (43 MB). That is room for about 36 such shops, or about 80 if only the newest version of each model and picture were sent (240 files each). An old version must then stay for some days: phones still hold yesterday's list. Past that, $5 a month raises the limit to 100,000 files.
+- **Header rules:** 100, of which 16 are ours and each client has one: about 80 clients. Past that, a small Worker sets the embedding rule.
+- **No usage numbers per client** (needed for billing by use): also a Worker.
+
+What gives way first is not the hosting:
+
+- One client's bad file stops the release, and every shop's Publish, until it is mended. The build names it.
+- Every frame is judged on a face by hand.
+- The repository is public: each client's name, products and unreleased models can be seen by the others. Before the third client, move `data/clients/` and the clients' pictures to a private repository.

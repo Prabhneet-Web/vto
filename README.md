@@ -34,13 +34,15 @@ npm run test:e2e      # browser tests (headless Chrome, fake camera playing real
 - `modes`: the 180° view, save, photo mode and the tune panel.
 - `contacts`: coloured lenses.
 - `embed`: a client shop, plus a site that isn't allowed and is blocked.
-- `gallery`: saves `test-results/gallery-<sku>.png` for visual review.
+- `gallery`: every demo product is drawn on the face; saves `test-results/gallery-<sku>.png` for visual review.
+- `serving`: how long files are kept, a shop on the developer's own computer, the preview for a shop's staff.
 - `webkit`: Safari's engine, using photo mode with glasses and contacts. Install once with `npx playwright install webkit`.
 
 **URL options:**
 - `?sku=…`: open on a given product.
 - `?rx=-2.5`: preview a prescription (dioptres, −8 to +6).
 - `?dots`: marks where MediaPipe sees the eyes, pupils and nose bridge (green) and where the frame's bridge rests (red), for debugging on a device.
+- `?library`: for a shop that publishes its own list, everything it could publish (`/c/<id>/?library`).
 - `?pd=63`: the shopper's PD from their prescription (mm): sizes frames exactly instead of estimating from the iris.
 - `?stats`: performance overlay with fps, tracking time, size, distance to the camera and jitter.
 - `node tools/eval-eyes.mjs`: how closely the tracked eyelids follow real blinks (downloads an openly licensed clip; needs a connection).
@@ -57,7 +59,7 @@ npm run test:e2e      # browser tests (headless Chrome, fake camera playing real
 
    The build rejects bad configs.
 2. Run `npm run deploy`. This publishes `https://<host>/c/<id>/` with its catalogue and an embedding rule that only allows the client's websites.
-3. Send the client [docs/integration.md](docs/integration.md).
+3. Send the client [docs/new-shop.md](docs/new-shop.md) and [docs/integration.md](docs/integration.md).
 
 ## Adding a frame
 **From the client's spreadsheet (most clients):** `node tools/import-catalog.mjs <client-id> frames.csv` with columns `sku,name,size,material,photo` (a straight-on front photo, link or file). Each frame is built from its photo at true size by `tools/photo-to-frame.mjs`, gets a thumbnail and is added to `data/clients/<client-id>.json`; photos that aren't usable straight-on frame shots are listed for a 3D artist. The client guide is [docs/frame-models.md](docs/frame-models.md).

@@ -7,6 +7,8 @@ You will need:
 - the **website addresses** (origins) that will show the try-on, sent to us so we can allow them, for example `https://www.yourshop.com`;
 - your **SKUs** with 3D models. Buttons for SKUs without a model stay hidden automatically.
 
+What each side does, in order, and ready pieces for **Shopify** and **WooCommerce**: [new-shop.md](new-shop.md).
+
 ## Website
 
 1. Add the script once per page, anywhere:
@@ -23,6 +25,8 @@ You will need:
    ```html
    <div data-vto-only="SKU123 SKU456">…your product cards…</div>
    ```
+   If your own styles show the button before the script has checked it (a `display` on your button class does), add
+   `[data-vto-sku][hidden] { display: none !important }`.
 3. Listen for add-to-cart:
    ```js
    addEventListener('vto:addtocart', (e) => myCart.add(e.detail.sku, { lens: e.detail.lens }));
@@ -62,6 +66,19 @@ Optional API:
 - `VTO.setRx(-2.5)` previews the shopper's prescription (dioptres, −8 to +6) (call it any time after `VTO.open`, even straight away): strong lenses change how big the eyes look. The shopper can also pick it in the try-on. Apps: add `&rx=-2.5` to the address, or run `vto.receive({ type: 'vto:setRx', sph: -2.5 })`.
 - `VTO.setPd(63)` gives the shopper's PD (pupillary distance, mm, from their prescription) if you have it. Frames are then sized exactly to their face; without it, size is estimated from the eyes, typically within a few percent. Apps: add `&pd=63` to the address, or run `vto.receive({ type: 'vto:setPd', mm: 63 })`.
 - `VTO.close()` closes it.
+
+**On your own computer** the script works at any `http://localhost` or `http://127.0.0.1` address, without telling us. No client
+id yet? Use `data-client="demo"` with the SKUs `DEMO-ROUND-49` (glasses) and `DEMO-CL-HAZEL` (a coloured lens). Any other
+test address (a staging site, a preview) has to be on your list: send it to us.
+
+**Nothing shows?** The browser's console says why, in a line that starts with "Virtual try-on unavailable":
+
+| It says | So |
+|---|---|
+| `… is not on this client's list of sites` | Send us that address, as the line shows it. |
+| `no client "…"` | The id in `data-client` is mistyped, or not released yet. |
+| `this browser is too old for it` | The buttons stay hidden there on purpose. |
+| Nothing | The script runs, but the button's SKU isn't in your list: compare it with `https://vto.example.com/c/your-id/catalog.json` (capitals count). Or the script didn't load: look for a refused address in the console. |
 
 **If your site uses a Content Security Policy**, add our address to these directives:
 ```

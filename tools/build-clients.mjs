@@ -6,15 +6,20 @@
 //   dist/c/<id>/catalog.json   public catalogue, fetched by the page and by sdk.js on the client's site
 //   dist/c/<id>/textures.json  the client's own lens textures (newest version of each), lash strips and frames, listed in
 //                              their shop's admin
+//   dist/c/<id>/library.json   the same as a catalogue, for /c/<id>/?library: the shop's staff see each on a face before
+//                              they publish it (src/catalog.ts)
 // A shop that manages its own lenses ("contactsFrom" in its file, e.g. PRIMZEE Admin) sends {version, contacts}:
 //   - a Publish run (publish.yml) carries the list in its request (VTO_PUBLISH_CLIENT/_VERSION/_CONTACTS);
 //   - or the shop serves it at `contactsUrl`, read at every build (needs a public address);
 //   - otherwise a deploy (VTO_DEPLOY=1) keeps the lenses the live try-on serves now, and other builds (CI, tests)
-//     leave them out. A Publish run whose list is unusable fails, and the live try-on stays as it was.
+//     leave them out. A Publish run whose list is unusable fails, and the live try-on stays as it was. A new shop that has
+//     not published yet has none: its page goes live empty, with the list its admin picks from (textures.json).
 // data/clients/<id>.local.json (git-ignored) overrides fields for a shop on a laptop, e.g.
 // {"origins": ["http://localhost:3000"], "contactsUrl": "http://127.0.0.1:8000/…"}; deploys ignore it.
-//   dist/_headers              + `frame-ancestors <client origins>` for /c/<id>/*, so only their sites can embed it
-// ponytail: static _headers allow 100 rules (~95 clients); past that, a ~20-line Worker sets the header instead.
+//   dist/_headers              + `frame-ancestors <client origins>` for /c/<id>/*, so only their sites can embed it (and a
+//                              page on the developer's own computer: src/bridge.ts, public/v1/sdk.js), and a rule for each
+//                              script and stylesheet
+// ponytail: static _headers allow 100 rules (~80 clients); past that, a ~20-line Worker sets the header instead.
 import { execSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { getBounds, NodeIO } from '@gltf-transform/core';
@@ -123,9 +128,11 @@ const publishing = process.env.VTO_PUBLISH_CLIENT; // the client whose shop pres
 const LIVE = process.env.VTO_LIVE_URL ?? 'https://vto.imailcode.workers.dev'; // the deployed try-on (as npm run smoke)
 const lensList = async (url) => {
   const res = await fetch(url, { signal: AbortSignal.timeout(20_000), headers: { accept: 'application/json' } });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status });
   return res.json();
 };
+/** Whether the try-on that is live answers at all: then a client it doesn't have is a new one, and nothing is being lost. */
+const liveAnswers = () => fetch(`${LIVE}/`, { signal: AbortSignal.timeout(20_000) }).then((r) => r.ok, () => false);
 const shopUrl = (u) => { // https, or a shop on this machine
   try {
     const { protocol, hostname } = new URL(u);
@@ -140,7 +147,11 @@ const shopUrl = (u) => { // https, or a shop on this machine
 const app = readFileSync('dist/index.html', 'utf8');
 for (const s of ['</head>', 'about 9 MB', '<li id="tip-glasses">']) check(app.includes(s), `dist/index.html: "${s}" not found (each client's page)`);
 
-let rules = `\n/\n  Content-Security-Policy: ${CSP("'self'")}\n`;
+// noindex: a try-on is opened from a shop, never found by a search (every client's is under the same address).
+let rules = `\n/\n  Content-Security-Policy: ${CSP("'self'")}\n  X-Robots-Tag: noindex\n`;
+// Scripts and stylesheets are kept for a year, by name: a rule for all of /assets/ kept its "not found" as long, and a
+// phone that asked for a new release's script a moment too early had no try-on until the next release.
+for (const f of readdirSync('dist/assets')) rules += `\n/assets/${f}\n  Cache-Control: public, max-age=31536000, immutable\n`;
 for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json') && !f.endsWith('.local.json'))) {
   const id = file.slice(0, -5);
   const at = `data/clients/${file}`;
@@ -152,6 +163,7 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
     ...(!deploying && existsSync(local) ? JSON.parse(readFileSync(local, 'utf8')) : {}),
   };
   const fetched = Boolean(contactsFrom || contactsUrl); // the shop's lenses: another system's data
+  let unpublished = false; // a new shop's, which has sent no list yet
   const onLibrary = (f, glb) => {
     const frame = onModel(frameModels, f, glb);
     if (!frame) console.warn(`${at}: frame ${f.sku} left out: its model is withdrawn (tools/frame-library.mjs)`);
@@ -196,12 +208,16 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
       else if (deploying) {
         // A shop outage mustn't block a release, or empty its try-on: keep the lenses live now (checked below).
         try {
-          const live = await lensList(`${LIVE}/c/${id}/catalog.json`);
+          const live = await lensList(`${LIVE}/c/${id}/catalog.json`).catch(async (e) => {
+            if (e.status === 404 && (await liveAnswers())) return { id }; // not live yet
+            throw e;
+          });
+          unpublished = live.id === id && live.contactsVersion === undefined;
           c.contacts = Array.isArray(live.contacts) ? live.contacts.map((l) => onNewest(lenses, l)) : [];
           c.lashes = Array.isArray(live.lashes) ? live.lashes.map(onStrip) : [];
           c.frames = Array.isArray(live.frames) ? live.frames.map((f) => onLibrary(f, f.glb)).filter(Boolean) : [];
           if (Number.isInteger(live.contactsVersion)) c.contactsVersion = live.contactsVersion;
-          console.warn(`${why}. Keeping the ${c.contacts.length} lenses live at ${LIVE}.`);
+          console.warn(`${why}. ${unpublished ? 'Nothing published yet: its page goes live without products' : `Keeping the ${c.contacts.length} lenses live at ${LIVE}`}.`);
         } catch (e2) {
           problems.push(`${why}; the live list at ${LIVE} couldn't be read either (${e2.message})`);
         }
@@ -279,7 +295,7 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
   for (const p of [...(c.frames ?? []), ...(c.contacts ?? []), ...(c.lashes ?? [])])
     for (const [lang, n] of Object.entries(p.names ?? {}))
       check(n === null || typeof n === 'object' && [n.name ?? '', n.group ?? ''].every((s) => typeof s === 'string' && s.length <= 120), `${at} ${p.sku}: names.${lang} must be {name, group?}, text up to 120 characters`);
-  check(skus.size || (fetched && !deploying), `${at}: at least one frame, contact lens or lash`);
+  check(skus.size || unpublished || (fetched && !deploying), `${at}: at least one frame, contact lens or lash`);
   for (const f of [...(c.frames ?? []), ...frameModels.filter((m) => !m.withdrawn)]) await checkShape(f, `${at} frame ${f.sku}`);
 
   mkdirSync(`dist/c/${id}`, { recursive: true });
@@ -307,7 +323,12 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
   // What the shop's admin can pick from: each lens's newest texture, then its imported lash strips and frames.
   const textures = [...lenses, ...lashStrips.map((s) => s.texture), ...frameModels.filter((m) => !m.withdrawn).map((m) => m.glb)]; // withdrawn: not offered
   if (textures.length) writeFileSync(`dist/c/${id}/textures.json`, JSON.stringify(textures));
-  rules += `\n/c/${id}/*\n  Content-Security-Policy: ${CSP(["'self'", ...c.origins].join(' '))}\n  Access-Control-Allow-Origin: *\n`;
+  if (fetched) {
+    // A lens has no name of its own before its shade is published: its folder's.
+    const contacts = lenses.map((texture) => ({ sku: folder(texture).split('/').pop(), name: folder(texture).split('/').pop(), texture, opacity: 0.9, ...c.contacts?.find((l) => l.texture === texture) }));
+    writeFileSync(`dist/c/${id}/library.json`, JSON.stringify({ id, ...c, name: `${c.name}: preview for the shop's staff`, frames: frameModels.filter((m) => !m.withdrawn), contacts, lashes: lashStrips }));
+  }
+  rules += `\n/c/${id}/*\n  Content-Security-Policy: ${CSP(["'self'", ...c.origins, 'http://localhost:*', 'http://127.0.0.1:*'].join(' '))}\n  Access-Control-Allow-Origin: *\n  X-Robots-Tag: noindex\n`;
 }
 if (problems.length) {
   console.error(problems.join('\n'));

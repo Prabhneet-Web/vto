@@ -11,6 +11,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
+import { photo } from './photo.mjs';
 
 /**
  * In the page: the pattern (globalThis.pattern, cut out below) in the colours it has worn. The close-up gives a table,
@@ -155,7 +156,7 @@ for (const row of rows) {
   const [sku, name, image, opacity, worn] = ['sku', 'name', 'image', 'opacity', 'worn'].map((c) => col(row, c));
   try {
     if (!/^[A-Za-z0-9-]+$/.test(sku)) throw new Error(`sku "${sku}": letters, digits and dashes only`);
-    const read = async (f) => (/^https?:\/\//.test(f) ? Buffer.from(await (await fetch(f)).arrayBuffer()) : readFileSync(f)).toString('base64');
+    const read = async (f) => (await photo(f)).toString('base64');
     const out = await page.evaluate(async (b64) => {
       const bmp = await createImageBitmap(await (await fetch(`data:image/*;base64,${b64}`)).blob());
       const [w, h] = [bmp.width, bmp.height];

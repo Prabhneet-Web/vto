@@ -23,10 +23,12 @@ export const clientId = location.pathname.match(/^\/c\/([a-z0-9-]+)\//)?.[1] ?? 
 
 export async function loadCatalog(): Promise<Catalog> {
   // `vite dev` has no build step, so it reads the source config directly.
-  const url = import.meta.env.DEV ? `/data/clients/${clientId}.json` : `/c/${clientId}/catalog.json`;
+  const params = new URLSearchParams(location.search);
+  // (?library: what the shop could publish next, for its staff to see on a face first: tools/build-clients.mjs)
+  const url = import.meta.env.DEV ? `/data/clients/${clientId}.json` : `/c/${clientId}/${params.has('library') ? 'library' : 'catalog'}.json`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`catalog ${res.status}`);
-  return only(named({ id: clientId, ...(await res.json()) }), new URLSearchParams(location.search));
+  return only(named({ id: clientId, ...(await res.json()) }), params);
 }
 
 /** Each product and lens collection by its name in the page's language: the one the shop's list sends (`names`), else the
