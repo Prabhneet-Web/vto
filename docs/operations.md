@@ -90,7 +90,7 @@ A new text in the app needs its Arabic too: in `src/main.ts` it doesn't compile 
 
 ## What is not monitored
 
-The try-on uploads nothing and calls no third-party service, by design: that is the privacy promise on the consent screen and in the security policy. So there is no error reporting and no usage count today. A failure on shoppers' phones is only known when a client reports it. Options are in docs/plan.md ("Production readiness").
+The try-on uploads nothing and calls no third-party service, by design: that is the privacy promise on the consent screen and in the security policy. So there is no error reporting and no usage count of ours. A failure on shoppers' phones is only known when a client reports it: their own statistics can count each one, and what the try-on brings them (`vto:error` and the recipe "Counting what the try-on does" in docs/integration.md). Options are in docs/plan.md ("Production readiness").
 
 ## Limits of the free hosting
 
