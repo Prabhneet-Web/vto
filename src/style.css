@@ -621,6 +621,9 @@ select:focus-visible {
 #fit[data-band='good']::before {
   background: var(--good);
 }
+#fit[data-band='kids']::before {
+  display: none; /* a plain word about the pair, no warning */
+}
 /* A photo · save · add to cart */
 #actions {
   display: flex;

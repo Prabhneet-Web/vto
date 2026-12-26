@@ -793,9 +793,10 @@ const extruded = new THREE.ExtrudeGeometry(shapes, { depth: depth - 2 * round * 
   .translate(0, 0, -depth / 2 + round * 0.8);
 const uv = extruded.attributes.uv; // the photo, projected straight on
 for (let i = 0; i < uv.count; i++) uv.setXY(i, (extruded.attributes.position.getX(i) / s + cx) / w, (cy - extruded.attributes.position.getY(i) / s) / h); // glTF: v runs down
-// A frame sold as translucent (its folder's name says so, as a metal's does) lets a third of the face show through (src/scene.ts).
+// A frame sold as translucent (its folder's name says so, as a metal's does) lets a third of the face show through (src/scene.ts):
+// plastic only, a metal one's crystal is its stones.
 // Its walls take the picture's corner, painted in its usual colour (below): the photo's fine edge lines ran across them as stripes.
-const seeThrough = /translucent|transparent|crystal/.test(dirname(out).split('/').at(-1)) ? 0.65 : 1, CORNER = 24; // px
+const seeThrough = !metal && /translucent|transparent|crystal/.test(dirname(out).split('/').at(-1)) ? 0.65 : 1, CORNER = 24; // px
 if (seeThrough < 1) for (const g of extruded.groups) if (g.materialIndex === 1) for (let i = g.start; i < g.start + g.count; i++) uv.setXY(i, CORNER / 2 / w, CORNER / 2 / h);
 // A second set for the rounded shading (normal map, below): the caps as the photo; the walls and bevel steps, whose
 // projected UVs collapse onto the outline, a corner texel (background: flat), so their own rounded normals stand.

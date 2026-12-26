@@ -346,7 +346,8 @@ test('photo to frame: a vivid front is one paint, a wire heart is thin, a dark a
 
   draw('wire-side', 30, (x, y) => (box(x, y - Math.max(0, x - 114) * 0.4, 14, 154, 9, 10.4) ? [24, 36, 48, 255] : [255, 255, 255, 0]));
   draw('blue', 60, front(() => [24, 36, 48, 255]));
-  const { paint } = await build('blue', 'metal', 'wire-side');
+  const { paint } = await build('blue', 'metal', 'wire-side', 'test-results/translucent/blue.glb');
+  for (const part of ['frame', 'arm']) expect(paint(part).getBaseColorFactor()[3]).toBe(1); // only plastic is see-through by its folder's name (a "crystal" on metal is stones)
   expect(paint('arm').getExtras().acetate).toBe(true); // out of the white room's reflection (src/scene.ts)
   for (const c of await seen(page, paint('arm'), [[0.4, 0.05], [0.4, 0.95], [0.7, 0.95]])) expect(Math.max(...c)).toBeLessThan(70);
 });

@@ -115,7 +115,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | C31 | On a photo: open a dark one, a bright one, then the first again. The same after a break in front of the camera, and with another person | A photo looks the same whichever was open before it, both eyes in the same colour | Live |
 | C32 | Light eyes, a dim room, or a picture with a veil of light over it (a window behind you, a smeared camera): look at the camera for 10 seconds, then a little aside | The lens stays on, on both eyes; it never goes off an open eye | Live |
 | C33 | Move out of the picture at one side until one eye is outside, and come back | That eye's lens has its right colour at once | Live |
-| C34 | On slow internet, wear a shade (and again with glasses), then tap another; then turn the internet off and tap a third; turn it on again and tap that one once more | The old shade comes off while the new one is on its way. With no internet: a message, and what you had stays on, with its own name and ring, and goes into the cart. With the internet back, the third goes on | Next |
+| C34 | On slow internet, wear a shade (and again with glasses), then tap another; then turn the internet off and tap a third; turn it on again and tap that one once more | The old shade comes off while the new one is on its way. With no internet: a message, and what you had stays on, with its own name and ring, and goes into the cart. With the internet back, the third goes on, and its picture in the row is there | Next |
 
 ## L. Lashes
 
@@ -193,7 +193,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | F8 | Start the camera and watch the glasses for the first seconds | They ease into their size, with no jump, and then keep it | Live |
 | F9 | Start again three or four times with the same frame, near and at arm's length, and watch the size note for a while each time | It nearly always says the same, and doesn't go back and forth while you look | Live |
 | F10 | Once the size note is there, tap **Fits me**; swipe the picture; go to Contacts and back; tap it again. In English and in Arabic | Only the glasses with a small tick are in the row, and each says it is a good fit; a swipe goes to the next of them; what you wear stays on. Tapped again, all are back. No **Fits me** on the other tabs, and with a low phone on its side only the ticks, with **Add to cart** in sight | Live |
-| F11 | A small child tries the kids' frames (G40, G42 to G45), in English and in Arabic | "Kids' size", or "Good fit for your face", never "Wide for your face" | Next |
+| F11 | A small child tries the kids' frames (G40, G42 to G45), in English and in Arabic | "Kids' size" with no yellow dot, or "Good fit for your face", never "Wide for your face" | Next |
 
 ## S. Starting, and when things go wrong
 
