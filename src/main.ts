@@ -177,6 +177,8 @@ function fail(text: Word, offerPhoto = false, action?: [label: Word, run: () => 
   $('message').replaceChildren(p, ...actions);
   $('message').onclick = null; // (displayReset's)
   $('message').hidden = false;
+  // For the shop's own statistics (docs/integration.md): we are told of nothing. Once its list is in: a camera can be refused before.
+  catalog.then(() => bridge?.send('vto:error', { message: text }), () => {});
   actions[0]?.focus(); // the way on, for keyboard users; the text itself is announced (role="alert")
 }
 /** What the try-on itself needs didn't come: the face model or its runtime (6 MB, usually a weak connection), which

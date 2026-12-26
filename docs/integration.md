@@ -1,6 +1,6 @@
 # Adding the virtual try-on to your website or app
 
-Shoppers can try your frames on with their phone or laptop camera. All face processing happens on the shopper's device: no camera image or face data is sent anywhere, including to us. Your page only receives the frame and lens the shopper chose ("Add to cart") and simple state events. (An Android app also gets the picture its shopper saves, to put it in their photos: "Save picture", below.)
+Shoppers can try your frames on with their phone or laptop camera. All face processing happens on the shopper's device: no camera image or face data is sent anywhere, including to us. Your page only receives the frame and lens the shopper chose ("Add to cart") and simple events: its state, and a message when something fails. (An Android app also gets the picture its shopper saves, to put it in their photos: "Save picture", below.)
 
 You will need:
 - your **client id** and the try-on address, both from us (below: `your-id` and `https://vto.example.com`);
@@ -13,20 +13,31 @@ You will need:
    ```html
    <script src="https://vto.example.com/v1/sdk.js" data-client="your-id" async></script>
    ```
+   If a speed plugin puts your scripts together, or into the page, leave this one out of it: it has to run from this tag.
 2. Put `data-vto-sku` on any button, with `hidden`. The script shows the button only if that SKU has a 3D model:
    ```html
    <button data-vto-sku="SKU123" hidden>Try on</button>
    ```
-   A button given another SKU (a colour picked on the same page) is checked again by itself.
+   Capital or small letters make no difference. A button given another SKU (a colour picked on the same page) is checked again by itself.
    Tapping the button opens the try-on full-screen over your page. On a filtered product list, put the list's SKUs
    on an element around its buttons, and the try-on shows only those (apps: add `&only=SKU123,SKU456` to the address):
    ```html
    <div data-vto-only="SKU123 SKU456">…your product cards…</div>
    ```
+   Inside a web component (shadow DOM) the script can't show or hide a button: leave out `hidden` there, and put it only
+   on products you have a model of. A tap on it opens the try-on as anywhere else.
 3. Listen for add-to-cart:
    ```js
    addEventListener('vto:addtocart', (e) => myCart.add(e.detail.sku, { lens: e.detail.lens }));
    ```
+
+**A link that opens the try-on.** Add `?tryon=SKU123` to any page of your shop that has the script, and it opens with the
+try-on on that product: for an ad, a QR code in your shop window, a message to a customer. The start screen still asks
+before the camera. It opens once: closed, loaded again or copied from the address bar, your page is your page as usual. An
+unknown SKU opens nothing.
+
+**Sold out.** The try-on doesn't know your stock. Leave `data-vto-sku` off a sold-out product's button and its SKU out of
+`data-vto-only`, or answer its `vto:addtocart` with your own "Sold out".
 
 **The try-on in your languages.** Your client file can carry your start screen's words per language
 (`consent`: title, lead, terms with the privacy link marked `{like this}`, the privacy page's address, and the
@@ -45,7 +56,8 @@ A product with neither shows its English name. The events you receive are the sa
 Other events on `window`:
 - `vto:ready`: the try-on loaded.
 - `vto:state`: `detail.state` is `live`, `photo`, `review` or `off`.
-- `vto:close`: the shopper closed it.
+- `vto:close`: the shopper closed it (not sent when your page calls `VTO.close()`).
+- `vto:error`: the shopper got a message in place of the try-on, for example that the camera is blocked or a photo couldn't be read. `detail.message` is that message, always in English. (Nothing is sent when the try-on couldn't load at all.)
 - `vto:unsupported`: the browser can't run it, so keep showing your product photos. The try-on says so too, and stays open until it is closed.
 
 While the try-on is open, your page behind it is not drawn: scripts that watch it (an IntersectionObserver,
@@ -55,6 +67,24 @@ open from `vto:addtocart` does show over the try-on (your page is drawn again fo
 From the first moment the try-on has an X, in the shopper's language, also on a slow connection or when it can't load at
 all. The script shows it until the try-on's own is there; closing by it sends `vto:close` like any other close, so it can
 come before `vto:ready`.
+
+**Counting what the try-on does.** We count nothing. With these events your own statistics can, under the consent you already
+ask for there:
+```js
+const count = (name, data) => gtag('event', name, data); // Google Analytics here; or your own
+let opened = 0, seen = {};
+addEventListener('vto:ready', () => {
+  [opened, seen] = [Date.now(), {}];
+  count('tryon_open'); // the start screen: some leave it there
+});
+addEventListener('vto:state', ({ detail: { state } }) => { // they saw it on themselves: by camera, or on a photo
+  if (!seen[state] && (state === 'live' || state === 'photo')) count(`tryon_${state}`); // once a visit
+  seen[state] = true;
+});
+addEventListener('vto:addtocart', (e) => count('tryon_add_to_cart', { sku: e.detail.sku }));
+addEventListener('vto:error', (e) => count('tryon_error', { message: e.detail.message }));
+addEventListener('vto:close', () => opened && count('tryon_close', { seconds: Math.round((Date.now() - opened) / 1000) }));
+```
 
 Optional API:
 - `VTO.open('SKU123')` opens the try-on; `VTO.open('SKU123', 'SKU123 SKU456')` opens it showing only those.
@@ -77,8 +107,12 @@ Your app opens one URL in a WebView: `https://vto.example.com/c/your-id/?sku=SKU
 1. allows inline camera video;
 2. grants the camera only to the try-on;
 3. keeps the WebView on our address;
-4. receives messages as JSON `{ v: 1, type, ... }`, with the same types as the website events (`vto:addToCart`, `vto:close`, `vto:state`, `vto:ready`, `vto:unsupported`), plus `vto:privacy` when your start screen has a privacy link (below): show your own privacy page. In `vto:addToCart`, `lens` comes with glasses only, not with coloured lenses or lashes;
+4. receives messages as JSON `{ v: 1, type, ... }`, with the same types as the website events (`vto:addToCart`, `vto:close`, `vto:state`, `vto:ready`, `vto:error`, `vto:unsupported`), plus `vto:privacy` when your start screen has a privacy link (below): show your own privacy page. In `vto:addToCart`, `lens` comes with glasses only, not with coloured lenses or lashes;
 5. on Android, makes "Use a photo" and "Save picture" work, which a WebView can't do by itself: the app opens the photo picker, and saves the picture that `vto:savePicture` brings (`picture`: a JPEG as a `data:` address). It comes only when the shopper taps "Save picture": keep it on their phone. On iPhones the page's own share sheet saves it.
+
+On `vto:close`, close the screen the WebView is in, as the snippets do: the page behind the X is black. An app that keeps
+the WebView for the next time runs `vto.receive({ type: 'vto:close' })` in it after that message: it is back at its start screen,
+with the camera off.
 
 To switch frames from the app, run this JavaScript in the WebView:
 ```js
@@ -86,7 +120,9 @@ vto.receive({ type: 'vto:setFrame', sku: 'SKU456' })
 ```
 
 ### Android (Kotlin)
-Add `<uses-permission android:name="android.permission.CAMERA" />` to the manifest. For "Save picture" on Android 9 and older, also `WRITE_EXTERNAL_STORAGE` with `android:maxSdkVersion="28"`, and ask for it before saving.
+Add `<uses-permission android:name="android.permission.CAMERA" />` to the manifest, and to this activity there
+`android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"`: without it Android makes
+it anew when the phone is turned, and the try-on starts again. For "Save picture" on Android 9 and older, also `WRITE_EXTERNAL_STORAGE` with `android:maxSdkVersion="28"`, and ask for it before saving.
 ```kotlin
 class TryOnActivity : AppCompatActivity() {
     private val vto = Uri.parse("https://vto.example.com/c/your-id/?sku=SKU123")
@@ -98,7 +134,12 @@ class TryOnActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val web = WebView(this).also { setContentView(it) }
+        val web = WebView(this)
+        setContentView(FrameLayout(this).apply { // from Android 15 an app is drawn under the clock too, where the X takes no tap
+            setBackgroundColor(Color.BLACK)
+            fitsSystemWindows = true
+            addView(web)
+        })
         web.settings.javaScriptEnabled = true
         web.settings.mediaPlaybackRequiresUserGesture = false
         web.webChromeClient = object : WebChromeClient() {
@@ -124,6 +165,7 @@ class TryOnActivity : AppCompatActivity() {
                     when (m.getString("type")) {
                         "vto:addToCart" -> addToCart(m.getString("sku"), m.optString("lens")) // "" for lenses and lashes
                         "vto:savePicture" -> savePicture(m.getString("picture"))
+                        "vto:privacy" -> openPrivacyPage() // your own, as addToCart
                         "vto:close" -> finish()
                     }
                 }
@@ -169,7 +211,10 @@ final class TryOnViewController: UIViewController, WKScriptMessageHandler, WKNav
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
-        web.configuration.userContentController.removeScriptMessageHandler(forName: "vto") // avoids a retain cycle
+        // Avoids a retain cycle. Only when it is closed: a photo picker or another screen over it makes it disappear too, and
+        // back from there its X and "Add to cart" would do nothing.
+        guard isBeingDismissed || isMovingFromParent || navigationController?.isBeingDismissed == true else { return }
+        web.configuration.userContentController.removeScriptMessageHandler(forName: "vto")
     }
 
     // Camera only, and only for the try-on.
@@ -186,6 +231,7 @@ final class TryOnViewController: UIViewController, WKScriptMessageHandler, WKNav
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let m = message.body as? [String: Any], let type = m["type"] as? String else { return }
         if type == "vto:addToCart" { addToCart(sku: m["sku"] as? String, lens: m["lens"] as? String) }
+        if type == "vto:privacy" { openPrivacyPage() } // your own, as addToCart
         if type == "vto:close" { dismiss(animated: true) }
     }
 }
@@ -206,6 +252,7 @@ final controller = WebViewController.fromPlatformCreationParams(
     final msg = jsonDecode(m.message);
     if (msg['type'] == 'vto:addToCart') addToCart(msg['sku'], msg['lens']);
     if (msg['type'] == 'vto:savePicture') Gal.putImageBytes(base64Decode(msg['picture'].split(',').last)); // Android
+    if (msg['type'] == 'vto:privacy') openPrivacyPage(); // your own, as addToCart
     if (msg['type'] == 'vto:close') Navigator.of(context).pop();
   })
   ..setNavigationDelegate(NavigationDelegate(
@@ -237,6 +284,7 @@ Use `react-native-webview` 14 or later (it opens the photo picker by itself). Se
     const m = JSON.parse(e.nativeEvent.data);
     if (m.type === 'vto:addToCart') addToCart(m.sku, m.lens);
     if (m.type === 'vto:savePicture') savePicture(m.picture); // Android: write it to the phone's photos, with your file library
+    if (m.type === 'vto:privacy') openPrivacyPage(); // your own, as addToCart
     if (m.type === 'vto:close') navigation.goBack();
   }}
 />

@@ -1,10 +1,12 @@
 // @ts-check
 // Virtual try-on for client websites. Add once per page:
-//   <script src="https://vto.example.com/v1/sdk.js" data-client="your-id" async></script>
+//   <script src="https://vto.example.com/v1/sdk.js" data-client="your-id" async>, and its closing tag (not written here: put into
+//   a page as it is, by a speed plugin, this script ended at that word)
 // Put data-vto-sku="SKU" (and the `hidden` attribute) on any button: the SDK shows it only when that SKU
 // has a 3D model, and opens the try-on full-screen when it's tapped. Inside an element with data-vto-only="SKU1 SKU2"
 // (a filtered product list), the try-on shows only those.
-// Events on window: vto:addtocart {sku, lens} · vto:close · vto:state {state} · vto:ready
+// A link to any page with this script opens the try-on there: ?tryon=SKU.
+// Events on window: vto:addtocart {sku, lens} · vto:close · vto:state {state} · vto:ready · vto:error {message}
 // API: window.VTO.open(sku, only?) · window.VTO.close() · window.VTO.setFrame(sku) · window.VTO.setRx(sph) · window.VTO.setPd(mm)
 // Back (the browser's, a phone's button or gesture) closes the try-on. VTO.close() returns a promise: a shop that
 // navigates right after closing (add to cart → product page) awaits it, so that Back can't undo the navigation.
@@ -12,11 +14,14 @@
   // Added twice (a theme and an app both include it): one tap opened two try-ons, two cameras and two downloads.
   // Checks for this SDK's own API: a Flutter app's JavaScriptChannel is also called VTO (docs/integration.md).
   if (/** @type {any} */ (window).VTO?.open) return;
-  const script = /** @type {HTMLScriptElement} */ (document.currentScript);
+  // Its own tag. A shop's speed plugin that puts scripts together, or into the page, runs this as another one, or as none:
+  // it is known by its address then, where the plugin has left it (docs/integration.md: leave this script out).
+  const script = /** @type {HTMLScriptElement | null} */ ([document.currentScript, document.querySelector('script[data-client][src*="/v1/sdk.js"]')].find((s) => s instanceof HTMLScriptElement && s.src && s.dataset.client));
+  if (!script) return console.warn('Virtual try-on unavailable: its script tag, with data-client, is not on the page. Leave it out of what puts scripts together.');
   const base = new URL(script.src).origin;
   const page = `${base}/c/${script.dataset.client}/`;
   /** @type {Set<string> | undefined} */
-  let skus; // once the list is in
+  let skus; // once the list is in, in small letters: shops write theirs either way, and the try-on doesn't mind
   /** @type {HTMLDialogElement | undefined} */
   let overlay;
   /** @type {Promise<void> | undefined} */ let closing; // a close() whose history entry is still being dropped
@@ -36,15 +41,17 @@
   let warmFrames = []; // glasses' hair and person models: only where a frame's Try on button shows
   /** @type {Set<string>} */
   let frameSkus = new Set();
-  /** @type {string[]} */
-  let languages = []; // the try-on's languages for this client; the first is its address, the others /c/<id>/<lang>/
+  /** @type {string[] | undefined} */
+  let languages; // once the list is in: the try-on's languages for this client; the first is its address, the others /c/<id>/<lang>/
   /** @type {Record<string, string>} */
   let labels = {}; // its name for a screen reader (and the browser's tooltip) in those other than English
   /** @type {Record<string, string>} */
   let closeLabels = {}; // …and its X's
+  const small = (/** @type {{sku: string}[]} */ products) => new Set(products.map((p) => p.sku.toLowerCase()));
   const update = () => {
+    if (overlay && !overlay.isConnected) clear();
     document.querySelectorAll('[data-vto-sku]').forEach((el) => {
-      if (el instanceof HTMLElement) el.hidden = !skus?.has(el.dataset.vtoSku ?? '');
+      if (el instanceof HTMLElement) el.hidden = !skus?.has((el.dataset.vtoSku ?? '').toLowerCase());
     });
     headStart();
   };
@@ -73,7 +80,7 @@
       const shown = [...document.querySelectorAll('[data-vto-sku]')].filter((el) => el instanceof HTMLElement && !el.hidden && el.getClientRects().length);
       if (!shown.length) return;
       started = true;
-      const files = shown.some((el) => frameSkus.has(/** @type {HTMLElement} */ (el).dataset.vtoSku ?? '')) ? [...warm, ...warmFrames] : warm;
+      const files = shown.some((el) => frameSkus.has((/** @type {HTMLElement} */ (el).dataset.vtoSku ?? '').toLowerCase())) ? [...warm, ...warmFrames] : warm;
       // Read to the end (CORS: _headers): an unread body can stop part-way and leave half a file in the cache.
       const get = (/** @type {string} */ f) => fetch(base + f, /** @type {RequestInit} */ ({ priority: 'low' })).then((r) => r.arrayBuffer());
       setTimeout(() => files.forEach((f) => get(f).catch(() => {})), 3000);
@@ -81,63 +88,80 @@
   }
 
   const list = () =>
-    fetch(`${page}catalog.json`).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`no client "${script.dataset.client}" at ${base} (${r.status})`))));
+    fetch(`${page}catalog.json`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`no client "${script.dataset.client}" at ${base} (${r.status})`))))
+      .then((c) => ((languages = c.languages ?? []), (labels = c.labels ?? {}), (closeLabels = c.closeLabels ?? {}), c));
   // Too old for the try-on (an iPhone before iOS 16.4: no SIMD, as public/old.js): the buttons stay hidden. Opened by the
   // shop's own call all the same, the try-on says so itself.
   const simd = [0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11];
   const old = typeof WebAssembly === 'object' && !WebAssembly.validate(new Uint8Array(simd));
-  (old ? Promise.reject(new Error('this browser is too old for it')) : list().catch(() => new Promise((wait) => setTimeout(wait, 3000)).then(list))) // once more: one request lost on the move hid every button until the next page
-    .then((/** @type {{origins: string[], frames: {sku: string}[], contacts?: {sku: string}[], lashes?: {sku: string}[], warm?: string[], warmFrames?: string[], languages?: string[], labels?: Record<string, string>, closeLabels?: Record<string, string>}} */ c) => {
+  let listed = old ? undefined : list().catch(() => new Promise((wait) => setTimeout(wait, 3000)).then(list)); // once more: one request lost on the move hid every button until the next page
+  (listed ?? Promise.reject(new Error('this browser is too old for it')))
+    .then((/** @type {{origins: string[], frames: {sku: string}[], contacts?: {sku: string}[], lashes?: {sku: string}[], warm?: string[], warmFrames?: string[]}} */ c) => {
       // A site the client hasn't listed can't show the try-on (its page refuses to be framed there): no buttons,
       // rather than a blank overlay. Tells the developer why.
       if (location.origin !== base && !c.origins.includes(location.origin)) throw new Error(`${location.origin} is not on this client's list of sites`);
-      skus = new Set([...c.frames, ...(c.contacts ?? []), ...(c.lashes ?? [])].map((p) => p.sku));
+      skus = small([...c.frames, ...(c.contacts ?? []), ...(c.lashes ?? [])]);
       warm = c.warm ?? [];
       warmFrames = c.warmFrames ?? [];
-      frameSkus = new Set(c.frames.map((f) => f.sku));
-      languages = c.languages ?? [];
-      labels = c.labels ?? {};
-      closeLabels = c.closeLabels ?? {};
+      frameSkus = small(c.frames);
       update();
-      new MutationObserver(update).observe(document.body, { childList: true, subtree: true, attributeFilter: ['data-vto-sku'] }); // single-page shops: buttons added, or given another SKU
+      new MutationObserver(update).observe(document.documentElement, { childList: true, subtree: true, attributeFilter: ['data-vto-sku'] }); // single-page shops: buttons added, given another SKU, or a new <body>
+      // An ad, a QR code or a friend's message: a page of the shop with ?tryon=SKU opens it at once (its own start screen
+      // still asks before the camera). Taken off the address first: Back, a reload or the page sent on doesn't open it again.
+      const at = new URL(location.href), sku = at.searchParams.get('tryon');
+      if (sku && skus.has(sku.toLowerCase())) {
+        at.searchParams.delete('tryon');
+        history.replaceState(history.state, '', at);
+        open(sku);
+      }
     })
     .catch((e) => console.warn(`Virtual try-on unavailable: ${e.message}. Try-on buttons stay hidden.`));
 
   document.addEventListener('click', (e) => {
-    const el = e.target instanceof Element ? e.target.closest('[data-vto-sku]') : null;
+    // What was tapped and all around it, inside a web component too (whose own e.target is only the component).
+    const around = e.composedPath().filter((el) => el instanceof HTMLElement);
+    const sku = around.find((el) => 'vtoSku' in el.dataset)?.dataset.vtoSku;
     // (not for a SKU the try-on doesn't have, on a button the shop's own styles show all the same: it opened the first product)
-    if (el instanceof HTMLElement && el.dataset.vtoSku && (!skus || skus.has(el.dataset.vtoSku))) {
+    if (sku && (!skus || skus.has(sku.toLowerCase()))) {
       e.preventDefault();
-      open(el.dataset.vtoSku, /** @type {HTMLElement | null} */ (el.closest('[data-vto-only]'))?.dataset.vtoOnly);
+      open(sku, around.find((el) => 'vtoOnly' in el.dataset)?.dataset.vtoOnly);
     }
   });
 
   /** @param {string} sku @param {string} [only] a filtered list, SKUs split by spaces: the try-on shows just those */
   function open(sku, only) {
     if (closing) return void closing.then(() => open(sku, only)); // VTO.close(); VTO.open(sku) in one go: the entry is still going
+    if (overlay && !overlay.isConnected) clear();
     if (overlay) return send('vto:setFrame', { sku });
     opener = document.activeElement;
     const lang = document.documentElement.lang.slice(0, 2).toLowerCase(); // the shop page's language
-    const spoken = languages.includes(lang) ? lang : languages[0]; // the try-on's
-    const label = labels[spoken] ?? 'Virtual try-on';
     // A modal <dialog> sits above everything on the page (top layer: no z-index fights with chat widgets),
     // keeps keyboard focus inside the try-on, and hides the page behind it from screen readers.
-    overlay = document.createElement('dialog');
-    overlay.setAttribute('aria-label', label);
+    const popup = (overlay = document.createElement('dialog')), tryOn = (frame = document.createElement('iframe'));
     overlay.style.cssText =
       'position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#000';
+    overlay.setAttribute('aria-label', 'Virtual try-on');
     overlay.addEventListener('cancel', (e) => {
       e.preventDefault(); // Escape while focus is on the shop page
       dismiss();
     });
-    frame = document.createElement('iframe');
-    const list = only?.trim().split(/\s+/).join(',');
-    frame.src = `${page}${languages.indexOf(lang) > 0 ? `${lang}/` : ''}?sku=${encodeURIComponent(sku)}${list ? `&only=${encodeURIComponent(list)}` : ''}`;
     frame.allow = 'camera; fullscreen; web-share';
-    frame.title = label;
     frame.style.cssText = 'display:block;width:100%;height:100%;border:0';
-    cross = makeCross(closeLabels[spoken] ?? 'Close the try-on', spoken in labels && /^(ar|fa|he|ur)$/.test(spoken));
-    overlay.append(frame, cross);
+    frame.referrerPolicy = 'origin'; // Firefox before 148 knows the shop's page by it alone: in one sent with "no-referrer" the try-on had no X and no Add to cart
+    const rtl = /^(ar|fa|he|ur)$/;
+    const fill = () => {
+      const spoken = languages?.includes(lang) ? lang : (languages?.[0] ?? ''); // the try-on's language
+      const label = labels[spoken] ?? 'Virtual try-on', shown = only?.trim().split(/\s+/).join(',');
+      popup.setAttribute('aria-label', label);
+      tryOn.title = label;
+      tryOn.src = `${page}${spoken && spoken !== languages?.[0] ? `${spoken}/` : ''}?sku=${encodeURIComponent(sku)}${shown ? `&only=${encodeURIComponent(shown)}` : ''}`;
+      cross?.remove();
+      cross = makeCross(closeLabels[spoken] ?? 'Close the try-on', spoken in labels && rtl.test(spoken));
+      popup.append(tryOn, cross);
+    };
+    if (languages) fill();
+    else popup.append((cross = makeCross('Close the try-on', rtl.test(lang)))); // until the list is in, below
     document.body.append(overlay);
     if (overlay.showModal) overlay.showModal();
     else {
@@ -150,7 +174,9 @@
     document.documentElement.style.overflow = 'hidden';
     // One history entry for the try-on (same address, the page's own state kept for its router): Back pops it and
     // closes the try-on, instead of leaving the page, or changing the page under a try-on that stays open.
-    history.pushState({ ...history.state, vto: true }, '');
+    // (Not a second one where an earlier try-on's is left, by a reload with it open or Back and forward again: Back went from
+    // the one to the other, and the try-on stayed.)
+    if (!history.state?.vto) history.pushState({ ...history.state, vto: true }, '');
     // The page behind is covered, yet its animations and carousels keep working on the one main thread it shares with
     // the try-on's frame (a shop's home page, measured: a quarter of a phone's). content-visibility skips their
     // styling and painting; with its size given, each part keeps its place, so the page keeps its length and scroll.
@@ -189,6 +215,12 @@
     frame.focus();
     big = false;
     enlarged();
+    // Opened by the shop's own call before the list is in, or in a browser too old, for which nobody asked for it: the list says
+    // which languages there are, and an Arabic page got the English try-on. 2 s at most, then as without it.
+    if (!languages)
+      Promise.race([(listed = listed ?? list()).catch(() => {}), new Promise((late) => setTimeout(late, 2000))]).then(() => {
+        if (overlay === popup) fill(), tryOn.focus(); // (not closed meanwhile)
+      });
   }
 
   // An X of this script's own from the first moment: the try-on's comes with its product list, 7 to 30 s after the tap on
@@ -240,9 +272,10 @@
   // dialog closes, if shops show one on every add).
   const told = (() => { let t = false; const d = document.createElement('dialog'); d.addEventListener('beforetoggle', () => (t = true)); d.show?.(); d.close?.(); return t; })();
 
-  /** @returns {Promise<void>} once the try-on's history entry is gone */
-  function close() {
-    const wasOpen = !!overlay;
+  /** The try-on away and the shop's page as it was. By itself where the shop has swapped its whole page under an open try-on:
+   * that page could not be scrolled, nor the try-on opened again. (The history entry stays then, for the next one: a step
+   * back could undo the shop's own move.) */
+  function clear() {
     wake(); // (before the dialog goes: focus returns to the "Try on" button, which must be drawn to take it)
     overlay?.close?.();
     overlay?.remove();
@@ -251,9 +284,22 @@
     queue = [];
     document.documentElement.style.overflow = overflow;
     if (opener instanceof HTMLElement) opener.focus(); // back to the "Try on" button
+  }
+
+  /** @returns {Promise<void>} once the try-on's history entry is gone */
+  function close() {
+    const wasOpen = !!overlay;
+    clear();
     if (!wasOpen || !history.state?.vto) return Promise.resolve(); // closed by Back: its entry is already gone
     return (closing = new Promise((resolve) => {
-      addEventListener('popstate', () => ((closing = undefined), resolve()), { once: true });
+      const done = () => {
+        removeEventListener('popstate', done);
+        clearInterval(look);
+        closing = undefined;
+        resolve();
+      };
+      addEventListener('popstate', done);
+      const look = setInterval(() => history.state?.vto || done(), 300); // (a shop's router can keep that event to itself)
       history.back(); // closed any other way: drop its entry, so the next Back leaves the page as expected
     }));
   }

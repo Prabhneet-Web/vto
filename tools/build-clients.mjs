@@ -79,6 +79,11 @@ function inLanguage(html, lang, words, names, where) {
     .replace('<html lang="en">', `<html lang="${lang}" dir="${RTL.includes(lang) ? 'rtl' : 'ltr'}">`)
     .replace('</head>', () => `  <script type="application/json" id="words">${JSON.stringify({ words, names }).replace(/</g, '\\u003c')}</script>\n  </head>`);
 }
+// A link to the page itself: a chat shows whose it is and a sentence (it said "Virtual try-on" and nothing else), and search
+// engines leave it out: it is a step of the shop, not a page of its own. No picture: the link to send is one to the shop's page
+// with ?tryon=SKU (public/v1/sdk.js), which has the shop's.
+const linked = (html, title, text) =>
+  html.replace('</head>', () => `  <meta name="robots" content="noindex" />\n    <meta property="og:title" content="${esc(title)}" />\n    <meta property="og:description" content="${esc(text)}" />\n  </head>`);
 const readJson = (file) => existsSync(file) && JSON.parse(readFileSync(file, 'utf8'));
 
 // Which build a shopper or client is on (shown in ?stats, asked for in support): commit and build date.
@@ -287,13 +292,14 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
   if (!c.frames?.length) html = html.replace('about 9 MB', 'about 7 MB').replace('<li id="tip-glasses">', '<li id="tip-glasses" hidden>');
   // The first language is the client's address; each other one is /c/<id>/<lang>/ (sdk.js and apps pick it).
   const languages = Object.keys(consent ?? {});
-  if (!languages.length) writeFileSync(`dist/c/${id}/index.html`, html);
+  const title = (words) => `${words['Virtual try-on'] ?? 'Virtual try-on'} · ${c.name}`;
+  if (!languages.length) writeFileSync(`dist/c/${id}/index.html`, linked(html, title({}), 'See it on you'));
   languages.forEach((lang, i) => {
     const dir = `dist/c/${id}${i ? `/${lang}` : ''}`;
     const words = readJson(`src/words/${lang}.json`), names = Object.fromEntries(Object.entries(readJson(`data/clients/names/${id}.${lang}.json`) || {}).map(([sku, n]) => [sku.toUpperCase(), n])); // (words.ts nameOf)
     mkdirSync(dir, { recursive: true });
     const page = words ? inLanguage(html, lang, words, names, `${at} ${lang}`) : html; // (English; or only a start screen in that language)
-    writeFileSync(`${dir}/index.html`, startScreen(page, lang, consent[lang], `${at} consent.${lang}`, words || {}));
+    writeFileSync(`${dir}/index.html`, linked(startScreen(page, lang, consent[lang], `${at} consent.${lang}`, words || {}), title(words || {}), consent[lang]?.lead));
     const english = words ? unnamed([...(c.frames ?? []), ...(c.contacts ?? []), ...(c.lashes ?? [])], names, lang) : [];
     if (english.length) notes.push(`${at}: no ${lang} name, shown in English: ${english.join(', ')}. Run node tools/shop-names.mjs ${id} ${lang} <the shop's sitemap>, commit and deploy`);
     if (words) { // sdk.js names its frame by it, and the X it shows until the page has its own
