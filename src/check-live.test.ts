@@ -38,6 +38,13 @@ test('a deploy stops when the shop has published since it was built, and a Publi
     version = 96; // (a Publish: its own list is newer)
     expect(await stops({ VTO_PUBLISH_CLIENT: 'shop' })).toBe('');
     expect(await stops()).toContain('published list 96'); // (a release: the shop's database is new, so its newest list has the lower number)
+    // A shop whose list is read from its own address at every build: ours, the newer one, was stopped after every build.
+    mkdirSync(join(dir, 'data/clients'), { recursive: true });
+    writeFileSync(join(dir, 'data/clients/shop.json'), JSON.stringify({ contactsUrl: 'https://shop.example/list' }));
+    expect(await stops()).toBe('');
+    version = 98;
+    expect(await stops()).toContain('published list 98');
+    writeFileSync(join(dir, 'data/clients/shop.json'), '{}');
     [version, commit] = [97, 'bbbbbbb'];
     expect(await stops()).toBe(''); // a release: always another commit
     expect(await stops({ VTO_PUBLISH_CLIENT: 'shop' })).toContain('release bbbbbbb went live');

@@ -10,6 +10,7 @@
 // /frames/<client-id>/: its admin gives each frame colour one of them, and Publish sends the list (tools/build-clients.mjs).
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { folder as modelOf } from './frame-library.mjs';
 
 /** Version numbers (vN.*) ever committed under a folder, deleted files included. */
 const pastVersions = (dir) => {
@@ -54,6 +55,9 @@ for (const row of rows) {
   const slug = sku.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   try {
     if (!/^\d+-\d+-\d+$/.test(size)) throw new Error(`size "${size}" should look like 52-18-140`);
+    // A.1 and A-1 are one folder: in a library, where a model is found by its folder, one of them wore the other's glasses.
+    const other = list === 'frameModels' && [...config[list], ...built.map((b) => b.entry)].find((f) => f.sku !== sku && `public${modelOf(f.glb)}` === `${folder}/${slug}`);
+    if (other) throw new Error(`its folder, ${slug}, is ${other.sku}'s: give it another sku`);
     const fetched = async (src, kind) => {
       if (!/^https?:\/\//.test(src)) return src;
       const res = await fetch(src);

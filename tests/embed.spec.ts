@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 // Plug-and-play: a client shop (https://shop.example, served by Playwright) adds sdk.js + a button.
 // The try-on (localhost:8787) only allows the demo client's origins to frame /c/demo/.
@@ -281,4 +281,181 @@ test('close then open at once reopens on the other product, with no stray vto:cl
   await expect(page.locator('iframe[title="Virtual try-on"]')).toHaveAttribute('src', /sku=DEMO-RECT-54/);
   expect(await page.evaluate(() => !!history.state?.vto)).toBe(true); // and Back will close it, not leave the page
   await expect(page.frameLocator('iframe[title="Virtual try-on"]').locator('#rx')).toHaveValue('-3', { timeout: 60_000 });
+});
+
+// ---------- the review's smaller points about the shop's script (Dec 2026) ----------
+
+const AT = `https://shop.example/client-site.html?vto=${VTO}`;
+/** The shop's page, sent as `html` with `headers`, and a try-on whose own page never comes: what is asked here is asked of the script. */
+const serve = async (page: Page, html = shop, headers: Record<string, string> = {}) => {
+  await page.route('https://shop.example/**', (route) => route.fulfill({ contentType: 'text/html', headers, body: html }));
+  await page.route(`${VTO}/c/demo/?*`, (route) => route.abort());
+};
+const oval = '[data-vto-sku="DEMO-OVAL-52"]';
+
+test('a link with ?tryon=SKU opens the shop page with the try-on on that product, once', async ({ page }) => {
+  await serve(page, shop.replace('<div class="card">', '<div class="card" data-vto-only="DEMO-OVAL-52 DEMO-ROUND-49">'));
+  await page.goto(`${AT}&tryon=demo-round-49#sale`);
+  await expect(page.locator('dialog[open] iframe')).toHaveAttribute('src', /sku=demo-round-49&only=DEMO-OVAL-52%2CDEMO-ROUND-49$/); // as from its button there
+  expect(new URL(page.url()).searchParams.has('tryon')).toBe(false); // so that the page sent on, or loaded again, is the page
+  expect(page.url()).toMatch(/client-site\.html\?vto=.*#sale$/);
+  await page.goBack(); // closes it, as when a button opened it
+  await expect(page.locator('dialog')).toHaveCount(0);
+  await expect(page).toHaveURL(/client-site/);
+  for (const go of [() => page.reload(), () => page.goto(`${AT}&tryon=NOT-OURS`)]) {
+    await go();
+    await expect(page.locator(oval)).toBeVisible(); // the list is in
+    await expect(page.locator('dialog')).toHaveCount(0);
+  }
+});
+
+// The script stands anywhere on the page, so it can have the list before the page is read to its product.
+test('?tryon on a page still being read: with the products the page shows it with, all the same', async ({ page }) => {
+  let come!: () => void;
+  const held = new Promise<void>((done) => (come = done));
+  await serve(page, `<script src="${VTO}/v1/sdk.js" data-client="demo" async></script><button data-vto-sku="DEMO-RECT-54" hidden>Try on</button>
+    <script src="https://shop.example/slow.js"></script><div data-vto-only="DEMO-OVAL-52 DEMO-ROUND-49"></div>`);
+  await page.route('https://shop.example/slow.js', async (r) => (await held, r.fulfill({ contentType: 'text/javascript', body: '' })));
+  await page.goto(`${AT}&tryon=DEMO-OVAL-52`, { waitUntil: 'commit' });
+  await expect(page.locator('[data-vto-sku="DEMO-RECT-54"]')).toBeVisible(); // the list is in
+  await page.waitForTimeout(300);
+  come();
+  await expect(page.locator('dialog[open] iframe')).toHaveAttribute('src', /sku=DEMO-OVAL-52&only=DEMO-OVAL-52%2CDEMO-ROUND-49$/);
+});
+
+test('?tryon on a page still being read gives way to a try-on the shopper opened meanwhile', async ({ page }) => {
+  let come!: () => void;
+  const held = new Promise<void>((done) => (come = done));
+  await serve(page, `<script src="${VTO}/v1/sdk.js" data-client="demo" async></script><button data-vto-sku="DEMO-RECT-54" hidden>Try on</button>
+    <script src="https://shop.example/slow.js"></script>`);
+  await page.route('https://shop.example/slow.js', async (r) => (await held, r.fulfill({ contentType: 'text/javascript', body: '' })));
+  await page.goto(`${AT}&tryon=DEMO-OVAL-52`, { waitUntil: 'commit' });
+  await page.locator('[data-vto-sku="DEMO-RECT-54"]').click();
+  await expect(page.locator('dialog[open] iframe')).toHaveAttribute('src', /sku=DEMO-RECT-54/);
+  await page.evaluate(() => (window as unknown as { VTO: { close(): void } }).VTO.close());
+  await expect(page.locator('dialog')).toHaveCount(0);
+  come();
+  await page.waitForLoadState();
+  await page.waitForTimeout(300);
+  await expect(page.locator('dialog'), 'closed, and stays so').toHaveCount(0);
+});
+
+// A SKU in small letters kept its button hidden, though the try-on takes either; a tap inside a web component opened
+// nothing; and a speed plugin that puts scripts into the page left no buttons at all.
+test('a SKU in either case, a button in a web component, and the script put into the page by a speed plugin', async ({ page }) => {
+  const inlined = `<script type="text/plain" src="${VTO}/v1/sdk.js" data-client="demo"></script><script>${readFileSync('public/v1/sdk.js', 'utf8')}</script>`;
+  await serve(page, `<button data-vto-sku="demo-oval-52" hidden>Try on</button><shop-card data-vto-only="DEMO-RECT-54"></shop-card>${inlined}`);
+  await page.goto(AT);
+  await expect(page.locator('[data-vto-sku="demo-oval-52"]')).toBeVisible();
+  await page.locator('shop-card').evaluate((card) => (card.attachShadow({ mode: 'open' }).innerHTML = '<button data-vto-sku="DEMO-RECT-54"><b>Try on</b></button>'));
+  await page.locator('shop-card b').click();
+  await expect(page.locator('dialog[open] iframe')).toHaveAttribute('src', /sku=DEMO-RECT-54&only=DEMO-RECT-54$/);
+});
+
+// A tab loaded again with the try-on open (a phone does it to one in the background) kept its history entry, and the next
+// try-on's Back went from the one to the other and closed nothing. A page swapped whole under an open try-on didn't scroll any
+// more, nor open it again; nor did one whose router keeps popstate to itself.
+test('a page loaded again, or swapped, with the try-on open: Back closes the next one, the page scrolls, it opens again', async ({ page }) => {
+  await serve(page);
+  await page.goto(AT);
+  const dialog = page.locator('dialog[open]');
+  await page.locator(oval).click();
+  await expect(dialog).toHaveCount(1);
+  await page.reload();
+  await page.locator(oval).click();
+  await expect(dialog).toHaveCount(1);
+  await page.goBack();
+  await expect(dialog).toHaveCount(0);
+
+  await page.locator(oval).click();
+  await expect(dialog).toHaveCount(1);
+  await page.evaluate(() => { // a new <body>, as Turbo gives
+    const body = document.createElement('body');
+    body.innerHTML = '<button data-vto-sku="DEMO-RECT-54" hidden>Try on</button>';
+    document.body.replaceWith(body);
+  });
+  await expect.poll(() => page.evaluate(() => document.documentElement.style.overflow)).toBe('');
+  await page.locator('[data-vto-sku="DEMO-RECT-54"]').click(); // shown: the script looks at the new page too
+  await expect(dialog).toHaveCount(1);
+  await page.goBack();
+  await expect(dialog).toHaveCount(0);
+
+  await page.addInitScript(() => addEventListener('popstate', (e) => e.stopImmediatePropagation()));
+  await page.goto(AT);
+  await page.locator(oval).click();
+  await expect(dialog).toHaveCount(1);
+  await page.evaluate(() => {
+    const { VTO } = window as unknown as { VTO: { close(): void; open(sku: string): void } };
+    VTO.close();
+    VTO.open('DEMO-RECT-54');
+  });
+  await expect(page.locator('dialog[open] iframe')).toHaveAttribute('src', /sku=DEMO-RECT-54$/);
+});
+
+// Firefox before 148 knows the page around it by the referrer alone. A shop that sends none had a try-on that took itself for
+// a page of its own: no X, no Add to cart. (And all of the script works under the policy docs/integration.md asks for.)
+test('in a shop with strict security and privacy headers the try-on still learns whose page it is in', async ({ page }) => {
+  const refused: string[] = [];
+  page.on('console', (m) => /Content.Security.Policy/i.test(m.text()) && refused.push(m.text()));
+  const strict = { 'content-security-policy': `default-src 'none'; script-src ${VTO}; frame-src ${VTO}; connect-src ${VTO}`, 'referrer-policy': 'no-referrer' };
+  await serve(page, `<button data-vto-sku="DEMO-OVAL-52" hidden>Try on</button><script src="${VTO}/v1/sdk.js" data-client="demo" async></script>`, strict);
+  await page.goto(AT);
+  const asked = page.waitForRequest((r) => r.url().startsWith(`${VTO}/c/demo/?`));
+  await page.locator(oval).click();
+  expect((await (await asked).allHeaders()).referer).toBe('https://shop.example/');
+  await expect(page.getByRole('button', { name: 'Close the try-on' })).toBeVisible();
+  expect(refused).toEqual([]);
+});
+
+// Nobody knew what the try-on brings a shop, nor when it fails: we count nothing, and nobody had told them how to. The guide's
+// own lines, on the shop's page: what they say of a visit.
+test("the guide's lines for counting tell the shop's statistics of a visit, a failure too", async ({ page }) => {
+  await page.addInitScript(() => { // the camera refused, then allowed
+    const gum = navigator.mediaDevices?.getUserMedia.bind(navigator.mediaDevices);
+    let asks = 0;
+    if (gum) navigator.mediaDevices.getUserMedia = (c) => (asks++ ? gum(c) : Promise.reject(new DOMException('no', 'NotAllowedError')));
+  });
+  const [recipe] = readFileSync('docs/integration.md', 'utf8').match(/const count = [\s\S]*?(?=```)/)!;
+  await page.route('https://shop.example/**', (route) => route.fulfill({ contentType: 'text/html', body: shop }));
+  await page.goto(AT);
+  await page.addScriptTag({ content: `window.told = []; const gtag = (_, name, data) => told.push([name, data]);\n${recipe}` });
+  const told = () => page.evaluate(() => (window as unknown as { told: unknown[] }).told);
+  await page.locator(oval).click();
+  const vto = page.frameLocator('iframe[title="Virtual try-on"]');
+  await vto.getByRole('button', { name: 'Start camera' }).click();
+  await vto.getByRole('button', { name: 'Try again' }).click({ timeout: 60_000 });
+  await vto.getByRole('button', { name: 'Add to cart' }).click({ timeout: 60_000 });
+  await vto.getByRole('button', { name: 'Close the try-on' }).click();
+  await expect(page.locator('dialog')).toHaveCount(0);
+  expect(await told()).toEqual([
+    ['tryon_open', undefined],
+    ['tryon_error', { message: expect.stringMatching(/^Camera access was blocked/) }],
+    ['tryon_live', undefined],
+    ['tryon_add_to_cart', { sku: 'DEMO-OVAL-52' }],
+    ['tryon_close', { seconds: expect.any(Number) }],
+  ]);
+});
+
+// The guide says how an app that keeps the page has it ready for the next time: after its own X it is black.
+test('an app that keeps the page after its X gets the start screen back', async ({ page }) => {
+  await page.addInitScript(() => ((window as unknown as { VTO: object }).VTO = { postMessage() {} })); // Flutter's JavaScriptChannel
+  await page.goto('/c/demo/');
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  await expect.poll(() => page.evaluate(() => document.body.dataset.mode), { timeout: 60_000 }).toBe('live');
+  await page.getByRole('button', { name: 'Close the try-on' }).click();
+  await expect(page.locator('#consent')).toBeHidden();
+  await page.evaluate(() => (window as unknown as { vto: { receive(m: object): void } }).vto.receive({ type: 'vto:close' }));
+  await expect(page.getByRole('button', { name: 'Start camera' })).toBeVisible();
+});
+
+test('a link to the try-on itself says whose it is, in its language', async ({ request }) => {
+  for (const [path, title, text] of [
+    ['demo/', 'Virtual try-on · Demo Optics', 'See it on you'],
+    ['primzee/', 'Virtual try-on · PRIMZEE', 'Try products virtually'],
+    ['primzee/ar/', 'التجربة الافتراضية · PRIMZEE', 'جرّب المنتجات افتراضياً'],
+  ]) {
+    const page = await (await request.get(`/c/${path}`)).text();
+    expect(page).toContain(`<meta property="og:title" content="${title}" />`);
+    expect(page).toContain(`<meta property="og:description" content="${text}`);
+  }
 });

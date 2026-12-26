@@ -103,6 +103,38 @@ test("a shop's page in a browser too old: its buttons stay hidden; opened all th
   expect(errors).toEqual([]);
 });
 
+// A shop that opens the try-on by its own call before the product list is in, or in a browser too old, which doesn't ask for it: the
+// list says which languages there are, and an Arabic page got the English try-on (review, Dec 2026).
+for (const [what, wait, old] of [['before its list is in', 500, false], ['in a browser too old', 0, true]] as const)
+  test(`an Arabic shop page that opens the try-on itself ${what} gets the Arabic one, with an X from the first moment`, async ({ page }) => {
+    await prepare(page);
+    if (old) (await noSimd(page), await unreadable(page));
+    await page.route('**/c/primzee/catalog.json', async (r) => (await new Promise((done) => setTimeout(done, wait)), r.fallback()));
+    await shop(page, 'ar');
+    const VTO = (what: 'open' | 'close') => page.evaluate((what) => (window as unknown as { VTO: Record<string, (sku: string) => void> }).VTO[what]('DEMO-CL-BLUE'), what);
+    // Measured as it opens: a moment later the same X with its Arabic name takes its place.
+    expect(await page.evaluate(() => {
+      (window as unknown as { VTO: { open(sku: string): void } }).VTO.open('DEMO-CL-BLUE');
+      const { x, y } = document.querySelector('dialog[open] > button')!.getBoundingClientRect();
+      return [x, y];
+    })).toEqual([page.viewportSize()!.width - 60, 12]); // on the right, as the Arabic try-on's own
+    const tryOn = page.locator('dialog[open] iframe');
+    await expect(tryOn).toHaveAttribute('src', /\/c\/primzee\/ar\/\?sku=DEMO-CL-BLUE$/, { timeout: 60_000 }); // (GitHub's machines take 6 s to start the try-on's page, on this page's own thread: it is of the same address)
+    await expect(tryOn).toHaveAttribute('title', 'التجربة الافتراضية');
+    await expect(page.locator('dialog[open]')).toHaveAttribute('aria-label', 'التجربة الافتراضية');
+    if (old) await expect(page.frameLocator('dialog[open] iframe').locator('#message')).toHaveText(CANNOT.ar);
+    await VTO('close');
+    await expect(page.locator('dialog')).toHaveCount(0);
+
+    if (old) return;
+    await page.reload(); // opened, and closed before the list is in: nothing comes up afterwards
+    await shop(page, 'ar');
+    await VTO('open');
+    await VTO('close');
+    await expect(page.locator('[data-vto-sku]')).toBeVisible();
+    await expect(page.locator('dialog')).toHaveCount(0);
+  });
+
 const BLOCKED = {
   phone: 'Camera access was blocked. Allow the camera in your browser settings, or use a photo instead.',
   en: "Camera access was blocked. Open this page in your phone's browser from this app's menu, or use a photo instead.",

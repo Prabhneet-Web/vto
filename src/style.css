@@ -27,6 +27,7 @@ main {
 }
 .sr-only {
   position: absolute;
+  inset: 0 auto auto 0; /* (by itself #tick hung 4 px below the screen, and a message's focused button scrolled to it) */
   width: 1px;
   height: 1px;
   overflow: hidden;
@@ -120,6 +121,11 @@ button.ghost {
 }
 button:disabled {
   opacity: 0.5;
+}
+@media (forced-colors: active) {
+  button {
+    border: 1px solid; /* Windows' contrast themes take the background away: nothing said it is a button */
+  }
 }
 /* The start screen's buttons before the app's script is here (index.html): lit, as a tap on them counts, and once
    tapped a bar runs along the foot until it is done. */
@@ -321,6 +327,15 @@ select:focus-visible {
     max-width: calc(100% - 168px);
   }
 }
+/* …and lower still, where the round buttons stand two by two (#rail): between those and the zoom. Compare lay over its words. */
+@media (orientation: portrait) and (max-height: 520px) {
+  body:not([data-scan], [data-mode='turn']) #prompt {
+    inset-inline: 60px 124px;
+    max-width: none;
+    padding-inline: 10px;
+    font-size: 14px;
+  }
+}
 /* Waiting (the text ends in "…"): a bar runs under it. */
 #prompt[data-busy]::after {
   content: '';
@@ -464,6 +479,7 @@ select:focus-visible {
   background: rgb(0 0 0 / 0.6);
   font: 12px/1.4 ui-monospace, monospace;
   white-space: pre-wrap;
+  pointer-events: none; /* it lies over the picture, and swipes are the picture's */
 }
 
 /* Over the picture: the product kinds at the top, the zoom on the left, the tools on the right; then the dock, with the
@@ -877,7 +893,7 @@ select:focus-visible {
   inset: 0;
 }
 :is(.card, .swatch)[aria-pressed='true'] {
-  box-shadow: 0 0 0 2px #000, 0 0 0 4px var(--brand);
+  box-shadow: 0 0 0 2px var(--brand), 0 0 0 4px #fff; /* the white is what shows where a client's colour is dark (1.7:1 on the row, Dec 2026) */
   transform: scale(1.15);
 }
 
@@ -1124,8 +1140,12 @@ body[data-mode='turn'] #actions {
   #flash.on,
   #scan svg,
   #prompt[data-busy]::after,
-  .early :checked + button::after {
+  .early :checked + button::after,
+  #ghost path {
     animation: none;
+  }
+  #ghost path:first-child {
+    opacity: 1; /* one outline, still */
   }
   #progress i {
     transition: none;

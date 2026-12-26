@@ -48,10 +48,16 @@ if (!clips.length && !flats.length && anglesDone) process.exit(0);
 
 const OBJ = 'https://raw.githubusercontent.com/google-ai-edge/mediapipe/29d3038de5e0532868b2e982ce3d5b5c9757c8f7/mediapipe/modules/face_geometry/data/canonical_face_model.obj';
 const LANDMARKS = 'https://storage.googleapis.com/mediapipe-assets/portrait_expected_face_landmarks_with_attention.pbtxt';
-const pinned = async (url, sha) => {
-  const text = await (await fetch(url)).text();
-  if (createHash('sha256').update(text).digest('hex') !== sha) throw new Error(`hash mismatch: ${url}`);
-  return text;
+const pinned = async (url, sha, tries = 3) => {
+  try {
+    const text = await (await fetch(url, { signal: AbortSignal.timeout(20_000) })).text();
+    if (createHash('sha256').update(text).digest('hex') !== sha) throw new Error(`hash mismatch: ${url}`);
+    return text;
+  } catch (e) { // (one lost download failed a whole test run)
+    if (tries === 1) throw e;
+    await new Promise((r) => setTimeout(r, 5000));
+    return pinned(url, sha, tries - 1);
+  }
 };
 const obj = await pinned(OBJ, '8bac80443397e113f41a8b565ea72c59390bc031d9defab289dba7bc0c54e618');
 const pbtxt = await pinned(LANDMARKS, 'dae959456f001015278f3a1535bd03c9fa0990a3df951135645ce23293be0613');

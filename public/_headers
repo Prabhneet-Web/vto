@@ -12,9 +12,9 @@
 # loads ignore it, and no page is served from here, so no page gets two.
 # Allow-Origin: sdk.js on a shop's page reads these to the end to fill the browser's cache ahead (catalog.json `warm`).
 # Public, cookie-free files: a body nobody reads can stop part-way and leave half a file in the cache.
+# Kept for a year by a rule of its own for each (tools/build-clients.mjs), so that one that is gone is not.
 /assets/*
   Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' blob:
-  Cache-Control: public, max-age=31536000, immutable
   Access-Control-Allow-Origin: *
 
 /mediapipe/*
