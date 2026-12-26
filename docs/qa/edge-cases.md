@@ -169,6 +169,31 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | W24 | Look along the row of glasses, beside the shop's photos | Every small picture has the shop's colours: G37's lenses pink, not plum; gold, white and bright frames as bright as in the photo | Live |
 | W25 | Classic Black Wayfarer and the five Glossy Black pairs (G04, G19 to G22) | No lens colours to choose: the shop sells them clear. (W8 and W15 can be tried on our demo page only, the try-on address without `/c/primzee/`) | Live |
 
+## V. Compare: 2 to 4 lenses at once
+
+On the Contacts tab, the round button with a frame cut in two.
+
+| # | Do this | You should see | Ready |
+|---|---|---|---|
+| V1 | Wear a lens and tap **Compare** | Two pictures of both your eyes: that lens (white ring, tick, its name) and **No lenses**. Where the tabs were: 1 2 3 4 | Next |
+| V2 | Tap the second picture, then a shade; another one; then the first picture | Only the ringed picture changes. The name, the strength and the shade marked in the row are always the ringed one's | Next |
+| V3 | Tap **4** and fill all four. Hold the phone still for 10 seconds, then move about as usual | All four show the same moment. They stand still while you do, glide after you softly when you move away, all together, and the lenses don't tremble | Next |
+| V4 | Ring one lens and tap **1** | That lens, on the whole picture | Next |
+| V5 | Tap the picture with **No lenses**, then **1** | Your own eyes. Without tapping it (just after **3** or **4**, whose new picture is ringed by itself), **1** goes back to the lens you had chosen before | Next |
+| V6 | Swipe sideways over the pictures | The ringed one gets the next shade | Next |
+| V7 | **Add to cart** with each picture ringed | The ringed lens goes in; with **No lenses** ringed the button is off | Next |
+| V8 | Pass a hand over your eyes, or rub them; then leave the picture altogether, and come back | A hand for a second or so: the pictures stay as they are. Gone for about 2 seconds: the whole picture is back and says "Move your face into the frame"; about a second after you are there again, so are the sections. It never flashes up and away | Next |
+| V9 | Hold the phone nearer and further, tilt and turn your head | The eyes stay in the pictures; their size changes slowly, and only when you come clearly nearer or go away | Next |
+| V10 | Turn the phone on its side and back, with 2, 3 and 4 | The eyes are about as large as upright, and no name lies over one | Next |
+| V11 | Use a photo, then another one, then **Back to camera** | Each photo is whole until its face is found, then cut as before, with the same lenses; so is the camera | Next |
+| V12 | **Save picture** with 3 lenses | One picture of all three, each with its name, sharp enough to send | Next |
+| V13 | Wear lashes, then compare lenses | The same lashes in every picture | Next |
+| V14 | The same in Arabic | 1 is at the right, the names are at the right, the faces are not turned round | Next |
+| V15 | Go to another app for 10 seconds and back; close the try-on in the middle and open it again | It goes on in Compare; opened again, it is the usual view | Next |
+| V16 | Slow or no internet: tap a shade for one picture, then at once another for the next | "Loading…" on the line between the pictures, over no eye. Each comes by itself. One that can't be loaded says so, and that picture stays as it was | Next |
+| V17 | 5 minutes with four lenses, on your iPhone | The picture stays smooth, and never gets blurred; the phone may get warm | Next |
+| V18 | A shop without Compare, our test shop NSS Global (`/c/nssglobal/`), Contacts tab | No Compare button, everything as before | Next |
+
 ## F. Fit and size
 
 | # | Do this | You should see | Ready |
@@ -278,9 +303,9 @@ Then, in the shop on one phone:
 | D35 | After a release, change one shade in the shop's admin and press Publish | It says "Live" within some minutes, and nothing else of the try-on has changed | Live |
 | D36 | In a shop's Android app that has the guide's new lines: **Use a photo**, then **Save picture** | The photo picker opens; the picture is in the phone's photos | Live |
 | D37 | A small phone (iPhone SE) on its side, on Contacts, with a lens on | The strength, the lenses, **Save picture** and **Add to cart** are all in sight, without scrolling | Live |
-| D38 | Start the camera on Glasses and tap **Compare** in the first seconds | The round buttons stay where they are as **Fits me** comes | Live |
+| D38 | Start the camera on Glasses and hold the round button on top (half white) in the first seconds | The round buttons stay where they are as **Fits me** comes | Live |
 | D39 | On Glasses, swipe sideways just above the row of glasses, beside **Fits me** | The next pair comes on, as anywhere on the picture | Live |
-| D40 | Wear glasses, tap **No glasses**, turn the internet off and tap a pair not worn yet; hold **Compare** and let go | A message, and no glasses on the face: the pair taken off doesn't come back | Live |
+| D40 | Wear glasses, tap **No glasses**, turn the internet off and tap a pair not worn yet; hold the round button on top (half white) and let go | A message, and no glasses on the face: the pair taken off doesn't come back | Live |
 
 ## Known limits
 
@@ -341,6 +366,11 @@ These are known, so they don't need a report unless they look worse than describ
 - In thick haze (a very smeared camera) a lens can go off one eye for a moment.
 - A wink behind your own glasses: the lens goes, the strip of lashes stays up. In a photo, a shut lid painted black keeps both.
 - Pearl Gray looks bright on a dark eye with a very white eyeball.
+
+**Compare**
+- With the head tilted far, the outer corners of the eyes can be cut off where three or four pictures are low (an iPhone in Safari).
+- The further you are from the phone, the smaller the eyes: the picture is made no larger than the zoom makes it, or it would be blurred.
+- Two shades that differ only in their pattern look alike, as in the usual view from that far.
 
 **Lashes**
 - Opening the eyes wider doesn't swing the lashes out any further.
