@@ -1019,6 +1019,7 @@ async function startLive() {
   canvas.removeAttribute('style');
   fitView();
   setMode('live'); // (what is said stays until the first picture tracked is up: guideScan)
+  [since, minFps, win] = [performance.now(), Infinity, newWindow(performance.now())]; // (the time without the camera is no slow picture)
   void view.warm(); // shaders compiling while the first frames (no face yet) are drawn, not when the face arrives
   loop(++loopGen);
 }
