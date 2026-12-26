@@ -314,9 +314,13 @@ test("a style's own picture and lengths are worn, its cover a share of the light
   });
   await openPhoto(page, 'HALF');
   await snap(page, 'Half');
+  await page.evaluate(() => { // which style is on the eyes: the picture's description names it as it is chosen, before that
+    const w = window as unknown as { vtoView: { setLashes(l?: { name: string }): Promise<void> }; on?: string }, set = w.vtoView.setLashes;
+    w.vtoView.setLashes = (l) => set(l).then(() => void (w.on = l?.name ?? 'No lashes'));
+  });
   for (const name of ['Long', 'None', 'No lashes']) {
     await page.getByRole('button', { name, exact: true }).click();
-    await expect(page.locator('canvas')).toHaveAttribute('aria-label', `Camera view, wearing ${name === 'No lashes' ? 'nothing' : `${name} lashes`}`);
+    await page.waitForFunction((name) => (window as unknown as { on?: string }).on === name, name);
     await snap(page, name);
   }
   const [half, long, none] = await page.evaluate(() => {
