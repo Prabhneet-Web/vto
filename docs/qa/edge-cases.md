@@ -168,6 +168,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | W23 | The semi-rimless pair (G08), and G20, G32, G40 and G42, beside their shop photos: face front, turn 25 to 40° both ways, chin down | G08 is a metal brow over two bare lenses with a clear lower edge, with its own arms and nose pads, and sits a little higher on the nose than before. The others have clean edges: no slivers along the top, no bumps at the corners, whole lower rims | Live |
 | W24 | Look along the row of glasses, beside the shop's photos | Every small picture has the shop's colours: G37's lenses pink, not plum; gold, white and bright frames as bright as in the photo | Live |
 | W25 | Classic Black Wayfarer and the five Glossy Black pairs (G04, G19 to G22) | No lens colours to choose: the shop sells them clear. (W8 and W15 can be tried on our demo page only, the try-on address without `/c/primzee/`) | Live |
+| W26 | Beside their shop photos, face front and turned 25 to 40° both ways: the pink kids' pair (G45), Translucent Rose (G27), the hearts (G37), Minimalist Round (G06) and the aviator G39; then the wayfarer (G02) turned in a dim room | G45 one pink inside its rims too, no bump under them, no gap at the hinge; G27 lets the face through, with no brown veins; G37 a thin wire from the side; G06's arms as dark as its front; G39's lenses taupe to pink, less orange than before (on dark skin they stay warm); the bar on G02's arm dims with the room | Next |
 
 ## F. Fit and size
 

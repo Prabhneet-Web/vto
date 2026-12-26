@@ -482,6 +482,9 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   // stepped its pixels by up to 90 levels (4x MSAA: a quarter at a time) against light skin: the edges crawled.
   float flag = mix( 1.0, ${STUDIO.flag.toFixed(2)}, max( smoothstep( 0.9, 0.99, FACE ), smoothstep( 0.2, 0.5, boxAt ) ) )
     * uRoom / envMapIntensity; // and at the room's own level: the tent is kept lit for gold in a dim one (matchLight), where it turned black acetate grey
+  #ifdef DARK_PAINT
+    iblIrradiance *= uRoom / envMapIntensity; // so is a black part's pale inlay: a white bar shone on an arm in a dark room (G02)
+  #endif
   radiance *= mix( flag, 1.0, material.metalness );
   #ifdef USE_CLEARCOAT
     clearcoatRadiance *= mix( flag, 1.0, material.metalness );
@@ -550,6 +553,10 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   const grainMaterial = (m: THREE.Material) => {
     const c = m.clone();
     c.onBeforeCompile = addGrain;
+    if (c.userData.dark) c.defines = { ...c.defines, DARK_PAINT: '' }; // black with pale parts (photo-to-frame.mjs)
+    // A translucent front (photo-to-frame.mjs): blended in the opaque pass as the temples are (templeMaterial), so it stays
+    // solid to itself and to the lenses; only the face shows through.
+    if (c.opacity < 1 && !c.transparent) Object.assign(c, { blending: THREE.CustomBlending, blendSrcAlpha: THREE.OneFactor });
     return c;
   };
   /** arm: the temple's ear point (its bend) and where the arm starts to shorten, along the temple (its own z), and the
@@ -565,6 +572,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     // An acetate arm (photo-to-frame.mjs): its flat sides are behind the flags, as a front's face is. Seen along its length
     // it mirrored the whole tent: a grey arm on a black front.
     if (m.userData.acetate) c.defines = { ...c.defines, ACETATE_ARM: '' };
+    if (m.userData.dark) c.defines = { ...c.defines, DARK_PAINT: '' };
     // A maker's name on the arm (photo-to-frame.mjs): one picture serves both arms, so it reads backwards on one, which one
     // depends on how the picture is shown. It is turned round there about its middle, along the arm's slope.
     const name: number[] | undefined = m.userData.name;

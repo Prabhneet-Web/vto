@@ -406,3 +406,12 @@ Every model passes the same gate: gltf-validator, a check that the named parts a
    *Chin down*: from about 25° above, the end of the far arm came out again past the face's rim, a small piece on its own near the hairline. What the face hides now stays hidden to its end, held between 17 and 20° (`src/fit.ts` `armSeen` `loose`).
    *Names on the arms* (G18's TOM FORD, G12's Ray-Ban, and G11's CARRERA, which had been left off): one side photo serves both arms, so they read backwards on the wearer's right arm in photos and on the left in the mirror. The importer finds the name and says where it is; the try-on turns it round where needed. Their models (G18 v8, G12 v3, G11 v2) are otherwise the same as before.
    Old and new build on the same recorded pictures: identical to the pixel wherever none of the three is at work.
+
+123. **PRIMZEE's models, small faults** (26 Dec 2026), from the review of 24 Dec. Same sizes, lens choices and fit; 13 new model files, none noticeably larger.
+   *G45*: white streaks inside its pink rims (the photo's edge texels on the walls), a bump under one rim (the floor's shadow in the cut-out) and a pale gap at the hinge. A vivid front that differs only by white light is one paint now (`photo-to-frame.mjs` `onePaint`), and its two cut-outs were cleaned.
+   *G27*: brown veins (the sheen taken off a front that is pale itself) on solid plastic. No sheen is taken off a pale front, and a product whose folder says translucent, transparent or crystal lets 35% of the face through (`seeThrough`; drawn by `src/scene.ts` `grainMaterial`).
+   *G37*: a browline that is all wire is 1.6 mm deep, as a wire front, not 4.5.
+   *G06 and the metal arms of G05, G07 to G10, G17, G38*: drawn small, a thin arm's picture took in the white around it, so a dark blue arm was pale grey and black tips had white dots. The arm's own colour now fills its picture, and a dark arm on a metal front is lacquer to the light.
+   *G02*: the pale bar on its black arm is a real inlay and stays, but in a dim room it now is as dim as the room (`dark` in the model, `DARK_PAINT` in the shader).
+   *G39*: its lens was orange on a face, tan seen through twice. The lens in the cut-out was given the shade that comes out as the shop's; its small picture stays the old one, which is nearer to the photo.
+   Left as they were: the green of G10 and G12 (the models hold the photos' own colour, and G12's is as olive in the shop's portrait), and G32's steps of 0.2 mm (under a pixel on a phone).
