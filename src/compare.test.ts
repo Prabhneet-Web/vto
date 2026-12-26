@@ -15,10 +15,12 @@ test('sections lie as shows the eyes larger, and fill their box', () => {
 });
 
 test('a number of sections that leaves an iris under 24 px is not offered', () => {
-  const most = (w: number, h: number) => [2, 3, 4].filter((n) => fits(n, w, h)).at(-1) ?? 0;
-  expect(most(390, 330)).toBe(4); // an iPhone in Safari
-  expect(most(360, 225)).toBe(2);
-  expect(most(320, 120)).toBe(0); // a small one in Safari: no Compare at all
+  const most = (w: number, h: number, long: number) => [2, 3, 4].filter((n) => fits(n, w, h, long)).at(-1) ?? 0;
+  expect(most(390, 330, 664)).toBe(4); // an iPhone in Safari
+  expect(most(360, 225, 564)).toBe(2);
+  expect(most(414, 342, 750)).toBe(4); // on its side
+  expect(most(320, 120, 454)).toBe(0); // a small one in Safari: no Compare at all
+  expect(most(320, 180, 454)).toBe(0); // nor with more room: the picture there is too small to be made that large
 });
 
 test('a glide is soft at both ends and never goes past', () => {
@@ -128,4 +130,9 @@ test('the size waits for a few pictures; another picture size starts anew; a pho
   expect(calm.ready).toBe(false);
   calm.see(eyes, W, H, 0, true);
   expect(calm.ready).toBe(true);
+  const later = calmCut(1000); // a face that was gone: all of the picture stays until then
+  for (let t = 700; t < 1000; t += 30) later.see(eyes, W, H, t);
+  expect(later.ready).toBe(false);
+  later.see(eyes, W, H, 1000);
+  expect(later.ready).toBe(true);
 });

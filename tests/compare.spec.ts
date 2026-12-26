@@ -5,18 +5,42 @@ import { expect, type Page, test } from '@playwright/test';
 test.use({ viewport: { width: 390, height: 844 } });
 
 type Sent = { type: string; sku?: string };
-/** In an app, as the shop's page has it: what it is told is kept. With lashes, so that there is "No lenses" to tap. */
-async function open(page: Page, url: string, photo = 'tests/fixtures/portrait.jpg') {
+type Page_ = { sent: Sent[]; gl: { looks: number; sent: number; textures: number }; eyes: object[]; vtoView: { render(): void; setEyes(points: object[]): void } };
+/** In an app, as the shop's page has it: what it is told is kept. With lashes, so that there is "No lenses" to tap. shop: what else its file says. */
+async function open(page: Page, url: string, shop = {}) {
   await page.addInitScript(() => Object.assign(window, { sent: [], VTO: { postMessage: (m: string | object) => (window as unknown as { sent: object[] }).sent.push(typeof m === 'string' ? JSON.parse(m) : m) } }));
   await page.route(/\/c\/(demo|primzee)\/catalog\.json/, async (r) => { // (GitHub has none of PRIMZEE's products)
     const get = async (path: string) => (await r.fetch({ url: new URL(path, r.request().url()).href })).json();
-    await r.fulfill({ json: { ...(await get('/c/demo/catalog.json')), lashes: (await get('/c/lashes/catalog.json')).lashes } });
+    await r.fulfill({ json: { ...(await get('/c/demo/catalog.json')), lashes: (await get('/c/lashes/catalog.json')).lashes, ...shop } });
+  });
+  await page.addInitScript(() => { // what is asked of the graphics (cost)
+    const gl = { looks: 0, sent: 0, textures: 0 }, all = WebGL2RenderingContext.prototype as unknown as Record<string, (...a: unknown[]) => unknown>;
+    const on = (name: string, count: (a: unknown[]) => void) => {
+      const own = all[name];
+      all[name] = function (this: unknown, ...a) { return count(a), own.apply(this, a); };
+    };
+    on('drawArrays', ([what]) => (gl.looks += Number(what === 0)));
+    for (const name of ['texImage2D', 'texSubImage2D']) on(name, (a) => (gl.sent += Number((a.at(-1) as { width?: number } | null)?.width! > 0)));
+    on('createTexture', () => gl.textures++);
+    on('deleteTexture', ([one]) => (gl.textures -= Number(Boolean(one))));
+    Object.assign(window, { gl });
   });
   await page.goto(url);
-  await page.locator('#photo-input').setInputFiles(photo);
+  await page.evaluate(() => {
+    const w = window as unknown as Page_, set = w.vtoView.setEyes;
+    w.vtoView.setEyes = (points) => set((w.eyes = points));
+  });
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/portrait.jpg');
   await expect(page.locator('#prompt')).toBeHidden({ timeout: 60_000 });
-  await expect(page.locator('#split')).toBeVisible();
 }
+/** What the next picture of the same eyes costs: looks for where a lens lies on them and at their light, pictures sent up. And how many there are. */
+const cost = (page: Page) =>
+  page.evaluate(() => {
+    const { gl, eyes, vtoView } = window as unknown as Page_, was = { ...gl };
+    vtoView.setEyes(eyes);
+    vtoView.render();
+    return { looks: gl.looks - was.looks, sent: gl.sent - was.sent, textures: gl.textures };
+  });
 const section = (page: Page, i: number) => page.locator('#sections button').nth(i - 1);
 const show = (page: Page, n: number) => page.locator('#views button').nth(n - 1).click();
 const worn = (page: Page) => page.locator('#sections button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label') + (b.getAttribute('aria-pressed') === 'true' ? ' ✓' : '')));
@@ -47,7 +71,8 @@ test('two to four at once: a lens goes on the marked section only, the cart gets
   page.on('pageerror', (e) => errors.push(e.message));
   await open(page, '/c/demo/?stats&delegate=CPU&sku=DEMO-CL-BLUE');
   await page.locator('#zoom-slider').fill('2');
-  const usual = await look(page, 'usual'), box = await page.locator('#canvas').boundingBox();
+  const usual = await look(page, 'usual'), box = await page.locator('#canvas').boundingBox(), usualCost = await cost(page);
+  expect(usualCost).toMatchObject({ looks: 4, sent: 0 }); // (two at each eye)
   const starting = () => page.evaluate(() => { // where the message is while the camera starts
     const said = document.getElementById('prompt')!;
     [document.body.dataset.scan, said.textContent, said.hidden] = ['load', 'Starting the camera…', false];
@@ -81,6 +106,8 @@ test('two to four at once: a lens goes on the marked section only, the cart gets
 
   await show(page, 4); // the first new one is marked; going down, the one marked before it is again, and the last that isn't goes
   expect(await worn(page)).toEqual(['1: Blue', '2: Honey', '3: No lenses ✓', '4: No lenses']);
+  // The eyes are looked at once for all four, whoever is last without a lens (dropped with that one's, a lens trembled in the others).
+  expect(await cost(page)).toMatchObject({ looks: 4, sent: 0 });
   await show(page, 2);
   expect(await worn(page)).toEqual(['1: Blue ✓', '2: Honey']);
   await show(page, 3);
@@ -90,6 +117,13 @@ test('two to four at once: a lens goes on the marked section only, the cart gets
   await expect(page.locator('#kinds')).toBeVisible();
   await expect(page.locator('#sections')).toBeHidden();
   await expect(page.locator('#name')).toHaveText('Blue');
+  expect(await cost(page), 'the other lenses\' pictures are gone').toEqual(usualCost);
+
+  await page.locator('#split').click(); // their own eyes, marked by a tap: they are what 1 shows
+  await section(page, 2).click();
+  await show(page, 1);
+  await expect(page.locator('#name')).toHaveText('No lenses');
+  expect((await look(page, 'own', 'usual')).whole).toBeGreaterThan(200);
   expect(errors).toEqual([]);
 });
 
@@ -186,6 +220,43 @@ test('the shop asks for glasses, or closes the try-on: Compare is over, not half
   expect(await page.evaluate(() => [document.body.dataset.compare, document.body.dataset.cut])).toEqual([undefined, undefined]);
 });
 
+for (const most of [undefined, 2]) test(`a shop with ${most ?? 'nothing'} in its file: ${most ? 'no 3 and 4' : 'no Compare'}`, async ({ page }) => {
+  await open(page, '/c/demo/?stats&delegate=CPU&sku=DEMO-CL-BLUE', { compare: most });
+  await expect(page.locator('#compare')).toBeVisible(); // (the round buttons are there)
+  await expect(page.locator('#split')).toBeVisible({ visible: Boolean(most) });
+  await expect(page.locator('#views')).toBeHidden();
+  if (!most) return;
+  await page.locator('#split').click();
+  await expect(page.locator('#views button:visible')).toHaveText(['1', '2']);
+  expect(await worn(page)).toEqual(['1: Blue ✓', '2: No lenses']);
+});
+
+test('another photo, a lost display and what else the shop\'s page may say: Compare goes on as it was', async ({ page }) => {
+  await open(page, '/c/demo/?stats&delegate=CPU&sku=DEMO-CL-BLUE');
+  await page.locator('#split').click();
+  await look(page, 'before');
+  await page.evaluate(() => {
+    const { vto } = window as unknown as { vto: { receive(m: object): void } };
+    for (const m of [{ type: 'vto:setRx', sph: -4 }, { type: 'vto:setPd', mm: 63 }, { type: 'vto:setLens', lens: 'grey' }]) vto.receive(m);
+  });
+  expect((await look(page, 'told', 'before')).whole).toBe(0);
+  const display = (what: 'loseContext' | 'restoreContext') => page.evaluate((what) => {
+    const w = window as unknown as { ext?: WEBGL_lose_context };
+    (w.ext ??= (document.getElementById('canvas') as HTMLCanvasElement).getContext('webgl2')!.getExtension('WEBGL_lose_context')!)[what]();
+  }, what);
+  await display('loseContext');
+  await expect(page.locator('#prompt')).toHaveText('One moment…');
+  await display('restoreContext');
+  await expect(page.locator('#prompt')).toBeHidden();
+  expect((await look(page, 'given back', 'before')).whole).toBe(0);
+
+  // Until the new photo's face is found all of it is shown: the sections would be cut out of it where the last one's eyes were.
+  await page.evaluate(() => new MutationObserver(() => ((window as unknown as { cut: boolean[] }).cut ??= []).push('cut' in document.body.dataset)).observe(document.body, { attributeFilter: ['data-cut'] }));
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
+  await expect.poll(() => page.evaluate(() => (window as unknown as { cut?: boolean[] }).cut), { timeout: 60_000 }).toEqual([false, true]);
+  expect(await worn(page)).toEqual(['1: Blue ✓', '2: No lenses']);
+});
+
 // The screens of layout.spec.ts, and an iPhone inside Safari's bars, which the strips were worked out for.
 const SCREENS = [[320, 454], [360, 640], [390, 664], [390, 844], [852, 393], [1280, 720]];
 for (const [url, rtl] of [['/c/demo/', false], ['/c/primzee/ar/', true]] as const) test(`the sections and their controls fit the screen, whatever it is (${url})`, async ({ page }) => {
@@ -228,10 +299,12 @@ for (const [url, rtl] of [['/c/demo/', false], ['/c/primzee/ar/', true]] as cons
           first: [row ? Math.sign(parts[0].left - parts[1].left) : 0, Math.sign(numbers[0].left - numbers[3].left)],
           name: Math.sign(names[0].left + names[0].right - parts[0].left - parts[0].right),
           eyes: eyes.map(([l, , r]) => Math.round(r - l)),
+          offered: !document.getElementById('split')!.hidden, // (left open on a screen turned or made smaller, it stays)
         };
       });
       expect.soft(found.wrong, `${width}×${height}, ${n}: ${JSON.stringify(found.eyes)}`).toEqual([]);
       expect.soft(found.equal, 'all as large').toBe(1);
+      if (found.offered) expect.soft(Math.min(...found.eyes), `${width}×${height}, ${n}: an iris of 24 px, its soft edge aside`).toBeGreaterThan(20);
       const side = rtl ? 1 : -1; // where reading starts: the first number and section, and the names
       expect.soft(found.first[1], 'the numbers').toBe(side);
       expect.soft([0, side], 'the sections').toContain(found.first[0]);
@@ -260,18 +333,26 @@ test('live: the sections are of the camera\'s picture; with nobody in it all of 
       return canvas.captureStream(30);
     } });
   });
-  await page.goto('/c/demo/?stats&delegate=CPU&sku=DEMO-CL-BLUE');
+  await page.goto('/c/demo/?stats&delegate=CPU&sku=DEMO-CL-BLUE&res=480'); // a slow phone: its pictures are tracked and shown at half their size…
   await page.getByRole('button', { name: 'Start camera' }).click();
   await expect(page.locator('#split')).toBeVisible({ timeout: 60_000 });
+  const wide = () => page.evaluate(() => (window as unknown as { vtoFrame: HTMLCanvasElement }).vtoFrame.width);
+  await expect.poll(wide, { timeout: 30_000 }).toBe(360);
   await page.locator('#split').click();
   await show(page, 3);
   await expect(page.locator('#sections')).toBeVisible({ timeout: 30_000 });
+  expect(await wide(), '…and never in Compare').toBe(720);
   await expect(page.locator('#stats')).toHaveText(/^×3 · [\d.]+ fps/, { timeout: 30_000 });
   await page.evaluate(() => Object.assign(window, { away: true }));
   await expect(page.locator('#sections')).toBeHidden({ timeout: 30_000 });
   await expect(page.locator('#prompt')).toHaveText(/Move your face into the frame|Keep your face in the middle/);
   expect(await page.locator('#canvas').boundingBox(), 'all of the picture').toEqual({ x: 0, y: 0, width: 390, height: 844 });
-  await page.evaluate(() => Object.assign(window, { away: false }));
+  const back = await page.evaluate(() => new Promise<number>((done) => {
+    const from = performance.now();
+    Object.assign(window, { away: false });
+    new MutationObserver((_, all) => (all.disconnect(), done(performance.now() - from))).observe(document.body, { attributeFilter: ['data-cut'] });
+  }));
+  expect(back, 'all of the picture stays a moment: it flashed up and went').toBeGreaterThan(950);
   await expect(page.locator('#sections')).toBeVisible({ timeout: 30_000 });
   expect(await worn(page)).toEqual(['1: Blue', '2: No lenses', '3: No lenses ✓']);
   await show(page, 1);
