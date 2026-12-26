@@ -13,13 +13,13 @@ import { png } from '../tools/png.mjs';
 const EYES = [[692, 472, 788, 484], [910, 488, 1004, 480]];
 const IRIS = EYES.map(([ax, ay, bx, by], k) => ({ x: (ax + bx) / 2, y: (ay + by) / 2, r: 0.2 * Math.hypot(bx - ax, by - ay), colour: ['#1d1512', '#96744f'][k], pupil: [0.35, 0.5][k] }));
 
-/** Photo mode with the demo's blue lens on those eyes, in skin and light of these colours: what is worn against what was there. `low`: the window in the iris's lower half. */
-async function windowEyes(page: Page, skin = '#c4977c', light = '#fff', low = false) {
+/** Photo mode with the demo's blue lens on those eyes, in skin and light of these colours: what is worn against what was there. `low`: the window in the iris's lower half; `shade`: over the eyes and their lids alone, the skin in the sun. */
+async function windowEyes(page: Page, skin = '#c4977c', light = '#fff', low = false, shade = '#fff') {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/?stats&delegate=CPU&sku=DEMO-CL-BLUE');
   await page.waitForFunction(() => 'vtoView' in window);
   const jpg = readFileSync('tests/fixtures/head-shot.jpg').toString('base64');
-  const photo = await page.evaluate(async ({ jpg, skin, light, low, EYES, IRIS }) => {
+  const photo = await page.evaluate(async ({ jpg, skin, light, low, shade, EYES, IRIS }) => {
     const im = Object.assign(new Image(), { src: `data:image/jpeg;base64,${jpg}` });
     await im.decode();
     const c = Object.assign(document.createElement('canvas'), { width: im.width * 3, height: im.height * 3 }), g = c.getContext('2d')!;
@@ -36,6 +36,7 @@ async function windowEyes(page: Page, skin = '#c4977c', light = '#fff', low = fa
       for (const [size, fill] of [[1, colour], [pupil, '#0a0808']] as const) g.beginPath(), g.arc(x, y, size * r, 0, 7), (g.fillStyle = fill), g.fill();
       g.fillStyle = colour, g.fillRect(x - 0.4 * r, y - 0.1 * r, 0.3 * r, 0.35 * r); // a soft reflection on the pupil, no brighter than the iris
       g.fillStyle = '#fff', g.fillRect(x + 0.05 * r, y + (low ? 0.05 : -0.75) * r, (low ? 0.9 : 0.6) * r, (low ? 0.9 : 0.6) * r), g.restore(); // the window
+      g.globalCompositeOperation = 'multiply', almond(1.2, shade), g.globalCompositeOperation = 'source-over';
     });
     g.filter = 'none', g.globalCompositeOperation = 'multiply', (g.fillStyle = light), g.fillRect(0, 0, c.width, c.height);
     const v = (window as unknown as { vtoView: { setEyes(p?: { x: number; y: number }[]): void } }).vtoView, set = v.setEyes.bind(v);
@@ -50,7 +51,7 @@ async function windowEyes(page: Page, skin = '#c4977c', light = '#fff', low = fa
       set(q);
     };
     return c.toDataURL('image/png').split(',')[1];
-  }, { jpg, skin, light, low, EYES, IRIS });
+  }, { jpg, skin, light, low, shade, EYES, IRIS });
   await page.locator('#photo-input').setInputFiles({ name: 'eyes.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64') });
   await page.getByRole('button', { name: 'Back to camera' }).waitFor();
   await page.locator('#prompt').waitFor({ state: 'hidden', timeout: 60_000 }); // "Finding your face…" done: drawn
@@ -111,6 +112,14 @@ test('in yellow light: the lens is as bright as that light makes it', async ({ p
   const [day, bulb] = [await windowEyes(page, '#8a5f48'), await windowEyes(page, '#8a5f48', 'rgb(255, 189, 102)')].map((eyes) => eyes.map((e) => e.print));
   console.log(JSON.stringify([day, bulb]));
   day.forEach((print, k) => expect(bulb[k] / print).toBeGreaterThan(0.64)); // 0.70 and 0.73; the white weighed by how grey it is 0.48 and 0.59
+});
+
+// The light on the lens was read from the brightest points around the iris, on the skin too: beside a sunlit nose the lens
+// of a shaded eye lit up to 1.7 times as bright and back as the head turned (24 Dec 2026).
+test('an eye in shade beside sunlit skin: the lens takes its light from the eye', async ({ page }) => {
+  const [shaded, sun] = [await windowEyes(page, '#6a5a50', undefined, false, '#777'), await windowEyes(page, '#fff4e4', undefined, false, '#777')].map((eyes) => eyes.map((e) => e.print));
+  console.log(JSON.stringify([shaded, sun]));
+  shaded.forEach((print, k) => expect(sun[k] / print).toBeLessThan(1.8)); // 1.69 and 1.2; read all round the iris alone 2.1 and 1.7
 });
 
 // tools/import-lenses.mjs. A product shot is the lens on white: its colours pale, its rim trimmed, its middle often

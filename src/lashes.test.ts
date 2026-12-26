@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { PUPIL, STRIP, curlOffset, fadeTo, farEdge, hairPath, hairPx, halfPlane, holdSeat, lashLine, noseEdge, ownOpen, seatOf, seated, tilts, wornLengths } from './lashes';
+import { PUPIL, STRIP, curlOffset, fadeTo, farEdge, hairPath, hairPx, halfPlane, holdSeat, lashLine, noseEdge, ownOpen, seatOf, seated, slowUp, tilts, winked, wornLengths } from './lashes';
 import { strandsFrom } from './strands';
 
 const FRONT = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -50, 1]; // a head facing the camera (column-major)
@@ -498,4 +498,24 @@ test("noseEdge: the nose's ridge, and its side once that has come up over the ey
     // in plain view beside the nose, and the inner half of its lashes went.
     expect(noseEdge(ridge, [x(29), 39], [0, 0], [x(86), 40], [0, -1], 100)).toEqual(halfPlane(ridge[0], ridge[1], [x(86), 40]));
   }
+});
+
+// Looking down, the tracker's lid gap swings over the strip's whole way: it stood up and lay down 6 times in 4 seconds.
+test('slowUp: a strip goes down with the lid at once, up with an open eye at once, and else when three pictures in a row have it up', () => {
+  const up = slowUp();
+  let t = 0;
+  const run = (...open: number[]) => open.map((o) => up(o, (t += 33)));
+  expect(run(0.3, 0.3, 0.3, 0.05)).toEqual([0.3, 0.3, 0.3, 0.05]);
+  expect(run(0.2, 0.05, 0.16, 0.2, 0.06)).toEqual([0.05, 0.05, 0.05, 0.05, 0.06]);
+  expect(run(0.18, 0.18, 0.18)).toEqual([0.06, 0.06, 0.18]); // a tenth of a second
+  expect(run(0.05, 0.3, 0.18)).toEqual([0.05, 0.3, 0.18]); // open: up at once, it lay over the eye for two pictures after a blink
+  const slow = slowUp();
+  expect([0.05, 0.18].map((o, i) => slow(o, 150 * i))).toEqual([0.05, 0.18]); // a slow phone: no later than that
+});
+
+test('winked: an eye shut beside an open one is shut; a drooping eye, a turned head and a blink are not winks', () => {
+  expect(ownOpen(0.13, 0.35) * winked(0.13 / 0.33, 0.13 / 0.35)).toBe(0); // 0.13 before: its strip half up on the closed lid
+  expect(winked(0.5, 1)).toBe(1); // one eye always the smaller; every photo
+  expect(winked(0.9, 0.5)).toBe(1); // both on their way down, or no longer as wide as they were
+  expect(winked(0.75, 0.6)).toBe(1);
 });
