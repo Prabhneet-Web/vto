@@ -722,7 +722,7 @@ function eyesOnScreen(corners: Point[]) {
 
 /** "No glasses" or "No lenses": off (one still downloading too), the lashes kept. */
 async function takeOff(kind: 'frame' | 'contact') {
-  if (parts.length) return dress(parts[marked], undefined); // (only "No lenses" is there to tap)
+  if (parts.length) return (unasked = false), dress(parts[marked], undefined); // (only "No lenses" is there to tap)
   frame = contact = onFace = onEyes = undefined;
   view.showGlasses(false);
   showTab(kind);
@@ -1746,6 +1746,7 @@ const photoFailed = (text: Word) => fail(text, true, ['Use the camera', () => st
 // its lens, so the product row, the name, the strength and the cart are its own, as in the usual view.
 type Section = Layer & { lens?: Contact; on?: Contact; picture?: Sections['parts'][number]['picture'] }; // chosen, and on the eyes: the last one, while that is on its way
 let marked = 0;
+let unasked = false; // it is marked by itself, a new one without a lens; not by the shopper
 let atOnce = 0; // as many as the shop has at most (its file's "compare"): 0, none of this
 // A lost face is waited for this long; then all of the picture is back, for the shopper to see where they are. (At 0.8 s a hand
 // through the hair made it flash up for a third of a second, just as the eyes were there again.)
@@ -1776,9 +1777,10 @@ function offerCompare() {
  * going on from there the first new one is marked, for a lens of its own. 1: the marked one, in the usual view again. */
 function showSections(n: number) {
   const from = parts.length;
-  // Fewer, with one still without a lens marked (a new one is, by itself): the one marked before it is again. Its lens was lost.
+  // Fewer, with a new one still marked that has no lens yet: the one marked before it is again. Its lens was lost. (Marked by the
+  // shopper, their own eyes stay.)
   const before = parts.findIndex((s) => s.lens && s.lens === lastContact);
-  if (n < from && !contact && before >= 0) mark(before);
+  if (n < from && unasked && !contact && before >= 0) mark(before);
   if (n === 1) {
     leaveCompare();
     if (from && contact && contact !== onEyes) void selectProduct(contact.sku); // (it was still on its way)
@@ -1801,7 +1803,7 @@ function showSections(n: number) {
     discard(parts.splice(i, 1)[0]);
     marked -= Number(i < marked);
   }
-  if (from && from < n) marked = from;
+  if (from && from < n) [marked, unasked] = [from, true];
   while (parts.length < n) parts.push({ pick: 0, late: false });
   recut();
   mark(marked);
@@ -1843,7 +1845,7 @@ function mark(i: number) {
   const all = $('sections');
   while (all.childElementCount > parts.length) all.lastElementChild!.remove();
   while (all.childElementCount < parts.length) {
-    const j = all.childElementCount, b = button('', () => swiped || mark(j));
+    const j = all.childElementCount, b = button('', () => swiped || ((unasked = false), mark(j)));
     b.append(document.createElement('span'));
     all.append(b);
   }
