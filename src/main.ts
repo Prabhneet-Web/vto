@@ -2,7 +2,7 @@ import './no-statistics'; // first: before any of MediaPipe's code
 import type { FaceLandmarker, ImageSegmenter, ImageSegmenterResult } from '@mediapipe/tasks-vision';
 import { closeNow, createBridge, holder, inApp, type Message } from './bridge';
 import { type Contact, type Frame, keepTried, type Lash, loadCatalog } from './catalog';
-import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceShape, irisTrust, leanSize, nearPdMm, noteWidthMm, hairDown, levelVeiled, readSize, resize, steadyHead, veiledSize, type FitBand, fitBand, median, type P, project, type Size, TAN_HALF_FOV, tanHalfFov, USUAL_SCALE } from './fit';
+import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceShape, irisTrust, leanSize, nearPdMm, noteWidthMm, hairDown, levelVeiled, readSize, resize, steadyHead, veiledSize, type FitBand, fitBand, median, type P, project, type Size, TAN_HALF_FOV, tanHalfFov, turnPath, USUAL_SCALE } from './fit';
 import { eyeMotion } from './flow';
 import { createScene, TINTS, type Tint } from './scene';
 import type { Ask, Delegate, Masks, Result, Running } from './track.worker';
@@ -37,7 +37,7 @@ const MASK_EVERY = 24;
 const MASK_LEARN = 6;
 const TURN_MS = 3500; // 180° view: recording length
 const MAX_PHOTO_PX = 1600;
-const FIT_TEXT: Record<FitBand, Word> = { good: 'Good fit for your face', narrow: 'Narrow for your face', wide: 'Wide for your face', small: "Kids' size: too small for you" };
+const FIT_TEXT: Record<FitBand, Word> = { good: 'Good fit for your face', narrow: 'Narrow for your face', wide: 'Wide for your face', small: "Kids' size: too small for you", kids: "Kids' size" };
 
 type Matrix = ArrayLike<number>;
 type Point = P;
@@ -186,8 +186,10 @@ function fail(text: Word, offerPhoto = false, action?: [label: Word, run: () => 
  * getTracker() asks for again on the next try; or the product list, asked for once, with the page: that is loaded again. */
 const offline = (again: () => void) =>
   fail("The try-on couldn't start. Check your connection and try again.", false, ['Try again', () => (bridge ? (askAgain(), again()) : location.reload())]);
+/** A lost picture, asked for again under a new address: a cached 404 can't answer it (as frames, scene.ts). */
+const newAddress = (img: HTMLImageElement) => img.complete && !img.naturalWidth && (img.src = `${img.src.split('?retry=')[0]}?retry=${Date.now()}`);
 /** The strip's pictures that failed meanwhile, too: a browser never asks again by itself. */
-const askAgain = () => [...document.images].forEach((img) => img.complete && !img.naturalWidth && (img.src = img.src));
+const askAgain = () => [...document.images].forEach(newAddress);
 addEventListener('online', askAgain);
 
 /** Carousel item: product thumbnail (or lens swatch); the chosen one's name shows above the strip. */
@@ -206,7 +208,7 @@ function card(name: string, image: string | undefined, kind: 'card' | 'swatch', 
     img.decoding = 'async';
     // Lost on the line: once more by itself, then as a tab is tapped or the line is back (askAgain). A shade's picture is all
     // that tells it from the next, and it stayed a broken sign for the whole visit (review, Dec 2026).
-    img.onerror = () => setTimeout(() => ((img.onerror = null), (img.src = img.src)), 2000);
+    img.onerror = () => setTimeout(() => ((img.onerror = null), newAddress(img)), 2000);
     b.append(img);
   }
   // …and an iPhone, where Safari has no vibrate(): its switch control gives a tap when a finger moves it, and a tap on a
@@ -1578,6 +1580,9 @@ async function finishTurn() {
     if (mode === 'live') tell('Turn your head a little further left and right, then try again'); // (a photo may have been picked meanwhile)
     return;
   }
+  const path = turnPath(turnFrames.map((f) => f.m), turnFrames[0].image.width, turnFrames[0].image.height).map((i) => turnFrames[i]);
+  for (const f of turnFrames) if (!path.includes(f)) f.image.close();
+  turnFrames = path;
   slider.max = String(turnFrames.length - 1);
   slider.value = String(turnFrames.length >> 1);
   say();
