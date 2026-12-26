@@ -197,6 +197,7 @@ const ROWS = [-1, 0, 0.25, 0.5, 0.75, 1]; // the shadow's edge, the lash line, a
 
 type P = { x: number; y: number; z?: number };
 export type Curl = keyof typeof CURL_DEG;
+export type LashStyle = { look: LashLook; strands: THREE.BufferGeometry; missed: THREE.Texture; lengths: number[]; steady: ReturnType<typeof holdStill>[]; dispose(): void };
 export type LashLook = { texture: string; ratio: number; lengthMm?: number; curl?: Curl; density?: number };
 
 /** A point held still within `dead` px of where it was drawn: a move inside that is tracking noise and ignored, a
@@ -809,7 +810,7 @@ export function createLashes(scene: THREE.Scene, place: THREE.IUniform, anisotro
     scene.add(mesh);
     return mesh;
   };
-  let strands = new THREE.BufferGeometry();
+  const strands = new THREE.BufferGeometry(); // (until a style is put on)
   const eyes = EYES.map(() => {
     // Uniforms both an eye's meshes read: the same objects in both.
     const shared = {
@@ -903,7 +904,32 @@ export function createLashes(scene: THREE.Scene, place: THREE.IUniform, anisotro
     return seatOf(luma, lid, lower, iris, guess);
   };
   const traced = new Map<string, Promise<Strands>>(); // each style's hairs, traced once
-  let look: LashLook | undefined;
+  /** A style's hairs and shape, to put on: whoever asked for it disposes of it. steady: the hold on its hairs' way, which is its
+   * own (a longer hair moves further at the tip for the same turn). */
+  const load = async (look: LashLook, steady = EYES.map(() => holdStill())): Promise<LashStyle> => {
+    let tracing = traced.get(look.texture);
+    if (!tracing) {
+      const url = look.texture;
+      tracing = loader.loadAsync(url).then((img) => {
+        const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height });
+        const g = c.getContext('2d', { willReadFrequently: true })!;
+        g.drawImage(img, 0, 0);
+        return trace(g.getImageData(0, 0, c.width, c.height), look.density);
+      });
+      tracing.catch(() => traced.delete(url)); // failed to download: tried again when chosen again
+      traced.set(url, tracing);
+    }
+    const hairs = await tracing;
+    // Blended as sRGB values in the shader; seen squashed, its band stays sharp along it.
+    const missed = new THREE.DataTexture(hairs.missed, hairs.size[0], hairs.size[1]);
+    [missed.magFilter, missed.minFilter, missed.generateMipmaps] = [THREE.LinearFilter, THREE.LinearMipmapLinearFilter, true];
+    missed.anisotropy = anisotropy;
+    missed.needsUpdate = true;
+    const strands = strandGeometry(hairs);
+    return { look, strands, missed, lengths: wornLengths(hairs), steady, dispose: () => (strands.dispose(), missed.dispose()) };
+  };
+  let worn: LashStyle | undefined; // the style on the eyes; in Compare, the section's being drawn
+  let any = false; // a style is worn; in Compare, by one section at least
   let shown = true;
   let loading = 0;
   let frame = 0;
@@ -920,13 +946,19 @@ export function createLashes(scene: THREE.Scene, place: THREE.IUniform, anisotro
     const now = performance.now();
     if (points && now - seenAt > SEAT_NEW_MS) [seats[0], seats[1], turned[0], turned[1], seatAt, nearAt[0], nearAt[1]] = [holdSeat(), holdSeat(), [], [], -Infinity, NaN, NaN];
     if (points) seenAt = now;
+    else wide.fill(0); // the next face learns its own
+    seen = any && shown ? follow(last) : undefined;
+    dress();
+  }
+
+  /** What any style's lashes follow of the last picture, eye by eye: found once a picture, however many styles are drawn on it. */
+  let seen: ReturnType<typeof follow> | undefined;
+  function follow([points, head, video, w, h, live]: Parameters<typeof update>) {
+    const now = seenAt;
     // Each eye's openness against its width in depth, so that a turned head's two eyes still read alike.
     const gaps = points ? EYES.map((e) => irisShape(points, e, w, h).deep) : [];
-    eyes.forEach(({ ribbon, hairs, shared, ru, su }, k) => {
-      ribbon.visible = hairs.visible = false;
-      drawn[k] = 0;
-      if (!points) wide[k] = 0; // the next face learns its own
-      if (!points || !look || !shown) return;
+    return eyes.map(({ shared }, k) => {
+      if (!points) return;
       const iris = irisShape(points, EYES[k], w, h), dead = iris.radii[1] * LID_STEADY;
       const lid = LIDS[k].map((i, j) => {
         const p = [points[i].x * w, points[i].y * h];
@@ -964,10 +996,25 @@ export function createLashes(scene: THREE.Scene, place: THREE.IUniform, anisotro
       const by = smooth(CLOSING[0], CLOSING[1], open) * nearAt[k], line = lashLine(seated(lid, lower, seat, by));
       shared.uRoots.value = Math.max(0, ...seat) * Math.hypot(outer[0] - inner[0], outer[1] - inner[1]) * by;
       if (live) line.points = line.points.map((p, i) => steadyLine[k][i](p, dead));
+      // (The head as it is now: a section is drawn after it has been set anew.)
+      return { points, video, w, h, live, iris, dead, inner, outer, side, away, facing, open, line, turn: axes(head), skin: lashLine(lid).points };
+    });
+  }
+
+  /** The worn style's own part, on both eyes: nothing here is kept from one style to the next. */
+  function dress() {
+    if (worn && shown && last) seen ??= follow(last); // (the first one put on since the picture)
+    eyes.forEach(({ ribbon, hairs, shared, ru, su }, k) => {
+      ribbon.visible = hairs.visible = false;
+      drawn[k] = 0;
+      const eye = shown && seen?.[k];
+      if (!worn || !eye) return;
+      const { points, video, w, h, live, iris, dead, inner, outer, side, away, facing, open, line, turn, skin } = eye, { look } = worn;
+      [hairs.geometry, ru.uMissed.value, su.uLen.value] = [worn.strands, worn.missed, worn.lengths];
       // A hair's length, the head's axes, its lift and curl, held together, each as far as it moves the tips (px).
       const raw = hairPx(look, line.band, iris.radii[1]);
-      const held = [raw, ...axes(head).flat(), ...liftOf(open, look.curl)].map((v, i) => (i ? v * raw : v));
-      const [hair, ...rest] = live ? steadyHair[k](held, dead) : held;
+      const held = [raw, ...turn.flat(), ...liftOf(open, look.curl)].map((v, i) => (i ? v * raw : v));
+      const [hair, ...rest] = live ? worn.steady[k](held, dead) : held;
       const B = rest.map((v) => v / hair), basis = [B.slice(0, 3), B.slice(3, 6), B.slice(6, 9)], [a, bend] = B.slice(9);
       const up = [basis[1][0], -basis[1][1]], upLen = Math.hypot(...up) || 1, shade = SHADOW_EYE * line.width;
       const [px, root] = (['px', 'root'] as const).map((k) => ribbon.geometry.getAttribute(k) as THREE.BufferAttribute);
@@ -996,7 +1043,6 @@ export function createLashes(scene: THREE.Scene, place: THREE.IUniform, anisotro
       shared.uUp.value.set(up[0] / upLen, up[1] / upLen, Math.max(1, 0.02 * line.width));
       // The lid's skin, above the lash line: inner, middle and outer. Above its points, not the seat: as far above the
       // seat, on a dim face with glasses it was a lens's highlight, and the strip came out grey and speckled.
-      const skin = lashLine(lid).points;
       [0.25, 0.5, 0.75].forEach((f, j) => {
         const [x, y] = skin[Math.round(f * SEGMENTS)];
         shared.uSkin.value[j].set(x + (up[0] / upLen) * 0.4 * line.width, y + (up[1] / upLen) * 0.4 * line.width);
@@ -1030,41 +1076,29 @@ export function createLashes(scene: THREE.Scene, place: THREE.IUniform, anisotro
     /** Wear a strip lash (its photo, hairs traced from it, and shape) or none. */
     async set(next: LashLook | undefined) {
       const ticket = ++loading;
-      if (!next) look = undefined;
-      else { // the style worn now stays on until the next one has loaded: no gap without lashes on the live picture
-        let tracing = traced.get(next.texture);
-        if (!tracing) {
-          const url = next.texture;
-          tracing = loader.loadAsync(url).then((img) => {
-            const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height });
-            const g = c.getContext('2d', { willReadFrequently: true })!;
-            g.drawImage(img, 0, 0);
-            return trace(g.getImageData(0, 0, c.width, c.height), next.density);
-          });
-          tracing.catch(() => traced.delete(url)); // failed to download: tried again when chosen again
-          traced.set(url, tracing);
-        }
-        const hairs = await tracing;
-        if (ticket !== loading) return; // a later choice won the race
-        // Blended as sRGB values in the shader; seen squashed, its band stays sharp along it.
-        const missed = new THREE.DataTexture(hairs.missed, hairs.size[0], hairs.size[1]);
-        [missed.magFilter, missed.minFilter, missed.generateMipmaps] = [THREE.LinearFilter, THREE.LinearMipmapLinearFilter, true];
-        missed.anisotropy = anisotropy;
-        missed.needsUpdate = true;
-        const old = strands;
-        strands = strandGeometry(hairs);
-        const lengths = wornLengths(hairs);
-        for (const { hairs, ru, su } of eyes) {
-          su.uLen.value = lengths;
-          (ru.uMissed.value as THREE.Texture).dispose();
-          ru.uMissed.value = missed;
-          hairs.geometry = strands;
-        }
-        old.dispose();
-        look = next;
-      }
+      // The style worn now stays on until the next one has loaded: no gap without lashes on the live picture.
+      const style = next && (await load(next, steadyHair));
+      if (ticket !== loading) return style?.dispose(); // a later choice won the race
+      worn?.dispose();
+      [worn, any] = [style, Boolean(style)];
       if (last) update(...last); // stills have no frame loop to draw them later
     },
+
+    load: (look: LashLook) => load(look),
+
+    /** The style last put on. */
+    get worn() {
+      return worn;
+    },
+
+    /** Put on for the next drawing, at once: a style, or none. What the styles share is found either way while `some` section has
+     * one on. (One still downloading for set() is given up.) */
+    put(style: LashStyle | undefined, some = Boolean(style)) {
+      loading++;
+      [worn, any] = [style, some];
+      dress();
+    },
+
     /** Hold to see yourself without it: lashes off for a moment. */
     show(on: boolean) {
       shown = on;

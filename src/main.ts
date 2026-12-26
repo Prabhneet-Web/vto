@@ -2,10 +2,10 @@ import './no-statistics'; // first: before any of MediaPipe's code
 import type { FaceLandmarker, ImageSegmenter, ImageSegmenterResult } from '@mediapipe/tasks-vision';
 import { closeNow, createBridge, holder, inApp, type Message } from './bridge';
 import { type Contact, type Frame, type Lash, loadCatalog } from './catalog';
-import { calmCut, fits, GAP, layout } from './compare';
+import { calmCut, fits, GAP, LASHES, layout, LENSES } from './compare';
 import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceShape, irisTrust, leanSize, nearPdMm, noteWidthMm, hairDown, levelVeiled, readSize, resize, steadyHead, veiledSize, type FitBand, fitBand, median, type P, project, type Size, TAN_HALF_FOV, tanHalfFov, USUAL_SCALE } from './fit';
 import { eyeMotion } from './flow';
-import { createScene, type Sections, TINTS, type Tint } from './scene';
+import { createScene, type Sections, TINTS, type Tint, type Worn } from './scene';
 import type { Ask, Delegate, Masks, Result, Running } from './track.worker';
 import { rtl, t, type Word } from './words';
 import './style.css';
@@ -602,7 +602,7 @@ async function selectProduct(sku: string) {
   const lashes = c.lashes ?? [];
   const asLash = lashes.find((l) => sameSku(l.sku, sku));
   const asLens = contacts.find((l) => sameSku(l.sku, sku));
-  if (parts.length && asLens) return dress(parts[marked], asLens);
+  if (parts.length && (tab === 'lash' ? asLash : asLens)) return dress(parts[marked], asLash ?? asLens);
   leaveCompare(); // (the shop asks for something else)
   if (asLash) return wearLash(asLash);
   contact = asLens;
@@ -652,7 +652,7 @@ async function selectProduct(sku: string) {
   showTab(tab);
 }
 
-/** Something chosen goes on: a frame or a lens (layers.worn), lashes, or a lens in a section of Compare. Not downloaded
+/** Something chosen goes on: a frame or a lens (layers.worn), lashes, or what a section of Compare is to have. Not downloaded
  * within 250 ms, the shopper is told, and what it replaces comes off (`off`), so it never shows under the new one's name (a
  * frame stayed on 3 s on a slow network, Dec 2026). Only the newest choice of each speaks: an earlier one arriving took the
  * message off while the one chosen was still downloading. False when it could not be loaded. */
@@ -704,7 +704,7 @@ function unwait() {
  * in the picture shown. */
 let eyes: Point[] | undefined; // the outer corners in the picture shown, 0–1
 function ghost() {
-  const on = Boolean(eyes && frame && layers.worn.late && loadError === LOADING && (mode === 'live' || mode === 'photo'));
+  const on = Boolean(eyes && frame && !parts.length && layers.worn.late && loadError === LOADING && (mode === 'live' || mode === 'photo'));
   $('ghost').toggleAttribute('hidden', !on);
   if (!on) return;
   const [a, b] = eyesOnScreen(eyes!);
@@ -731,6 +731,7 @@ async function takeOff(kind: 'frame' | 'contact') {
 
 /** Strip lashes on (or off: "No lashes"), keeping the glasses or lens. */
 async function wearLash(l: Lash | undefined) {
+  if (parts.length) return dress(parts[marked], l);
   const was = lash;
   lash = l;
   lastLash = l ?? lastLash;
@@ -739,9 +740,11 @@ async function wearLash(l: Lash | undefined) {
   if (!(await wear(layers.lash, () => view.setLashes(l))) && lash === l) (lash = was), showTab(tab);
 }
 
-/** A shade without its collection's name, which is marked above it: "Amber & Golden Amber Gold" left no room for its strength. */
-const shadeOf = (l: Contact) =>
-  ($('groups').childElementCount && l.group && l.name.startsWith(`${l.group} `) && l.name.slice(l.group.length).replace(/^[ ·]+/, '')) || l.name;
+/** A shade without its collection's name, which is marked above it: "Amber & Golden Amber Gold" left no room for its strength.
+ * And a style without the word on its tab, for a section's corner. */
+const shadeOf = (l: Contact | Lash) =>
+  !('group' in l) ? l.name.replace(/ lashes$|^رموش /i, '')
+  : ($('groups').childElementCount && l.group && l.name.startsWith(`${l.group} `) && l.name.slice(l.group.length).replace(/^[ ·]+/, '')) || l.name;
 
 /** The rows, name and buttons for one kind of product (Glasses, Contacts, Lashes), and what is worn now. */
 function showTab(kind: Kind) {
@@ -1740,11 +1743,13 @@ async function closeUp(file: File, image: ImageBitmap, wanted: () => boolean) {
 /** A photo that can't be used: say why, with both ways on (not a blank picture with "Save picture" under it). */
 const photoFailed = (text: Word) => fail(text, true, ['Use the camera', () => startLive()]);
 
-// ---------- Compare: 2 to 4 sections of the same picture at the same moment, each with a lens of its own ----------
+// ---------- Compare: 2 to 4 sections of the same picture at the same moment, each with a lens, or lashes, of its own ----------
 
-// How they lie and what they show is worked out in compare.ts, and drawn by scene.ts drawSections. One is marked: `contact` is
-// its lens, so the product row, the name, the strength and the cart are its own, as in the usual view.
-type Section = Layer & { lens?: Contact; on?: Contact; picture?: Sections['parts'][number]['picture'] }; // chosen, and on the eyes: the last one, while that is on its way
+// How they lie and what they show is worked out in compare.ts, and drawn by scene.ts drawSections. All have products of the tab
+// it was opened on. One is marked: `contact`, or `lash`, is its product, so the product row, the name, the strength and the cart
+// are its own, as in the usual view.
+type Section = Layer & { product?: Contact | Lash; on?: Contact | Lash; picture?: Picture }; // chosen, and on the eyes: the last one, while that is on its way
+type Picture = NonNullable<ReturnType<typeof usually>['picture']>;
 let marked = 0;
 // A lost face is waited for this long; then all of the picture is back, for the shopper to see where they are. (At 0.8 s a hand
 // through the hair made it flash up for a third of a second, just as the eyes were there again.)
@@ -1761,38 +1766,43 @@ function space() {
 }
 /** The round button and the switch, as the screen, the product row and what is open have them. */
 function offerCompare() {
-  const { w, h } = space(), n = parts.length;
+  const { w, h } = space(), n = parts.length, of = tab === 'lash' ? LASHES : LENSES;
   document.body.toggleAttribute('data-compare', n > 0);
-  $('split').hidden = tab !== 'contact' || (mode !== 'live' && mode !== 'photo') || !fits(2, w, h);
+  $('split').hidden = tab === 'frame' || (mode !== 'live' && mode !== 'photo') || !fits(2, w, h, of);
   $('views').querySelectorAll('button').forEach((b, i) => {
     b.setAttribute('aria-pressed', String(i + 1 === n));
-    b.disabled = i >= n && !fits(i + 1, w, h);
+    b.disabled = i >= n && !fits(i + 1, w, h, of);
   });
 }
 
-/** So many at once (the switch). From the usual view, the first has the lens worn and the others are the shopper's own eyes;
- * going on from there the first new one is marked, for a lens of its own. 1: the marked one, in the usual view again. */
+/** The tab's product, as the usual view has it: chosen, the last one chosen, and the one on the eyes with its picture. */
+const usually = () => tab === 'lash'
+  ? { product: lash, last: lastLash, on: view.lashOn?.look as Lash | undefined, picture: view.lashOn, layer: layers.lash }
+  : { product: contact, last: lastContact, on: onEyes, picture: onEyes && view.lensOn, layer: layers.worn };
+/** So many at once (the switch). From the usual view, the first has what is worn and the others are the shopper's own eyes;
+ * going on from there the first new one is marked, for a product of its own. 1: the marked one, in the usual view again. */
 function showSections(n: number) {
-  const from = parts.length;
-  // Fewer, with one still without a lens marked (a new one is, by itself): the one marked before it is again. Its lens was lost.
-  const before = parts.findIndex((s) => s.lens && s.lens === lastContact);
-  if (n < from && !contact && before >= 0) mark(before);
+  const from = parts.length, { product, last: was, on, picture, layer } = usually();
+  // Fewer, with one still without a product marked (a new one is, by itself): the one marked before it is again. Its product was lost.
+  const before = parts.findIndex((s) => s.product && s.product === was);
+  if (n < from && !product && before >= 0) mark(before);
   if (n === 1) {
+    const s = parts[marked];
     leaveCompare();
-    if (from && contact && contact !== onEyes) void selectProduct(contact.sku); // (it was still on its way)
+    if (from && s.product && s.product !== s.on) void selectProduct(s.product.sku); // (it was still on its way)
     return;
   }
   if (!from) {
     peek(false);
-    if (!onEyes) view.lensOn.dispose(); // (the last one worn: nothing else has it once a section puts on its own)
+    if (tab === 'contact' && !onEyes) view.lensOn.dispose(); // (the last one worn: nothing else has it once a section puts on its own)
     if (share() < 1) calm = calmCut(); // (whole pictures from here on)
-    parts = [{ lens: contact, on: onEyes, picture: onEyes && view.lensOn, pick: 0, late: false }];
+    parts = [{ product, on, picture, pick: 0, late: false }];
     marked = 0;
-    // A lens still downloading for the usual view is asked for again, by its section.
-    layers.worn.pick++;
-    layers.worn.late = false;
-    view.putLens(undefined, 0, Boolean(onEyes));
-    if (contact !== onEyes) void dress(parts[0], contact);
+    // One still downloading for the usual view is asked for again, by its section.
+    layer.pick++;
+    layer.late = false;
+    if (tab === 'contact') view.putLens(undefined, 0, Boolean(onEyes));
+    if (product !== on) void dress(parts[0], product);
   }
   while (parts.length > n) {
     const last = parts.length - 1, i = last === marked ? last - 1 : last;
@@ -1822,22 +1832,23 @@ function recut() {
 /** The usual view again, with what the marked section wears. */
 function leaveCompare() {
   if (!parts.length) return;
-  parts[marked].pick++; // (its lens still on its way: "Loading…", or that it failed, was said of what is worn next)
+  parts[marked].pick++; // (its product still on its way: "Loading…", or that it failed, was said of what is worn next)
   const [{ on, picture }] = parts.splice(marked, 1);
   parts.forEach(discard);
   parts = [];
-  onEyes = on;
+  if (tab === 'lash') lash = on as Lash | undefined;
+  else onEyes = on as Contact | undefined;
   uncut();
   view.setSections(undefined);
-  view.putLens(picture, lensOpacity());
+  view.putOn(worn(picture, lensOpacity()));
   recut();
 }
 /** The section that a tap on a product, the strength and the cart are for. */
 function mark(i: number) {
   marked = i;
-  contact = parts[i].lens;
-  lastContact = contact ?? lastContact;
-  showTab('contact');
+  if (tab === 'lash') lastLash = (lash = parts[i].product as Lash | undefined) ?? lastLash;
+  else lastContact = (contact = parts[i].product as Contact | undefined) ?? lastContact;
+  showTab(tab);
   const all = $('sections');
   while (all.childElementCount > parts.length) all.lastElementChild!.remove();
   while (all.childElementCount < parts.length) {
@@ -1845,46 +1856,47 @@ function mark(i: number) {
     b.append(document.createElement('span'));
     all.append(b);
   }
-  parts.forEach(({ lens }, j) => {
-    const b = all.children[j], name = lens ? shadeOf(lens) : t('No lenses');
+  parts.forEach(({ product }, j) => {
+    const b = all.children[j], name = product ? shadeOf(product) : t(tab === 'lash' ? 'No lashes' : 'No lenses');
     b.firstElementChild!.textContent = name;
     b.setAttribute('aria-label', `${j + 1}: ${name}`);
     b.setAttribute('aria-pressed', String(j === i));
   });
 }
-/** A lens, or none, on one section: the others' downloads go on. Not loaded, the section stays as it was. */
-async function dress(s: Section, lens: Contact | undefined) {
-  s.lens = lens;
+/** A lens or lashes, or none, on one section: the others' downloads go on. Not loaded, the section stays as it was. */
+async function dress(s: Section, product: Contact | Lash | undefined) {
+  s.product = product;
   mark(marked);
   const on = await wear(s, async () => {
-    if (lens === s.on) return;
-    const picture = lens && (await view.lensPicture(lens.texture));
-    if (s.lens !== lens || !parts.includes(s)) return picture?.dispose(); // another chosen since, or the section gone
+    if (product === s.on) return;
+    const picture = product && (await (tab === 'lash' ? view.lashStyle(product as Lash) : view.lensPicture(product.texture)));
+    if (s.product !== product || !parts.includes(s)) return picture?.dispose(); // another chosen since, or the section gone
     s.picture?.dispose();
-    [s.on, s.picture] = [lens, picture];
+    [s.on, s.picture] = [product, picture];
   });
-  if (on || s.lens !== lens || !parts.includes(s)) return;
-  s.lens = s.on;
+  if (on || s.product !== product || !parts.includes(s)) return;
+  s.product = s.on;
   mark(marked);
 }
 
-/** Draws the picture. In Compare its sections; with no face to cut them about, all of it, the marked one's lens on. */
+const worn = (picture: Picture | undefined, opacity: number) => (tab === 'lash' ? { lash: picture } : { picture, opacity }) as Worn; // as the scene has it
+/** Draws the picture. In Compare its sections; with no face to cut them about, all of it, the marked one's product on. */
 function drawNext(now = performance.now()) {
   if (parts.length) {
-    const worn = parts.map((s) => ({ picture: s.late ? undefined : s.picture, opacity: ((s.on?.opacity ?? 0) * Number(intensity.value)) / 100 }));
+    const all = parts.map((s) => worn(s.late ? undefined : s.picture, (((s.on as Contact | undefined)?.opacity ?? 0) * Number(intensity.value)) / 100));
     if (mode === 'photo' && eyes) calm.see(eyes, photoFace!.w, photoFace!.h, now, true);
-    if (mode === 'photo' ? eyes : calm.ready) view.setSections(cutSections(worn));
+    if (mode === 'photo' ? eyes : calm.ready) view.setSections(cutSections(all));
     else {
       uncut();
       view.setSections(undefined);
-      view.putLens(worn[marked].picture, worn[marked].opacity);
+      view.putOn(all[marked]);
     }
   }
   view.render(now);
 }
 /** The sections for the scene to draw, and their place on the screen. */
-function cutSections(worn: Pick<Sections['parts'][number], 'picture' | 'opacity'>[]): Sections {
-  const { y, w, h } = space(), n = parts.length, part = layout(n, w, h), at = JSON.stringify([n, part, y]);
+function cutSections(worn: Worn[]): Sections {
+  const { y, w, h } = space(), n = parts.length, part = layout(n, w, h, tab === 'lash' ? LASHES : LENSES), at = JSON.stringify([n, part, y]);
   const picture = mode === 'photo' ? photoFace! : { w: camFrame.width, h: camFrame.height };
   if (!cutAt) usual = Math[canvas.classList.contains('whole') ? 'min' : 'max'](canvas.clientWidth / picture.w, canvas.clientHeight / picture.h); // object-fit
   const cut = calm.cut(part, 2 * usual); // (as large as the zoom makes them, at most)

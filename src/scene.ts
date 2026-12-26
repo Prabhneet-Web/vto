@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createContacts } from './contacts';
-import { createLashes } from './lashes';
+import { createLashes, type LashStyle } from './lashes';
 import { backlit, fitLight, shadeFresh, shadeLook, SKIN } from './light';
 import { type Arm, armSeen, cameraElevationDeg, coverEither, coverFresh, coverLook, coverStart, CHEEK, cheekSkin, EAR_OUTLINE, earInPicture, earMoves, glassesEdges, glassesOnFace, HAIR, hairAtTemple, hairSeen, hairShown, hairSlot, noHairSide, sideOn, skinHue, skinTest, tanHalfFov, veilHides, ycc } from './fit';
 
@@ -145,8 +145,9 @@ function studio() {
 }
 
 /** Compare's: the canvas's size; the part of the picture every section shows (left, top, width, height, px of the picture); and
- * each section's place on the canvas, in whole px, with the lens it wears. */
-export type Sections = { size: number[]; cut: number[]; parts: { x: number; y: number; w: number; h: number; picture?: THREE.Texture; opacity: number }[] };
+ * each section's place on the canvas, in whole px, with what it wears of the kind compared. */
+export type Sections = { size: number[]; cut: number[]; parts: ({ x: number; y: number; w: number; h: number } & Worn)[] };
+export type Worn = { picture?: THREE.Texture; opacity: number } | { lash?: LashStyle }; // a lens, by its picture; or lashes
 
 const sizeOf = (s: Source) => (s instanceof HTMLVideoElement ? [s.videoWidth, s.videoHeight] : [s.width, s.height]);
 
@@ -1220,18 +1221,20 @@ float templeFade() {
   let shadows = true; // …and the frame's contact shadow on the face
   let sections: Sections | undefined;
   let shape = ''; // the picture's size, as the canvas was last made for
-  /** Compare: the same picture and face once for each section, each with its own lens. All of it is found and sent to the
+  /** A lens, or lashes, for the next drawing; what else is worn stays on. any: some section has one on (contacts.ts, lashes.ts put). */
+  const putOn = (p: Worn, any?: boolean) => ('opacity' in p ? contacts.put(p.picture, p.opacity, any) : lashes.put(p.lash, any));
+  /** Compare: the same picture and face once for each section, each with its own lens or lashes. All of it is found and sent to the
    * graphics once; a section is one more drawing of the cut. The cut is made in the drawing, to a fraction of a px: by the
    * drawing's place on the canvas, which is in whole px, a slow glide went in steps of 3 px on a phone's screen. */
   const drawSections = ({ cut: [x, y, cw, ch], parts }: Sections, w: number, h: number) => {
-    const bg = scene.background as THREE.Texture, was = head.visible, any = parts.some((p) => p.picture);
+    const bg = scene.background as THREE.Texture, was = head.visible, any = parts.some((p) => ('opacity' in p ? p.picture : p.lash));
     bg.repeat.set(cw / w, ch / h);
     bg.offset.set(x / w, 1 - (y + ch) / h);
     place.value.set(w / cw, h / ch, (w - 2 * x) / cw - 1, 1 - (h - 2 * y) / ch);
     head.visible = renderer.shadowMap.autoUpdate = false; // (no glasses in Compare: nothing of the head is seen, nothing throws a shadow)
     renderer.setScissorTest(true);
     for (const p of parts) {
-      contacts.put(p.picture, p.opacity, any);
+      putOn(p, any);
       const at = [p.x, canvas.height - p.y - p.h, p.w, p.h] as const;
       renderer.setViewport(...at);
       renderer.setScissor(...at);
@@ -1307,7 +1310,7 @@ float templeFade() {
       mark.scale.x = templeUniforms.uMirror.value ? -1 : 1;
       (mark.children[0] as Print).material.color.setScalar(paint);
     }
-    if (rx && head.visible) aimLenses();
+    if (rx && head.visible && !sections) aimLenses(); // (no glasses in Compare)
     else lashes.seenThrough(1, []);
     if (head.visible) {
       glasses.getWorldPosition(key.target.position); // the light (and its shadow camera) follows the head
@@ -1422,6 +1425,12 @@ float templeFade() {
       return contacts.picture;
     },
     putLens: contacts.put,
+    putOn,
+    /** The same of a lash style: its hairs, and those last put on. */
+    lashStyle: lashes.load,
+    get lashOn() {
+      return lashes.worn;
+    },
 
     preload(url: string) {
       fetchFrame(url).catch(() => {});
