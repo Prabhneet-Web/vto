@@ -594,16 +594,21 @@ function centreChosen(behavior: ScrollBehavior) {
       strip.classList.toggle('fits', strip.scrollWidth <= strip.clientWidth);
       strip.scrollLeft = at; // (that had moved it; and an iPhone, asked to scroll smoothly back to where it was before, stays there)
     }
-    const chosen = strip.querySelector<HTMLElement>('[aria-pressed="true"]:not([hidden])') ?? strip.querySelector<HTMLElement>('[data-fits]'); // (what is worn need not fit: then the first that does)
+    const chosen = tabStop(strip);
     if (chosen) strip.scrollTo({ left: chosen.offsetLeft - (strip.clientWidth - chosen.offsetWidth) / 2, behavior });
-    const stop = chosen ?? strip.querySelector('button:not([hidden])');
-    strip.querySelectorAll('button').forEach((b) => (b.tabIndex = b === stop ? 0 : -1));
   }
 }
-// One Tab stop for each row, and the arrows go along it: Save picture was 46 presses of Tab away (review, Dec 2026).
+// One Tab stop for each row, and the arrows go along it: Save picture was 46 presses of Tab away (review, Dec 2026). It is the
+// chosen product (returned), else the first that is shown.
+function tabStop(strip: HTMLElement) {
+  const chosen = strip.querySelector<HTMLElement>('[aria-pressed="true"]:not([hidden])') ?? strip.querySelector<HTMLElement>('[data-fits]'); // (what is worn need not fit: then the first that does)
+  const stop = chosen ?? strip.querySelector('button:not([hidden])');
+  strip.querySelectorAll('button').forEach((b) => (b.tabIndex = b === stop ? 0 : -1));
+  return chosen;
+}
 $('dock').onkeydown = (e) => {
   const from = e.target as HTMLElement, strip = from.closest('.carousel, #groups'), step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-  if (!strip || !step) return;
+  if (!strip || !step || e.altKey || e.ctrlKey || e.metaKey) return; // (with those, the arrows are the browser's: Back)
   e.preventDefault(); // (the row would scroll by itself)
   const shown = [...strip.querySelectorAll<HTMLElement>('button:not([hidden])')], to = shown[shown.indexOf(from) + (rtl ? -step : step)];
   if (!to) return;
@@ -701,10 +706,14 @@ async function wear(layer: 'worn' | 'lash', load: () => Promise<unknown>, off?: 
   // nothing to tap again there, and Start asks once more, askLost.)
   if ((error || was) && !underway) say(mode === 'off' ? '' : loadError);
   ghost();
-  // Worn for 3 s it was tried on, not passed on the way to another: there again when the try-on is opened again (catalog.ts).
-  clearTimeout(trying);
-  trying = window.setTimeout(() => [lash, frame ?? contact].forEach((p) => p && keepTried(p.sku)), 3000);
+  keepWorn();
   return !error;
+}
+/** Worn for 3 s, on a face, it was tried on, not passed on the way to another: there again when the try-on is opened again
+ * (catalog.ts). Counted from the product, and from the camera or the photo, whichever comes last. */
+function keepWorn() {
+  clearTimeout(trying);
+  trying = window.setTimeout(() => mode !== 'off' && [onLids, onFace ?? onEyes].forEach((p) => p && keepTried(p.sku)), 3000);
 }
 let trying = 0;
 const LOADING = 'Loading…';
@@ -793,13 +802,14 @@ function showTab(kind: Kind) {
     $('rx').hidden = !frame || kind !== 'frame';
     showFit();
     $<HTMLButtonElement>('cart').disabled = !{ lash, contact, frame }[kind];
-    wearing = [(frame ?? contact)?.name, lash && (/lash|رموش/i.test(lash.name) ? lash.name : t('{name} lashes', lash.name))].filter(Boolean).join(t(' and '));
+    wearing = named(frame ?? contact, lash);
     describe();
-    centreChosen(mode === 'off' ? 'instant' : 'smooth');
+    centreChosen(mode === 'off' || underway ? 'instant' : 'smooth'); // (a photo given at once: gliding there, every picture on the way was fetched beside the face model)
   });
 }
 
-let wearing = ''; // by name: for the picture's description, and under one that is saved
+const named = (worn?: Frame | Contact, lash?: Lash) => [worn?.name, lash && (/lash|رموش/i.test(lash.name) ? lash.name : t('{name} lashes', lash.name))].filter(Boolean).join(t(' and '));
+let wearing = ''; // by name, for the picture's description
 /** (As it is at the time: holding #compare put back the words of before, whatever had been chosen meanwhile.) */
 function describe() {
   const on = compare.getAttribute('aria-pressed') !== 'true' && wearing;
@@ -885,6 +895,7 @@ function showFit() {
     cards[i].setAttribute('aria-label', f.name + (good[i] ? `, ${t(FIT_TEXT.good)}` : ''));
     cards[i].hidden = fitsOnly && some && !good[i];
   });
+  if (fitsOnly) tabStop($('frames')); // (the one that had it may be hidden now)
   $('fits-me').setAttribute('aria-pressed', String(fitsOnly));
   // Its place is kept from the first picture on where the marks can come: as it came, seconds later, all above it went up by
   // a row, and a finger on its way to one round button pressed the next (review, Dec 2026).
@@ -1413,7 +1424,7 @@ const firstVisit = () => {
   }
 };
 function guideScan(now: number) {
-  if (loadError && loadError !== LOADING) return endScan(); // it stands with the products, to be tapped again: nothing to fit yet
+  if (loadError && loadError !== LOADING) return endScan(false); // it stands with the products, to be tapped again: nothing to fit yet
   if (scan === 'load') {
     [scanFrom, turned] = [now, [0, 0]];
     if (!firstVisit()) return endScan(); // the first picture is up: nothing more to wait for
@@ -1428,12 +1439,13 @@ function guideScan(now: number) {
   if (!seen) say(view.luma < 0.12 ? 'Find more light, facing a window or lamp' : 'Place your face in the oval');
   else say(pd ? 'Now turn your head slowly, left and right' : 'Look straight at the camera');
 }
-function endScan() {
+/** ran: the measuring isn't asked for again. */
+function endScan(ran = true) {
   setScan('');
   say();
   if (document.activeElement === document.body) focusControls(); // (they were hidden when the start screen went)
   try {
-    if (lastM) localStorage.setItem(SCANNED, '1'); // a face was there to ask
+    if (ran && lastM) localStorage.setItem(SCANNED, '1'); // a face was there to ask
   } catch {}
 }
 
@@ -1563,7 +1575,7 @@ async function finishTurn() {
   if (turnFrames.length < 6 || span < 20) {
     closeTurn();
     await startLive();
-    tell('Turn your head a little further left and right, then try again');
+    if (mode === 'live') tell('Turn your head a little further left and right, then try again'); // (a photo may have been picked meanwhile)
     return;
   }
   slider.max = String(turnFrames.length - 1);
@@ -1785,7 +1797,7 @@ function setMode(next: Mode) {
   const focused = document.activeElement;
   $('controls').hidden = next === 'off';
   // Centred while hidden (opened on a shade further along), a strip had no width and stayed at its start.
-  if (appearing) centreChosen('instant');
+  if (appearing) centreChosen('instant'), keepWorn();
   $('turn').hidden = next !== 'review';
   $('turn-start').hidden = next !== 'live';
   $('live').hidden = next !== 'photo';
@@ -1948,7 +1960,7 @@ $('save').onclick = async () => {
   navigator.vibrate?.(10);
   try {
     const { name, origins: [site], brandColor } = await catalog;
-    const lines = [loadError ? '' : wearing, [name, site !== location.origin && new URL(site).host.replace(/^www\./, '')].filter(Boolean).join(' · ')].filter(Boolean); // (one still on its way isn't on the picture)
+    const lines = [named(late.worn ? undefined : onFace ?? onEyes, onLids), [name, site !== location.origin && new URL(site).host.replace(/^www\./, '')].filter(Boolean).join(' · ')].filter(Boolean); // (one still on its way isn't on the picture)
     const cut = onScreen(), larger = 1080 / Math.min(cut[2] * canvas.width, cut[3] * canvas.height); // as wide as a phone's screen, its words sharp: a small photo zoomed in was 390 px
     const blob = await view.snapshot(canvas.classList.contains('mirror'), cut, Math.min(4, Math.max(1, larger)), (ctx, w, h, foot) => {
       ctx.fillStyle = brandColor;

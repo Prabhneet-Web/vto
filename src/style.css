@@ -327,6 +327,15 @@ select:focus-visible {
     max-width: calc(100% - 168px);
   }
 }
+/* …and lower still, where the round buttons stand two by two (#rail): between those and the zoom. Compare lay over its words. */
+@media (orientation: portrait) and (max-height: 520px) {
+  body:not([data-scan], [data-mode='turn']) #prompt {
+    inset-inline: 60px 124px;
+    max-width: none;
+    padding-inline: 10px;
+    font-size: 14px;
+  }
+}
 /* Waiting (the text ends in "…"): a bar runs under it. */
 #prompt[data-busy]::after {
   content: '';

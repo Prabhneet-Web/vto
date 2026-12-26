@@ -15,7 +15,7 @@
 
 Later products: send them the same way (steps 1, 3, 4). Your buttons for them appear by themselves.
 
-The pieces below work on a product page and offer that product's own colours. In both, put your try-on address in place of `https://vto.example.com` and your id in place of `your-id`. A product's **SKU** in the shop must be the one you sent us. A link that opens the try-on by itself (an ad, a QR code): the product's page with `?tryon=<its SKU>`.
+The pieces below work on a product page and offer that product's own colours. In both, put your try-on address in place of `https://vto.example.com` and your id in place of `your-id`. A product's **SKU** in the shop must be the one you sent us (capital or small letters make no difference). A link that opens the try-on by itself (an ad, a QR code): the product's page with `?tryon=<its SKU>`.
 
 ## Shopify
 
@@ -30,7 +30,8 @@ In the theme editor, open a product page's template, add a **Custom Liquid** blo
 <script>
   (() => {
     const button = document.currentScript.parentElement.querySelector('[data-vto-sku]');
-    const ids = { {% for v in product.variants %}{{ v.sku | json }}: {{ v.id }}{% unless forloop.last %}, {% endunless %}{% endfor %} };
+    // Each SKU, in small letters (the try-on gives it as it is on our list), and its id.
+    const ids = { {% for v in product.variants %}{{ v.sku | downcase | json }}: {{ v.id }}{% unless forloop.last %}, {% endunless %}{% endfor %} };
     // Opens on the colour picked on the page: the one its form would put in the cart.
     button.addEventListener('click', () => {
       const id = document.querySelector('form[action*="/cart/add"] [name="id"]')?.value;
@@ -40,7 +41,7 @@ In the theme editor, open a product page's template, add a **Custom Liquid** blo
       const added = await fetch(`${Shopify.routes.root}cart/add.js`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ items: [{ id: ids[e.detail.sku], quantity: 1 }] }),
+        body: JSON.stringify({ items: [{ id: ids[e.detail.sku.toLowerCase()], quantity: 1 }] }),
       });
       if (!added.ok) return alert((await added.json()).description); // sold out, for example
       await VTO.close();
@@ -64,9 +65,9 @@ In your child theme's `functions.php`, or as a snippet in a snippets plugin:
 ```php
 add_action( 'woocommerce_after_add_to_cart_button', function () {
   global $product;
-  $ids = array(); // each SKU of this product, and its id
+  $ids = array(); // each SKU of this product, in small letters (the try-on gives it as it is on our list), and its id
   foreach ( $product->is_type( 'variable' ) ? $product->get_children() : array( $product->get_id() ) as $id ) {
-    $ids[ wc_get_product( $id )->get_sku() ] = $id;
+    $ids[ strtolower( wc_get_product( $id )->get_sku() ) ] = $id;
   }
   unset( $ids[''] );
   if ( ! $ids ) return;
@@ -89,7 +90,7 @@ add_action( 'woocommerce_after_add_to_cart_button', function () {
     addEventListener( 'vto:addtocart', async ( e ) => {
       await VTO.close();
       const to = new URL( location ); // (now: the script has taken a link's ?tryon off it)
-      to.searchParams.set( 'add-to-cart', ids[ e.detail.sku ] ); // WooCommerce adds it, and says so on the page
+      to.searchParams.set( 'add-to-cart', ids[ e.detail.sku.toLowerCase() ] ); // WooCommerce adds it, and says so on the page
       location = to;
     } );
   })();

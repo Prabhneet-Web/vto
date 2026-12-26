@@ -135,6 +135,11 @@ test('glasses that cannot be loaded: no measuring for them, but the reason and t
   await expect(page.locator('#frames')).toBeVisible({ timeout: 60_000 });
   await expect(page.locator('#prompt')).toContainText("couldn't be loaded", { timeout: 15_000 });
   expect(await stages(page)).toEqual(['load', '']);
+  // …and it is asked for on the next visit: it never ran (the note that it had was made all the same).
+  await page.unroute(/frames\/.*\.glb/);
+  await page.reload();
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  await expect.poll(() => stages(page), { timeout: 60_000 }).toContain('face');
 });
 
 test('nobody in the camera: the guided measuring ends on its own, and the controls are there', async ({ page }) => {

@@ -65,10 +65,17 @@ test('a second frame that fails to download: the one worn stays, named, pressed 
   });
   const oval = await glasses();
   expect(oval).toBeGreaterThan(500);
+  /** Save picture's file, named after what is on it. */
+  const saved = async () => {
+    const file = page.waitForEvent('download');
+    await page.locator('#save').click();
+    return (await file).suggestedFilename();
+  };
 
   await page.getByRole('button', { name: 'Round gold' }).click();
   await expect(page.locator('#prompt')).toHaveText('Loading…');
   await expect(page.locator('#name')).toHaveText('Round gold');
+  expect(await saved()).toBe('try-on.jpg'); // (none is on)
   come();
   await expect(page.locator('#prompt')).toContainText("couldn't be loaded");
   await expect(page.locator('#name')).toHaveText('Oval tortoise');
@@ -77,6 +84,7 @@ test('a second frame that fails to download: the one worn stays, named, pressed 
   await expect(page.locator('#tints button:visible')).toHaveCount(4);
   await expect(page.locator('[data-tint="clear"]')).toHaveAttribute('aria-pressed', 'true');
   expect(Math.abs((await glasses()) - oval)).toBeLessThan(oval / 20);
+  expect(await saved()).toBe('Oval tortoise.jpg'); // (it had no name until another product had loaded)
   await page.getByRole('button', { name: 'Round gold' }).click(); // …and one that fails at once, before anything is said of a wait
   await expect(page.locator('#name')).toHaveText('Oval tortoise');
   await expect(page.locator('#prompt')).toContainText("couldn't be loaded");
@@ -88,6 +96,7 @@ test('a second frame that fails to download: the one worn stays, named, pressed 
   await expect(page.locator('#prompt')).toContainText("couldn't be loaded");
   await expect(page.locator('#name')).toHaveText('Round gold'); // ("tap it again" is about this one)
   expect(await glasses()).toBe(0);
+  expect(await saved()).toBe('try-on.jpg');
 });
 
 test('the tracker failing to download offers "Try again", which works once the connection is back', async ({ page }) => {
@@ -313,5 +322,24 @@ test('a 180° view with too little turning says so for a moment over the live pi
   await page.evaluate(() => ((window as unknown as { refused: boolean }).refused = true));
   await turn.click();
   await expect(page.getByRole('alert')).toContainText('Camera access was blocked', { timeout: 90_000 });
+  await expect(page.locator('#prompt')).toBeHidden({ timeout: 1 });
+});
+
+test('a photo picked while the camera comes back from such a 180° view is not told to turn its head', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { hold: boolean; come?(): void }, md = navigator.mediaDevices, gum = md.getUserMedia.bind(md);
+    md.getUserMedia = async (c) => (w.hold && (await new Promise<void>((done) => (w.come = done))), gum(c));
+  });
+  await page.goto('/?delegate=CPU');
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  await expect(page.locator('#fit')).toBeVisible({ timeout: 60_000 });
+  await page.evaluate(() => ((window as unknown as { hold: boolean }).hold = true));
+  await page.getByRole('button', { name: '180° view' }).click();
+  await page.waitForFunction(() => 'come' in window, null, { timeout: 90_000 });
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/portrait.jpg');
+  await expect(page.locator('#canvas')).toHaveClass(/whole/, { timeout: 60_000 });
+  await expect(page.locator('#prompt')).toBeHidden({ timeout: 60_000 });
+  await page.evaluate(() => (window as unknown as { come(): void }).come());
+  await page.waitForTimeout(1000);
   await expect(page.locator('#prompt')).toBeHidden({ timeout: 1 });
 });

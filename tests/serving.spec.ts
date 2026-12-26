@@ -59,5 +59,6 @@ test('?library shows what the shop could publish, and says that it is a preview;
   await page.screenshot({ path: 'test-results/library.png' });
   await page.goto('/c/primzee/');
   await expect(page.locator('#brand')).toHaveText('PRIMZEE');
-  expect(await page.locator('#frames > button').count()).toBeLessThan(library.frames.length);
+  const { frames, lashes } = await (await page.request.get('/c/primzee/catalog.json')).json(); // (as many as the library, once all are published)
+  await expect(page.locator('#frames > button')).toHaveCount(frames.length + (lashes?.length ? 1 : 0));
 });

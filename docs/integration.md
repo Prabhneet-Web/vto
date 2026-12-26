@@ -34,6 +34,8 @@ What each side does, in order, and ready pieces for **Shopify** and **WooCommerc
    ```js
    addEventListener('vto:addtocart', (e) => myCart.add(e.detail.sku, { lens: e.detail.lens }));
    ```
+   `e.detail.sku` is spelled as on the list you sent us. If your shop writes it with other capitals, look your product up
+   without minding them (`e.detail.sku.toLowerCase()`).
 
 **A link that opens the try-on.** Add `?tryon=SKU123` to any page of your shop that has the script, and it opens with the
 try-on on that product: for an ad, a QR code in your shop window, a message to a customer. The start screen still asks

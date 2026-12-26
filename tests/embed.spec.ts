@@ -309,6 +309,20 @@ test('a link with ?tryon=SKU opens the shop page with the try-on on that product
   }
 });
 
+// The script stands anywhere on the page, so it can have the list before the page is read to its product.
+test('?tryon on a page still being read: with the products the page shows it with, all the same', async ({ page }) => {
+  let come!: () => void;
+  const held = new Promise<void>((done) => (come = done));
+  await serve(page, `<script src="${VTO}/v1/sdk.js" data-client="demo" async></script><button data-vto-sku="DEMO-RECT-54" hidden>Try on</button>
+    <script src="https://shop.example/slow.js"></script><div data-vto-only="DEMO-OVAL-52 DEMO-ROUND-49"></div>`);
+  await page.route('https://shop.example/slow.js', async (r) => (await held, r.fulfill({ contentType: 'text/javascript', body: '' })));
+  await page.goto(`${AT}&tryon=DEMO-OVAL-52`, { waitUntil: 'commit' });
+  await expect(page.locator('[data-vto-sku="DEMO-RECT-54"]')).toBeVisible(); // the list is in
+  await page.waitForTimeout(300);
+  come();
+  await expect(page.locator('dialog[open] iframe')).toHaveAttribute('src', /sku=DEMO-OVAL-52&only=DEMO-OVAL-52%2CDEMO-ROUND-49$/);
+});
+
 // A SKU in small letters kept its button hidden, though the try-on takes either; a tap inside a web component opened
 // nothing; and a speed plugin that puts scripts into the page left no buttons at all.
 test('a SKU in either case, a button in a web component, and the script put into the page by a speed plugin', async ({ page }) => {

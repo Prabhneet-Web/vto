@@ -21,7 +21,7 @@ test('the row: glasses, sunglasses, then the kids\'; opened again, what was trie
   await page.route('**/c/demo/catalog.json', async (r) => {
     const c = await (await r.fetch()).json(), [oval, rect, round] = c.frames;
     const like = (f: object, sku: string, lenses: string[], temple = 145) => ({ ...f, sku, name: sku, lenses, size: { lens: 50, bridge: 18, temple, total: 135 } });
-    const frames = [like(oval, 'SUN-A', ['grey']), like(rect, 'KIDS-SUN', ['grey'], 125), like(round, 'CLEAR-A', ['clear']), like(oval, 'KIDS', ['clear'], 130), like(rect, 'CLEAR-B', ['clear', 'grey']), like(round, 'SUN-B', ['green'])];
+    const frames = [like(oval, 'SUN-A', ['grey']), like(rect, 'KIDS-SUN', ['grey'], 125), like(round, 'CLEAR-A', ['clear']), { ...like(oval, 'KIDS', ['clear'], 130), glb: '/frames/none.glb' }, like(rect, 'CLEAR-B', ['clear', 'grey']), like(round, 'SUN-B', ['green'])];
     await r.fulfill({ json: { ...c, frames, contacts: c.contacts.map((l: { name: string }) => ({ ...l, group: 'Amber & Golden', name: `Amber & Golden ${l.name}` })) } });
   });
   const row = (id: string) => page.locator(`#${id} button`).evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')!));
@@ -30,10 +30,19 @@ test('the row: glasses, sunglasses, then the kids\'; opened again, what was trie
   expect(await row('frames')).toEqual(['CLEAR-A', 'CLEAR-B', 'SUN-A', 'SUN-B', 'KIDS', 'KIDS-SUN']);
   expect((await row('contacts'))[0]).toBe('Amber & Golden · Hazel'); // (the collection ended nowhere: "Amber & Golden Amber Gold")
 
+  const tried = () => page.evaluate(() => JSON.parse(sessionStorage.getItem('vto-tried') ?? '[]') as string[]);
+  await page.waitForTimeout(5000); // on nobody yet: the start screen
+  expect(await tried()).toEqual([]);
+  await photo(page);
+  await expect.poll(tried, { timeout: 30_000 }).toEqual(['CLEAR-A']);
+  await ask(page, 'KIDS'); // …nor this one, which can't be loaded
+  await expect(page.locator('#prompt')).toContainText("couldn't be loaded");
+  await page.waitForTimeout(4000);
+  expect(await tried()).toEqual(['CLEAR-A']);
   for (const sku of ['SUN-B', 'DEMO-CL-GREEN']) {
     await ask(page, 'SUN-A'); // passed on the way
     await ask(page, sku);
-    await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('vto-tried') ?? '[]')[0]), { timeout: 30_000 }).toBe(sku);
+    await expect.poll(async () => (await tried())[0], { timeout: 30_000 }).toBe(sku);
   }
   expect(await page.evaluate(() => Object.keys(localStorage))).toEqual(['vto-scanned']); // (gone with the shop's tab)
   await page.goto('/?delegate=CPU&sku=clear-a');
@@ -62,6 +71,9 @@ test('by keyboard: one stop for each row, the arrows along it; the description i
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('ArrowLeft'); // (the first: no further)
   expect(await focused()).toBe('Hazel');
+  // With Alt or Cmd it is the browser's own Back: left alone.
+  const taken = (keys: object) => page.evaluate((keys) => !document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true, ...keys })), keys);
+  expect([await taken({ altKey: true }), await taken({ metaKey: true }), await taken({ ctrlKey: true }), await taken({})]).toEqual([false, false, false, true]);
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
   await expect(page.locator('#name')).toHaveText('Blue');
@@ -90,6 +102,27 @@ test('a product\'s picture lost on the line comes by itself', async ({ page }) =
   const broken = () => page.locator('#contacts img').evaluateAll((all) => (all as HTMLImageElement[]).filter((i) => !i.naturalWidth).length);
   await expect.poll(() => lost.size).toBeGreaterThan(2);
   await expect.poll(broken, { timeout: 15_000 }).toBe(0);
+});
+
+// The row was glided along from its start to the product, and all the pictures on the way were fetched beside the face model.
+test('a photo given at once: only the pictures around the product are fetched, not all the row', async ({ page }) => {
+  let come!: () => void;
+  const held = new Promise<void>((done) => (come = done)), asked: number[] = [];
+  page.on('request', (r) => r.url().includes('?poster=') && asked.push(Number(r.url().split('=')[1])));
+  await page.route('**/c/demo/catalog.json', async (r) => {
+    const c = await (await r.fetch()).json();
+    await held;
+    await r.fulfill({ json: { ...c, frames: Array.from({ length: 80 }, (_, i) => ({ ...c.frames[0], sku: `F${i}`, name: `F${i}`, poster: `${c.frames[0].poster}?poster=${i}` })) } });
+  });
+  await page.goto('/?delegate=CPU&sku=F79');
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/portrait.jpg');
+  await expect(page.locator('#controls')).toBeVisible();
+  come();
+  await expect(page.locator('#frames [aria-pressed="true"]')).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('#canvas')).toHaveClass(/whole/, { timeout: 60_000 });
+  console.log('pictures asked for', asked.join(' '));
+  expect(asked).toContain(78);
+  expect(asked.filter((i) => i < 40)).toEqual([]);
 });
 
 /** What Save picture gives: its shape, how unlike the screen it is (0–255), and the foot's colour. */

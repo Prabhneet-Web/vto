@@ -169,7 +169,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | W24 | Look along the row of glasses, beside the shop's photos | Every small picture has the shop's colours: G37's lenses pink, not plum; gold, white and bright frames as bright as in the photo | Live |
 | W25 | Classic Black Wayfarer and the five Glossy Black pairs (G04, G19 to G22) | No lens colours to choose: the shop sells them clear. (W8 and W15 can be tried on our demo page only, the try-on address without `/c/primzee/`) | Live |
 | W26 | From a product page of clear glasses, then from one of sunglasses, go along the row of glasses | Clear glasses first, then the sunglasses, then the kids' pairs, not mixed | Next |
-| W27 | Open a pair, put two others on for a few seconds each, close with the X, and open the same pair again. Then close the shop's tab, and come back | The two are right beside it in the row, the last one first; after the tab was closed the row is as it was | Next |
+| W27 | Open a pair, put two others on for a few seconds each, close with the X, and open the same pair again. Then close the shop's tab, and come back | The two are right beside it in the row, the last one first; after the tab was closed the row is as it was. A pair only looked at on the start screen, or one that couldn't be loaded, doesn't count | Next |
 | W28 | The chosen product in each row, in the shop | A white ring around it that is easy to see | Next |
 
 ## F. Fit and size
@@ -213,7 +213,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | S20 | Flight mode as soon as the start screen is there, on a first visit; pick a photo, turn flight mode off, tap **Try again** | The photo opens, and every pair of glasses in the row has its picture | Live |
 | S21 | Tap **Agree & Try On** in a browser that asks for the camera, and leave its question unanswered for 10 seconds. Then allow it | After about 6 seconds it says "If you are asked for the camera, please allow it"; once allowed, the live picture | Next |
 | S22 | On a computer, start the camera while another program (a video call) has it | "The camera may be in use. Close other apps or tabs that use it…", with **Try again** and **Use a photo**. (On a Mac both programs may have it: then it just starts) | Next |
-| S23 | Flight mode as soon as the start screen is there on a first visit with glasses, off again after 10 seconds, then **Agree & Try On** | Nothing is said over the start screen; the glasses are asked for again and come on. If they don't, the reason and the row of glasses are there at once, with no measuring first | Next |
+| S23 | Flight mode as soon as the start screen is there on a first visit with glasses, off again after 10 seconds, then **Agree & Try On** | Nothing is said over the start screen; the glasses are asked for again and come on. If they don't, the reason and the row of glasses are there at once, with no measuring first (it comes on the next visit) | Next |
 | S24 | Hold the phone just where "Hold your phone a little further away" comes and goes, and sway a little | The words come and go calmly: never up or gone for a blink | Next |
 
 ## P. Photos and the 180° view
@@ -292,7 +292,7 @@ Then, in the shop on one phone:
 | D39 | On Glasses, swipe sideways just above the row of glasses, beside **Fits me** | The next pair comes on, as anywhere on the picture | Live |
 | D40 | Wear glasses, tap **No glasses**, turn the internet off and tap a pair not worn yet; hold **Compare** and let go | A message, and no glasses on the face: the pair taken off doesn't come back | Live |
 | D41 | On a train or in a lift: open **Contacts** while the internet drops for a moment | The shades' pictures that are missing come by themselves within some seconds, or when you tap a tab | Next |
-| D42 | On a computer, with the keys only: Tab from a product, and the left and right arrows in the row; the same with a screen reader. On an iPhone with VoiceOver, swipe through the row | Tab leaves the row at once; the arrows go along it; VoiceOver still visits every product and says what you wear | Next |
+| D42 | On a computer, with the keys only: Tab from a product, and the left and right arrows in the row; the same with a screen reader. On an iPhone with VoiceOver, swipe through the row | Tab leaves the row at once; the arrows go along it; VoiceOver still visits every product and says what you wear. Alt or Cmd with the left arrow is still the browser's Back | Next |
 | D43 | Keep your own glasses on for more than 5 seconds. Then do as it says | "Take off your glasses for the best fit", then the way with **180°**: record without them, put them on, and swipe and change frames on the recording | Next |
 | D44 | Open a product page of the shop with `?tryon=` and its SKU at the end of the address, and close the try-on with its X; again, and close it with Back. Then load the page again | The try-on opens on that product by itself, once. You are back on the product page, and loaded again it is the page as usual | Next |
 | D45 | Load the shop's page again while the try-on is open, tap **Try on** again, then Back once | The try-on closes, and you are on the same page | Next |
