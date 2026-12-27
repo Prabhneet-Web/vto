@@ -283,6 +283,16 @@ for (const [how, runtime, hook, start] of [
     expect(asked.filter((u) => /vision_bundle/.test(u))).toEqual([]); // (in the workers, not on the page's own thread)
   });
 
+// Graphics made in software (a laptop with hardware acceleration off): the face model on them gave its first picture after 14
+// to 33 s, on the processor after 5 (review, Dec 2026).
+test('with software graphics the tracker starts on the processor', async ({ page }) => {
+  await patchWorker(page, `{const get=WebGL2RenderingContext.prototype.getParameter;WebGL2RenderingContext.prototype.getParameter=function(p){return p===0x9246?'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)':get.call(this,p);};
+const said=new BroadcastChannel('delegate'),p=self.postMessage.bind(self);self.postMessage=(m,o)=>('delegate' in m&&said.postMessage(m.delegate),p(m,o));}`);
+  await page.addInitScript(() => (new BroadcastChannel('delegate').onmessage = (e) => ((window as unknown as { on: string }).on = e.data)));
+  await page.goto('/');
+  await expect.poll(() => page.evaluate(() => (window as unknown as { on?: string }).on), { timeout: 60_000 }).toBe('CPU');
+});
+
 // A tracking worker that stops answering: the last picture stood for good, with nothing said (review, Dec 2026). Here its
 // first picture takes 13 s, as a slow phone's first look at a face may (left alone), it goes on for a few seconds, then
 // says no more: the page's own thread takes over.

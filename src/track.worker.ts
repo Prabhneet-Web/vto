@@ -61,9 +61,12 @@ async function handle(m: Exclude<Ask, { type: 'hair' }>): Promise<[reply: object
     // and WebKit on Linux have OffscreenCanvas but no WebGL on one in a worker: there the face model started on the
     // CPU all the same, then failed on every picture ("That file couldn't be read as a photo": tests/webkit.spec.ts
     // on GitHub's Linux). Refused here, the page tracks on its own thread (main.ts getTracker).
-    const gl = new OffscreenCanvas(1, 1);
-    if (!(gl.getContext('webgl2') ?? gl.getContext('webgl'))) throw new Error('no WebGL in a worker');
-    delegate = m.delegate;
+    const canvas = new OffscreenCanvas(1, 1), gl = canvas.getContext('webgl2') ?? canvas.getContext('webgl');
+    if (!gl) throw new Error('no WebGL in a worker');
+    // A computer whose graphics are made in software (hardware acceleration off, a card the browser has blocked): there
+    // the face model on the "GPU" gave its first picture after 14 to 33 s, on the CPU after 5 (review, Dec 2026).
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    delegate = info && /swiftshader|llvmpipe|basic render/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) ? 'CPU' : m.delegate;
     const [wasm] = await Promise.all([compiled(m.wasm), runtime(m.mp)]);
     tracker = await onRuntime(wasm, () => make((d) =>
       FaceLandmarker.createFromOptions(files, {
