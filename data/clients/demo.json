@@ -12,7 +12,8 @@
       "sku": "DEMO-OVAL-52",
       "name": "Oval tortoise",
       "glb": "/frames/oval-tortoise/v7.glb",
-      "poster": "/frames/oval-tortoise/v7.png",
+      "poster": "/frames/oval-tortoise/v7.webp",
+      "thumb": "/frames/oval-tortoise/v7-row.webp",
       "size": {
         "lens": 52,
         "bridge": 18,
@@ -38,7 +39,8 @@
       "sku": "DEMO-RECT-54",
       "name": "Rectangle black",
       "glb": "/frames/rect-black/v7.glb",
-      "poster": "/frames/rect-black/v7.png",
+      "poster": "/frames/rect-black/v7.webp",
+      "thumb": "/frames/rect-black/v7-row.webp",
       "size": {
         "lens": 54,
         "bridge": 18,
@@ -64,7 +66,8 @@
       "sku": "DEMO-ROUND-49",
       "name": "Round gold",
       "glb": "/frames/round-gold/v7.glb",
-      "poster": "/frames/round-gold/v7.png",
+      "poster": "/frames/round-gold/v7.webp",
+      "thumb": "/frames/round-gold/v7-row.webp",
       "size": {
         "lens": 49,
         "bridge": 21,

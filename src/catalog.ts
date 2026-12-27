@@ -6,7 +6,8 @@ export type Frame = {
   sku: string;
   name: string;
   glb: string;
-  poster?: string; // carousel thumbnail (tools/make-posters.mjs)
+  poster?: string; // the start screen's picture (tools/make-posters.mjs)…
+  thumb?: string; // …and the row's, half the size
   size: { lens: number; bridge: number; temple: number; total: number; assumed?: boolean }; // mm; assumed: not the printed size (no fit badge)
   lenses: Tint[];
   fit: { offsetCm: [number, number, number]; tiltDeg: number }; // per-frame seating, tuned without code

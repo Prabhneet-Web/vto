@@ -5,14 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Virtual try-on</title>
     <link rel="icon" href="data:," />
-    <!-- The tracker's runtime and face model (6 MB, most of the wait): fetched at once, in parallel, not after the
-         app script has loaded and the runtime has finished (MediaPipe loads them one after the other). Only in Chrome
-         and the browsers built on it, which this media query picks out (both its values: whatever the shopper has set):
-         Safari doesn't know it. There these two lines were a second download of both files, side by side with the
-         app's own (every iPhone's first visit took twice as long, Dec 2026); the app fetches each once (main.ts
-         getRuntime). tests/webkit.spec.ts fails if Safari learns the query. -->
+    <!-- The tracker's runtime (3.8 MB, most of the wait): fetched at once, in parallel, not after the app script has loaded.
+         Only in Chrome and the browsers built on it, which this media query picks out (both its values: whatever the shopper
+         has set): Safari doesn't know it. There this line was a second download, side by side with the app's own (every
+         iPhone's first visit took twice as long, Dec 2026); the app fetches it once (main.ts getRuntime).
+         tests/webkit.spec.ts fails if Safari learns the query.
+         The face model (2.4 MB) is asked for by the script: asked for here too, it took a third of a slow line from it, and the
+         camera's question came 1 s later. The line is full either way: the glasses come no sooner. -->
     <link rel="preload" href="/mediapipe/1.2.2/vision_wasm_internal.wasm" as="fetch" crossorigin media="(prefers-reduced-transparency: no-preference), (prefers-reduced-transparency: reduce)" />
-    <link rel="preload" href="/mediapipe/1.2.2/face_landmarker.task" as="fetch" crossorigin media="(prefers-reduced-transparency: no-preference), (prefers-reduced-transparency: reduce)" />
     <!-- Says so in a browser too old to read the app's script, which then does nothing at all. Holds nothing up. -->
     <script async src="/old.js"></script>
     <script type="module" src="/src/main.ts"></script>

@@ -76,8 +76,9 @@ for (const row of rows) {
     const log = execFileSync('node', ['tools/photo-to-frame.mjs', file, size, material || 'acetate', glb, ...(sideFile ? [sideFile] : [])], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     const front = Number(log.match(/front ([\d.]+) mm wide/)?.[1]);
     const [lens, bridge, temple] = size.split('-').map(Number);
+    const model = glb.slice('public'.length, -'.glb'.length); // its pictures beside it: make-posters.mjs
     built.push({ glb, entry: {
-      sku, name: name || sku, glb: glb.slice('public'.length), poster: glb.slice('public'.length).replace(/\.glb$/, '.png'),
+      sku, name: name || sku, glb: `${model}.glb`, poster: `${model}.webp`, thumb: `${model}-row.webp`,
       size: { lens, bridge, temple, total: Math.round(front || lens * 2 + bridge + 10), ...(/assumed/i.test(col(row, 'note')) && { assumed: true }) },
       // a sunglass its own lens, any other frame a clear one: more (grey, brown, green, mirror) only by hand, for a shop that sells them
       lenses: [log.match(/lenses: (\w+)/)?.[1] ?? 'clear'], fit: { offsetCm: [0, 0, 0], tiltDeg: 6 },

@@ -70,12 +70,17 @@ test('a shop with glasses, opened on a lens: the hair and person models wait for
   await hairRuns(page);
 });
 
-// The early start of index.html's preload lines: their media query lets Chrome take them and Safari not (webkit.spec.ts).
-test('the runtime and the face model are asked for with the page, not after the app has loaded', async ({ page }) => {
+// The early start of index.html's preload line: its media query lets Chrome take it and Safari not (webkit.spec.ts). The product
+// list with it (the start screen's picture waited for it behind the runtime), and the face model not: it held back the app's own
+// script, and with it the camera's question, by a second on a slow line (27 Dec 2026).
+test('the runtime and the product list are asked for with the page, not after the app has loaded; the face model by the app', async ({ page }) => {
   await page.route(/\/assets\/index-.*\.js/, () => {}); // the app never comes
-  const early = [/\.wasm$/, /face_landmarker\.task$/].map((f) => page.waitForRequest(f, { timeout: 15_000 }));
+  const asked: string[] = [];
+  page.on('request', (r) => asked.push(new URL(r.url()).pathname));
   await page.goto('/c/demo/', { waitUntil: 'commit' });
-  await Promise.all(early);
+  await expect.poll(() => asked, { timeout: 15_000 }).toEqual(expect.arrayContaining([expect.stringMatching(/\.wasm$/), '/c/demo/catalog.json']));
+  await page.waitForTimeout(300);
+  expect(asked.filter((f) => f.endsWith('.task'))).toEqual([]);
 });
 
 // The shop page on the try-on's own address: Playwright's page.route turns the browser cache off, and a shop on

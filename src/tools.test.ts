@@ -28,8 +28,8 @@ const run = (dir: string, args: string[], env: Record<string, string> = {}) =>
 test('a shop that has not published yet goes live empty; a live list that cannot be read stops the build', async () => {
   const lash = { sku: 'L1', name: 'Natural', texture: '/lashes/new/natural/v1.webp', ratio: 0.3 };
   const dir = folder({
-    'dist/index.html': '<head><meta charset="utf-8" /><script src="/assets/index-1.js"></script><link href="/mediapipe/1/vision.wasm" /></head>about 9 MB<li id="tip-glasses">',
-    ...Object.fromEntries(['vision.wasm', 'vision_wasm_internal.js', 'hair_segmenter.tflite', 'selfie_segmenter.tflite'].map((f) => [`dist/mediapipe/1/${f}`, ''])),
+    'dist/index.html': '<head><meta charset="utf-8" /><script src="/assets/index-1.js"></script><link rel="preload" href="/mediapipe/1/vision.wasm" /></head>about 9 MB<li id="tip-glasses">',
+    ...Object.fromEntries(['vision.wasm', 'face_landmarker.task', 'vision_wasm_internal.js', 'hair_segmenter.tflite', 'selfie_segmenter.tflite'].map((f) => [`dist/mediapipe/1/${f}`, ''])),
     'dist/assets/index-1.js': '',
     'dist/lashes/new/natural/v1.webp': '',
     'dist/_headers': '',

@@ -33,3 +33,22 @@ test('laptop webcam: the face is placed at its true distance', async ({ page }) 
   expect(Number(text.match(/face (\d+)%/)?.[1])).toBeGreaterThanOrEqual(90);
   await page.screenshot({ path: 'test-results/laptop.png' });
 });
+
+// Review, Dec 2026: in an upright window its camera, lying on its side as they all do, was opened, closed and opened again.
+// A phone's is asked twice still: an iPhone may answer an upright request with a picture on its side.
+for (const [device, hasTouch, asks] of [['a laptop', false, ['1280×960']], ['a phone', true, ['960×1280', '1280×960']]] as const)
+  test.describe(device, () => {
+    test.use({ viewport: { width: 700, height: 900 }, hasTouch });
+    test(`an upright window and a camera on its side: ${device}'s is asked for ${asks.length === 1 ? 'once' : 'twice'}`, async ({ page }) => {
+      await page.addInitScript(() => {
+        const gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices), w = window as unknown as { asks: string[] };
+        w.asks = [];
+        const of = (v: unknown) => (v as ConstrainULongRange).ideal;
+        navigator.mediaDevices.getUserMedia = (c) => (w.asks.push(`${of((c!.video as MediaTrackConstraints).width)}×${of((c!.video as MediaTrackConstraints).height)}`), gum(c));
+      });
+      await page.goto('/c/demo/?stats&delegate=CPU');
+      await page.getByRole('button', { name: 'Start camera' }).click();
+      await expect(page.locator('#stats')).toContainText('1280×720', { timeout: 60_000 });
+      expect(await page.evaluate(() => (window as unknown as { asks: string[] }).asks)).toEqual(asks);
+    });
+  });

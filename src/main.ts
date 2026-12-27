@@ -287,8 +287,8 @@ const startWorker = () =>
 
 let trackerPromise: Promise<unknown> | undefined;
 let tracker: FaceLandmarker | undefined; // on this thread
-// The face model (2.4 MB) is taken at once (in Chrome from index.html's preload), alongside the runtime: MediaPipe itself would
-// only ask for it once its runtime (3.8 MB) is in. On 4G that brought glasses ~1.5 s sooner.
+// The face model (2.4 MB) is taken at once, alongside the runtime: MediaPipe itself would only ask for it once its runtime
+// (3.8 MB) is in. On 4G that brought glasses ~1.5 s sooner.
 let modelPromise: Promise<ArrayBuffer> | undefined;
 const MODEL_BYTES = 2_803_162; // unpacked, as it is read (compressed on the line: its own length isn't sent)
 let modelIn = 0; // how much of it is in, 0–1, for the bar on the oval (setScan)
@@ -319,7 +319,7 @@ let runtimePromise: Promise<string> | undefined;
 const getRuntime = () =>
   (runtimePromise ??= (async () => {
     const url = `${MP}/vision_wasm_internal.wasm`;
-    if (matchMedia(document.querySelector<HTMLLinkElement>('link[rel=preload]')!.media).matches) return url;
+    if (matchMedia(document.querySelector<HTMLLinkElement>('link[rel=preload][href$=".wasm"]')!.media).matches) return url;
     const r = await fetch(url);
     if (!r.ok) throw new Error(`runtime: ${r.status}`);
     return URL.createObjectURL(await r.blob());
@@ -541,7 +541,7 @@ catalog.then(
     // lashes. Elsewhere holding #compare shows the bare face.
     $('frames').replaceChildren(
       ...(lashes.length ? [card(t('No glasses'), undefined, 'card', () => takeOff('frame'))] : []),
-      ...c.frames.map((f) => card(f.name, f.poster, 'card', () => selectProduct(f.sku))),
+      ...c.frames.map((f) => card(f.name, f.thumb ?? f.poster, 'card', () => selectProduct(f.sku))),
     );
     $('contacts').replaceChildren(
       ...(lashes.length ? [card(t('No lenses'), undefined, 'swatch', () => takeOff('contact'))] : []),
@@ -962,7 +962,8 @@ async function startCamera(mine: number) {
   const [long, short] = [1280, portrait ? 960 : 720];
   // iPhones may answer a portrait request with landscape frames (a short band across the screen): ask once more with
   // the sizes swapped and keep whichever matches the screen.
-  const asks = portrait ? [[short, long], [long, short]] : [[long, short], [short, long]];
+  // A computer's webcam lies on its side whatever the window: in an upright one it was opened, closed and opened again.
+  const asks = !portrait ? [[long, short], [short, long]] : navigator.maxTouchPoints ? [[short, long], [long, short]] : [[long, short]];
   for (const [width, height] of asks) {
     stopCamera(); // asking again (or back from a photo) re-opens the camera: release the old stream first, or it stays on
     const stream = await navigator.mediaDevices.getUserMedia({

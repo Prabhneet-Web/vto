@@ -54,7 +54,7 @@ npm run test:e2e      # browser tests (headless Chrome, fake camera playing real
    - `name`;
    - `origins`: the client's https websites;
    - `brandColor`;
-   - `frames`: each with `sku`, `name`, `glb`, `poster`, `size` (mm), `lenses` and `fit`;
+   - `frames`: each with `sku`, `name`, `glb`, `poster`, `thumb`, `size` (mm), `lenses` and `fit`;
    - `contacts` (optional): each with `sku`, `name`, `texture` and `opacity`.
 
    The build rejects bad configs.
@@ -72,7 +72,7 @@ npm run test:e2e      # browser tests (headless Chrome, fake camera playing real
    - lens materials are replaced at runtime by the physically based lens and its tints;
    - empty contact nodes `pad_L`, `pad_R`, `ear_L` and `ear_R`, with each `ear_` node a child of its temple (its direction aims the temple at the head).
 2. Run `sh tools/optimize.sh in.glb public/frames/<id>/v1.glb` (bump to v2, v3… whenever a model changes: these files are cached for a year). It compresses the file, validates it, and checks the parts and the 500 KB budget.
-3. Run `node tools/make-posters.mjs public/frames/<id>/v1.glb` to create the carousel thumbnail.
+3. Run `node tools/make-posters.mjs public/frames/<id>/v1.glb` to make its pictures: `v1.webp` for the start screen (`poster`) and `v1-row.webp` for the row (`thumb`).
 4. Add the frame to the client's JSON. Then open `/?tune&sku=<sku>`, adjust the seating, and copy the JSON into the client's `fit`.
 
 The demo assets are regenerated with `npm run assets:demo`.
