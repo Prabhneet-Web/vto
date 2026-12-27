@@ -870,10 +870,10 @@ float templeFade() {
     lashes.seenThrough(lenses.length ? 1 - 0.015 * rx : 1, lenses); // lashes behind the lens are scaled as the eye is
   };
   // Parsed frames stay cached, so swiping back is instant and neighbours can be preloaded: the last KEPT asked for (last in
-  // `frames`), and those in use. All 44 took 320 MB of the graphics' memory, 8 take 50 (27 Dec 2026), and a phone's browser starts
+  // `frames`), and those in use. All 44 took 320 MB of the graphics' memory, 16 take 100 (27 Dec 2026), and a phone's browser starts
   // a page again that takes too much. One let go is made again from its file, which stays (150 KB; all 44 7 MB): from the network it
   // didn't come where the connection was gone and the browser keeps no store.
-  const KEPT = 8;
+  const KEPT = 16;
   const frames = new Map<string, Promise<Frame>>(), loaded = new Map<string, Frame>(), files = new Map<string, ArrayBuffer>();
   const letGo = () => {
     for (const url of [...frames.keys()].slice(0, -KEPT)) {

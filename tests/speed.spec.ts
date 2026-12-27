@@ -137,7 +137,7 @@ test('a lens page fetches ahead without the glasses-only models', async ({ page 
 
 // PRIMZEE's "Try on" links: each has a button beside it that its style keeps off the page, and asks by it whether the try-on has the
 // product. Its home page has one at the top and the first real button four screens below: tapped there, the glasses came 5.4 s later.
-test('ahead for a shop\'s own link on the screen too, not for one in the header; and not beside a try-on that is open', async ({ page }) => {
+test('ahead for a shop\'s own link on the screen too, not for one on every page; not beside a try-on that is open, but after it', async ({ page }) => {
   const done: string[] = [], asked = () => done.length;
   ahead(page, done);
   const beside = (top: string) => page.evaluate((top) => {
@@ -149,9 +149,9 @@ test('ahead for a shop\'s own link on the screen too, not for one in the header;
   }, top);
   const link = '<a href="#">Try it</a><button data-vto-sku="DEMO-OVAL-52" style="display: none !important" hidden></button>';
   await page.goto('/404.html');
-  await beside(`<header>${link}</header>`);
+  await beside(`<header>${link}</header><dialog open>${link}</dialog><p>AED 100</p>${link.slice(link.indexOf('<button'))}`); // (the last: kept off on phones, what is before it is no link)
   await page.waitForTimeout(5000);
-  expect(asked(), 'a link in the header').toBe(0);
+  expect(asked(), 'a link in the header or the menu, a button kept off the page').toBe(0);
 
   await page.goto('/404.html');
   await beside(link);
@@ -165,6 +165,8 @@ test('ahead for a shop\'s own link on the screen too, not for one in the header;
   await page.evaluate(() => (window as unknown as { VTO: { open(sku: string): void } }).VTO.open('DEMO-OVAL-52'));
   await page.waitForTimeout(4500);
   expect(asked(), 'the try-on open').toBe(0);
+  await page.evaluate(() => (window as unknown as { VTO: { close(): void } }).VTO.close()); // at its start screen: it had not asked for all
+  await expect.poll(asked, { timeout: 15_000, message: 'closed again' }).toBeGreaterThan(4);
 });
 
 test('no head start when the phone is saving data', async ({ page }) => {

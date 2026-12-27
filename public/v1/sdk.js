@@ -68,7 +68,7 @@
   /** @type {IntersectionObserver | undefined} */
   let near;
   function headStart() {
-    if (started || looking || !warm.length) return;
+    if (started || looking || overlay || !warm.length) return;
     const at = location.hostname.replace(/^www\./, ''), host = new URL(base).hostname;
     const net = /** @type {any} */ (navigator).connection;
     if (!net || net.saveData || /2g|3g/.test(net.effectiveType ?? '') || (host !== at && !host.endsWith(`.${at}`))) {
@@ -85,16 +85,20 @@
       const files = shown.some((el) => frameSkus.has((/** @type {HTMLElement} */ (el).dataset.vtoSku ?? '').toLowerCase())) ? [...warm, ...warmFrames] : warm;
       // Read to the end (CORS: _headers): an unread body can stop part-way and leave half a file in the cache.
       const get = (/** @type {string} */ f) => fetch(base + f, /** @type {RequestInit} */ ({ priority: 'low' })).then((r) => r.arrayBuffer());
-      setTimeout(() => overlay || files.forEach((f) => get(f).catch(() => {})), 3000); // (open by then, it asks itself, for what it needs first: the glasses came 4.6 s later, 4G)
+      // Open by then, the try-on asks itself, for what it needs first (the glasses came 4.6 s later, 4G); closed again, the page
+      // looks anew: closed early, it had the least of it (5 s longer at the second tap).
+      setTimeout(() => (overlay ? ((near = undefined), (started = false)) : files.forEach((f) => get(f).catch(() => {}))), 3000);
     }, { rootMargin: '100% 0px' });
     // At most one look every half second, however often a single-page shop changes the page.
     looking = window.setTimeout(() => {
       looking = 0;
-      document.querySelectorAll('[data-vto-sku]').forEach((el) => {
+      document.querySelectorAll('[data-vto-sku]:not([hidden])').forEach((el) => {
         near?.observe(el); // (one watched already stays so, once)
         // One that the shop's own style keeps off the page stands for what is before it: a link of the shop's, which asks by it
-        // whether the try-on has the product (PRIMZEE's home page: 5.4 s longer to the glasses, 4G). In the header it is on every page.
-        if (el instanceof HTMLElement && !el.hidden && !el.getClientRects().length && !el.closest('header') && el.previousElementSibling) near?.observe(el.previousElementSibling);
+        // whether the try-on has the product (PRIMZEE's home page: 5.4 s longer to the glasses, 4G). In the header, or the
+        // menu that a phone opens, it is on every page.
+        const link = el.previousElementSibling;
+        if (link?.matches('a, button') && !el.getClientRects().length && !el.closest('header, dialog')) near?.observe(link);
       });
     }, 500);
   }
