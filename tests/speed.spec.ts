@@ -149,7 +149,7 @@ test('ahead for a shop\'s own link on the screen too, not for one on every page;
   }, top);
   const link = '<a href="#">Try it</a><button data-vto-sku="DEMO-OVAL-52" style="display: none !important" hidden></button>';
   await page.goto('/404.html');
-  await beside(`<header>${link}</header><dialog open>${link}</dialog><p>AED 100</p>${link.slice(link.indexOf('<button'))}`); // (the last: kept off on phones, what is before it is no link)
+  await beside(`<header>${link}</header><dialog open>${link}</dialog><button>Add to cart</button>${link.slice(link.indexOf('<button'))}`); // (the last: one kept off on phones, no link's)
   await page.waitForTimeout(5000);
   expect(asked(), 'a link in the header or the menu, a button kept off the page').toBe(0);
 

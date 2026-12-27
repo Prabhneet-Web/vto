@@ -98,7 +98,7 @@
         // whether the try-on has the product (PRIMZEE's home page: 5.4 s longer to the glasses, 4G). In the header, or the
         // menu that a phone opens, it is on every page.
         const link = el.previousElementSibling;
-        if (link?.matches('a, button') && !el.getClientRects().length && !el.closest('header, dialog')) near?.observe(link);
+        if (link?.matches('a') && !el.getClientRects().length && !el.closest('header, dialog')) near?.observe(link);
       });
     }, 500);
   }
