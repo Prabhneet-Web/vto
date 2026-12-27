@@ -30,6 +30,9 @@ test('a number of sections that leaves an iris under 14 px, or no room for its n
     expect(offered(312, 387, 675)).toEqual([2, 3, 4]); // an iPhone with its page enlarged
     expect(offered(320, 180, 454)).toEqual([2]); // a small one in Safari
     expect(offered(320, 80, 454)).toEqual([]); // the names would lie on the eyes
+    expect(offered(232, 320, 568)).toEqual([]); // the first iPhone SE on its side: the shop's X would
+    const four = layout(4, 1280, 410, of);
+    expect(four.h / four.mm, 'mm to nod in, on a laptop').toBeGreaterThan(74);
   }
 });
 

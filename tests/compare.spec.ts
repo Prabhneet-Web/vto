@@ -389,9 +389,8 @@ for (const [url, rtl, sku] of [['/c/demo/', false, 'DEMO-OVAL-52'], ['/c/primzee
   for (const [width, height] of SCREENS) {
     await page.setViewportSize({ width, height });
     await show(page, 2);
-    // Beside the X the frames of 3 and 4 would be under 120 px; and there is never a 4 without a 3
+    // Beside the X the frames of 3 and 4 would be under 120 px
     if (width === 667) await expect.soft(page.locator('#views button:disabled')).toHaveText(sku === 'DEMO-OVAL-52' ? ['3', '4'] : []);
-    if (width === 375) await expect.soft(page.locator('#views button:disabled')).not.toHaveText(['3']);
     for (const n of [2, 3, 4]) {
       if (await page.locator('#views button').nth(n - 1).isDisabled()) continue;
       if (n > 2) await show(page, n);

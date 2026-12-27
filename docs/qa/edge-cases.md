@@ -192,7 +192,7 @@ V1 to V24 are lenses and lashes, V25 on are glasses.
 
 | # | Do this | You should see | Ready |
 |---|---|---|---|
-| V1 | Wear a lens and tap **Compare**; then 3 and 4; the same with lashes and with glasses | Two pictures of your face side by side: that lens (white ring, tick, its name) and **No lenses**. Where the tabs were: 1 2 3 4. With 3 two above one, one place stays black; with 4 two above two. The same on all three tabs; on a laptop only 3 are in one row. Where that would make the eyes too small (a phone about 310 px wide, or a small one on its side) lenses and lashes lie one above the other | Next |
+| V1 | Wear a lens and tap **Compare**; then 3 and 4; the same with lashes and with glasses | Two pictures of your face side by side: that lens (white ring, tick, its name) and **No lenses**. Where the tabs were: 1 2 3 4. With 3 two above one, one place stays black; with 4 two above two. The same on all three tabs; on a laptop only 3 are in one row. Where that would make the eyes too small (a phone about 310 px wide, or a small one on its side) lenses and lashes lie one above the other | Live |
 | V2 | Tap the second picture, then a shade; another one; then the first picture | Only the ringed picture changes. The name, the strength and the shade marked in the row are always the ringed one's | Live |
 | V3 | Tap **4** and fill all four. Hold the phone still for 10 seconds, then move about as usual | All four show the same moment. They stand still while you do, glide after you softly when you move away, all together, and the lenses don't tremble | Live |
 | V4 | Ring one lens and tap **1** | That lens, on the whole picture | Live |
@@ -216,7 +216,7 @@ V1 to V24 are lenses and lashes, V25 on are glasses.
 | V22 | Wear glasses and lashes, and compare the lashes | No glasses in the pictures; with **1** they are back on | Live |
 | V23 | On a new phone (or in a private window): start with a photo, add lashes, compare them, then **Back to camera** | The dotted oval is over your whole face while it asks you to turn your head; then the pictures of your eyes are back | Live |
 | V24 | On a laptop, go to the second picture with the Tab key, look away for 3 seconds and come back | The keyboard is on the number (1 to 4) then, not at the start of the page | Live |
-| V25 | Wear a pair of glasses and tap **Compare**; then 3 and 4 | Whole faces, brow to chin, both arms' start in the picture: that pair (white ring, tick, its name) and **No glasses**. They lie as in V1; on a laptop 4 are two above two as well, in one row only in a low window | Next |
+| V25 | Wear a pair of glasses and tap **Compare**; then 3 and 4 | Whole faces, brow to chin, both arms' start in the picture: that pair (white ring, tick, its name) and **No glasses**. They lie as in V1; on a laptop 4 are two above two as well, in one row only in a low window | Live |
 | V26 | Tap the second picture, then a pair; then ring one after the other | Only the ringed picture changes. The name, "Good fit for your face" and the lens colours below are the ringed pair's; no picture moves or changes its size as you ring another, **No glasses** too | Live |
 | V27 | Fill all four and hold the phone still for 10 seconds | No pair moves on the face, in none of the pictures, and the pictures stand still | Live |
 | V28 | Put on the four pairs that you know best, one after the other alone (**1**), then together | Each sits on the nose and ears as it does alone: height, size, where the arms end in hair or under a cap or turban, its shadow | Live |
@@ -235,8 +235,8 @@ V1 to V24 are lenses and lashes, V25 on are glasses.
 | V41 | Compare glasses in Arabic | The first picture is at the right, and with 3 the black place is at the left | Live |
 | V42 | 5 minutes with four pairs, on your iPhone; then **1** | As V17. The soft shadow under the glasses may go when the phone gets warm, the glasses don't shake, and **1** has it again | Live |
 | V43 | In a turban, a cap or with hair over your temples: compare four pairs, look away or leave the picture for 3 seconds, come back | All of the picture for a second, then the four again, each arm going in where it did before. With **No glasses** ringed, none are on you in that second | Live |
-| V44 | Compare lenses, then lashes, on a photo that a face fills, brow to chin | Both eyes are whole in every picture, to the ends of the lashes | Next |
-| V45 | A new iPhone on its side, the notch at the left; compare 2 lenses, then 2 lashes | The pictures start beside the notch: it lies over no eye | Next |
+| V44 | Compare lenses, then lashes, on a photo that a face fills, brow to chin | Both eyes are whole in every picture, to the ends of the lashes | Live |
+| V45 | A new iPhone on its side, the notch at the left; compare 2 lenses, then 2 lashes | The pictures start beside the notch: it lies over no eye | Live |
 
 ## F. Fit and size
 

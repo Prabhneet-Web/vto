@@ -47,7 +47,8 @@ export function layout(n: number, w: number, h: number, of = LENSES): Layout {
   const usual = lay(n === 3 && lay(3, GLASSES).mm * 1.15 > lay(2, GLASSES).mm ? 3 : 2, of);
   return [usual, lay(2, of), lay(n, of), lay(of.across, of)].find(enough) ?? usual;
 }
-const enough = ({ cols, mm, h, of }: Layout) => mm >= of.least && h >= (cols > 1 ? LOW : STRIP);
+// (One above the other an iris is to be 24 px: in anything narrower the shop's X lies on an eye, seen on the first iPhone SE on its side.)
+const enough = ({ cols, mm, h, of }: Layout) => mm >= (cols > 1 ? of.least : 24 / IRIS_MM) && h >= (cols > 1 ? LOW : STRIP);
 /** Whether n of them show the eyes, or the glasses, of somebody who holds the phone as usual large enough. long: the screen's longer side, which the
  * camera picture's is as long as; the sections show it no more than twice as large, as the zoom does. */
 export const fits = (n: number, w: number, h: number, long: number, of = LENSES) => enough(layout(n, w, h, of)) && 2 * NEAR * long >= of.least;
