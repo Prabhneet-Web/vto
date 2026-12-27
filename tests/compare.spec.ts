@@ -431,7 +431,7 @@ for (const [url, rtl, sku] of [['/c/demo/', false, 'DEMO-OVAL-52'], ['/c/primzee
       }, sku === 'DEMO-OVAL-52' && n > 2);
       expect.soft(found.wrong, `${width}×${height}, ${n}: ${JSON.stringify(found.eyes)}`).toEqual([]);
       expect.soft(found.equal, 'all as large').toBe(1);
-      if (found.offered) expect.soft(Math.min(...found.eyes), `${width}×${height}, ${n}: an iris of 24 px, its soft edge aside; half a pair of 120`).toBeGreaterThan(sku === 'DEMO-OVAL-52' ? 45 : 20);
+      if (found.offered) expect.soft(Math.min(...found.eyes), `${width}×${height}, ${n}: an iris of 24 px (14 of four), its soft edge aside; half a pair of 120`).toBeGreaterThan(sku === 'DEMO-OVAL-52' ? 45 : n === 4 ? 11 : 20);
       const side = rtl ? 1 : -1; // where reading starts: the first number and section, and the names
       expect.soft(found.first[1], 'the numbers').toBe(side);
       expect.soft([0, side], 'the sections').toContain(found.first[0]);
