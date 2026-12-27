@@ -275,7 +275,8 @@ test('Save picture: the sections as they are on the screen, their names, and at 
   const [[lashes], [shop], ...names] = await save('saved-compare');
   expect([lashes, shop.split(' · ')[0]]).toEqual(['Mega Volume lashes', 'Demo Optics']);
   expect(names.map(([name]) => name)).toEqual((await worn(page)).map((s) => s.replace(/^\d: | ✓$/g, '')));
-  expect(names.every(([, x, y, h], i) => x < 0.3 && y < h && (!i || y > names[i - 1][2])), JSON.stringify(names)).toBe(true); // each in its own strip, where reading starts
+  expect(names.map(([, x, y, h]) => `${Math.floor(x * 2)} ${Math.floor((y / h) * 2)}`)).toEqual(['0 0', '1 0', '0 1']); // each in its own section
+  expect(names.every(([, x]) => (x % 0.5) < 0.1), JSON.stringify(names)).toBe(true); // where reading starts
 
   let fail = () => {};
   const held = new Promise<void>((resolve) => (fail = resolve));
@@ -431,7 +432,7 @@ for (const [url, rtl, sku] of [['/c/demo/', false, 'DEMO-OVAL-52'], ['/c/primzee
       }, sku === 'DEMO-OVAL-52' && n > 2);
       expect.soft(found.wrong, `${width}×${height}, ${n}: ${JSON.stringify(found.eyes)}`).toEqual([]);
       expect.soft(found.equal, 'all as large').toBe(1);
-      if (found.offered) expect.soft(Math.min(...found.eyes), `${width}×${height}, ${n}: an iris of 24 px (14 of four), its soft edge aside; half a pair of 120`).toBeGreaterThan(sku === 'DEMO-OVAL-52' ? 45 : n === 4 ? 11 : 20);
+      if (found.offered) expect.soft(Math.min(...found.eyes), `${width}×${height}, ${n}: an iris of 14 px, its soft edge aside; half a pair of 120`).toBeGreaterThan(sku === 'DEMO-OVAL-52' ? 45 : 9);
       const side = rtl ? 1 : -1; // where reading starts: the first number and section, and the names
       expect.soft(found.first[1], 'the numbers').toBe(side);
       expect.soft([0, side], 'the sections').toContain(found.first[0]);

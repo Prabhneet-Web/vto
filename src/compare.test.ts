@@ -1,12 +1,12 @@
 import { expect, test } from 'vitest';
 import { calmCut, fits, GAP, GLASSES, glide, LASHES, layout, type Layout, LENSES } from './compare';
 
-test('sections lie as shows the eyes larger, four of them two above two, and fill their box', () => {
-  // Between the tabs and the products: an iPhone's whole screen, the same in Safari, on its side, a laptop
+test('sections lie alike whatever is compared: two side by side, four two above two; and fill their box', () => {
+  // Between the tabs and the products: an iPhone's whole screen, the same in Safari, on its side, a tablet, a laptop. The third of three has the
+  // row's other place empty beside it
   for (const [n, w, h, across, of] of [
-    [2, 390, 510, 1, LENSES], [3, 390, 510, 1, LENSES], [4, 390, 330, 2, LENSES], [4, 390, 566, 2, LASHES], [4, 508, 390, 2, LENSES], [3, 508, 390, 1, LENSES], [2, 1280, 386, 2, LENSES], [3, 1280, 386, 3, LENSES], [4, 1280, 386, 2, LENSES],
-    // Whole faces: two side by side and rows of two; the third of three has the row's other place empty beside it
-    [2, 390, 346, 2, GLASSES], [3, 390, 346, 2, GLASSES], [4, 390, 526, 2, GLASSES], [3, 414, 342, 2, GLASSES], [2, 1280, 410, 2, GLASSES], [3, 1280, 410, 3, GLASSES], [4, 1280, 410, 2, GLASSES], [4, 768, 714, 2, GLASSES],
+    ...[LENSES, LASHES, GLASSES].flatMap((of) => ([[2, 390, 346, 2, of], [3, 390, 346, 2, of], [4, 390, 526, 2, of], [3, 414, 342, 2, of], [4, 414, 342, 2, of], [4, 768, 714, 2, of], [3, 1280, 410, 3, of], [4, 1280, 410, 2, of]] as const)),
+    [2, 1280, 410, 2, GLASSES],
   ] as const) {
     const at = layout(n, w, h, of);
     expect(at.cols, `${n} in ${w}×${h}`).toBe(across);
@@ -18,18 +18,17 @@ test('sections lie as shows the eyes larger, four of them two above two, and fil
   }
 });
 
-test('a number of sections that leaves an iris under 24 px, or 14 with four, is not offered', () => {
+test('a number of sections that leaves an iris under 14 px, or no room for its name, is not offered', () => {
   const most = (w: number, h: number, long: number) => [2, 3, 4].filter((n) => fits(n, w, h, long)).at(-1) ?? 0;
   expect(most(390, 330, 664)).toBe(4); // an iPhone in Safari
   expect(most(360, 225, 564)).toBe(4);
-  expect(fits(3, 360, 225, 564)).toBe(false); // three strips, one above the other, are 72 px high
-  expect(fits(4, 360, 180, 564)).toBe(false); // its name would lie on the eyes
   expect(most(414, 342, 750)).toBe(4); // on its side
-  expect(most(320, 120, 454)).toBe(0); // a small one in Safari: no Compare at all
-  expect(most(320, 180, 454)).toBe(0); // nor with more room: the picture there is too small to be made that large
+  expect(most(320, 180, 454)).toBe(2); // a small one in Safari
+  expect(most(320, 80, 454)).toBe(0); // the names would lie on the eyes
+  expect(most(300, 400, 640)).toBe(0); // narrower than any phone
 });
 
-test('nor one that leaves a pair of glasses under 120 px; and a section is no taller than a picture can fill', () => {
+test('nor one that leaves a pair of glasses under 120 px; and a section is no taller than a picture can fill, two of lenses as high as of glasses', () => {
   const most = (w: number, h: number, long: number) => [2, 3, 4].filter((n) => fits(n, w, h, long, GLASSES)).at(-1) ?? 0;
   expect(most(390, 346, 664)).toBe(4); // an iPhone in Safari
   expect(most(360, 246, 564)).toBe(2);
@@ -39,6 +38,7 @@ test('nor one that leaves a pair of glasses under 120 px; and a section is no ta
   const frame = (n: number, w: number, h: number) => Math.round(140 * layout(n, w, h, GLASSES).mm);
   expect([frame(2, 390, 346), frame(4, 390, 346), frame(2, 414, 342), frame(4, 414, 342), frame(4, 1280, 410)]).toEqual([146, 141, 155, 139, 167]); // px
   expect(layout(2, 390, 526, GLASSES)).toMatchObject({ w: 193, h: 354 }); // (all 526 high, it was as wide as a picture's 124 mm, 27 cm away)
+  for (const of of [LENSES, LASHES]) expect(layout(2, 390, 526, of)).toMatchObject({ w: 193, h: 356 });
   expect(layout(2, 390, 526, { ...GLASSES, most: [207, 207] })).toMatchObject({ w: 193, h: 215 }); // a photo that a face fills
 });
 
