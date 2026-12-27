@@ -732,6 +732,7 @@ float templeFade() {
     depthWrite: false,
     toneMapped: false, // a transmission factor, not a colour to display
     side: THREE.DoubleSide,
+    forceSinglePass: true, // back and front in one draw: a lens is one sheet, and three told its two draws apart by a string of 60 settings, made anew for each picture
     blending: THREE.CustomBlending,
     blendSrc: THREE.ZeroFactor,
     blendDst: THREE.SrcColorFactor, // behind × transmission
@@ -753,6 +754,7 @@ float templeFade() {
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
     blending: THREE.AdditiveBlending, // reflection strength: the room's (scene.environmentIntensity) × the tint's
     vertexColors: true, // as lensFilter
   });
