@@ -8,13 +8,13 @@
   X-Content-Type-Options: nosniff
 
 # A worker obeys its own script's policy, not the page's (without one it could reach any address: MediaPipe's statistics
-# went to Google, Dec 2026). blob:: the runtime the page hands on (main.ts getRuntime). Scripts and styles that a page
-# loads ignore it, and no page is served from here, so no page gets two.
+# went to Google, Dec 2026). Scripts and styles that a page loads ignore it, and no page is served from here, so no page
+# gets two.
 # Allow-Origin: sdk.js on a shop's page reads these to the end to fill the browser's cache ahead (catalog.json `warm`).
 # Public, cookie-free files: a body nobody reads can stop part-way and leave half a file in the cache.
 # Kept for a year by a rule of its own for each (tools/build-clients.mjs), so that one that is gone is not.
 /assets/*
-  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' blob:
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'
   Access-Control-Allow-Origin: *
 
 /mediapipe/*

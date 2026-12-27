@@ -222,7 +222,7 @@ test('a worker that stops answering with a face goes back to the page\'s own thr
   expect(await stats.textContent()).toContain(' · main');
 });
 
-/** The page's own first fetch of such a file is lost. In Safari it fetches the runtime itself, not knowing the media query of
+/** The page's own first fetch of such a file is lost. In Safari nothing began it earlier, not knowing the media query of
  * index.html's early start (main.ts getRuntime): here the page comes with one that no browser knows. */
 const loseFetch = async (page: Page, file: string) => {
   await page.route((u) => u.pathname === '/', async (route) => {
@@ -257,6 +257,30 @@ for (const [what, lose] of [
     await page.goto('/?delegate=CPU');
     await expect.poll(() => asked.some((u) => u.includes('hair_segmenter')), { timeout: 60_000 }).toBe(true);
     expect(asked.filter((u) => /vision_bundle/.test(u))).toEqual([]);
+  });
+
+// Glasses need three models, each on a runtime of its own: compiled for each, they held some 65 MB more than one that is compiled
+// once and all start from (src/runtime.ts; review, Dec 2026). Where that can't be, each has its own way, as before.
+for (const [how, runtime, hook, start] of [
+  ['all start from one runtime', 'shared', 'instantiateWasm', 'f(a,b)'],
+  ['a loader without the hook fetches its own', 'own', 'gone', 'f(a,b)'],
+  ["one that doesn't start is fetched again", 'own', 'instantiateWasm', "(how==='shared'?Promise.reject(new Error('no memory')):f(a,b))"],
+] as const)
+  test(`the tracker and the hair models: ${how}`, async ({ page }) => {
+    await patchWorker(page, `{const said=new BroadcastChannel('runtime');for(const k of ['compileStreaming','instantiate','instantiateStreaming']){const f=WebAssembly[k];WebAssembly[k]=(a,b)=>{const how=k==='compileStreaming'?'compiled':a instanceof WebAssembly.Module?'shared':'own';said.postMessage(how);return ${start};};}}`);
+    const loader = (await (await page.request.get('/mediapipe/1.2.2/vision_wasm_internal.js')).text()).replaceAll('"instantiateWasm"', `"${hook}"`);
+    await page.route('**/vision_wasm_internal.js', (route) => route.fulfill({ contentType: 'text/javascript', body: loader }));
+    const asked: string[] = [];
+    page.on('request', (r) => asked.push(r.url()));
+    await page.addInitScript(() => {
+      const made: string[] = ((window as unknown as { made: string[] }).made = []);
+      new BroadcastChannel('runtime').onmessage = (e) => made.push(e.data);
+    });
+    await page.goto('/?delegate=CPU'); // opens on glasses
+    const made = () => page.evaluate(() => (window as unknown as { made: string[] }).made);
+    await expect.poll(async () => (await made()).filter((m) => m === runtime).length, { timeout: 60_000 }).toBeGreaterThan(2);
+    if (runtime === 'shared') expect(await made()).toEqual(['compiled', 'shared', 'shared', 'shared']);
+    expect(asked.filter((u) => /vision_bundle/.test(u))).toEqual([]); // (in the workers, not on the page's own thread)
   });
 
 // A tracking worker that stops answering: the last picture stood for good, with nothing said (review, Dec 2026). Here its

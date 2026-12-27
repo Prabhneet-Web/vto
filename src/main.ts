@@ -5,6 +5,7 @@ import { type Contact, type Frame, keepTried, type Lash, loadCatalog } from './c
 import { calmCut, EYES_MM, fits, GAP, GLASSES, LASHES, layout, LENSES } from './compare';
 import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceShape, irisTrust, leanSize, nearPdMm, noteWidthMm, hairDown, levelVeiled, readSize, resize, steadyHead, veiledSize, type FitBand, fitBand, median, type P, project, type Size, TAN_HALF_FOV, tanHalfFov, turnPath, USUAL_SCALE } from './fit';
 import { eyeMotion } from './flow';
+import { compiled, onRuntime, type Runtime } from './runtime';
 import { createScene, type Sections, TINTS, type Tint, type Worn } from './scene';
 import type { Ask, Delegate, Masks, Result, Running } from './track.worker';
 import { rtl, t, type Word } from './words';
@@ -281,8 +282,8 @@ const startWorker = () =>
       getTracker().then(() => onHead() && getHair().catch(() => {}), () => (mode === 'live' || mode === 'turn') && offline(() => startLive()));
     };
     Promise.all([getModel(), getRuntime()])
-      .then(([model, wasm]) => askOf<{ delegate: Delegate }>(w, { type: 'init', mp: MP, wasm, model, delegate })) // (the model copied, not moved: if this worker can't track, this thread needs it)
-      .then((r) => ((trackDelegate = r.delegate), (modelPromise = undefined), resolve(w)), (e) => ((workerOff ||= e.message === 'no WebGL in a worker'), drop(w, e.message), reject(e)));
+      .then(([model, wasm]) => askOf<{ delegate: Delegate; wasm: Runtime }>(w, { type: 'init', mp: MP, wasm, model, delegate })) // (the model copied, not moved: if this worker can't track, this thread needs it)
+      .then((r) => ((trackDelegate = r.delegate), (modelPromise = undefined), r.wasm && (runtimePromise = Promise.resolve(r.wasm)), resolve(w)), (e) => ((workerOff ||= e.message === 'no WebGL in a worker'), drop(w, e.message), reject(e)));
   });
 
 let trackerPromise: Promise<unknown> | undefined;
@@ -309,27 +310,28 @@ const getModel = () =>
       modelPromise = undefined; // a network blip shouldn't break Start for good: the next try asks again
       throw e;
     }));
-// The runtime's address (14.6 MB, 4.1 on the line), for both workers and all three models. Where index.html preloads it, its
-// own: that browser has one download for whoever asks. Elsewhere the page fetches it, and they take it from the page as
-// a blob: Safari starts a second download while the first still runs, and on a Mac keeps no file this big, so each
-// worker and model fetched its own (review, Dec 2026).
-// ponytail: compiled again by each of the three, as before; hand the compiled module over (MediaPipe's instantiateWasm
-// hook, ~75 MB less) if memory is what a phone lacks
-let runtimePromise: Promise<string> | undefined;
+// The runtime (14.6 MB, 4.1 on the line), compiled once for both workers and all three models (runtime.ts). Where index.html
+// preloads it, its address: that browser has one download for whoever asks, and the tracking worker compiles it and hands it
+// back (here that held the page 0.1 s as it opened again). Elsewhere it is fetched and compiled here: Safari starts a second
+// download while the first still runs, and on a Mac keeps no file this big, so each worker and model fetched its own (review,
+// Dec 2026). Not had (a lost download), whoever asked fetches its own, and the next asks here again.
+let runtimePromise: Promise<Runtime> | undefined;
 const getRuntime = () =>
   (runtimePromise ??= (async () => {
     const url = `${MP}/vision_wasm_internal.wasm`;
-    if (matchMedia(document.querySelector<HTMLLinkElement>('link[rel=preload]')!.media).matches) return url;
-    const r = await fetch(url);
-    if (!r.ok) throw new Error(`runtime: ${r.status}`);
-    return URL.createObjectURL(await r.blob());
-  })().catch((e) => {
-    runtimePromise = undefined; // (as getModel)
-    throw e;
-  }));
+    fetch(`${MP}/vision_wasm_internal.js`).then((r) => r.blob()).catch(() => {}); // its loader, asked for once the runtime is in: from the browser's cache then
+    const wasm = matchMedia(document.querySelector<HTMLLinkElement>('link[rel=preload]')!.media).matches ? url : await compiled(url);
+    if (!wasm) runtimePromise = undefined;
+    return wasm;
+  })());
+/** …for a model on this thread. */
+const runtimeHere = async () => {
+  const wasm = await compiled(await getRuntime());
+  runtimePromise = wasm && Promise.resolve(wasm);
+  return wasm;
+};
 const runtimeIn = () => performance.getEntriesByName(new URL(`${MP}/vision_wasm_internal.wasm`, location.href).href).some((e) => (e as PerformanceResourceTiming).decodedBodySize > 0);
 const tasks = () => import('@mediapipe/tasks-vision'); // only without the worker, which carries its own copy
-const getFiles = async () => ({ ...(await (await tasks()).FilesetResolver.forVisionTasks(MP)), wasmBinaryPath: await getRuntime() });
 const getTracker = () =>
   (trackerPromise ??= startWorker()
     // A download lost once on a weak connection is no worker that can't track: started once more. (Taken for one, the whole
@@ -341,14 +343,16 @@ const getTracker = () =>
       throw e;
     }));
 async function mainTracker() {
-  const { FaceLandmarker } = await tasks();
-  const [files, model] = await Promise.all([getFiles(), getModel()]);
-  return (tracker = await FaceLandmarker.createFromOptions(files, {
-    baseOptions: { modelAssetBuffer: new Uint8Array(model), delegate },
-    runningMode: 'VIDEO',
-    numFaces: 1, // MediaPipe only smooths landmarks (and so the head matrix) when tracking one face
-    outputFacialTransformationMatrixes: true,
-  }));
+  const { FaceLandmarker, FilesetResolver } = await tasks();
+  const [files, wasm, model] = await Promise.all([FilesetResolver.forVisionTasks(MP), runtimeHere(), getModel()]);
+  return (tracker = await onRuntime(wasm, () =>
+    FaceLandmarker.createFromOptions(files, {
+      baseOptions: { modelAssetBuffer: new Uint8Array(model), delegate },
+      runningMode: 'VIDEO',
+      numFaces: 1, // MediaPipe only smooths landmarks (and so the head matrix) when tracking one face
+      outputFacialTransformationMatrixes: true,
+    }),
+  ));
 }
 /** Live frames, or one photo: MediaPipe's running mode, for the face model and the hair and person models. */
 const setRunning = (running: Running) => {
@@ -404,7 +408,7 @@ const second = () => {
 // 45–65 ms, not 30, which holds nothing.
 // ponytail: not measured on a phone, whose CPU may make them a few pictures late; the tracking worker's delegate there if
 // that is seen (hair in ?stats)
-const hairInto = (w: Worker, wasm: string, again = true): Promise<void> =>
+const hairInto = (w: Worker, wasm: Runtime, again = true): Promise<void> =>
   askOf((masker = w), { type: 'hair', mp: MP, wasm, delegate: w === worker ? trackDelegate : 'CPU' }).then(
     () => void (workerHair = true),
     (e) => {
@@ -424,16 +428,16 @@ const getHair = () =>
       throw e;
     }));
 async function mainHair() {
-  const { ImageSegmenter } = await tasks();
-  const files = await getFiles();
-  [hair, person] = await Promise.all(['hair_segmenter.tflite', 'selfie_segmenter.tflite'].map((model) =>
+  const { ImageSegmenter, FilesetResolver } = await tasks();
+  const [files, wasm] = await Promise.all([FilesetResolver.forVisionTasks(MP), runtimeHere()]);
+  [hair, person] = await onRuntime(wasm, () => Promise.all(['hair_segmenter.tflite', 'selfie_segmenter.tflite'].map((model) =>
     ImageSegmenter.createFromOptions(files, {
       baseOptions: { modelAssetPath: `${MP}/${model}`, delegate },
       runningMode: 'VIDEO',
       outputConfidenceMasks: true,
       outputCategoryMask: false,
     }),
-  ));
+  )));
 }
 const hasHair = () => (worker ? workerHair : Boolean(hair));
 let flips = 0; // the page hidden or shown, times (askMasks)
