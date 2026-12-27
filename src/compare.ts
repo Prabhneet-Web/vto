@@ -17,14 +17,14 @@ const NEAR = 30 / 1280 / IRIS_MM; // a mm of a face 40 cm from a phone, of its c
 export const LENSES = { wide: 130, high: 36, up: 9, past: 7, low: 10.5, least: 24 / IRIS_MM, across: 1, most: [Infinity, Infinity], near: 1.2 };
 export const LASHES = { ...LENSES, high: 42, up: 16, past: 10, low: 12 };
 // Glasses: the front of the face, brow to chin, and where both arms start, about the middle of the head (calmCut see). A frame is 140
-// wide, and is to be 120 px. The front stands 4 cm nearer the camera than the eyes: it is drawn 1.12 times as wide as it is, so the widest
+// wide, and is to be 120 px (119.6 on a screen 320 wide: enough). The front stands 4 cm nearer the camera than the eyes: it is drawn 1.12 times as wide as it is, so the widest
 // of the shops' (160) take 179; in 170 both their ends were cut off on a head at rest. Upright, two whole faces side by side, however much
 // room there is below them: but no higher than a picture taken 27 cm away is (340), or it would have to be enlarged to fill them, and the
 // frame's ends cut off with the face's sides.
 // past, near: over 27 clips' points (27 Dec 2026) no frame's end was cut by more than 5 mm on a head at rest, turned or not, nor the top of any
 // with the phone held low; and the cut stood still for 76% of the time, two on a phone, where with 170 wide it did for 59%.
 // ponytail: one width for all pairs, or the sections would move as one is changed; a wide pair on a small face still loses its ends' last mm.
-export const GLASSES = { ...LENSES, wide: 185, high: 170, up: 40, past: 30, low: 98, least: 120 / 140, across: 2, most: [Infinity, 340], near: 1.08 };
+export const GLASSES = { ...LENSES, wide: 185, high: 170, up: 40, past: 30, low: 98, least: 119 / 140, across: 2, most: [Infinity, 340], near: 1.08 };
 const LARGE = 4; // px for a mm: an iris of 47, as large as today's zoom ever makes it; with more room a section shows more of the face
 export const EYES_MM = 90; // between the eyes' outer corners
 const LIFT = 0.05; // of a section's height: the eyes' place is this much above its middle, the name being in a lower corner

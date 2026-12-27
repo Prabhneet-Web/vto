@@ -956,15 +956,16 @@ float templeFade() {
   /** With a prescription, or plain lenses. */
   const setSight = (pair: Frame) => pair.glasses.traverse((o) => o.userData.refract && (o.userData.refract.visible = rx !== 0));
   /** The pairs in use from now on. One that was not goes on as if it had been changed in the usual view for the one its section had (was), else
-   * for the last one: with what has been seen of the wearer so far, seated at once, and in a photo its own arms looked at in the next drawing. */
-  const use = (next: Glasses[], was: Sections['parts'] = []) => {
+   * for the last one: with what has been seen of the wearer so far, seated at once, and in a photo its own arms looked at in the next drawing.
+   * A section without one, as while its next is on its way, keeps the one it had in use, not shown: what is seen meanwhile is seen for that. */
+  const use = (next: Glasses[], was: (Frame | undefined)[] = []) => {
     const last = on, news = new Set<Frame>(), all = new Set<Frame>();
     for (const [i, { frame, offsetCm, tiltDeg }] of next.entries()) {
+      const had = was[i], inUse = frame ?? had;
+      if (inUse) all.add(inUse);
       if (!frame) continue;
-      all.add(frame);
       if (!pairs.includes(frame) && !news.has(frame)) {
-        const had = was[i], from = (had && 'frame' in had && had.frame) || last;
-        frame.held = JSON.parse(JSON.stringify(from.held));
+        frame.held = JSON.parse(JSON.stringify((had ?? last).held));
         news.add(frame);
         setSight(frame);
       } else if (frame.fit.tiltDeg === tiltDeg && String(frame.fit.offsetCm) === String(offsetCm)) continue;
@@ -1423,6 +1424,7 @@ float templeFade() {
   let cap = 1.25; // live pictures' detail (main.ts quality levels, setDetail): the canvas's most px per camera px…
   let shadows = true; // …and the frame's contact shadow on the face
   let sections: Sections | undefined;
+  let seated: (Frame | undefined)[] = []; // the pair each of them has, or had last
   let shape = ''; // the picture's size, as the canvas was last made for
   /** A lens, lashes or glasses for the next drawing; what else is worn stays on. any: some section has one on (contacts.ts, lashes.ts put). */
   const putOn = (p: Worn, any?: boolean) => {
@@ -1586,9 +1588,9 @@ float templeFade() {
 
     /** Compare (main.ts): draw these sections of the picture, or all of it again (putOn says with what). */
     setSections(next: Sections | undefined) {
-      const was = sections?.parts;
+      const was = seated, worn = next?.parts.filter((p) => 'frame' in p) ?? [];
       sections = next;
-      const worn = next?.parts.filter((p) => 'frame' in p) ?? [];
+      seated = worn.map(({ frame }, i) => frame ?? was[i]);
       if (!worn.length) return;
       loading++; // (one still downloading for loadFrame is given up)
       for (const pair of use(worn, was)) if (source === still) { // a photo is looked at once: what was told from another pair's hinges is told from its own

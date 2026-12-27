@@ -31,6 +31,7 @@ test('nor one that leaves a pair of glasses under 120 px; and a section is no ta
   const most = (w: number, h: number, long: number) => [2, 3, 4].filter((n) => fits(n, w, h, long, GLASSES)).at(-1) ?? 0;
   expect(most(390, 346, 664)).toBe(4); // an iPhone in Safari
   expect(most(360, 246, 564)).toBe(2);
+  expect(most(320, 250, 568)).toBe(2); // the narrowest phone
   expect(most(414, 342, 750)).toBe(4); // on its side
   expect(most(320, 136, 454)).toBe(0);
   const frame = (n: number, w: number, h: number) => Math.round(140 * layout(n, w, h, GLASSES).mm);

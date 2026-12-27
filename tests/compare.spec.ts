@@ -381,7 +381,7 @@ test('another photo, a lost display and what else the shop\'s page may say: Comp
 });
 
 // The screens of layout.spec.ts, and an iPhone inside Safari's bars, which the strips were worked out for.
-const SCREENS = [[320, 454], [360, 640], [390, 664], [390, 844], [667, 375], [750, 342], [852, 393], [1280, 720]];
+const SCREENS = [[320, 454], [320, 568], [360, 640], [390, 664], [390, 844], [667, 375], [750, 342], [852, 393], [1280, 720]];
 for (const [url, rtl, sku] of [['/c/demo/', false, 'DEMO-OVAL-52'], ['/c/primzee/ar/', true, 'DEMO-OVAL-52'], ['/c/demo/', false, 'DEMO-CL-BLUE'], ['/c/primzee/ar/', true, 'DEMO-CL-BLUE'], ['/c/lashes/', false, 'LASH-11'], ['/c/primzee/ar/', true, 'LASH-11']] as const) test(`the sections and their controls fit the screen, whatever it is (${url}, ${sku})`, async ({ page }) => {
   await open(page, `${url}?stats&delegate=CPU&sku=${sku}`);
   await page.locator('#split').click();
