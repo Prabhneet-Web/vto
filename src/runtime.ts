@@ -1,7 +1,7 @@
 // MediaPipe's loader fetches and compiles its runtime (14.6 MB) again for every model it starts: three copies of the same
-// program for glasses, some 65 MB of memory in Chrome and 140 in Safari. Here all are started from one (main.ts
-// getRuntime), through the loader's own hook: it makes its program of `self.Module`, and leaves the starting to that
-// object's instantiateWasm when there is one.
+// program for glasses, some 45 MB of memory in Chrome and 140 in Safari. Here all are started from one (not in Safari
+// before 18: main.ts getRuntime), through the loader's own hook: it makes its program of `self.Module`, and leaves the
+// starting to that object's instantiateWasm when there is one.
 
 /** The runtime: compiled; its address where nobody has compiled it yet, or (a blob's) where each model is to compile its own
  * (main.ts getRuntime); or none (lost on the line). */
