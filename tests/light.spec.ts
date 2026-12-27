@@ -89,16 +89,16 @@ test('the last pairs are kept, one let go comes back as it was: alone, in sectio
     rest(3);
     const alone = w.look();
     // Worn, and others only got ready (a neighbour's): it stays.
-    await others(12, false);
+    await others(20, false);
     const stays = [(await v.getFrame(RECT)) === first, w.apart(alone, w.look())];
-    // Many at once: the one worn stays, and so do the last eight asked for, whichever came first.
+    // Many at once: the one worn stays, and so do the last sixteen asked for, whichever came first.
     const ask = (from: number) => Promise.all(Array.from({ length: 20 - from }, (_, i) => v.getFrame(`${OVAL}?all${i + from}`))), all = await ask(0);
-    stays.push((await v.getFrame(RECT)) === first, w.apart(alone, w.look()), (await ask(13)).every((pair, i) => pair === all[13 + i]));
-    // Others worn: the graphics hold no more after 24 than after 12, and it is let go.
-    await others(12, true);
-    const twelve = held();
-    await others(12, true);
-    const more = held() - twelve, again = await v.getFrame(RECT);
+    stays.push((await v.getFrame(RECT)) === first, w.apart(alone, w.look()), (await ask(5)).every((pair, i) => pair === all[5 + i]));
+    // Others worn: the graphics hold no more after 40 than after 20, and it is let go.
+    await others(20, true);
+    const twenty = held();
+    await others(20, true);
+    const more = held() - twenty, again = await v.getFrame(RECT);
     await w.wear(RECT);
     rest(3);
     const back = [again !== first, w.apart(alone, w.look())];
@@ -107,11 +107,11 @@ test('the last pairs are kept, one let go comes back as it was: alone, in sectio
     w.sections(pair);
     rest(12);
     const four = w.look();
-    await others(12, false);
+    await others(20, false);
     const sections = [(await v.getFrame(RECT)) === again, (await v.getFrame(ROUND)) === round, w.apart(four, w.look())];
     // Sections closed, both let go, and the same sections opened again: with the pairs as they were held there, and got anew.
     v.setSections(undefined);
-    await others(12, true);
+    await others(20, true);
     const anew = [await v.getFrame(RECT), await v.getFrame(ROUND)];
     w.sections(pair);
     rest(12);
@@ -130,14 +130,14 @@ test('the last pairs are kept, one let go comes back as it was: alone, in sectio
     rest(12);
     const lit = w.apart(four, w.look(), 4);
     v.setSections(undefined);
-    await others(12, true);
+    await others(20, true);
     await w.wear(RECT);
     rest(3);
-    return { stays, twelve, more, back, sections, reopened, lit, alone: w.apart(alone, w.look(), 4) };
+    return { stays, twenty, more, back, sections, reopened, lit, alone: w.apart(alone, w.look(), 4) };
   }, [RECT, ROUND, OVAL]);
   console.log(JSON.stringify(got));
   expect(got.stays, 'the pair worn, others got ready').toEqual([true, 0, true, 0, true]);
-  expect(got.more, 'on the graphics after 12 pairs more').toBeLessThanOrEqual(0);
+  expect(got.more, 'on the graphics after 20 pairs more').toBeLessThanOrEqual(0);
   expect(got.back, 'the first pair again: anew, and as it was').toEqual([true, 0]);
   expect(got.sections, 'the pairs in the sections, others got ready').toEqual([true, true, 0]);
   expect(downloads.length, 'downloads of the first pair, let go three times').toBe(1);
