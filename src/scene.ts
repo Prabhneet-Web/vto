@@ -1456,6 +1456,14 @@ float templeFade() {
       key.position.copy(key.target.position).addScaledVector(keyDir.clone().normalize(), 40);
     }
   };
+  /** The drawing itself. With no glasses on, nothing of the head is seen and nothing throws a shadow: it is left out of it. */
+  const drawAll = () => {
+    const was = head.visible;
+    head.visible = was && glasses.visible && glasses.children.length > 0;
+    renderer.shadowMap.autoUpdate = head.visible && skinShadow.visible;
+    renderer.render(scene, camera);
+    head.visible = was;
+  };
   /** Compare: the same picture and face once for each section, each with its own lens, lashes or glasses. All of it is found and sent to the
    * graphics once; a section is one more drawing of the cut. The cut is made in the drawing, to a fraction of a px: by the
    * drawing's place on the canvas, which is in whole px, a slow glide went in steps of 3 px on a phone's screen. */
@@ -1464,8 +1472,8 @@ float templeFade() {
     bg.repeat.set(cw / w, ch / h);
     bg.offset.set(x / w, 1 - (y + ch) / h);
     place.value.set(w / cw, h / ch, (w - 2 * x) / cw - 1, 1 - (h - 2 * y) / ch);
-    if (!('frame' in parts[0])) { // no glasses beside lenses or lashes: nothing of the head is seen, nothing throws a shadow
-      head.visible = renderer.shadowMap.autoUpdate = false;
+    if (!('frame' in parts[0])) { // no glasses beside lenses or lashes
+      head.visible = false;
       dress();
     }
     renderer.setScissorTest(true);
@@ -1480,7 +1488,7 @@ float templeFade() {
       }
       renderer.setViewport(...at);
       renderer.setScissor(...at);
-      renderer.render(scene, camera);
+      drawAll();
       camera.clearViewOffset();
     }
     renderer.setScissorTest(false);
@@ -1504,7 +1512,7 @@ float templeFade() {
     const k = Math.min(Math.max(1, fill), live ? cap : 1.5); // 1.5: past it the frame's 1 px edges sit sharp on the video's soft ones (pasted on), and a mid-range phone can't fill the pixels
     // The contact shadow off: its shadow-map pass and the catchers' draws skipped (~2.2 ms of 5.65), not the shadow map
     // itself, which would compile every lit shader again (a stall like a frame's first draw).
-    skinShadow.visible = renderer.shadowMap.autoUpdate = !live || shadows;
+    skinShadow.visible = !live || shadows;
     const [W, H] = sections?.size ?? [Math.round(w * k), Math.round(h * k)];
     const other = shape !== (shape = `${w}×${h}`); // the picture's size (in Compare it can change without the canvas's, and the other way)
     if (other && !(source instanceof HTMLVideoElement)) setBackground(); // fixed-size texture storage
@@ -1551,7 +1559,7 @@ float templeFade() {
     onCanvas.uFrom.value.set(0, 0);
     onCanvas.uRes.value.set(canvas.width, canvas.height);
     dress();
-    renderer.render(scene, camera);
+    drawAll();
   };
 
   return {
