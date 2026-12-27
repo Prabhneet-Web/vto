@@ -1,17 +1,20 @@
 // A client's strip lashes from a spreadsheet, one row per style:
 //   node tools/import-lashes.mjs <client-id> <lashes.csv> [--sheet out.png]
-//   sku,name,image[,thumb,lengthMm,curl,density]
+//   sku,name,image[,thumb,lengthMm,curl,ratio,worn,layers]
 //   LASH-01,Natural,lashes/natural.png,eyes/natural.png,,C
 // image: the strip lash on its own, on a transparent or plain light background, either way up (band on top or at
 // the bottom), photographed flat. thumb (optional): a close-up of an eye wearing it, for the style's button.
-// lengthMm (optional): its longest hair, when known; else hairs are drawn in proportion to the band. curl: J, C or D.
-// density (optional, 0.2 to 1): the share of the strip photo's hairs a worn close-up shows, when that is much lighter than
-// the strip lying flat (the shop's Natural, Classic, Wispy, Fox Eye: about 0.45): layers of hair, −ln(1 − cover), half way
-// up the lashes in the close-up over those drawn.
-// The strip is cleaned (stray blobs dropped, coloured cut-out fringes recoloured), turned band-down with the long,
-// outer end on the right, and straightened along its band into the layout src/lashes.ts draws: x from the inner end
-// to the outer end, y from the band up to the longest hair's tip. Output: public/lashes/<client>/<sku>/vN.webp
-// (1024×256) and thumb-vN.webp (256 px), merged into data/clients/<client-id>.json by sku.
+// curl: J, C or D. How long its longest hairs are worn: lengthMm (when known), or ratio, their share of the band, read
+// off the close-up; without either, WORN_RATIO × their share of it in the strip's photo, at most LONGEST. worn (optional):
+// how long its hairs are along the band, inner end to outer end, as shares of the longest ("0.5 0.8 1"), where they don't grow
+// towards the temple as most do (src/lashes.ts WORN).
+// layers (optional, 1): how many layers of the photo's hair the worn close-up shows, at the inner and the outer end
+// ("0.7 2.5"): fewer where a strip is worn more open than it lies in its photo, more where worn hairs overlap.
+// The strip is cleaned (stray blobs dropped, coloured cut-out fringes recoloured), turned band-down with the long, outer
+// end on the right, and straightened along its band into the picture src/lashes.ts bends round the lid: x from the inner end
+// to the outer end, y from the band up, the hairs of every place equally tall (how long each is worn: src/lashes.ts WORN),
+// its cover the share of the light they take. Output: public/lashes/<client>/<sku>/vN.webp (1024×256) and thumb-vN.webp
+// (256 px), merged into data/clients/<client-id>.json by sku.
 // --sheet: a contact sheet of the results, to check by eye. --thumbs: only the buttons' pictures, of styles already
 // imported (a new close-up, or a better crop); their strips stay as they are.
 import { execFileSync } from 'node:child_process';
@@ -19,9 +22,10 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 import { photo } from './photo.mjs';
 
-// The strip's ends past its band, as shares of the band's length (src/lashes.ts STRIP): the outer end's hairs sweep
-// well past it (Fox, Cat Eye), the inner end's barely.
-const STRIP = { inner: 0.15, outer: 0.45 };
+// The strip's ends past its band, as shares of the band's length (src/lashes.ts STRIP), and the picture's height, in the
+// height of a place's taller hairs.
+const STRIP = { inner: 0.15, outer: 0.2, top: 1.2 };
+const WORN_RATIO = 2.6, LONGEST = 0.5; // (the four volume styles: 2.4 to 2.9; ~17 mm, no strip lash is longer)
 
 /** Version numbers (vN.*) ever committed under a folder, deleted files included. */
 const pastVersions = (dir) => {
@@ -47,6 +51,8 @@ if (!client || !csvFile || !existsSync(configFile)) {
 const rows = readFileSync(csvFile, 'utf8').trim().split(/\r?\n/).map((l) => l.split(','));
 const header = rows.shift().map((h) => h.trim().toLowerCase());
 const col = (row, name) => row[header.indexOf(name)] ?? '';
+const COLUMNS = ['sku', 'name', 'image', 'thumb', 'lengthmm', 'curl', 'ratio', 'worn', 'layers'];
+for (const h of header) if (!COLUMNS.includes(h)) console.log(`column "${h}" is not read (those that are: ${COLUMNS.join(', ')})`);
 
 const browser = await chromium.launch({ channel: 'chrome' });
 const page = await browser.newPage();
@@ -60,15 +66,18 @@ const made = [];
 for (const row of rows) {
   const [sku, name, curl] = ['sku', 'name', 'curl'].map((c) => col(row, c).trim());
   const [image, thumb] = ['image', 'thumb'].map((c) => col(row, c).replace(/^"|"$/g, ''));
-  const [lengthMm, density] = ['lengthmm', 'density'].map((c) => Number(col(row, c)) || undefined);
+  const [lengthMm, ratio] = ['lengthmm', 'ratio'].map((c) => Number(col(row, c)) || undefined);
+  const [worn, layers] = ['worn', 'layers'].map((c) => col(row, c).trim().split(/\s+/).filter(Boolean).map(Number));
   try {
     if (!/^[A-Za-z0-9-]+$/.test(sku)) throw new Error(`sku "${sku}": letters, digits and dashes only`);
     if (curl && !['J', 'C', 'D'].includes(curl)) throw new Error(`curl "${curl}": J, C or D`);
     if (lengthMm !== undefined && !(lengthMm >= 6 && lengthMm <= 20)) throw new Error(`lengthMm ${lengthMm}: 6 to 20`);
-    if (density !== undefined && !(density >= 0.2 && density <= 1)) throw new Error(`density ${density}: 0.2 to 1`);
+    if (ratio !== undefined && !(ratio >= 0.1 && ratio <= 0.6)) throw new Error(`ratio ${ratio}: 0.1 to 0.6`);
+    if (!worn.every((l) => l >= 0.1 && l <= 1) || worn.length === 1) throw new Error(`worn "${col(row, 'worn')}": two or more numbers, 0.1 to 1`);
+    if (!layers.every((l) => l >= 0.2 && l <= 4) || layers.length > 2) throw new Error(`layers "${col(row, 'layers')}": one or two numbers, 0.2 to 4`);
     const old = config[list].find((l) => l.sku === sku);
     if (thumbsOnly && !(old && thumb)) throw new Error(old ? 'no thumb in its row' : 'not imported yet: import it without --thumbs first');
-    const out = thumbsOnly ? undefined : await page.evaluate(straighten, { b64: (await photo(image)).toString('base64'), strip: STRIP });
+    const out = thumbsOnly ? undefined : await page.evaluate(straighten, { b64: (await photo(image)).toString('base64'), strip: STRIP, layers: [layers[0] ?? 1, layers.at(-1) ?? 1] });
     if (out?.error) throw new Error(out.error);
     const slug = sku.toLowerCase();
     const dir = `public/lashes/${client}/${slug}`;
@@ -77,7 +86,7 @@ for (const row of rows) {
     while (existsSync(`${dir}/v${v}.webp`) || existsSync(`${dir}/thumb-v${v}.webp`)) v++;
     mkdirSync(dir, { recursive: true });
     if (out) writeFileSync(`${dir}/v${v}.webp`, Buffer.from(out.webp));
-    const entry = out ? { sku, name: name || sku, texture: `${dir}/v${v}.webp`.slice('public'.length), ratio: out.ratio, ...(old?.thumb && { thumb: old.thumb }) } : old; // its button stays till a new thumb
+    const entry = out ? { sku, name: name || sku, texture: `${dir}/v${v}.webp`.slice('public'.length), ratio: ratio ?? Math.min(LONGEST, Math.round(WORN_RATIO * out.tall * 1000) / 1000), ...(old?.thumb && { thumb: old.thumb }) } : old; // its button stays till a new thumb
     if (thumb) {
       const t = await page.evaluate(thumbnail, (await photo(thumb)).toString('base64'));
       writeFileSync(`${dir}/thumb-v${v}.webp`, Buffer.from(t));
@@ -89,12 +98,12 @@ for (const row of rows) {
     }
     if (lengthMm) entry.lengthMm = lengthMm;
     if (curl) entry.curl = curl;
-    if (density) entry.density = density;
+    if (worn.length) entry.worn = worn;
     const i = config[list].findIndex((l) => l.sku === sku);
     if (i >= 0) config[list][i] = entry;
     else config[list].push(entry);
     made.push([`${sku} ${name}`, Buffer.from(out.found).toString('base64'), readFileSync(`${dir}/v${v}.webp`).toString('base64')]);
-    console.log(`✓ ${sku} ${name}: ${dir}/v${v}.webp (${out.notes.join(', ')}; hairs ${out.ratio} × the band)`);
+    console.log(`✓ ${sku} ${name}: ${dir}/v${v}.webp (${out.notes.join(', ')}; hairs ${out.tall.toFixed(3)} × the band, worn ${entry.ratio})`);
   } catch (e) {
     failed.push(`${sku}: ${e.message}`);
   }
@@ -112,7 +121,7 @@ console.log(`\n${rows.length - failed.length} imported; ${config[list].length} l
 // ---------- in the browser ----------
 
 /** The strip lash, cleaned and straightened (see the top of this file). Runs in the page. */
-async function straighten({ b64, strip }) {
+async function straighten({ b64, strip, layers }) {
   const bmp = await createImageBitmap(await (await fetch(`data:image/*;base64,${b64}`)).blob());
   const [w, h] = [bmp.width, bmp.height];
   const ctx = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true });
@@ -313,28 +322,43 @@ async function straighten({ b64, strip }) {
     }
     return v;
   };
-  // Output column u → s: inner end on the left. Mirrored pictures read the band from its far end.
-  const span = [-strip.inner * S, (1 + strip.outer) * S];
-  const sOf = (u) => { const s = span[0] + u * (span[1] - span[0]); return mirror ? S - s : s; };
-  const below = 0.006 * S; // a little under the band's lower edge, for its soft edge
-  // 7. How far the hairs reach from the band: a coarse pass, then the strip at that height.
-  const H0 = 0.9 * S;
-  let reachV = 0, edgeAlpha = 0;
-  for (let j = 0; j < 160; j++) for (let i = 0; i < 300; i++) {
-    const u = i / 299, n = (j / 159) * H0;
-    const a = sample(...at(sOf(u), n), 3);
-    if (a > 40) reachV = Math.max(reachV, n);
-    if ((i < 3 || i > 296) && a > 40) edgeAlpha++;
+  const smooth = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
+  const [W2, H2] = [1024, 256], cols = Array.from({ length: W2 }, (_, i) => i);
+  const place = cols.map((i) => (i / (W2 - 1)) * (1 + strip.inner + strip.outer) - strip.inner); // along the band: 0 its inner end, 1 its outer
+  const from = (b, n) => at((mirror ? 1 - b : b) * S, n); // the photo's point there, n up (a mirrored picture's band from its far end)
+  const coverAt = (i, n) => (i < 0 || i >= W2 ? 0 : sample(...from(place[i], n), 3) / 255);
+  // 7. How tall the hairs stand at each place: the tops of its clusters (their cover over 9 columns), the taller ones about it.
+  const rows = Array.from({ length: 200 }, (_, j) => (0.9 * S * (j + 1)) / 200);
+  const tops = cols.map((i) => { const n = rows.findLast((n) => [-4, -2, 0, 2, 4].reduce((t, d) => t + coverAt(i + d, n), 0) > 1.5); return n ?? 0; });
+  const tall = cols.map((i) => {
+    const b = Math.min(1, Math.max(0, place[i])), v = tops.filter((_, k) => Math.abs(place[k] - b) < 0.12).sort((a, b) => a - b);
+    return Math.max(0.05 * S, share(v, 0.9));
+  });
+  if (rows.filter((n) => coverAt(0, n) > 0.16).length > 3) notes.push('hairs reach past the strip\'s inner end (cut off)');
+  // 8. The picture: each place's hairs as tall as any other's.
+  const a = new Float32Array(W2 * H2), nOf = (i, v) => v * strip.top * tall[i];
+  // From here down, the band: its glue is see-through and its edge uneven, and worn it is a dark line along the lid's edge.
+  const ROOT = 0.075;
+  // Each pixel the mean of 15 up its hair (from the band up): a cut-out breaks thin hairs into dots, and those drew as sand.
+  for (let j = 0; j < H2; j++) for (const i of cols) {
+    let t = 0;
+    for (let d = -7; d <= 7; d++) t += coverAt(i, nOf(i, Math.max(ROOT, (j + d) / (H2 - 1))));
+    a[j * W2 + i] = smooth(0, 1, t / 15); // and clear of the gaps beside it again
   }
-  if (edgeAlpha > 20) notes.push('hairs reach past the strip\'s ends (cut off)');
-  const H = Math.min(H0, reachV * 1.03 + below);
-  const [W2, H2] = [1024, 256];
+  // A cut-out's cover is a share of the picture's value, a hair on a face takes a share of the light (src/lashes.ts ink).
+  const light = (i, j) => (i < W2 && j < H2 ? (1 - Math.min(0.999, a[j * W2 + i])) ** 2.2 : 1);
   const out = new ImageData(W2, H2);
-  for (let j = 0; j < H2; j++) for (let i = 0; i < W2; i++) {
-    const n = ((H2 - 1 - j) / (H2 - 1)) * H - below; // bottom row: the band
-    const [x, y] = at(sOf(i / (W2 - 1)), n);
-    const o = (j * W2 + i) * 4;
-    for (let k = 0; k < 4; k++) out.data[o + k] = sample(x, y, k);
+  for (let j = 0; j < H2; j++) for (const i of cols) {
+    const v = j / (H2 - 1), b = place[i], full = layers[0] + (layers[1] - layers[0]) * smooth(0.3, 0.95, b);
+    // The photo's hairs, thinned above their roots; past one layer the same again, a little shorter and beside them.
+    let through = light(i, j) ** (1 + Math.min(0, full - 1) * smooth(0.15, 0.4, v)) * light(i + 28, Math.round(1.25 * j)) ** Math.max(0, full - 1);
+    // Hairs that lean out past the outer end (Cat Eye, Classic, Wispy) end there, softly: worn, all hairs lean out at that end,
+    // and those lay on top of each other on a sliver, one black blade out of the corner.
+    const line = smooth(0, 0.04, b) * (1 - smooth(0.93, 1, b)) * (1 - smooth(ROOT, 1.6 * ROOT, v));
+    through = Math.min(through, 1 - line) + Math.max(smooth(0.95, 1, v), smooth(0.96, 1.05, b));
+    const [x, y] = from(b, nOf(i, v)), o = ((H2 - 1 - j) * W2 + i) * 4;
+    for (let k = 0; k < 3; k++) out.data[o + k] = v < 1.6 * ROOT ? hair[k] : sample(x, y, k);
+    out.data[o + 3] = Math.round(256 * (1 - Math.min(1, through)));
   }
   const c = new OffscreenCanvas(W2, H2);
   c.getContext('2d').putImageData(out, 0, 0);
@@ -350,7 +374,7 @@ async function straighten({ b64, strip }) {
   v.fillStyle = '#06f';
   for (const p of [arc[0], arc[arc.length - 1]]) v.fillRect(p.x * k - 4, (flip ? h - 1 - p.y : p.y) * k - 4, 8, 8);
   const found = new Uint8Array(await (await view.convertToBlob({ type: 'image/png' })).arrayBuffer());
-  return { webp: [...webp], found: [...found], ratio: Math.round((H / S) * 1000) / 1000, notes: notes.length ? notes : ['upright'] };
+  return { webp: [...webp], found: [...found], tall: Math.max(...tall) / S, notes: notes.length ? notes : ['upright'] };
 }
 
 /** The style's button: a 256 px square of an eye close-up, the eye in the middle with its lashes across the top half,

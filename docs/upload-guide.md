@@ -114,7 +114,7 @@ Shades are grouped by their product: a product is a collection, such as "Blue & 
 
 ## Strip eyelashes
 
-The try-on traces each hair of the strip and draws it in 3D along the shopper's lash line, following blinks and head turns.
+The try-on bends the strip round the shopper's lid as it is worn, following blinks and head turns.
 
 ### The lash photo (one per style)
 
