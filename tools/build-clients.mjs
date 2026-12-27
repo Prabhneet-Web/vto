@@ -1,6 +1,6 @@
 // After `vite build`: one page, catalogue and embedding rule per client, from data/clients/<id>.json.
-//   dist/c/<id>/index.html     the try-on (same app; it reads the client id from the path), its consent screen this client's
-//   dist/c/<id>/brand.css      the client's colour, there from the first paint
+//   dist/c/<id>/index.html     the try-on (same app; it reads the client id from the path), its consent screen this client's,
+//                              its colour in the page, there from the first paint
 //   dist/c/<id>/<lang>/        the same page in another language: the client's start screen ("consent"), the try-on's own
 //                              words (src/words/<lang>.json) and the shop's product names (data/clients/names/<id>.<lang>.json)
 //   dist/c/<id>/catalog.json   public catalogue, fetched by the page and by sdk.js on the client's site
@@ -21,6 +21,7 @@
 //                              script and stylesheet
 // ponytail: static _headers allow 100 rules (~80 clients); past that, a ~20-line Worker sets the header instead.
 import { execSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { getBounds, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
@@ -28,8 +29,8 @@ import { MeshoptDecoder } from 'meshoptimizer';
 import { folder, onModel, onNewest, own as listed, unnamed } from './frame-library.mjs';
 
 const TINTS = ['clear', 'grey', 'brown', 'green', 'mirror'];
-const CSP = (ancestors) =>
-  `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; ` +
+const CSP = (ancestors, style = '') =>
+  `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'${style && ` 'sha256-${createHash('sha256').update(style).digest('base64')}'`}; img-src 'self' blob: data:; ` +
   `media-src 'self' blob:; connect-src 'self' blob: data:; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; ` +
   `frame-ancestors ${ancestors}`;
 
@@ -98,11 +99,11 @@ try {
 writeFileSync('dist/index.html', readFileSync('dist/index.html', 'utf8').replace('<meta charset="utf-8" />', `<meta charset="utf-8" />\n    <meta name="vto-version" content="${version}" />`));
 
 // catalog.json `warm`: what the try-on needs first, for sdk.js to fetch ahead on the shop's page (public/v1/sdk.js):
-// the app script and stylesheet and the MediaPipe files index.html preloads, MediaPipe's loader; `warmFrames`, for clients
+// the app script and stylesheet and the runtime, which index.html names, the face model, MediaPipe's loader; `warmFrames`, for clients
 // with glasses, adds the hair and person models, fetched only on a page that shows a frame (main.ts loads them only for one).
 const preloaded = [...readFileSync('dist/index.html', 'utf8').matchAll(/(?:src|href)="(\/(?:assets|mediapipe)\/[^"]+)"/g)].map((m) => m[1]);
 const mp = preloaded.find((f) => f.endsWith('.wasm'))?.replace(/[^/]+$/, '');
-const warm = [...preloaded, `${mp}vision_wasm_internal.js`];
+const warm = [...preloaded, `${mp}face_landmarker.task`, `${mp}vision_wasm_internal.js`];
 const warmFrames = [`${mp}hair_segmenter.tflite`, `${mp}selfie_segmenter.tflite`];
 // A wrong address would put a 404 in shoppers' caches for a year (/assets/* and /mediapipe/* are immutable).
 for (const f of [...warm, ...warmFrames]) check(mp && existsSync(`dist${f}`), `warm: ${f} is not in dist`);
@@ -149,7 +150,7 @@ const shopUrl = (u) => { // https, or a shop on this machine
 // Each client's page shows its consent screen right as its shoppers first see it, before catalog.json arrives (main.ts
 // then sets the same): its colour, and for lenses only the 7 MB note and no glasses tip.
 const app = readFileSync('dist/index.html', 'utf8');
-for (const s of ['</head>', 'about 9 MB', '<li id="tip-glasses">']) check(app.includes(s), `dist/index.html: "${s}" not found (each client's page)`);
+for (const s of ['</head>', '<link rel="preload"', 'about 9 MB', '<li id="tip-glasses">']) check(app.includes(s), `dist/index.html: "${s}" not found (each client's page)`);
 
 // noindex: a try-on is opened from a shop, never found by a search (every client's is under the same address).
 let rules = `\n/\n  Content-Security-Policy: ${CSP("'self'")}\n  X-Robots-Tag: noindex\n`;
@@ -305,18 +306,24 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
   for (const f of [...(c.frames ?? []), ...frameModels.filter((m) => !m.withdrawn)]) await checkShape(f, `${at} frame ${f.sku}`);
 
   mkdirSync(`dist/c/${id}`, { recursive: true });
-  let html = app.replace('</head>', `  <link rel="stylesheet" href="/c/${id}/brand.css" />\n  </head>`);
+  // Its colour in the page itself, allowed by its hash (below): a file of 28 bytes was asked about again on every visit, and
+  // nothing was shown before the answer (0.5 s, Dec 2026).
+  const colour = `:root { --brand: ${c.brandColor}; }`;
+  const finish = (page, title, text) => linked(page, title, text).replace('</head>', `  <style>${colour}</style>\n  </head>`);
+  // The product list (4 KB) is asked for with the page, before the tracker's runtime: asked for by the script, behind it, the
+  // start screen's picture came 5 s later on slow 4G.
+  let html = app.replace('<link rel="preload"', `<link rel="preload" href="/c/${id}/catalog.json" as="fetch" crossorigin />\n    <link rel="preload"`);
   if (!c.frames?.length) html = html.replace('about 9 MB', 'about 7 MB').replace('<li id="tip-glasses">', '<li id="tip-glasses" hidden>');
   // The first language is the client's address; each other one is /c/<id>/<lang>/ (sdk.js and apps pick it).
   const languages = Object.keys(consent ?? {});
   const title = (words) => `${words['Virtual try-on'] ?? 'Virtual try-on'} · ${c.name}`;
-  if (!languages.length) writeFileSync(`dist/c/${id}/index.html`, linked(html, title({}), 'See it on you'));
+  if (!languages.length) writeFileSync(`dist/c/${id}/index.html`, finish(html, title({}), 'See it on you'));
   languages.forEach((lang, i) => {
     const dir = `dist/c/${id}${i ? `/${lang}` : ''}`;
     const words = readJson(`src/words/${lang}.json`), names = Object.fromEntries(Object.entries(readJson(`data/clients/names/${id}.${lang}.json`) || {}).map(([sku, n]) => [sku.toUpperCase(), n])); // (words.ts nameOf)
     mkdirSync(dir, { recursive: true });
     const page = words ? inLanguage(html, lang, words, names, `${at} ${lang}`) : html; // (English; or only a start screen in that language)
-    writeFileSync(`${dir}/index.html`, linked(startScreen(page, lang, consent[lang], `${at} consent.${lang}`, words || {}), title(words || {}), consent[lang]?.lead));
+    writeFileSync(`${dir}/index.html`, finish(startScreen(page, lang, consent[lang], `${at} consent.${lang}`, words || {}), title(words || {}), consent[lang]?.lead));
     const english = words ? unnamed([...(c.frames ?? []), ...(c.contacts ?? []), ...(c.lashes ?? [])], names, lang) : [];
     if (english.length) notes.push(`${at}: no ${lang} name, shown in English: ${english.join(', ')}. Run node tools/shop-names.mjs ${id} ${lang} <the shop's sitemap>, commit and deploy`);
     if (words) { // sdk.js names its frame by it, and the X it shows until the page has its own
@@ -325,7 +332,6 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
     }
   });
   if (languages.length) c.languages = languages;
-  writeFileSync(`dist/c/${id}/brand.css`, `:root { --brand: ${c.brandColor}; }\n`);
   writeFileSync(`dist/c/${id}/catalog.json`, JSON.stringify({ id, ...c, warm, ...(c.frames?.length && { warmFrames }) }));
   // What the shop's admin can pick from: each lens's newest texture, then its imported lash strips and frames.
   const textures = [...lenses, ...lashStrips.map((s) => s.texture), ...frameModels.filter((m) => !m.withdrawn).map((m) => m.glb)]; // withdrawn: not offered
@@ -335,7 +341,7 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
     const contacts = lenses.map((texture) => ({ sku: folder(texture).split('/').pop(), name: folder(texture).split('/').pop(), texture, opacity: 0.9, ...c.contacts?.find((l) => l.texture === texture) }));
     writeFileSync(`dist/c/${id}/library.json`, JSON.stringify({ id, ...c, name: `${c.name}: preview for the shop's staff`, frames: frameModels.filter((m) => !m.withdrawn), contacts, lashes: lashStrips }));
   }
-  rules += `\n/c/${id}/*\n  Content-Security-Policy: ${CSP(["'self'", ...c.origins, 'http://localhost:*', 'http://127.0.0.1:*'].join(' '))}\n  Access-Control-Allow-Origin: *\n  X-Robots-Tag: noindex\n`;
+  rules += `\n/c/${id}/*\n  Content-Security-Policy: ${CSP(["'self'", ...c.origins, 'http://localhost:*', 'http://127.0.0.1:*'].join(' '), colour)}\n  Access-Control-Allow-Origin: *\n  X-Robots-Tag: noindex\n`;
 }
 if (problems.length) {
   console.error(problems.join('\n'));

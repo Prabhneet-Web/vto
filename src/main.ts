@@ -287,8 +287,8 @@ const startWorker = () =>
 
 let trackerPromise: Promise<unknown> | undefined;
 let tracker: FaceLandmarker | undefined; // on this thread
-// The face model (2.4 MB) is taken at once (in Chrome from index.html's preload), alongside the runtime: MediaPipe itself would
-// only ask for it once its runtime (3.8 MB) is in. On 4G that brought glasses ~1.5 s sooner.
+// The face model (2.4 MB) is taken at once, alongside the runtime: MediaPipe itself would only ask for it once its runtime
+// (3.8 MB) is in. On 4G that brought glasses ~1.5 s sooner.
 let modelPromise: Promise<ArrayBuffer> | undefined;
 const MODEL_BYTES = 2_803_162; // unpacked, as it is read (compressed on the line: its own length isn't sent)
 let modelIn = 0; // how much of it is in, 0–1, for the bar on the oval (setScan)
@@ -319,7 +319,7 @@ let runtimePromise: Promise<string> | undefined;
 const getRuntime = () =>
   (runtimePromise ??= (async () => {
     const url = `${MP}/vision_wasm_internal.wasm`;
-    if (matchMedia(document.querySelector<HTMLLinkElement>('link[rel=preload]')!.media).matches) return url;
+    if (matchMedia(document.querySelector<HTMLLinkElement>('link[rel=preload][href$=".wasm"]')!.media).matches) return url;
     const r = await fetch(url);
     if (!r.ok) throw new Error(`runtime: ${r.status}`);
     return URL.createObjectURL(await r.blob());
