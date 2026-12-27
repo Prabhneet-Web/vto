@@ -10,6 +10,8 @@
 
 Models, textures and scripts are cached for a year under versioned names (`v7.glb`, hashed script names). A changed file must get a new name; the build refuses unversioned model paths.
 
+**A release that renames many product files goes out in two steps**, so that no page names a file the server doesn't have yet (that "not found" is kept for a year too). First the live version with the next one's new files: a branch off the live commit, its product files under `public/`, its scripts from `dist/assets/` under `public/assets/`, pushed (a Publish builds it) and deployed. Some minutes later the release itself. A rollback goes to that first step, not further back: pages that are open still find their files. `release/lighter-step-one` was the first such branch (27 Dec 2026); it stays for as long as a rollback may need it.
+
 ## Rolling back
 
 ```sh
