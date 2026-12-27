@@ -244,7 +244,7 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
     check(f.sku && !skus.has(f.sku), `${where}: sku missing or duplicated`);
     skus.add(f.sku);
     check(existsSync(`dist${f.glb}`) && /\/v\d+\.glb$/.test(f.glb), `${where}: glb must exist and be versioned (…/v1.glb)`);
-    check(!f.poster || existsSync(`dist${f.poster}`), `${where}: poster file not found`);
+    for (const k of ['poster', 'thumb']) check(!f[k] || existsSync(`dist${f[k]}`), `${where}: ${k} file not found`);
     check(['lens', 'bridge', 'temple', 'total'].every((k) => Number.isFinite(f.size?.[k])), `${where}: size needs lens, bridge, temple, total (mm)`);
     check(f.lenses?.length && f.lenses.every((l) => TINTS.includes(l)), `${where}: lenses must be from ${TINTS}`);
     check(f.fit?.offsetCm?.length === 3 && Number.isFinite(f.fit?.tiltDeg), `${where}: fit needs offsetCm [x,y,z] and tiltDeg`);
@@ -258,7 +258,8 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
   for (const m of frameModels) {
     const where = `${at} frameModels ${m.sku}`;
     check(new RegExp(`^/frames/${id}/[a-z0-9-]+/v\\d+\\.glb$`).test(m.glb) && existsSync(`dist${m.glb}`), `${where}: glb must exist under /frames/${id}/ and be versioned (…/v1.glb)`);
-    check(m.poster && existsSync(`dist${m.poster}`), `${where}: poster file not found`);
+    for (const k of ['poster', 'thumb']) check(m[k] && existsSync(`dist${m[k]}`), `${where}: ${k} file not found (tools/make-posters.mjs)`);
+    check(existsSync(`dist${m.glb.replace(/glb$/, 'png')}`), `${where}: no .png beside its .glb: ${c.name}'s admin shows it (tools/make-posters.mjs)`);
   }
   for (const l of c.contacts ?? []) {
     const where = `${at} contact ${l.sku}`;

@@ -541,7 +541,7 @@ catalog.then(
     // lashes. Elsewhere holding #compare shows the bare face.
     $('frames').replaceChildren(
       ...(lashes.length ? [card(t('No glasses'), undefined, 'card', () => takeOff('frame'))] : []),
-      ...c.frames.map((f) => card(f.name, f.poster, 'card', () => selectProduct(f.sku))),
+      ...c.frames.map((f) => card(f.name, f.thumb ?? f.poster, 'card', () => selectProduct(f.sku))),
     );
     $('contacts').replaceChildren(
       ...(lashes.length ? [card(t('No lenses'), undefined, 'swatch', () => takeOff('contact'))] : []),

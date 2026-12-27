@@ -10,7 +10,8 @@
       "sku": "NSS-FR-01",
       "name": "Square Noir",
       "glb": "/frames/prz-fr-05/v6.glb",
-      "poster": "/frames/prz-fr-05/v6.png",
+      "poster": "/frames/prz-fr-05/v6.webp",
+      "thumb": "/frames/prz-fr-05/v6-row.webp",
       "size": {
         "lens": 52,
         "bridge": 20,
@@ -34,7 +35,8 @@
       "sku": "NSS-FR-02",
       "name": "Oval Tortoise",
       "glb": "/frames/prz-fr-06/v6.glb",
-      "poster": "/frames/prz-fr-06/v6.png",
+      "poster": "/frames/prz-fr-06/v6.webp",
+      "thumb": "/frames/prz-fr-06/v6-row.webp",
       "size": {
         "lens": 52,
         "bridge": 20,
@@ -58,7 +60,8 @@
       "sku": "NSS-FR-03",
       "name": "Round Gold",
       "glb": "/frames/prz-fr-07/v6.glb",
-      "poster": "/frames/prz-fr-07/v6.png",
+      "poster": "/frames/prz-fr-07/v6.webp",
+      "thumb": "/frames/prz-fr-07/v6-row.webp",
       "size": {
         "lens": 48,
         "bridge": 21,
@@ -82,7 +85,8 @@
       "sku": "NSS-FR-04",
       "name": "Aviator Gold",
       "glb": "/frames/prz-fr-08/v6.glb",
-      "poster": "/frames/prz-fr-08/v6.png",
+      "poster": "/frames/prz-fr-08/v6.webp",
+      "thumb": "/frames/prz-fr-08/v6-row.webp",
       "size": {
         "lens": 57,
         "bridge": 15,
@@ -106,7 +110,8 @@
       "sku": "NSS-FR-05",
       "name": "Rectangle Black",
       "glb": "/frames/prz-fr-09/v6.glb",
-      "poster": "/frames/prz-fr-09/v6.png",
+      "poster": "/frames/prz-fr-09/v6.webp",
+      "thumb": "/frames/prz-fr-09/v6-row.webp",
       "size": {
         "lens": 54,
         "bridge": 17,
@@ -133,7 +138,8 @@
       "sku": "NSS-FR-06",
       "name": "Cat-Eye Black",
       "glb": "/frames/prz-fr-10/v6.glb",
-      "poster": "/frames/prz-fr-10/v6.png",
+      "poster": "/frames/prz-fr-10/v6.webp",
+      "thumb": "/frames/prz-fr-10/v6-row.webp",
       "size": {
         "lens": 53,
         "bridge": 18,
@@ -160,7 +166,8 @@
       "sku": "NSS-FR-07",
       "name": "Panto Tortoise",
       "glb": "/frames/prz-fr-11/v6.glb",
-      "poster": "/frames/prz-fr-11/v6.png",
+      "poster": "/frames/prz-fr-11/v6.webp",
+      "thumb": "/frames/prz-fr-11/v6-row.webp",
       "size": {
         "lens": 49,
         "bridge": 21,
