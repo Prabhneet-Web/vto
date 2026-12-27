@@ -40,3 +40,10 @@
 # FlatBuffers, close enough to protobuf for a type Cloudflare Brotli-compresses: 3.15 MB. Only fetch() reads it.
 /mediapipe/1.2.2/face_landmarker.task
   Content-Type: application/x-protobuf
+
+# The hair and person models, for the same reason: 1.03 MB unpacked, 0.90 packed.
+/mediapipe/1.2.2/hair_segmenter.tflite
+  Content-Type: application/x-protobuf
+
+/mediapipe/1.2.2/selfie_segmenter.tflite
+  Content-Type: application/x-protobuf
