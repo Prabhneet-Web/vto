@@ -66,6 +66,7 @@ const toPx = (pts: readonly Point[], w: number, h: number) => pts.map((p) => ({ 
 
 const sameSku = (a: string, b: string) => a.toLowerCase() === b.toLowerCase(); // shops type SKUs in either case (QA, Dec 2026)
 const say = (text: Word | '' = '') => {
+  if ($('prompt').textContent === (text && t(text))) return; // (asked with every live picture)
   $('prompt').textContent = text && t(text);
   $('prompt').hidden = !text;
   $('prompt').toggleAttribute('data-busy', text.endsWith('…')); // waiting for something: a bar runs under it
