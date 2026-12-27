@@ -16,7 +16,7 @@ type View = {
   setSections(s?: object): void; putOn(p: object): void; templeEnds: End[]; farTemple: number[]; coverInfo: string;
 };
 
-const RECT = '/frames/rect-black/v7.glb', ROUND = '/frames/round-gold/v7.glb', SHOP = '/frames/primzee/prz-g10-gold/v9.glb', SEAT = { offsetCm: [0, 0, 0], tiltDeg: 6 };
+const RECT = '/frames/rect-black/v7.glb', ROUND = '/frames/round-gold/v7.glb', SHOP = '/frames/primzee/prz-g10-gold/v10.glb', SEAT = { offsetCm: [0, 0, 0], tiltDeg: 6 };
 const rect: Pair = { glb: RECT, fit: SEAT, tint: 'grey' }, plain: Pair = { ...rect, tint: 'clear' };
 const round: Pair = { glb: ROUND, fit: { offsetCm: [0, 0.1, 0.1], tiltDeg: 8 }, tint: 'mirror' };
 const shop: Pair = { glb: SHOP, fit: { offsetCm: [0, -0.2, 0], tiltDeg: 4 }, tint: 'green' }; // (its own lens, a name printed on it, wire arms)

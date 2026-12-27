@@ -439,6 +439,9 @@ test('a style that fails to download: the one worn stays, named, pressed and in 
   fail();
   await expect(page.locator('#prompt')).toContainText("couldn't be loaded");
   await expect(page.locator('#name')).toHaveText('Mega Volume');
+  const asked = page.waitForRequest(/doll-eye\/v/);
+  await page.getByRole('button', { name: 'Doll Eye' }).click();
+  expect((await asked).url()).toContain('?retry='); // a new address: a cached 404 can't answer it
 
   await page.evaluate(() => sessionStorage.clear()); // (what was worn for 3 s is the first of the row when opened again: on a slow computer that was Mega Volume)
   await openPhoto(page, 'LASH-99');

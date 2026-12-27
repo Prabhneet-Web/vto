@@ -24,6 +24,24 @@ test('a script is kept for a year, one that is gone is not; no try-on is found b
   for (const path of ['/', '/c/demo/', '/c/primzee/ar/']) expect((await get(path)).headers()['x-robots-tag'], path).toBe('noindex');
 });
 
+// Review, Dec 2026: a file with the client's colour, 28 bytes, was asked about again on every visit, and nothing was shown before
+// the answer; the lashes, alone among the products, were asked about again too.
+test('the client\'s colour is in its page, and the page allows it; every product picture is kept for a year', async ({ page }) => {
+  const refused: string[] = [], asked: string[] = [];
+  page.on('console', (m) => /Content.Security.Policy/i.test(m.text()) && refused.push(m.text()));
+  page.on('request', (r) => asked.push(new URL(r.url()).pathname));
+  await page.route(/\/assets\/index-.*\.js/, () => {}); // (the app sets it too, once its list is in)
+  for (const [path, colour] of [['/c/lashes/', '#7a2e4d'], ['/c/primzee/ar/', '#5A2D4E']]) {
+    await page.goto(path, { waitUntil: 'commit' });
+    await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--brand').trim())).toBe(colour);
+  }
+  expect(refused).toEqual([]);
+  expect(asked.filter((f) => f.startsWith('/c/') && !/\/$|catalog\.json$/.test(f))).toEqual([]);
+  const { lashes } = await (await page.request.get('/c/lashes/catalog.json')).json(), { frames, contacts } = await (await page.request.get('/c/demo/catalog.json')).json();
+  for (const f of [lashes[0].texture, lashes[0].thumb, frames[0].glb, frames[0].poster, frames[0].thumb, contacts[0].texture])
+    expect((await page.request.get(f)).headers()['cache-control'], f).toBe('public, max-age=31536000, immutable');
+});
+
 // Review, Dec 2026: a new shop's developer tries the script on their own computer first, saw no button and nothing on the page
 // that said why; every test address had to be sent to us and released.
 for (const shop of ['http://localhost:4321', 'http://127.0.0.1:9292'])
@@ -61,4 +79,17 @@ test('?library shows what the shop could publish, and says that it is a preview;
   await expect(page.locator('#brand')).toHaveText('PRIMZEE');
   const { frames, lashes } = await (await page.request.get('/c/primzee/catalog.json')).json(); // (as many as the library, once all are published)
   await expect(page.locator('#frames > button')).toHaveCount(frames.length + (lashes?.length ? 1 : 0));
+});
+
+// The full review, 27 Dec 2026: over half the published files were pictures and models no list named. Cleared away; the shop's
+// admin still shows the pictures it published, by their old names (tools/build-clients.mjs, dist/_redirects).
+test("a picture the shop's admin still names by an old version shows the newest", async ({ page }) => {
+  const at = async (path: string) => { const r = await page.request.get(path); return `${r.status()} ${r.headers()['content-type']} ${new URL(r.url()).pathname}`; };
+  const textures: string[] = await (await page.request.get('/c/primzee/textures.json')).json();
+  for (const folder of ['/contacts/primzee/amber-gold/', '/lashes/primzee/', '/frames/primzee/prz-g10-gold/']) {
+    const picture = textures.find((t) => t.startsWith(folder))!.replace(/\.glb$/, '.png');
+    expect(picture).not.toMatch(/\/v1\.\w+$/);
+    expect(await at(picture.replace(/v\d+(\.\w+)$/, 'v1$1'))).toBe(await at(picture));
+    expect(await at(picture)).toMatch(/^200 image\//);
+  }
 });

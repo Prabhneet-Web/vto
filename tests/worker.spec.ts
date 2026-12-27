@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Request } from '@playwright/test';
 
 // Face tracking runs in a worker (src/track.worker.ts): the page spawns it, ?stats says so, and the clip plays no
 // slower than with MediaPipe on the page's own thread (?track=main, the fallback path, measured first).
@@ -222,13 +222,15 @@ test('a worker that stops answering with a face goes back to the page\'s own thr
   expect(await stats.textContent()).toContain(' · main');
 });
 
-/** The page's own first fetch of such a file is lost. In Safari it fetches the runtime itself, not knowing the media query of
- * index.html's early start (main.ts getRuntime): here the page comes with one that no browser knows. */
-const loseFetch = async (page: Page, file: string) => {
-  await page.route((u) => u.pathname === '/', async (route) => {
+/** As in Safari, which doesn't know the media query of index.html's early start (main.ts getRuntime): here one that no browser knows. */
+const asSafari = (page: Page) =>
+  page.route((u) => u.pathname === '/', async (route) => {
     const r = await route.fetch();
     await route.fulfill({ response: r, body: (await r.text()).replace(/media="[^"]*transparency[^"]*"/g, 'media="(unknown)"') });
   });
+/** The page's own first fetch of such a file is lost: nothing began it earlier. */
+const loseFetch = async (page: Page, file: string) => {
+  await asSafari(page);
   await page.addInitScript((file) => {
     const get = window.fetch;
     let n = 0;
@@ -236,9 +238,9 @@ const loseFetch = async (page: Page, file: string) => {
   }, file);
 };
 /** The first request for it is lost. */
-const once = (page: Page, url: string | RegExp) => {
+const once = (page: Page, url: string | RegExp, counts = (_: Request) => true) => {
   let n = 0;
-  return page.route(url, (route) => (n++ ? route.fallback() : route.abort()));
+  return page.route(url, (route) => (!counts(route.request()) || n++ ? route.fallback() : route.abort()));
 };
 
 // One download lost at the start is no worker that can't track: it was taken for one, and the whole visit then tracked on
@@ -247,7 +249,7 @@ const once = (page: Page, url: string | RegExp) => {
 for (const [what, lose] of [
   ['the face model', (page: Page) => loseFetch(page, '.task')],
   ['the runtime', (page: Page) => loseFetch(page, '.wasm')],
-  ["the runtime's loader", (page: Page) => once(page, '**/vision_wasm_internal.js')],
+  ["the runtime's loader", (page: Page) => once(page, '**/vision_wasm_internal.js', (r) => r.resourceType() !== 'fetch')], // (the worker's: the page fetches it ahead, main.ts)
   ["the worker's script", (page: Page) => once(page, /track\.worker.*\.js/)],
 ] as [string, (page: Page) => Promise<unknown>][])
   test(`${what} lost once at the start: asked for again, and tracking stays in the worker`, async ({ page }) => {
@@ -258,6 +260,44 @@ for (const [what, lose] of [
     await expect.poll(() => asked.some((u) => u.includes('hair_segmenter')), { timeout: 60_000 }).toBe(true);
     expect(asked.filter((u) => /vision_bundle/.test(u))).toEqual([]);
   });
+
+// Glasses need three models, each on a runtime of its own: compiled for each, they held some 65 MB more than one that is compiled
+// once and all start from (src/runtime.ts; review, Dec 2026). Where that can't be, each has its own way, as before.
+for (const [how, runtime, hook, start] of [
+  ['all start from one runtime', 'shared', 'instantiateWasm', 'f(a,b)'],
+  ['a loader without the hook fetches its own', 'own', 'gone', 'f(a,b)'],
+  ["one that doesn't start is fetched again", 'own', 'instantiateWasm', "(how==='shared'?Promise.reject(new Error('no memory')):f(a,b))"],
+  // The whole page stopped there as the second model started from the first's (iOS 17.4, 27 Dec 2026); one download still does for all.
+  ['Safari before 18: each its own', 'own', 'instantiateWasm', 'f(a,b)'],
+] as const)
+  test(`the tracker and the hair models: ${how}`, async ({ page }) => {
+    await patchWorker(page, `{const said=new BroadcastChannel('runtime');for(const k of ['compileStreaming','instantiate','instantiateStreaming']){const f=WebAssembly[k];WebAssembly[k]=(a,b)=>{const how=k==='compileStreaming'?'compiled':a instanceof WebAssembly.Module?'shared':'own';said.postMessage(how);return ${start};};}}`);
+    const loader = (await (await page.request.get('/mediapipe/1.2.2/vision_wasm_internal.js')).text()).replaceAll('"instantiateWasm"', `"${hook}"`);
+    await page.route('**/vision_wasm_internal.js', (route) => route.fulfill({ contentType: 'text/javascript', body: loader }));
+    const asked: string[] = [], old = how.startsWith('Safari');
+    page.on('request', (r) => asked.push(r.url()));
+    if (old) await asSafari(page), await page.addInitScript(() => void delete (URL as { parse?: unknown }).parse);
+    await page.addInitScript(() => {
+      const made: string[] = ((window as unknown as { made: string[] }).made = []);
+      new BroadcastChannel('runtime').onmessage = (e) => made.push(e.data);
+    });
+    await page.goto('/?delegate=CPU'); // opens on glasses
+    const made = () => page.evaluate(() => (window as unknown as { made: string[] }).made);
+    await expect.poll(async () => (await made()).filter((m) => m === runtime).length, { timeout: 60_000 }).toBeGreaterThan(2);
+    if (runtime === 'shared') expect(await made()).toEqual(['compiled', 'shared', 'shared', 'shared']);
+    if (old) expect([await made(), asked.filter((u) => u.startsWith('http') && u.endsWith('.wasm')).length]).toEqual([['own', 'own', 'own'], 1]);
+    expect(asked.filter((u) => /vision_bundle/.test(u))).toEqual([]); // (in the workers, not on the page's own thread)
+  });
+
+// Graphics made in software (a laptop with hardware acceleration off): the face model on them gave its first picture after 14
+// to 33 s, on the processor after 5 (review, Dec 2026).
+test('with software graphics the tracker starts on the processor', async ({ page }) => {
+  await patchWorker(page, `{const get=WebGL2RenderingContext.prototype.getParameter;WebGL2RenderingContext.prototype.getParameter=function(p){return p===0x9246?'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)':get.call(this,p);};
+const said=new BroadcastChannel('delegate'),p=self.postMessage.bind(self);self.postMessage=(m,o)=>('delegate' in m&&said.postMessage(m.delegate),p(m,o));}`);
+  await page.addInitScript(() => (new BroadcastChannel('delegate').onmessage = (e) => ((window as unknown as { on: string }).on = e.data)));
+  await page.goto('/');
+  await expect.poll(() => page.evaluate(() => (window as unknown as { on?: string }).on), { timeout: 60_000 }).toBe('CPU');
+});
 
 // A tracking worker that stops answering: the last picture stood for good, with nothing said (review, Dec 2026). Here its
 // first picture takes 13 s, as a slow phone's first look at a face may (left alone), it goes on for a few seconds, then

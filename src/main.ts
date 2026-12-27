@@ -5,6 +5,7 @@ import { type Contact, type Frame, keepTried, type Lash, loadCatalog } from './c
 import { calmCut, EYES_MM, fits, GAP, GLASSES, LASHES, layout, LENSES } from './compare';
 import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceShape, irisTrust, leanSize, nearPdMm, noteWidthMm, hairDown, levelVeiled, readSize, resize, steadyHead, veiledSize, type FitBand, fitBand, median, type P, project, type Size, TAN_HALF_FOV, tanHalfFov, turnPath, USUAL_SCALE } from './fit';
 import { eyeMotion } from './flow';
+import { at, compiled, onRuntime, type Runtime } from './runtime';
 import { createScene, type Sections, TINTS, type Tint, type Worn } from './scene';
 import type { Ask, Delegate, Masks, Result, Running } from './track.worker';
 import { rtl, t, type Word } from './words';
@@ -66,6 +67,7 @@ const toPx = (pts: readonly Point[], w: number, h: number) => pts.map((p) => ({ 
 
 const sameSku = (a: string, b: string) => a.toLowerCase() === b.toLowerCase(); // shops type SKUs in either case (QA, Dec 2026)
 const say = (text: Word | '' = '') => {
+  if ($('prompt').textContent === (text && t(text))) return; // (asked with every live picture)
   $('prompt').textContent = text && t(text);
   $('prompt').hidden = !text;
   $('prompt').toggleAttribute('data-busy', text.endsWith('…')); // waiting for something: a bar runs under it
@@ -191,8 +193,9 @@ function fail(text: Word, offerPhoto = false, action?: [label: Word, run: () => 
  * getTracker() asks for again on the next try; or the product list, asked for once, with the page: that is loaded again. */
 const offline = (again: () => void) =>
   fail("The try-on couldn't start. Check your connection and try again.", false, ['Try again', () => (bridge ? (askAgain(), again()) : location.reload())]);
-/** A lost picture, asked for again under a new address: a cached 404 can't answer it (as frames, scene.ts). */
+/** A lost picture, asked for again under a new address: a cached 404 can't answer it (again.ts). */
 const newAddress = (img: HTMLImageElement) => img.complete && !img.naturalWidth && (img.src = `${img.src.split('?retry=')[0]}?retry=${Date.now()}`);
+const onceMore = (img: HTMLImageElement) => (img.onerror = () => setTimeout(() => ((img.onerror = null), newAddress(img)), 2000));
 /** The strip's pictures that failed meanwhile, too: a browser never asks again by itself. */
 const askAgain = () => [...document.images].forEach(newAddress);
 addEventListener('online', askAgain);
@@ -213,7 +216,7 @@ function card(name: string, image: string | undefined, kind: 'card' | 'swatch', 
     img.decoding = 'async';
     // Lost on the line: once more by itself, then as a tab is tapped or the line is back (askAgain). A shade's picture is all
     // that tells it from the next, and it stayed a broken sign for the whole visit (review, Dec 2026).
-    img.onerror = () => setTimeout(() => ((img.onerror = null), newAddress(img)), 2000);
+    onceMore(img);
     b.append(img);
   }
   // …and an iPhone, where Safari has no vibrate(): its switch control gives a tap when a finger moves it, and a tap on a
@@ -281,14 +284,14 @@ const startWorker = () =>
       getTracker().then(() => onHead() && getHair().catch(() => {}), () => (mode === 'live' || mode === 'turn') && offline(() => startLive()));
     };
     Promise.all([getModel(), getRuntime()])
-      .then(([model, wasm]) => askOf<{ delegate: Delegate }>(w, { type: 'init', mp: MP, wasm, model, delegate })) // (the model copied, not moved: if this worker can't track, this thread needs it)
-      .then((r) => ((trackDelegate = r.delegate), (modelPromise = undefined), resolve(w)), (e) => ((workerOff ||= e.message === 'no WebGL in a worker'), drop(w, e.message), reject(e)));
+      .then(([model, wasm]) => askOf<{ delegate: Delegate; wasm: Runtime }>(w, { type: 'init', mp: MP, wasm, model, delegate })) // (the model copied, not moved: if this worker can't track, this thread needs it)
+      .then((r) => ((trackDelegate = r.delegate), (modelPromise = undefined), r.wasm && (runtimePromise = Promise.resolve(r.wasm)), resolve(w)), (e) => ((workerOff ||= e.message === 'no WebGL in a worker'), drop(w, e.message), reject(e)));
   });
 
 let trackerPromise: Promise<unknown> | undefined;
 let tracker: FaceLandmarker | undefined; // on this thread
-// The face model (2.4 MB) is taken at once (in Chrome from index.html's preload), alongside the runtime: MediaPipe itself would
-// only ask for it once its runtime (3.8 MB) is in. On 4G that brought glasses ~1.5 s sooner.
+// The face model (2.4 MB) is taken at once, alongside the runtime: MediaPipe itself would only ask for it once its runtime
+// (3.8 MB) is in. On 4G that brought glasses ~1.5 s sooner.
 let modelPromise: Promise<ArrayBuffer> | undefined;
 const MODEL_BYTES = 2_803_162; // unpacked, as it is read (compressed on the line: its own length isn't sent)
 let modelIn = 0; // how much of it is in, 0–1, for the bar on the oval (setScan)
@@ -309,27 +312,33 @@ const getModel = () =>
       modelPromise = undefined; // a network blip shouldn't break Start for good: the next try asks again
       throw e;
     }));
-// The runtime's address (14.6 MB, 4.1 on the line), for both workers and all three models. Where index.html preloads it, its
-// own: that browser has one download for whoever asks. Elsewhere the page fetches it, and they take it from the page as
-// a blob: Safari starts a second download while the first still runs, and on a Mac keeps no file this big, so each
-// worker and model fetched its own (review, Dec 2026).
-// ponytail: compiled again by each of the three, as before; hand the compiled module over (MediaPipe's instantiateWasm
-// hook, ~75 MB less) if memory is what a phone lacks
-let runtimePromise: Promise<string> | undefined;
+// The runtime (14.6 MB, 4.1 on the line), compiled once for both workers and all three models (runtime.ts). Where index.html
+// preloads it, its address: that browser has one download for whoever asks, and the tracking worker compiles it and hands it
+// back (here that held the page 0.1 s as it opened again). Elsewhere it is fetched and compiled here: Safari starts a second
+// download while the first still runs, and on a Mac keeps no file this big, so each worker and model fetched its own (review,
+// Dec 2026). Not had (a lost download), whoever asked fetches its own, and the next asks here again.
+// Safari before 18 can't share one: it stopped the whole page as the second model started (iOS 17.4, 27 Dec 2026: two that run
+// one program may have two kinds of memory, and it kept one note of what is ready for both). There all take the file from the
+// page, as a blob, and each compiles its own, as before. URL.parse came with Safari 18.
+let runtimePromise: Promise<Runtime> | undefined;
 const getRuntime = () =>
   (runtimePromise ??= (async () => {
     const url = `${MP}/vision_wasm_internal.wasm`;
-    if (matchMedia(document.querySelector<HTMLLinkElement>('link[rel=preload]')!.media).matches) return url;
-    const r = await fetch(url);
-    if (!r.ok) throw new Error(`runtime: ${r.status}`);
-    return URL.createObjectURL(await r.blob());
-  })().catch((e) => {
-    runtimePromise = undefined; // (as getModel)
-    throw e;
-  }));
+    // Its loader, which MediaPipe asks for only once the runtime is in: from the browser's cache then.
+    fetch(`${MP}/vision_wasm_internal.js`).then((r) => r.blob()).catch(() => {});
+    const early = matchMedia(document.querySelector<HTMLLinkElement>('link[rel=preload][href$=".wasm"]')!.media).matches;
+    const wasm = early ? url : 'parse' in URL ? await compiled(url) : await fetch(url).then(async (r) => (r.ok ? URL.createObjectURL(await r.blob()) : undefined)).catch(() => undefined);
+    if (!wasm) runtimePromise = undefined;
+    return wasm;
+  })());
+/** …for a model on this thread, with MediaPipe's list of files. */
+const runtimeHere = async () => {
+  const wasm = await compiled(await getRuntime());
+  runtimePromise = wasm ? Promise.resolve(wasm) : undefined;
+  return [wasm, { ...(await (await tasks()).FilesetResolver.forVisionTasks(MP)), ...at(wasm) }] as const;
+};
 const runtimeIn = () => performance.getEntriesByName(new URL(`${MP}/vision_wasm_internal.wasm`, location.href).href).some((e) => (e as PerformanceResourceTiming).decodedBodySize > 0);
 const tasks = () => import('@mediapipe/tasks-vision'); // only without the worker, which carries its own copy
-const getFiles = async () => ({ ...(await (await tasks()).FilesetResolver.forVisionTasks(MP)), wasmBinaryPath: await getRuntime() });
 const getTracker = () =>
   (trackerPromise ??= startWorker()
     // A download lost once on a weak connection is no worker that can't track: started once more. (Taken for one, the whole
@@ -342,13 +351,15 @@ const getTracker = () =>
     }));
 async function mainTracker() {
   const { FaceLandmarker } = await tasks();
-  const [files, model] = await Promise.all([getFiles(), getModel()]);
-  return (tracker = await FaceLandmarker.createFromOptions(files, {
-    baseOptions: { modelAssetBuffer: new Uint8Array(model), delegate },
-    runningMode: 'VIDEO',
-    numFaces: 1, // MediaPipe only smooths landmarks (and so the head matrix) when tracking one face
-    outputFacialTransformationMatrixes: true,
-  }));
+  const [[wasm, files], model] = await Promise.all([runtimeHere(), getModel()]);
+  return (tracker = await onRuntime(wasm, () =>
+    FaceLandmarker.createFromOptions(files, {
+      baseOptions: { modelAssetBuffer: new Uint8Array(model), delegate },
+      runningMode: 'VIDEO',
+      numFaces: 1, // MediaPipe only smooths landmarks (and so the head matrix) when tracking one face
+      outputFacialTransformationMatrixes: true,
+    }),
+  ));
 }
 /** Live frames, or one photo: MediaPipe's running mode, for the face model and the hair and person models. */
 const setRunning = (running: Running) => {
@@ -404,7 +415,7 @@ const second = () => {
 // 45–65 ms, not 30, which holds nothing.
 // ponytail: not measured on a phone, whose CPU may make them a few pictures late; the tracking worker's delegate there if
 // that is seen (hair in ?stats)
-const hairInto = (w: Worker, wasm: string, again = true): Promise<void> =>
+const hairInto = (w: Worker, wasm: Runtime, again = true): Promise<void> =>
   askOf((masker = w), { type: 'hair', mp: MP, wasm, delegate: w === worker ? trackDelegate : 'CPU' }).then(
     () => void (workerHair = true),
     (e) => {
@@ -425,15 +436,15 @@ const getHair = () =>
     }));
 async function mainHair() {
   const { ImageSegmenter } = await tasks();
-  const files = await getFiles();
-  [hair, person] = await Promise.all(['hair_segmenter.tflite', 'selfie_segmenter.tflite'].map((model) =>
+  const [wasm, files] = await runtimeHere();
+  [hair, person] = await onRuntime(wasm, () => Promise.all(['hair_segmenter.tflite', 'selfie_segmenter.tflite'].map((model) =>
     ImageSegmenter.createFromOptions(files, {
       baseOptions: { modelAssetPath: `${MP}/${model}`, delegate },
       runningMode: 'VIDEO',
       outputConfidenceMasks: true,
       outputCategoryMask: false,
     }),
-  ));
+  )));
 }
 const hasHair = () => (worker ? workerHair : Boolean(hair));
 let flips = 0; // the page hidden or shown, times (askMasks)
@@ -541,7 +552,7 @@ catalog.then(
     // lashes. Elsewhere holding #compare shows the bare face.
     $('frames').replaceChildren(
       ...(lashes.length ? [card(t('No glasses'), undefined, 'card', () => takeOff('frame'))] : []),
-      ...c.frames.map((f) => card(f.name, f.poster, 'card', () => selectProduct(f.sku))),
+      ...c.frames.map((f) => card(f.name, f.thumb ?? f.poster, 'card', () => selectProduct(f.sku))),
     );
     $('contacts').replaceChildren(
       ...(lashes.length ? [card(t('No lenses'), undefined, 'swatch', () => takeOff('contact'))] : []),
@@ -804,6 +815,7 @@ function showTab(kind: Kind) {
   const image = kind === 'lash' ? lash?.thumb : frame?.poster ?? contact?.texture;
   if (image && !$('hero').childElementCount) {
     const img = new Image();
+    onceMore(img);
     img.src = image;
     img.alt = '';
     $('hero').className = kind; // frame, contact or lash: style.css #hero
@@ -962,7 +974,8 @@ async function startCamera(mine: number) {
   const [long, short] = [1280, portrait ? 960 : 720];
   // iPhones may answer a portrait request with landscape frames (a short band across the screen): ask once more with
   // the sizes swapped and keep whichever matches the screen.
-  const asks = portrait ? [[short, long], [long, short]] : [[long, short], [short, long]];
+  // A computer's webcam lies on its side whatever the window: in an upright one it was opened, closed and opened again.
+  const asks = !portrait ? [[long, short], [short, long]] : navigator.maxTouchPoints ? [[short, long], [long, short]] : [[long, short]];
   for (const [width, height] of asks) {
     stopCamera(); // asking again (or back from a photo) re-opens the camera: release the old stream first, or it stays on
     const stream = await navigator.mediaDevices.getUserMedia({
@@ -1954,7 +1967,7 @@ function discard(s: Section) {
   s.late = false;
   free(s.picture);
 }
-/** (Glasses are kept for the visit: scene.ts getFrame.) */
+/** (Glasses are let go by the scene itself: scene.ts letGo.) */
 const free = (picture?: Picture) => picture && 'dispose' in picture && picture.dispose();
 /** Another number of sections, or none. Drawn at once: until the camera's next picture the old ones lay in the new places. */
 function recut() {

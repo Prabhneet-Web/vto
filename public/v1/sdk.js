@@ -56,34 +56,50 @@
     headStart();
   };
 
-  // A head start: once a Try on button is on screen and the page has had 3 s to itself, fetch the try-on's big files
-  // (~7 MB, catalog.json `warm`; kept a year, so once per device), and tapping Try on doesn't wait for them. Only
-  // where the browser shares one cache with the try-on: the same site (shop.com and tryon.shop.com); another site's
-  // copy is never used. Never when the phone is saving data or on a slow connection, nor where the browser doesn't say
+  // A head start: once a Try on button is on screen, or less than a screen away, and the page has had 3 s to itself, fetch
+  // the try-on's big files (~7 MB, catalog.json `warm`; kept a year, so once per device), and tapping Try on doesn't wait
+  // for them. Only where the browser shares one cache with the try-on: the same site (shop.com and tryon.shop.com); another
+  // site's copy is never used. Never when the phone is saving data or on a slow connection, nor where the browser doesn't say
   // (Safari, Firefox): Safari's cache never kept the 14.6 MB runtime, so iPhones fetched it again on every page (QA,
   // 11 Dec 2026).
   // ponytail: "same site" by host name: a shop on a subdomain other than www gets no head start.
   let started = false;
   let looking = 0;
+  /** @type {IntersectionObserver | undefined} */
+  let near;
   function headStart() {
-    if (started || looking || !warm.length) return;
+    if (started || looking || overlay || !warm.length) return;
     const at = location.hostname.replace(/^www\./, ''), host = new URL(base).hostname;
     const net = /** @type {any} */ (navigator).connection;
     if (!net || net.saveData || /2g|3g/.test(net.effectiveType ?? '') || (host !== at && !host.endsWith(`.${at}`))) {
       started = true; // not on this page: stop looking (each look costs the page a layout)
       return;
     }
-    // At most one look every half second, however often a single-page shop changes the page.
-    looking = window.setTimeout(() => {
-      looking = 0;
-      // On screen: getClientRects covers position:fixed buttons (offsetParent is null for those), not display:none.
-      const shown = [...document.querySelectorAll('[data-vto-sku]')].filter((el) => el instanceof HTMLElement && !el.hidden && el.getClientRects().length);
-      if (!shown.length) return;
+    // Watched by the browser, not asked for its place: a button far down the page counted as shown, and a shop's home page,
+    // its first one four screens below, fetched 7.8 MB for whoever opened it (review, Dec 2026). (display:none never is near.)
+    near = near ?? new IntersectionObserver((seen) => {
+      if (started || !seen.some((button) => button.isIntersecting)) return;
       started = true;
+      near?.disconnect();
+      const shown = [...document.querySelectorAll('[data-vto-sku]')].filter((el) => el instanceof HTMLElement && !el.hidden && el.getClientRects().length);
       const files = shown.some((el) => frameSkus.has((/** @type {HTMLElement} */ (el).dataset.vtoSku ?? '').toLowerCase())) ? [...warm, ...warmFrames] : warm;
       // Read to the end (CORS: _headers): an unread body can stop part-way and leave half a file in the cache.
       const get = (/** @type {string} */ f) => fetch(base + f, /** @type {RequestInit} */ ({ priority: 'low' })).then((r) => r.arrayBuffer());
-      setTimeout(() => files.forEach((f) => get(f).catch(() => {})), 3000);
+      // Open by then, the try-on asks itself, for what it needs first (the glasses came 4.6 s later, 4G); closed again, the page
+      // looks anew: closed early, it had the least of it (5 s longer at the second tap).
+      setTimeout(() => (overlay ? ((near = undefined), (started = false)) : files.forEach((f) => get(f).catch(() => {}))), 3000);
+    }, { rootMargin: '100% 0px' });
+    // At most one look every half second, however often a single-page shop changes the page.
+    looking = window.setTimeout(() => {
+      looking = 0;
+      document.querySelectorAll('[data-vto-sku]:not([hidden])').forEach((el) => {
+        near?.observe(el); // (one watched already stays so, once)
+        // One that the shop's own style keeps off the page stands for what is before it: a link of the shop's, which asks by it
+        // whether the try-on has the product (PRIMZEE's home page: 5.4 s longer to the glasses, 4G). In the header, or the
+        // menu that a phone opens, it is on every page.
+        const link = el.previousElementSibling;
+        if (link?.matches('a') && !el.getClientRects().length && !el.closest('header, dialog')) near?.observe(link);
+      });
     }, 500);
   }
 

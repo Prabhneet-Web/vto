@@ -1,7 +1,11 @@
-// Product thumbnails for the frame carousel, rendered from the frame GLBs themselves (so they always match):
-//   node tools/make-posters.mjs public/frames/<id>/v7.glb …   →   public/frames/<id>/v7.png (transparent, 3/4 view)
+// A frame's pictures, rendered from its GLB itself (so they always match), transparent, 3/4 view:
+//   node tools/make-posters.mjs public/frames/<id>/v7.glb …   →   beside it
+//   v7.webp       the start screen's, 640 px wide, every dot kept (40% of the PNG)
+//   v7-row.webp   the row's, 320 px: a card shows it 68 px wide, 78 px once chosen, so still sharp on a phone of 4 dots a px
+//   v7.png        for a shop that picks its frames in its own admin (PRIMZEE's shows the .png beside the .glb); others need none
 import { readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
+import sharp from 'sharp';
 
 const glbs = process.argv.slice(2);
 const files = {
@@ -64,8 +68,11 @@ const images = await page.evaluate(async (count) => {
 }, glbs.length);
 await browser.close();
 
-images.forEach((b64, i) => {
-  const out = glbs[i].replace(/\.glb$/, '.png');
-  writeFileSync(out, Buffer.from(b64, 'base64'));
-  console.log(out);
-});
+for (const [i, b64] of images.entries()) {
+  const png = Buffer.from(b64, 'base64'), lossless = { lossless: true, effort: 6 };
+  for (const [end, picture] of [['.png', png], ['.webp', await sharp(png).webp(lossless).toBuffer()], ['-row.webp', await sharp(png).resize(320).webp(lossless).toBuffer()]]) {
+    const out = glbs[i].replace(/\.glb$/, end);
+    writeFileSync(out, picture);
+    console.log(out);
+  }
+}

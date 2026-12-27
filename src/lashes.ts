@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { again } from './again';
 import { EYES, irisShape, smooth } from './contacts';
 import { IRIS_MM } from './fit';
 
@@ -413,17 +414,20 @@ const liftOf = (open: number, curl: Curl = 'C') => {
  * a + b radians above straight ahead along it, turned out by wrap, in head space (axes X, Y, Z); side +1 when the outer
  * corner lies along the head's +x, else −1. The curl integrated exactly.
  */
-export function curlOffset([X, Y, Z]: number[][], side: number, wrap: number, a: number, b: number, v: number, tilt = 0, elev = 0) {
-  const l = a + b * v;
-  const ic = Math.abs(b) < 1e-4 ? v * Math.cos(a) : (Math.sin(l) - Math.sin(a)) / b;
-  const is = Math.abs(b) < 1e-4 ? v * Math.sin(a) : (Math.cos(a) - Math.cos(l)) / b;
+export const curlOffset = (B: number[][], side: number, wrap: number, a: number, b: number, v: number, tilt = 0, elev = 0) => curlOf(B, side, wrap, a, b, tilt, elev)(v);
+/** The same for one hair (a column of the ribbon), to be asked for each point along it. */
+function curlOf([X, Y, Z]: number[][], side: number, wrap: number, a: number, b: number, tilt: number, elev: number) {
   // Leaned along the lid (tilts), then turned round the eyeball (wrap): turned first, a hair leaving it forwards and out
   // at the outer corner was leaned down with the lid there, and Cat Eye's wing drooped.
   // Out of the eyeball (F), tipped up by the lid's height there (elev); up (U) kept square to it.
   const [s, cw, sw, ce, se] = [Math.sin(tilt), Math.cos(wrap), Math.sin(wrap), Math.cos(elev), Math.sin(elev)];
   const F = [sw * ce, se, cw * ce], U = [s * cw, Math.cos(tilt), -s * sw], d = U[0] * F[0] + U[1] * F[1] + U[2] * F[2];
-  const u = U.map((c, i) => c - d * F[i]), n = Math.hypot(...u) || 1, h = F.map((c, i) => ic * c + (is * u[i]) / n);
-  return [side * X[0] * h[0] + Y[0] * h[1] + Z[0] * h[2], -(side * X[1] * h[0] + Y[1] * h[1] + Z[1] * h[2])];
+  const u = U.map((c, i) => c - d * F[i]), n = Math.hypot(...u) || 1, [sin, cos] = [Math.sin(a), Math.cos(a)], straight = Math.abs(b) < 1e-4;
+  return (v: number) => {
+    const l = a + b * v, ic = straight ? v * cos : (Math.sin(l) - sin) / b, is = straight ? v * sin : (cos - Math.cos(l)) / b;
+    const x = ic * F[0] + (is * u[0]) / n, y = ic * F[1] + (is * u[1]) / n, z = ic * F[2] + (is * u[2]) / n;
+    return [side * X[0] * x + Y[0] * y + Z[0] * z, -(side * X[1] * x + Y[1] * y + Z[1] * z)];
+  };
 }
 
 /**
@@ -759,7 +763,7 @@ export function createLashes(scene: THREE.Scene, place: THREE.IUniform, anisotro
   /** A style's picture and shape, to put on: whoever asked for it disposes of it. steady: the hold on its hairs' way, which is its
    * own (a longer hair moves further at the tip for the same turn). */
   const load = async (look: LashLook, steady = EYES.map(() => holdStill())): Promise<LashStyle> => {
-    const map = await loader.loadAsync(look.texture); // blended as sRGB values in the shader
+    const map = await again(look.texture, (at) => loader.loadAsync(at)); // blended as sRGB values in the shader
     map.anisotropy = anisotropy; // seen squashed, it stays sharp along the band
     return { look, map, lengths: PLACES.map((b) => lengthAt(b, look.worn)), steady, dispose: () => map.dispose() };
   };
@@ -856,10 +860,11 @@ export function createLashes(scene: THREE.Scene, place: THREE.IUniform, anisotro
         px.setXY(i * R, x - (up[0] / upLen) * shade, y - (up[1] / upLen) * shade);
         px.setXY(i * R + 1, x, y);
         for (let r = 0; r < R; r++) root.setXY(i * R + r, x, y);
-        ROWS.slice(2).forEach((r, j) => {
-          const [dx, dy] = curlOffset(basis, side, WRAPS[i], ai, bi, r * STRIP.top, tilt[i], ELEVS[i] * raised);
-          px.setXY(i * R + 2 + j, x + dx * long, y + dy * long);
-        });
+        const way = curlOf(basis, side, WRAPS[i], ai, bi, tilt[i], ELEVS[i] * raised);
+        for (let r = 2; r < R; r++) {
+          const [dx, dy] = way(ROWS[r] * STRIP.top);
+          px.setXY(i * R + r, x + dx * long, y + dy * long);
+        }
       });
       px.needsUpdate = root.needsUpdate = true;
       tip[k] = [px.getX(OUTER_COL * R + R - 1), px.getY(OUTER_COL * R + R - 1)];
