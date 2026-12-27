@@ -313,8 +313,8 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
   const colour = `:root { --brand: ${c.brandColor}; }`;
   const finish = (page, title, text) => linked(page, title, text).replace('</head>', `  <style>${colour}</style>\n  </head>`);
   // The product list (4 KB) is asked for with the page, before the tracker's runtime: asked for by the script, behind it, the
-  // start screen's picture came 5 s later on slow 4G.
-  let html = app.replace('<link rel="preload"', `<link rel="preload" href="/c/${id}/catalog.json" as="fetch" crossorigin />\n    <link rel="preload"`);
+  // start screen's picture came 5 s later on slow 4G. With the runtime's media query: Safari would ask for it twice too.
+  let html = app.replace(/<link rel="preload" href="[^"]+"([^>]*>)/, `<link rel="preload" href="/c/${id}/catalog.json"$1\n    $&`);
   if (!c.frames?.length) html = html.replace('about 9 MB', 'about 7 MB').replace('<li id="tip-glasses">', '<li id="tip-glasses" hidden>');
   // The first language is the client's address; each other one is /c/<id>/<lang>/ (sdk.js and apps pick it).
   const languages = Object.keys(consent ?? {});

@@ -61,6 +61,7 @@ test('WebKit: on a first visit each big file comes down once, and no picture tha
     const came = (file: RegExp) => down.filter((f) => file.test(f));
     await expect.poll(() => came(/_segmenter\.tflite$/).length, { timeout: 60_000 }).toBe(2); // the last to be asked for
     expect(came(/\.(wasm|task)$/).sort()).toEqual(['/mediapipe/1.2.2/face_landmarker.task', '/mediapipe/1.2.2/vision_wasm_internal.wasm']);
+    expect(came(/catalog\.json$/)).toHaveLength(1);
     expect(came(/\.(png|webp)$/)).toEqual([await page.locator('#hero img').getAttribute('src')]);
   } finally {
     line.closeAllConnections();
