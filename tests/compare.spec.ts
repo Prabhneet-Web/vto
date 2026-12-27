@@ -227,8 +227,8 @@ for (const [what, url, sku, set, late, next] of [
   await page.locator('#split').click();
   await look(page, 'late');
   await choose(next);
-  // On, not only the one before it off (wear): on a slow machine that is a change too.
-  await expect.poll(async () => (await look(page, 'now', 'late')).each[0] > 200 && (await page.locator('#prompt').isHidden())).toBe(true);
+  // On, not only the one before it off (wear): on a slow machine that is a change too. (100: a green lens for a blue one changes 160 values of eyes this small.)
+  await expect.poll(async () => (await look(page, 'now', 'late')).each[0] > 100 && (await page.locator('#prompt').isHidden())).toBe(true);
   await show(page, 1);
   await look(page, 'chosen');
   go();
@@ -276,7 +276,7 @@ test('Save picture: the sections as they are on the screen, their names, and at 
   expect([lashes, shop.split(' · ')[0]]).toEqual(['Mega Volume lashes', 'Demo Optics']);
   expect(names.map(([name]) => name)).toEqual((await worn(page)).map((s) => s.replace(/^\d: | ✓$/g, '')));
   expect(names.map(([, x, y, h]) => `${Math.floor(x * 2)} ${Math.floor((y / h) * 2)}`)).toEqual(['0 0', '1 0', '0 1']); // each in its own section
-  expect(names.every(([, x]) => (x % 0.5) < 0.1), JSON.stringify(names)).toBe(true); // where reading starts
+  expect(names.every(([, x]) => (x % 0.5) < 0.15), JSON.stringify(names)).toBe(true); // where reading starts (after the marked one's tick)
 
   let fail = () => {};
   const held = new Promise<void>((resolve) => (fail = resolve));
