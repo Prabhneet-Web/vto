@@ -1,7 +1,7 @@
 import './no-statistics'; // first: before any of MediaPipe's code
 import { FaceLandmarker, FilesetResolver, ImageSegmenter, type ImageSegmenterResult } from '@mediapipe/tasks-vision';
 import { eyeMotion } from './flow';
-import { compiled, onRuntime, type Runtime } from './runtime';
+import { at, compiled, onRuntime, type Runtime } from './runtime';
 
 // Face tracking, and the hair and person masks, off the main thread (main.ts getTracker): MediaPipe runs on its own
 // GPU context here (an OffscreenCanvas), so the page's loop never waits its ~20 ms a frame. A classic worker, not a
@@ -32,7 +32,7 @@ export type Masks = { hair?: Mask; person?: Mask; ms: number };
 let delegate: Delegate = 'GPU';
 let running: Running = 'VIDEO';
 let files: Awaited<ReturnType<typeof FilesetResolver.forVisionTasks>>;
-const runtime = async (mp: string) => (files ??= await FilesetResolver.forVisionTasks(mp));
+const runtime = async ({ mp, wasm }: { mp: string; wasm: Runtime }) => (files ??= { ...(await FilesetResolver.forVisionTasks(mp)), ...at(wasm) });
 let tracker: FaceLandmarker;
 let hair: ImageSegmenter | undefined;
 let person: ImageSegmenter | undefined;
@@ -67,7 +67,7 @@ async function handle(m: Exclude<Ask, { type: 'hair' }>): Promise<[reply: object
     // the face model on the "GPU" gave its first picture after 14 to 33 s, on the CPU after 5 (review, Dec 2026).
     const info = gl.getExtension('WEBGL_debug_renderer_info');
     delegate = info && /swiftshader|llvmpipe|basic render/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) ? 'CPU' : m.delegate;
-    const [wasm] = await Promise.all([compiled(m.wasm), runtime(m.mp)]);
+    const [wasm] = await Promise.all([compiled(m.wasm), runtime(m)]);
     tracker = await onRuntime(wasm, () => make((d) =>
       FaceLandmarker.createFromOptions(files, {
         baseOptions: { modelAssetBuffer: new Uint8Array(m.model), delegate: d },
@@ -165,7 +165,7 @@ onmessage = ({ data }: MessageEvent<Ask & { id: number }>) => {
   // same). Asked after init, and once at a time (main.ts getHair).
   // The second worker had no 'init': it is told its delegate (main.ts hairInto), and where MediaPipe's runtime is.
   delegate = data.delegate;
-  const made = Promise.all([compiled(data.wasm), runtime(data.mp)]).then(([wasm]) => onRuntime(wasm, () => makeSegmenters(data.mp)));
+  const made = Promise.all([compiled(data.wasm), runtime(data)]).then(([wasm]) => onRuntime(wasm, () => makeSegmenters(data.mp)));
   const use = () =>
     answer(data.id, async () => {
       const s = await made; // (failed: answered as an error, and the page asks again)

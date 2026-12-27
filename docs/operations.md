@@ -134,7 +134,7 @@ Counted on 26 Dec 2026, from [Cloudflare's limits](https://developers.cloudflare
 
 - **Visits:** free and without a limit.
 - **Files:** 20,000 a release, 25 MB each. A release has 530 (55 MB); a shop like PRIMZEE is 429 of them. A file no list names can go once a release without it has been live for some days (phones still hold yesterday's list): `git rm` it. Its number stays used (the import tools read them from git), and the build leads a shop's old pictures to the newest (`dist/_redirects`, 2,000 lines at most, 274 today), because its admin keeps the names it published. With only the newest version of each, a shop is about 330 files: room for about 60 such shops. Past that, $5 a month raises the limit to 100,000 files.
-- **Header rules:** 100, of which 16 are ours and each client has one: about 80 clients. Past that, a small Worker sets the embedding rule.
+- **Header rules:** 100, of which 18 are ours and each client has one: about 80 clients. Past that, a small Worker sets the embedding rule.
 - **No usage numbers per client** (needed for billing by use): also a Worker.
 
 What gives way first is not the hosting:

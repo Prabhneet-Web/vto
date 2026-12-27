@@ -222,13 +222,15 @@ test('a worker that stops answering with a face goes back to the page\'s own thr
   expect(await stats.textContent()).toContain(' · main');
 });
 
-/** The page's own first fetch of such a file is lost. In Safari nothing began it earlier, not knowing the media query of
- * index.html's early start (main.ts getRuntime): here the page comes with one that no browser knows. */
-const loseFetch = async (page: Page, file: string) => {
-  await page.route((u) => u.pathname === '/', async (route) => {
+/** As in Safari, which doesn't know the media query of index.html's early start (main.ts getRuntime): here one that no browser knows. */
+const asSafari = (page: Page) =>
+  page.route((u) => u.pathname === '/', async (route) => {
     const r = await route.fetch();
     await route.fulfill({ response: r, body: (await r.text()).replace(/media="[^"]*transparency[^"]*"/g, 'media="(unknown)"') });
   });
+/** The page's own first fetch of such a file is lost: nothing began it earlier. */
+const loseFetch = async (page: Page, file: string) => {
+  await asSafari(page);
   await page.addInitScript((file) => {
     const get = window.fetch;
     let n = 0;
@@ -265,13 +267,16 @@ for (const [how, runtime, hook, start] of [
   ['all start from one runtime', 'shared', 'instantiateWasm', 'f(a,b)'],
   ['a loader without the hook fetches its own', 'own', 'gone', 'f(a,b)'],
   ["one that doesn't start is fetched again", 'own', 'instantiateWasm', "(how==='shared'?Promise.reject(new Error('no memory')):f(a,b))"],
+  // The whole page stopped there as the second model started from the first's (iOS 17.4, 27 Dec 2026); one download still does for all.
+  ['Safari before 18: each its own', 'own', 'instantiateWasm', 'f(a,b)'],
 ] as const)
   test(`the tracker and the hair models: ${how}`, async ({ page }) => {
     await patchWorker(page, `{const said=new BroadcastChannel('runtime');for(const k of ['compileStreaming','instantiate','instantiateStreaming']){const f=WebAssembly[k];WebAssembly[k]=(a,b)=>{const how=k==='compileStreaming'?'compiled':a instanceof WebAssembly.Module?'shared':'own';said.postMessage(how);return ${start};};}}`);
     const loader = (await (await page.request.get('/mediapipe/1.2.2/vision_wasm_internal.js')).text()).replaceAll('"instantiateWasm"', `"${hook}"`);
     await page.route('**/vision_wasm_internal.js', (route) => route.fulfill({ contentType: 'text/javascript', body: loader }));
-    const asked: string[] = [];
+    const asked: string[] = [], old = how.startsWith('Safari');
     page.on('request', (r) => asked.push(r.url()));
+    if (old) await asSafari(page), await page.addInitScript(() => void delete (URL as { parse?: unknown }).parse);
     await page.addInitScript(() => {
       const made: string[] = ((window as unknown as { made: string[] }).made = []);
       new BroadcastChannel('runtime').onmessage = (e) => made.push(e.data);
@@ -280,6 +285,7 @@ for (const [how, runtime, hook, start] of [
     const made = () => page.evaluate(() => (window as unknown as { made: string[] }).made);
     await expect.poll(async () => (await made()).filter((m) => m === runtime).length, { timeout: 60_000 }).toBeGreaterThan(2);
     if (runtime === 'shared') expect(await made()).toEqual(['compiled', 'shared', 'shared', 'shared']);
+    if (old) expect([await made(), asked.filter((u) => u.startsWith('http') && u.endsWith('.wasm')).length]).toEqual([['own', 'own', 'own'], 1]);
     expect(asked.filter((u) => /vision_bundle/.test(u))).toEqual([]); // (in the workers, not on the page's own thread)
   });
 

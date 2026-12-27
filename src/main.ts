@@ -5,7 +5,7 @@ import { type Contact, type Frame, keepTried, type Lash, loadCatalog } from './c
 import { calmCut, EYES_MM, fits, GAP, GLASSES, LASHES, layout, LENSES } from './compare';
 import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceShape, irisTrust, leanSize, nearPdMm, noteWidthMm, hairDown, levelVeiled, readSize, resize, steadyHead, veiledSize, type FitBand, fitBand, median, type P, project, type Size, TAN_HALF_FOV, tanHalfFov, turnPath, USUAL_SCALE } from './fit';
 import { eyeMotion } from './flow';
-import { compiled, onRuntime, type Runtime } from './runtime';
+import { at, compiled, onRuntime, type Runtime } from './runtime';
 import { createScene, type Sections, TINTS, type Tint, type Worn } from './scene';
 import type { Ask, Delegate, Masks, Result, Running } from './track.worker';
 import { rtl, t, type Word } from './words';
@@ -316,21 +316,25 @@ const getModel = () =>
 // back (here that held the page 0.1 s as it opened again). Elsewhere it is fetched and compiled here: Safari starts a second
 // download while the first still runs, and on a Mac keeps no file this big, so each worker and model fetched its own (review,
 // Dec 2026). Not had (a lost download), whoever asked fetches its own, and the next asks here again.
+// Safari before 18 can't share one: it stopped the whole page as the second model started (iOS 17.4, 27 Dec 2026: two that run
+// one program may have two kinds of memory, and it kept one note of what is ready for both). There all take the file from the
+// page, as a blob, and each compiles its own, as before. URL.parse came with Safari 18.
 let runtimePromise: Promise<Runtime> | undefined;
 const getRuntime = () =>
   (runtimePromise ??= (async () => {
     const url = `${MP}/vision_wasm_internal.wasm`;
     // Its loader, which MediaPipe asks for only once the runtime is in: from the browser's cache then.
     fetch(`${MP}/vision_wasm_internal.js`).then((r) => r.blob()).catch(() => {});
-    const wasm = matchMedia(document.querySelector<HTMLLinkElement>('link[rel=preload][href$=".wasm"]')!.media).matches ? url : await compiled(url);
+    const early = matchMedia(document.querySelector<HTMLLinkElement>('link[rel=preload][href$=".wasm"]')!.media).matches;
+    const wasm = early ? url : 'parse' in URL ? await compiled(url) : await fetch(url).then(async (r) => (r.ok ? URL.createObjectURL(await r.blob()) : undefined)).catch(() => undefined);
     if (!wasm) runtimePromise = undefined;
     return wasm;
   })());
-/** …for a model on this thread. */
+/** …for a model on this thread, with MediaPipe's list of files. */
 const runtimeHere = async () => {
   const wasm = await compiled(await getRuntime());
-  runtimePromise = wasm && Promise.resolve(wasm);
-  return wasm;
+  runtimePromise = wasm ? Promise.resolve(wasm) : undefined;
+  return [wasm, { ...(await (await tasks()).FilesetResolver.forVisionTasks(MP)), ...at(wasm) }] as const;
 };
 const runtimeIn = () => performance.getEntriesByName(new URL(`${MP}/vision_wasm_internal.wasm`, location.href).href).some((e) => (e as PerformanceResourceTiming).decodedBodySize > 0);
 const tasks = () => import('@mediapipe/tasks-vision'); // only without the worker, which carries its own copy
@@ -345,8 +349,8 @@ const getTracker = () =>
       throw e;
     }));
 async function mainTracker() {
-  const { FaceLandmarker, FilesetResolver } = await tasks();
-  const [files, wasm, model] = await Promise.all([FilesetResolver.forVisionTasks(MP), runtimeHere(), getModel()]);
+  const { FaceLandmarker } = await tasks();
+  const [[wasm, files], model] = await Promise.all([runtimeHere(), getModel()]);
   return (tracker = await onRuntime(wasm, () =>
     FaceLandmarker.createFromOptions(files, {
       baseOptions: { modelAssetBuffer: new Uint8Array(model), delegate },
@@ -430,8 +434,8 @@ const getHair = () =>
       throw e;
     }));
 async function mainHair() {
-  const { ImageSegmenter, FilesetResolver } = await tasks();
-  const [files, wasm] = await Promise.all([FilesetResolver.forVisionTasks(MP), runtimeHere()]);
+  const { ImageSegmenter } = await tasks();
+  const [wasm, files] = await runtimeHere();
   [hair, person] = await onRuntime(wasm, () => Promise.all(['hair_segmenter.tflite', 'selfie_segmenter.tflite'].map((model) =>
     ImageSegmenter.createFromOptions(files, {
       baseOptions: { modelAssetPath: `${MP}/${model}`, delegate },

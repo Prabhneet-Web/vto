@@ -3,14 +3,17 @@
 // getRuntime), through the loader's own hook: it makes its program of `self.Module`, and leaves the starting to that
 // object's instantiateWasm when there is one.
 
-/** The runtime: compiled, its address where nobody has compiled it yet, or none (lost on the line). */
+/** The runtime: compiled; its address where nobody has compiled it yet, or (a blob's) where each model is to compile its own
+ * (main.ts getRuntime); or none (lost on the line). */
 export type Runtime = WebAssembly.Module | string | undefined;
-export const compiled = async (r: Runtime) => (typeof r === 'string' ? WebAssembly.compileStreaming(fetch(r)).catch(() => undefined) : r);
+export const compiled = async (r: Runtime): Promise<Runtime> => (typeof r === 'string' && !r.startsWith('blob:') ? WebAssembly.compileStreaming(fetch(r)).catch(() => undefined) : r);
+/** …said to MediaPipe's loader (its list of files), if it is an address. */
+export const at = (r: Runtime) => (typeof r === 'string' ? { wasmBinaryPath: r } : {});
 
-/** make(): MediaPipe's models, started from that runtime. Where that can't be (none came, it doesn't start, a loader
+/** make(): MediaPipe's models, started from that runtime. Where that can't be (not compiled, it doesn't start, a loader
  * without the hook), its own way, as ever: each fetches and compiles its own. */
-export async function onRuntime<T>(wasm: WebAssembly.Module | undefined, make: () => Promise<T>): Promise<T> {
-  if (wasm) {
+export async function onRuntime<T>(wasm: Runtime, make: () => Promise<T>): Promise<T> {
+  if (wasm instanceof WebAssembly.Module) {
     let ran = false;
     try {
       return await new Promise<T>((resolve, reject) => {
