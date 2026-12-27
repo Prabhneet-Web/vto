@@ -67,6 +67,7 @@ const toPx = (pts: readonly Point[], w: number, h: number) => pts.map((p) => ({ 
 
 const sameSku = (a: string, b: string) => a.toLowerCase() === b.toLowerCase(); // shops type SKUs in either case (QA, Dec 2026)
 const say = (text: Word | '' = '') => {
+  if ($('prompt').textContent === (text && t(text))) return; // (asked with every live picture)
   $('prompt').textContent = text && t(text);
   $('prompt').hidden = !text;
   $('prompt').toggleAttribute('data-busy', text.endsWith('…')); // waiting for something: a bar runs under it
@@ -1960,7 +1961,7 @@ function discard(s: Section) {
   s.late = false;
   free(s.picture);
 }
-/** (Glasses are kept for the visit: scene.ts getFrame.) */
+/** (Glasses are let go by the scene itself: scene.ts letGo.) */
 const free = (picture?: Picture) => picture && 'dispose' in picture && picture.dispose();
 /** Another number of sections, or none. Drawn at once: until the camera's next picture the old ones lay in the new places. */
 function recut() {

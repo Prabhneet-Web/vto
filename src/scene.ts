@@ -732,6 +732,7 @@ float templeFade() {
     depthWrite: false,
     toneMapped: false, // a transmission factor, not a colour to display
     side: THREE.DoubleSide,
+    forceSinglePass: true, // back and front in one draw: a lens is one sheet, and three told its two draws apart by a string of 60 settings, made anew for each picture
     blending: THREE.CustomBlending,
     blendSrc: THREE.ZeroFactor,
     blendDst: THREE.SrcColorFactor, // behind × transmission
@@ -753,6 +754,7 @@ float templeFade() {
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
     blending: THREE.AdditiveBlending, // reflection strength: the room's (scene.environmentIntensity) × the tint's
     vertexColors: true, // as lensFilter
   });
@@ -866,23 +868,47 @@ float templeFade() {
     });
     lashes.seenThrough(lenses.length ? 1 - 0.015 * rx : 1, lenses); // lashes behind the lens are scaled as the eye is
   };
-  // Parsed frames stay cached, so swiping back is instant and neighbours can be preloaded.
-  const frames = new Map<string, Promise<Frame>>();
+  // Parsed frames stay cached, so swiping back is instant and neighbours can be preloaded: the last KEPT asked for (last in
+  // `frames`), and those in use. All 44 took 320 MB of the graphics' memory, 8 take 50 (27 Dec 2026), and a phone's browser starts
+  // a page again that takes too much. One let go is made again from its file, which stays (150 KB; all 44 7 MB): from the network it
+  // didn't come where the connection was gone and the browser keeps no store.
+  const KEPT = 8;
+  const frames = new Map<string, Promise<Frame>>(), loaded = new Map<string, Frame>(), files = new Map<string, ArrayBuffer>();
   const failures = new Map<string, number>();
+  const letGo = () => {
+    for (const url of [...frames.keys()].slice(0, -KEPT)) {
+      const pair = loaded.get(url);
+      if (!pair || pair === on || pairs.includes(pair) || seated.includes(pair)) continue;
+      frames.delete(url);
+      loaded.delete(url);
+      // Off the graphics; the rest goes with the pair itself. (One that main.ts still has for a section draws all the same: three
+      // sends it up again.) Not its shaders: other pairs' are the same, and the next would wait while they are made again.
+      pair.glasses.traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return;
+        o.geometry.dispose();
+        if (o.material !== lensGlare) for (const v of Object.values(o.material)) if (v instanceof THREE.Texture) v.dispose(); // (its room is every pair's)
+      });
+    }
+  };
   const fetchFrame = (url: string) => {
-    if (!frames.has(url)) {
+    const kept = frames.get(url);
+    if (kept) frames.delete(url), frames.set(url, kept); // the last asked for
+    else {
       // A retry asks under a new address: frames are served "immutable for a year", and that header also rides on a
       // 404 (seen on the live site), which a browser may then keep answering from its cache.
-      const n = failures.get(url);
-      frames.set(url, loader.loadAsync(n ? `${url}?retry=${n}` : url).then(({ scene: model }) => {
-        const pair = newPair();
+      const n = failures.get(url), file = files.get(url) ?? (new THREE.FileLoader().setResponseType('arraybuffer').loadAsync(n ? `${url}?retry=${n}` : url) as Promise<ArrayBuffer>);
+      frames.set(url, Promise.resolve(file).then(async (data) => {
+        const { scene: model } = await loader.parseAsync(data, ''), pair = newPair();
         pair.glasses.add(model);
+        loaded.set(url, pair);
+        files.set(url, data);
         return pair;
-      }, (e) => {
+      }).catch((e) => {
         frames.delete(url); // allow a retry
         failures.set(url, (n ?? 0) + 1);
         throw e;
       }));
+      letGo();
     }
     return frames.get(url)!;
   };
@@ -1126,17 +1152,18 @@ float templeFade() {
     const crop = eyeProbe.getImageData(0, 0, eyeProbe.canvas.width, eyeProbe.canvas.height);
     // Camera grain from the same crop: robust spread of each pixel's difference from its 4 neighbours (MAD → σ, white
     // noise through this filter has 1.118 σ), scaled back up by the crop's shrink (averaging k² pixels divides σ by 1/k).
-    const res: number[] = [];
-    const L = (x: number, y: number) => lumaOf(crop.data, (y * crop.width + x) * 4);
-    for (let y = 1; y < crop.height - 1; y += 2)
-      for (let x = 1; x < crop.width - 1; x += 2) res.push(Math.abs(L(x, y) - (L(x - 1, y) + L(x + 1, y) + L(x, y - 1) + L(x, y + 1)) / 4));
-    res.sort((a, b) => a - b);
-    const sigma = Math.min(0.04, (1.4826 * (res[res.length >> 1] ?? 0)) / 1.118 / k2);
+    const { width: ew, height: eh } = crop, grey = new Float64Array(ew * eh);
+    for (let i = 0; i < grey.length; i++) grey[i] = lumaOf(crop.data, 4 * i);
+    const res = new Float64Array((Math.max(0, ew - 1) >> 1) * (Math.max(0, eh - 1) >> 1)); // (its own sort is by number, and ten times as quick)
+    let n = 0;
+    for (let y = 1; y < eh - 1; y += 2)
+      for (let i = y * ew + 1; i < (y + 1) * ew - 1; i += 2) res[n++] = Math.abs(grey[i] - (grey[i - 1] + grey[i + 1] + grey[i - ew] + grey[i + ew]) / 4);
+    const sigma = Math.min(0.04, (1.4826 * (res.sort()[n >> 1] ?? 0)) / 1.118 / k2);
     grain.uGrain.value += (sigma - grain.uGrain.value) * ease;
     const lumaAt = (x: number, y: number) => {
       const cx = Math.min(crop.width - 1, Math.max(0, Math.round(((x - x0) / (x1 - x0)) * (crop.width - 1))));
       const cy = Math.min(crop.height - 1, Math.max(0, Math.round(((y - y0) / (y1 - y0)) * (crop.height - 1))));
-      return lumaOf(crop.data, (cy * crop.width + cx) * 4);
+      return grey[cy * ew + cx];
     };
     // Judged only on a face turned less than ~20° left or right: the strips it reads are laid out for a frontal face, and
     // on a turned head (a real iPhone, Nov 2026: no glasses, head turned ~30°) brows and nose shading passed for a frame.
@@ -1453,6 +1480,14 @@ float templeFade() {
       key.position.copy(key.target.position).addScaledVector(keyDir.clone().normalize(), 40);
     }
   };
+  /** The drawing itself. With no glasses on, nothing of the head is seen and nothing throws a shadow: it is left out of it. */
+  const drawAll = () => {
+    const was = head.visible;
+    head.visible = was && glasses.visible && glasses.children.length > 0;
+    renderer.shadowMap.autoUpdate = head.visible && skinShadow.visible;
+    renderer.render(scene, camera);
+    head.visible = was;
+  };
   /** Compare: the same picture and face once for each section, each with its own lens, lashes or glasses. All of it is found and sent to the
    * graphics once; a section is one more drawing of the cut. The cut is made in the drawing, to a fraction of a px: by the
    * drawing's place on the canvas, which is in whole px, a slow glide went in steps of 3 px on a phone's screen. */
@@ -1461,8 +1496,8 @@ float templeFade() {
     bg.repeat.set(cw / w, ch / h);
     bg.offset.set(x / w, 1 - (y + ch) / h);
     place.value.set(w / cw, h / ch, (w - 2 * x) / cw - 1, 1 - (h - 2 * y) / ch);
-    if (!('frame' in parts[0])) { // no glasses beside lenses or lashes: nothing of the head is seen, nothing throws a shadow
-      head.visible = renderer.shadowMap.autoUpdate = false;
+    if (!('frame' in parts[0])) { // no glasses beside lenses or lashes
+      head.visible = false;
       dress();
     }
     renderer.setScissorTest(true);
@@ -1477,7 +1512,7 @@ float templeFade() {
       }
       renderer.setViewport(...at);
       renderer.setScissor(...at);
-      renderer.render(scene, camera);
+      drawAll();
       camera.clearViewOffset();
     }
     renderer.setScissorTest(false);
@@ -1501,7 +1536,7 @@ float templeFade() {
     const k = Math.min(Math.max(1, fill), live ? cap : 1.5); // 1.5: past it the frame's 1 px edges sit sharp on the video's soft ones (pasted on), and a mid-range phone can't fill the pixels
     // The contact shadow off: its shadow-map pass and the catchers' draws skipped (~2.2 ms of 5.65), not the shadow map
     // itself, which would compile every lit shader again (a stall like a frame's first draw).
-    skinShadow.visible = renderer.shadowMap.autoUpdate = !live || shadows;
+    skinShadow.visible = !live || shadows;
     const [W, H] = sections?.size ?? [Math.round(w * k), Math.round(h * k)];
     const other = shape !== (shape = `${w}×${h}`); // the picture's size (in Compare it can change without the canvas's, and the other way)
     if (other && !(source instanceof HTMLVideoElement)) setBackground(); // fixed-size texture storage
@@ -1548,7 +1583,7 @@ float templeFade() {
     onCanvas.uFrom.value.set(0, 0);
     onCanvas.uRes.value.set(canvas.width, canvas.height);
     dress();
-    renderer.render(scene, camera);
+    drawAll();
   };
 
   return {
@@ -1603,7 +1638,7 @@ float templeFade() {
         }
       }
     },
-    /** A pair of glasses for a section to wear: kept for the visit, as those of the usual view are. */
+    /** A pair of glasses for a section to wear, kept as those of the usual view are (letGo). */
     getFrame,
     /** The picture of a lens, for a section to wear; the one worn in the usual view; and that one put on again. */
     lensPicture: contacts.load,
