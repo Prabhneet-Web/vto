@@ -56,15 +56,17 @@
     headStart();
   };
 
-  // A head start: once a Try on button is on screen and the page has had 3 s to itself, fetch the try-on's big files
-  // (~7 MB, catalog.json `warm`; kept a year, so once per device), and tapping Try on doesn't wait for them. Only
-  // where the browser shares one cache with the try-on: the same site (shop.com and tryon.shop.com); another site's
-  // copy is never used. Never when the phone is saving data or on a slow connection, nor where the browser doesn't say
+  // A head start: once a Try on button is on screen, or less than a screen away, and the page has had 3 s to itself, fetch
+  // the try-on's big files (~7 MB, catalog.json `warm`; kept a year, so once per device), and tapping Try on doesn't wait
+  // for them. Only where the browser shares one cache with the try-on: the same site (shop.com and tryon.shop.com); another
+  // site's copy is never used. Never when the phone is saving data or on a slow connection, nor where the browser doesn't say
   // (Safari, Firefox): Safari's cache never kept the 14.6 MB runtime, so iPhones fetched it again on every page (QA,
   // 11 Dec 2026).
   // ponytail: "same site" by host name: a shop on a subdomain other than www gets no head start.
   let started = false;
   let looking = 0;
+  /** @type {IntersectionObserver | undefined} */
+  let near;
   function headStart() {
     if (started || looking || !warm.length) return;
     const at = location.hostname.replace(/^www\./, ''), host = new URL(base).hostname;
@@ -73,17 +75,22 @@
       started = true; // not on this page: stop looking (each look costs the page a layout)
       return;
     }
-    // At most one look every half second, however often a single-page shop changes the page.
-    looking = window.setTimeout(() => {
-      looking = 0;
-      // On screen: getClientRects covers position:fixed buttons (offsetParent is null for those), not display:none.
-      const shown = [...document.querySelectorAll('[data-vto-sku]')].filter((el) => el instanceof HTMLElement && !el.hidden && el.getClientRects().length);
-      if (!shown.length) return;
+    // Watched by the browser, not asked for its place: a button far down the page counted as shown, and a shop's home page,
+    // its first one four screens below, fetched 7.8 MB for whoever opened it (review, Dec 2026). (display:none never is near.)
+    near ??= new IntersectionObserver((seen) => {
+      if (started || !seen.some((button) => button.isIntersecting)) return;
       started = true;
+      near?.disconnect();
+      const shown = [...document.querySelectorAll('[data-vto-sku]')].filter((el) => el instanceof HTMLElement && !el.hidden && el.getClientRects().length);
       const files = shown.some((el) => frameSkus.has((/** @type {HTMLElement} */ (el).dataset.vtoSku ?? '').toLowerCase())) ? [...warm, ...warmFrames] : warm;
       // Read to the end (CORS: _headers): an unread body can stop part-way and leave half a file in the cache.
       const get = (/** @type {string} */ f) => fetch(base + f, /** @type {RequestInit} */ ({ priority: 'low' })).then((r) => r.arrayBuffer());
       setTimeout(() => files.forEach((f) => get(f).catch(() => {})), 3000);
+    }, { rootMargin: '100% 0px' });
+    // At most one look every half second, however often a single-page shop changes the page.
+    looking = window.setTimeout(() => {
+      looking = 0;
+      document.querySelectorAll('[data-vto-sku]').forEach((el) => near?.observe(el)); // (one watched already stays so, once)
     }, 500);
   }
 
