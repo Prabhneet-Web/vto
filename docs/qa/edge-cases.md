@@ -38,7 +38,7 @@ Do these first, on your own iPhone: **G1, G2, A1, A2, A4, A5, C1, C3, L1, L2, W1
 | G9 | Hand the phone to someone else | The size is measured again for the new face | Live |
 | G10 | Have a second person lean into the picture | The glasses stay on one face and don't jump (not tried yet) | Live |
 | G11 | Move from arm's length to very close, until the glasses go; then move half out of the picture, each side, and wait 5 seconds each time | The size follows the face, with a hint if you are too close. Once the face is lost: "Move your face into the frame", then "Keep your face upright in the middle, about 40 cm away". Do as it says and the glasses are back | Live |
-| G12 | Look at two or three pairs that you know well, still, nodding and turning, just before and just after this release | Nothing looks different: the place, the colours, the shine, the soft shadow, and how still they are. This release only makes the try-on lighter | Next |
+| G12 | Look at two or three pairs that you know well, still, nodding and turning, just before and just after this release | Nothing looks different: the place, the colours, the shine, the soft shadow, and how still they are. This release only makes the try-on lighter | Live |
 
 ## A. Arms of the glasses
 
@@ -185,10 +185,10 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | W30 | Wear a clear pair in hard light from one side (sun, a bare lamp) and turn a little | No small white dot on either lens | Live |
 | W31 | Choose −8 and −4 on a clear pair | A thin bright rim at the edge of each lens, and no dark oval on the cheeks inside it | Live |
 | W32 | Beside their shop photos, face front and turned 25 to 40° both ways: the pink kids' pair (G45), Translucent Rose (G27), the hearts (G37), Minimalist Round (G06) and the aviator G39; then the wayfarer (G02) turned in a dim room | G45 one pink inside its rims too, no bump under them, no gap at the hinge; G27 lets the face through, with no brown veins; G37 a thin wire from the side; G06's arms as dark as its front; G39's lenses taupe to pink, less orange than before (on dark skin they stay warm); the bar on G02's arm dims with the room | Live |
-| W33 | Put on all 44 pairs, one after the other, then go back to the first ones: alone, and four at once in Compare. Best on an older iPhone | The page never loads again by itself and doesn't get slower. A pair you had on before is there at once and looks as it did | Next |
-| W34 | Put on about ten pairs, turn flight mode on, then tap the first of them again | It comes on, with no message | Next |
-| W35 | On your sharpest phone, look closely at the start screen's picture and at the small ones in the row of glasses | As sharp as before, with smooth edges | Next |
-| W36 | Open the try-on on a lens, and again on lashes, then put on glasses; then **No glasses**, and glasses again | The glasses come with their soft shadow at once; without glasses no trace of them is left on the face | Next |
+| W33 | Put on all 44 pairs, one after the other, then go back to the first ones: alone, and four at once in Compare. Best on an older iPhone | The page never loads again by itself and doesn't get slower. A pair you had on before is there at once and looks as it did | Live |
+| W34 | Put on about ten pairs, turn flight mode on, then tap the first of them again | It comes on, with no message | Live |
+| W35 | On your sharpest phone, look closely at the start screen's picture and at the small ones in the row of glasses | As sharp as before, with smooth edges | Live |
+| W36 | Open the try-on on a lens, and again on lashes, then put on glasses; then **No glasses**, and glasses again | The glasses come with their soft shadow at once; without glasses no trace of them is left on the face | Live |
 
 ## V. Compare: 2 to 4 lenses, lash styles or pairs of glasses, at once
 
@@ -287,8 +287,8 @@ V1 to V24 are lenses and lashes, V25 on are glasses.
 | S22 | On a computer, start the camera while another program (a video call) has it | "The camera may be in use. Close other apps or tabs that use it…", with **Try again** and **Use a photo**. (On a Mac both programs may have it: then it just starts) | Live |
 | S23 | Flight mode as soon as the start screen is there on a first visit with glasses, off again after 10 seconds, then **Agree & Try On** | Nothing is said over the start screen; the glasses are asked for again and come on. If they don't, the reason and the row of glasses are there at once, with no measuring first (it comes on the next visit) | Live |
 | S24 | Hold the phone just where "Hold your phone a little further away" comes and goes, and sway a little | The words come and go calmly: never up or gone for a blink | Live |
-| S25 | First visit on slow mobile data, in a private tab, from a product page | The product's picture and the button are there a second or two sooner than before; then all as before | Next |
-| S26 | Close it, and open it again on the same slow line | The start screen is there at once, in the shop's colour from the first moment | Next |
+| S25 | First visit on slow mobile data, in a private tab, from a product page | The product's picture and the button are there a second or two sooner than before; then all as before | Live |
+| S26 | Close it, and open it again on the same slow line | The start screen is there at once, in the shop's colour from the first moment | Live |
 
 ## P. Photos and the 180° view
 
@@ -377,14 +377,14 @@ Then, in the shop on one phone:
 | D49 | Open `https://tryon.primzee.com/c/primzee/?library`, in English and with `/ar/` | Every pair of glasses, lens and lash that can be published, on your face, with "preview for the shop's staff" at the top. Without `?library` nothing has changed | Live |
 | D50 | In an app made from the guide's Android example: turn the phone while trying on; tap **Privacy Policy**; close with the X | The try-on goes on after the turn, the privacy page opens, and the X is below the clock (not tried on a phone yet) | Live |
 | D51 | Just after a release, on a phone that has used the try-on before, open it in the shop | It starts as usual; if not, once more helps: a file asked for a moment too early is no longer missing for good | Live |
-| D52 | On a computer, make the browser's window taller than it is wide and start the camera | The camera's light comes on once, not off and on again, and the picture is there a little sooner | Next |
-| D53 | On a computer, switch off the browser's graphics acceleration (Chrome: Settings, System), start the browser again and open the try-on | The first live picture after about 10 seconds, where it took about 25. It stays slower than on other computers | Next |
-| D54 | In the shop's admin, open **Catalog → Try-on** and look at the pictures of the frames, lenses and lash strips | Every one has its picture, as before | Next |
-| D55 | On an Android phone in Chrome, on mobile data and in a private tab: open PRIMZEE's home page, read for ten seconds, tap **Try on** at its top | As quick as before: the try-on's files (about 8 MB, once per phone) came while you read. On a page whose first **Try on** is more than a screen away they come only when you scroll near it | Next |
-| D56 | The same phone, another private tab: scroll down to a **Try on** button and tap it the moment you see it | The start screen's button works at once on a page with a **Try on** at its top, such as PRIMZEE's home page: what the page was fetching ahead makes way for the try-on. (On a page whose first one is far below, and only when tapped the moment it is seen, the glasses may come up to 5 seconds later than before: such a page no longer fetches 8 MB for everybody who opens it) | Next |
-| D58 | The same phone, another private tab: tap **Try on** as soon as the page is there, close it at its start screen, read on for 15 seconds, tap it again | The second time is as quick as before: the page went on fetching once the try-on was closed | Next |
-| D59 | Tap a lens or lash style that "couldn't be loaded" until it comes, turn on flight mode, choose others and then that one again | It comes on, with no message | Next |
-| D57 | Just after a release, tap a pair, a lens and a lash style; if one "couldn't be loaded", tap it again, or open the try-on again later | It comes on the second tap; nothing stays missing on that phone | Next |
+| D52 | On a computer, make the browser's window taller than it is wide and start the camera | The camera's light comes on once, not off and on again, and the picture is there a little sooner | Live |
+| D53 | On a computer, switch off the browser's graphics acceleration (Chrome: Settings, System), start the browser again and open the try-on | The first live picture after about 10 seconds, where it took about 25. It stays slower than on other computers | Live |
+| D54 | In the shop's admin, open **Catalog → Try-on** and look at the pictures of the frames, lenses and lash strips | Every one has its picture, as before | Live |
+| D55 | On an Android phone in Chrome, on mobile data and in a private tab: open PRIMZEE's home page, read for ten seconds, tap **Try on** at its top | As quick as before: the try-on's files (about 8 MB, once per phone) came while you read. On a page whose first **Try on** is more than a screen away they come only when you scroll near it | Live |
+| D56 | The same phone, another private tab: scroll down to a **Try on** button and tap it the moment you see it | The start screen's button works at once on a page with a **Try on** at its top, such as PRIMZEE's home page: what the page was fetching ahead makes way for the try-on. (On a page whose first one is far below, and only when tapped the moment it is seen, the glasses may come up to 5 seconds later than before: such a page no longer fetches 8 MB for everybody who opens it) | Live |
+| D58 | The same phone, another private tab: tap **Try on** as soon as the page is there, close it at its start screen, read on for 15 seconds, tap it again | The second time is as quick as before: the page went on fetching once the try-on was closed | Live |
+| D59 | Tap a lens or lash style that "couldn't be loaded" until it comes, turn on flight mode, choose others and then that one again | It comes on, with no message | Live |
+| D57 | Just after a release, tap a pair, a lens and a lash style; if one "couldn't be loaded", tap it again, or open the try-on again later | It comes on the second tap; nothing stays missing on that phone | Live |
 
 ## Known limits
 
