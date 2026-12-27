@@ -127,7 +127,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | L4 | Turn slowly from the front to 45° and back, each way; again with a tilted head, with your eyes lowered and shut, and with the phone held low | The far eye's lashes stay on its lid, reach its outer corner and thin out softly towards the edge of the face. No straight cut, none on the nose or on the background, and nothing comes and goes | Live |
 | L5 | Try hooded or narrow eyes | The strip follows the lid and doesn't cover the iris | Live |
 | L6 | Wear mascara, or have thick lashes of your own | Still one clean lash line | Live |
-| L7 | Go through all 12 styles | Each looks like its product photo | Live |
+| L7 | Go through all 12 styles, each beside its worn close-up on the button | Each looks like it, and no two look alike | Next |
 | L8 | Wear glasses and lashes together | The glasses are in front of the lashes | Live |
 | L9 | Use a dim room | No trembling at the tips | Live |
 | L10 | Wear Volume, then Mega Volume, beside their worn close-ups | Black at the lid; clusters with skin between them higher up; uneven tips; short at the nose, longest at the temple. No flat wall | Live |
@@ -141,6 +141,12 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | L18 | Wear Mega Volume and look closely at the lid, in bright light | One black line into the roots, no thin light line above it | Live |
 | L19 | Look down at the keyboard for 5 seconds and up again, three times | The strip goes down with the lid and stays down: it doesn't stand up and lie down again in between | Live |
 | L20 | Blink ten times, slowly and fast | The strips are up as soon as the eyes are open | Live |
+| L21 | Wear Volume, Russian Volume, Mega Volume and Dramatic, face front, at arm's length, beside their worn close-ups | Worn, not drawn on: near the temple the hairs lie out along the lid, dip a little under the outer corner and turn up at their tips. No crown over the lid, no comb of straight spikes, no grey see-through streaks | Next |
+| L22 | Tell those four apart with the names covered | Volume short, even and soft; Russian Volume finer, with airy tips and longer to the outside; Mega Volume the fullest, tall clusters; Dramatic spiky, separate clusters | Next |
+| L23 | Relax your eyes, look down at the phone, shut them slowly and open them again | On a relaxed lid the lashes stay up and don't rock. They go down as the lid shuts and come up with it. Shut, they sweep out along the lid: no black fish tail at the outer end | Next |
+| L24 | Zoom in on the line where the strip meets the eye | One smooth black line, no steps like a stair, no pale dots | Next |
+| L25 | Wear Wet Look, Doll Eye and Wispy | Wet Look: long separate spikes all along. Doll Eye: longer over the middle of the eye. Wispy: spikes between short hairs, with no thin hook out of the corner | Next |
+| L26 | Wear lashes behind your own glasses, near a lamp or window | Black hairs, not speckled | Next |
 
 ## W. Choosing and switching
 
@@ -438,13 +444,12 @@ These are known, so they don't need a report unless they look worse than describ
 
 **Lashes**
 - Opening the eyes wider doesn't swing the lashes out any further.
-- The wings of Cat Eye, Classic and Wispy rise less than in the brand's close-ups.
-- Natural, Classic, Cat Eye and Wispy are a little fuller over the inner half than in theirs.
 - On heavy or hooded lids the strip can sit on the lid's skin, a little above the eye.
 - In a blurred picture, eyes looking up can turn the lashes grey.
 - Your own outer lashes can show under the strip's outer end.
-- Eyes looking down in a photo still get lashes that point up.
+- Eyes looking down, live or in a photo, still get lashes that point up.
 - On half-shut eyes, the inner lashes lean towards the nose.
+- Over your own glasses the lashes are drawn in front of the rim: with a thick dark rim close to the eye, their tips lie on it.
 - In a photo of a head turned 45° or more, or turned and seen from well below, the far eye's last hairs can show faintly
   on the background: the tracker puts that eye past the face. Live, for a moment only (up to half a second), as it finds the
   face again. Seen from well below, a few lashes can lie on a big nose that stands before that eye.

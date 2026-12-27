@@ -221,7 +221,7 @@ for (const [what, url, sku, set, late, next] of [
   await sameGrain(page);
   let go = () => {};
   const held = new Promise<void>((resolve) => (go = resolve)), choose = (name: string) => page.getByRole('button', { name, exact: true }).click();
-  await page.route(/\/(contacts|lashes|frames)\/.*(honey|lash-06|round-gold.*glb)/, async (r) => (await held, await r.continue()));
+  await page.route(/\/(contacts|lashes|frames)\/.*(honey|cat-eye|round-gold.*glb)/, async (r) => (await held, await r.continue()));
   await choose(late);
   await expect(page.locator('#prompt')).toHaveText('Loading…');
   await page.locator('#split').click();

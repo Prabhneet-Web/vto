@@ -281,9 +281,9 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
     check(typeof l.name === 'string' && l.name, `${where}: name is required`);
     check(existsSync(`dist${l.texture}`) && /^\/lashes\/.+\/v\d+\.(png|webp)$/.test(l.texture), `${where}: texture must exist under /lashes/ and be versioned (…/v1.webp)`);
     check(!l.thumb || existsSync(`dist${l.thumb}`), `${where}: thumb file not found`);
-    check(l.ratio >= 0.1 && l.ratio <= 1.5, `${where}: ratio (longest hair ÷ band, tools/import-lashes.mjs) must be 0.1 to 1.5`);
+    check(l.ratio >= 0.1 && l.ratio <= 0.6, `${where}: ratio (longest worn hair ÷ band, tools/import-lashes.mjs) must be 0.1 to 0.6`);
     check(l.lengthMm === undefined || (l.lengthMm >= 6 && l.lengthMm <= 20), `${where}: lengthMm must be 6 to 20`);
-    check(l.density === undefined || (l.density >= 0.2 && l.density <= 1), `${where}: density must be 0.2 to 1`);
+    check(l.worn === undefined || (Array.isArray(l.worn) && l.worn.length > 1 && l.worn.every((v) => v >= 0.1 && v <= 1)), `${where}: worn must be two or more numbers, 0.1 to 1`);
     check(l.curl === undefined || ['J', 'C', 'D'].includes(l.curl), `${where}: curl must be J, C or D`);
     if (fetched) {
       check(/^[A-Za-z0-9-]{1,64}$/.test(l.sku), `${where}: sku must be letters, digits and dashes`);

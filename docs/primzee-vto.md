@@ -75,7 +75,7 @@ Result | Picture on screen · compare · save and share · "Add to cart" sent to
 - **Shadows and light:** the app reads the room's light from the face itself: which way it comes from, and whether it is soft or hard. A matching light casts the frame's shadow onto the face, in a warm, skin-like tone. The shadow is sharp where the frame nearly touches the skin, such as the nose pads and rims, and softer further away. It is darker in hard light and fainter in soft light. The frame's shading and reflections follow the same light.
 - **Lenses:** tints filter the light behind them like real lens tints. Prescription lenses can show how strong lenses shrink or enlarge the eyes.
 - **Coloured contacts:** each lens follows the iris, narrows as the eye turns, and is clipped by the eyelids, so it never sits on a closed lid.
-- **Strip lashes:** the hairs are traced from a photo of the strip and drawn in 3D, so they follow blinks and turns of the head.
+- **Strip lashes:** a photo of the strip is bent round the lid as worn hairs lie, so it follows blinks and turns of the head.
 - **Photos:** a photo is framed around the face. On a straight-on photo the arms stop at the hinge, as they look on real glasses seen from the front.
 
 ## 6. Frames (3D models)
