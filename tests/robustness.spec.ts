@@ -276,7 +276,7 @@ test('a photo picked while the connection is gone: it is the connection that is 
 // Review, Dec 2026: a strip's picture that failed while the line was down stayed the browser's broken-picture sign for the visit.
 test('the strip’s pictures lost with the connection come after Try again, once it is back', async ({ page }) => {
   let offline = true;
-  await page.route(/face_landmarker\.task|frames\/.*\.png/, (r) => (offline ? r.abort() : r.continue()));
+  await page.route(/face_landmarker\.task|frames\/.*\.webp/, (r) => (offline ? r.abort() : r.continue()));
   await page.goto('/?delegate=CPU');
   const pictures = page.locator('#frames img');
   const shown = () => pictures.evaluateAll((all) => all.map((i) => (i as HTMLImageElement).naturalWidth > 0));
@@ -292,7 +292,7 @@ test('the strip’s pictures lost with the connection come after Try again, once
 
 test('the strip’s pictures lost while the try-on is up come when the browser is online again', async ({ page }) => {
   let offline = true;
-  await page.route(/frames\/.*\.png/, (r) => (offline ? r.abort() : r.continue()));
+  await page.route(/frames\/.*\.webp/, (r) => (offline ? r.abort() : r.continue()));
   await page.goto('/?delegate=CPU');
   await page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
   await expect(page.locator('#fit')).toBeVisible({ timeout: 60_000 });

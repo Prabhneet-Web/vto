@@ -113,7 +113,7 @@ test('a photo given at once: only the pictures around the product are fetched, n
   await page.route('**/c/demo/catalog.json', async (r) => {
     const c = await (await r.fetch()).json();
     await held;
-    await r.fulfill({ json: { ...c, frames: Array.from({ length: 80 }, (_, i) => ({ ...c.frames[0], sku: `F${i}`, name: `F${i}`, poster: `${c.frames[0].poster}?poster=${i}` })) } });
+    await r.fulfill({ json: { ...c, frames: Array.from({ length: 80 }, (_, i) => ({ ...c.frames[0], sku: `F${i}`, name: `F${i}`, thumb: `${c.frames[0].thumb}?poster=${i}` })) } });
   });
   await page.goto('/?delegate=CPU&sku=F79');
   await page.locator('#photo-input').setInputFiles('tests/fixtures/portrait.jpg');
