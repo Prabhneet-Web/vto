@@ -21,6 +21,8 @@ Then fix forward on `main`. Until that fix is released, a shop's Publish is safe
 
 A rollback also restores that version's client catalogues. If a shop has published since that version, ask them to press Publish again (their admin shows it is not live).
 
+**One feature back, the rest of today's version kept:** revert its merge on `main` and release that. How Compare divides the screen (two side by side, two above one, two above two, on every tab) came in one pull request, `feat/compare-grid`; the version before it, with lenses and lashes in long strips one above the other, has the tag `compare-strips`. `git log --merges --grep compare-grid` finds the merge, `git revert -m 1 <merge>` takes it out.
+
 ## Adding or changing a client
 
 For the shop's team: [upload-guide.md](upload-guide.md), how to photograph and publish glasses, lenses and lashes for the best result.

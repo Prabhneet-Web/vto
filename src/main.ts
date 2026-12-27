@@ -1878,18 +1878,17 @@ let usualQuality = { level, drops, moveOff }; // as Compare opened
 function space(n: number, of: typeof LENSES) {
   const { left } = $('controls').getBoundingClientRect(), y = $('top').offsetTop + 56; // (the row's 48, and 8 below it)
   if (left <= 0) return { x: 0, y, w: innerWidth, h: $('dock').getBoundingClientRect().top - y };
-  if (tab !== 'frame') return { x: 0, y: 0, w: left, h: innerHeight };
-  // Glasses start beside a notch; an iPhone's lay over the end of them. And in one of two rows beside the X, which is in the corner of the first
-  // section: over hair in a high one, but there over the glasses. They have width to spare.
+  // Beside a notch: an iPhone's lay over the end of the glasses, or of an eye. And glasses in one of two rows beside the X, which is in the corner
+  // of the first section: over hair in a high one, but there over them. They have width to spare.
   const notch = parseFloat(getComputedStyle(document.body).getPropertyValue('--notch')) || 0, close = $('close').getBoundingClientRect(); // the X
-  const rows = close.width && layout(n, left - notch, innerHeight, of).cols < n, from = rows && !rtl ? Math.max(notch, close.right + GAP) : notch;
+  const rows = tab === 'frame' && close.width && layout(n, left - notch, innerHeight, of).cols < n, from = rows && !rtl ? Math.max(notch, close.right + GAP) : notch;
   return { x: from, y: 0, w: (rows && rtl ? close.left - GAP : left) - from, h: innerHeight };
 }
-/** What a section has to show. Of a photo no more than there is of it: where a face fills it, a taller section would show less of its width. */
+/** What a section has to show. Of a photo no more than there is of it: where a face fills it, a taller section would show less of its width, and the
+ * eyes' ends were cut off. */
 function toShow() {
-  if (tab !== 'frame') return tab === 'lash' ? LASHES : LENSES;
-  const k = photoFace && EYES_MM / photoFace.span, [wide, high] = GLASSES.most;
-  return k ? { ...GLASSES, most: [Math.min(wide, photoFace!.w * k), Math.min(high, photoFace!.h * k)] } : GLASSES;
+  const of = tab === 'frame' ? GLASSES : tab === 'lash' ? LASHES : LENSES, k = photoFace && EYES_MM / photoFace.span;
+  return k ? { ...of, most: [Math.min(of.most[0], photoFace!.w * k), Math.min(of.most[1], photoFace!.h * k)] } : of;
 }
 /** What the cut is about (compare.ts): the eyes; for glasses the middle of the head. */
 const cutAbout = () => (tab === 'frame' ? [...eyes!, ...temples!] : eyes!);
@@ -2077,7 +2076,7 @@ function cutSections(worn: Worn[]): Sections {
   const picture = mode === 'photo' ? photoFace! : { w: camFrame.width, h: camFrame.height };
   if (!cutAt) usual = Math[canvas.classList.contains('whole') ? 'min' : 'max'](canvas.clientWidth / picture.w, canvas.clientHeight / picture.h); // object-fit
   // As large as the zoom makes them, at most; on a phone on its side, as it does with the phone upright. (There the usual view shows
-  // the picture smaller: the iris was 20 px, and is 30 to 45.)
+  // the picture smaller.)
   const upright = y ? 0 : mode === 'photo' ? asSelfie(innerHeight, innerWidth, photoFace!.span) : innerWidth / Math.max(picture.w, picture.h);
   const cut = calm.cut(part, 2 * Math.max(usual, upright));
   const px = (v: number) => Math.round(v * fine);
@@ -2090,13 +2089,12 @@ function cutSections(worn: Worn[]): Sections {
     Object.assign($('sections').style, place, { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` });
     Object.assign(canvas.style, place, { position: 'absolute', maxHeight: 'none', objectFit: 'fill' });
     document.body.toggleAttribute('data-cut', true);
-    // Where a message covers no eye: on the seam between two of them; side by side, above them. Under glasses, over the chins, where there is
-    // no room above: a tall frame reaches into it. (Above the names; in a low section on them.) Between two rows of glasses it ends above the upper
-    // row's names: on the seam, one of two lines lay over the frames below it, and any over the names for as long as it was there. (Where two
+    // Where a message covers no eye: side by side, above them; one above the other, on the seam between two. Under glasses, over the chins, where
+    // there is no room above: a tall frame reaches into it. (Above the names; in a low section on them.) Between two rows of two it ends above the
+    // upper row's names: on the seam, one of two lines lay over the frames below it, and any over the names for as long as it was there. (Where two
     // lines have no room above them, it starts at the middle of the section, below the frames, and lies on the names.)
-    const chins = tab === 'frame' && top - y < 56 && H - (H > 200 ? 72 : 32), over = rows > 1 && tab === 'frame', seam = top + (rows >> 1) * (part.h + GAP), below = part.h > 140 ? 37 : 27; // (style.css #sections span)
+    const chins = tab === 'frame' && top - y < 56 && H - (H > 200 ? 72 : 32), over = rows > 1 && cols > 1, seam = top + (rows >> 1) * (part.h + GAP), below = part.h > 140 ? 37 : 27; // (style.css #sections span)
     document.body.style.setProperty('--seam', `${over ? seam - GAP - below : rows > 1 ? seam - GAP / 2 : chins ? top + chins : y + Math.max(28, (top - y) / 2)}px`);
-    document.body.style.setProperty('--from', `${left}px`);
     document.body.style.setProperty('--rise', over ? `max(-100%, ${below - part.h / 2}px)` : '-50%');
     document.body.style.setProperty('--info', `${$('info').getBoundingClientRect().top}px`); // (?stats)
   }
