@@ -320,7 +320,8 @@ let runtimePromise: Promise<Runtime> | undefined;
 const getRuntime = () =>
   (runtimePromise ??= (async () => {
     const url = `${MP}/vision_wasm_internal.wasm`;
-    fetch(`${MP}/vision_wasm_internal.js`).then((r) => r.blob()).catch(() => {}); // its loader, asked for once the runtime is in: from the browser's cache then
+    // Its loader, which MediaPipe asks for only once the runtime is in: from the browser's cache then.
+    fetch(`${MP}/vision_wasm_internal.js`).then((r) => r.blob()).catch(() => {});
     const wasm = matchMedia(document.querySelector<HTMLLinkElement>('link[rel=preload][href$=".wasm"]')!.media).matches ? url : await compiled(url);
     if (!wasm) runtimePromise = undefined;
     return wasm;
