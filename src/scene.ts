@@ -1128,17 +1128,18 @@ float templeFade() {
     const crop = eyeProbe.getImageData(0, 0, eyeProbe.canvas.width, eyeProbe.canvas.height);
     // Camera grain from the same crop: robust spread of each pixel's difference from its 4 neighbours (MAD → σ, white
     // noise through this filter has 1.118 σ), scaled back up by the crop's shrink (averaging k² pixels divides σ by 1/k).
-    const res: number[] = [];
-    const L = (x: number, y: number) => lumaOf(crop.data, (y * crop.width + x) * 4);
-    for (let y = 1; y < crop.height - 1; y += 2)
-      for (let x = 1; x < crop.width - 1; x += 2) res.push(Math.abs(L(x, y) - (L(x - 1, y) + L(x + 1, y) + L(x, y - 1) + L(x, y + 1)) / 4));
-    res.sort((a, b) => a - b);
-    const sigma = Math.min(0.04, (1.4826 * (res[res.length >> 1] ?? 0)) / 1.118 / k2);
+    const { width: ew, height: eh } = crop, grey = new Float64Array(ew * eh);
+    for (let i = 0; i < grey.length; i++) grey[i] = lumaOf(crop.data, 4 * i);
+    const res = new Float64Array((Math.max(0, ew - 1) >> 1) * (Math.max(0, eh - 1) >> 1)); // (its own sort is by number, and ten times as quick)
+    let n = 0;
+    for (let y = 1; y < eh - 1; y += 2)
+      for (let i = y * ew + 1; i < (y + 1) * ew - 1; i += 2) res[n++] = Math.abs(grey[i] - (grey[i - 1] + grey[i + 1] + grey[i - ew] + grey[i + ew]) / 4);
+    const sigma = Math.min(0.04, (1.4826 * (res.sort()[n >> 1] ?? 0)) / 1.118 / k2);
     grain.uGrain.value += (sigma - grain.uGrain.value) * ease;
     const lumaAt = (x: number, y: number) => {
       const cx = Math.min(crop.width - 1, Math.max(0, Math.round(((x - x0) / (x1 - x0)) * (crop.width - 1))));
       const cy = Math.min(crop.height - 1, Math.max(0, Math.round(((y - y0) / (y1 - y0)) * (crop.height - 1))));
-      return lumaOf(crop.data, (cy * crop.width + cx) * 4);
+      return grey[cy * ew + cx];
     };
     // Judged only on a face turned less than ~20° left or right: the strips it reads are laid out for a frontal face, and
     // on a turned head (a real iPhone, Nov 2026: no glasses, head turned ~30°) brows and nose shading passed for a frame.
