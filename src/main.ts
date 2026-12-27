@@ -1956,7 +1956,7 @@ function discard(s: Section) {
   s.late = false;
   free(s.picture);
 }
-/** (Glasses are kept for the visit: scene.ts getFrame.) */
+/** (Glasses are let go by the scene itself: scene.ts letGo.) */
 const free = (picture?: Picture) => picture && 'dispose' in picture && picture.dispose();
 /** Another number of sections, or none. Drawn at once: until the camera's next picture the old ones lay in the new places. */
 function recut() {

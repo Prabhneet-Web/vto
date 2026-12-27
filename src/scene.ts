@@ -868,23 +868,47 @@ float templeFade() {
     });
     lashes.seenThrough(lenses.length ? 1 - 0.015 * rx : 1, lenses); // lashes behind the lens are scaled as the eye is
   };
-  // Parsed frames stay cached, so swiping back is instant and neighbours can be preloaded.
-  const frames = new Map<string, Promise<Frame>>();
+  // Parsed frames stay cached, so swiping back is instant and neighbours can be preloaded: the last KEPT asked for (last in
+  // `frames`), and those in use. All 44 took 320 MB of the graphics' memory, 8 take 50 (27 Dec 2026), and a phone's browser starts
+  // a page again that takes too much. One let go is made again from its file, which stays (150 KB; all 44 7 MB): from the network it
+  // didn't come where the connection was gone and the browser keeps no store.
+  const KEPT = 8;
+  const frames = new Map<string, Promise<Frame>>(), loaded = new Map<string, Frame>(), files = new Map<string, ArrayBuffer>();
   const failures = new Map<string, number>();
+  const letGo = () => {
+    for (const url of [...frames.keys()].slice(0, -KEPT)) {
+      const pair = loaded.get(url);
+      if (!pair || pair === on || pairs.includes(pair) || seated.includes(pair)) continue;
+      frames.delete(url);
+      loaded.delete(url);
+      // Off the graphics; the rest goes with the pair itself. (One that main.ts still has for a section draws all the same: three
+      // sends it up again.) Not its shaders: other pairs' are the same, and the next would wait while they are made again.
+      pair.glasses.traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return;
+        o.geometry.dispose();
+        if (o.material !== lensGlare) for (const v of Object.values(o.material)) if (v instanceof THREE.Texture) v.dispose(); // (its room is every pair's)
+      });
+    }
+  };
   const fetchFrame = (url: string) => {
-    if (!frames.has(url)) {
+    const kept = frames.get(url);
+    if (kept) frames.delete(url), frames.set(url, kept); // the last asked for
+    else {
       // A retry asks under a new address: frames are served "immutable for a year", and that header also rides on a
       // 404 (seen on the live site), which a browser may then keep answering from its cache.
-      const n = failures.get(url);
-      frames.set(url, loader.loadAsync(n ? `${url}?retry=${n}` : url).then(({ scene: model }) => {
-        const pair = newPair();
+      const n = failures.get(url), file = files.get(url) ?? (new THREE.FileLoader().setResponseType('arraybuffer').loadAsync(n ? `${url}?retry=${n}` : url) as Promise<ArrayBuffer>);
+      frames.set(url, Promise.resolve(file).then(async (data) => {
+        const { scene: model } = await loader.parseAsync(data, ''), pair = newPair();
         pair.glasses.add(model);
+        loaded.set(url, pair);
+        files.set(url, data);
         return pair;
-      }, (e) => {
+      }).catch((e) => {
         frames.delete(url); // allow a retry
         failures.set(url, (n ?? 0) + 1);
         throw e;
       }));
+      letGo();
     }
     return frames.get(url)!;
   };
@@ -1614,7 +1638,7 @@ float templeFade() {
         }
       }
     },
-    /** A pair of glasses for a section to wear: kept for the visit, as those of the usual view are. */
+    /** A pair of glasses for a section to wear, kept as those of the usual view are (letGo). */
     getFrame,
     /** The picture of a lens, for a section to wear; the one worn in the usual view; and that one put on again. */
     lensPicture: contacts.load,
