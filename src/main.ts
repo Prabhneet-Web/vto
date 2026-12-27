@@ -2102,10 +2102,10 @@ function cutSections(worn: Worn[]): Sections {
     Object.assign(canvas.style, place, { position: 'absolute', maxHeight: 'none', objectFit: 'fill' });
     document.body.toggleAttribute('data-cut', true);
     // Where a message covers no eye: on the seam between two of them; side by side, above them. Under glasses, over the chins, where there is
-    // no room above: a tall frame reaches into it. (Above the names; in a low section on them.) Between two rows of glasses it ends above the upper
+    // no room above: a tall frame reaches into it. (Above the names; in a low section on them.) Between two rows of two it ends above the upper
     // row's names: on the seam, one of two lines lay over the frames below it, and any over the names for as long as it was there. (Where two
     // lines have no room above them, it starts at the middle of the section, below the frames, and lies on the names.)
-    const chins = tab === 'frame' && top - y < 56 && H - (H > 200 ? 72 : 32), over = rows > 1 && tab === 'frame', seam = top + (rows >> 1) * (part.h + GAP), below = part.h > 140 ? 37 : 27; // (style.css #sections span)
+    const chins = tab === 'frame' && top - y < 56 && H - (H > 200 ? 72 : 32), over = rows > 1 && cols > 1, seam = top + (rows >> 1) * (part.h + GAP), below = part.h > 140 ? 37 : 27; // (style.css #sections span)
     document.body.style.setProperty('--seam', `${over ? seam - GAP - below : rows > 1 ? seam - GAP / 2 : chins ? top + chins : y + Math.max(28, (top - y) / 2)}px`);
     document.body.style.setProperty('--from', `${left}px`);
     document.body.style.setProperty('--rise', over ? `max(-100%, ${below - part.h / 2}px)` : '-50%');

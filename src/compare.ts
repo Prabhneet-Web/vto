@@ -11,10 +11,10 @@ const NEAR = 30 / 1280 / IRIS_MM; // a mm of a face 40 cm from a phone, of its c
 // 13 mm above it (one in ten 16, the most 18), Cat Eye's 6 past the corner (one in ten 10, the most 13). Below it is the edge of an
 // open lid, 9 mm; and the section's name, which must not lie over the lower eye of a head aslant (10.5: with 12 the upper one was cut
 // off as often as this one was freed), nor over lashes, which hang to 6 mm below when the eyes look down.
-// least: px for a mm. A lens can't be judged on an iris under 24 px, so a number of sections that makes it smaller isn't offered.
-// across: as many at least side by side. most: the most of the picture that a section has room for, mm. near: how much larger the face
-// must have become for the cut's size to follow it.
-export const LENSES = { wide: 130, high: 36, up: 9, past: 7, low: 10.5, least: 24 / IRIS_MM, across: 1, most: [Infinity, Infinity], near: 1.2 };
+// least: px for a mm: a number of sections that makes an iris smaller than 14 px (two side by side on a screen 320 wide) isn't offered.
+// most: the most of the picture that a section has room for, mm: upright, two side by side are as high as with glasses. near: how much larger
+// the face must have become for the cut's size to follow it.
+export const LENSES = { wide: 130, high: 36, up: 9, past: 7, low: 10.5, least: 14 / IRIS_MM, most: [Infinity, 240], near: 1.2 };
 export const LASHES = { ...LENSES, high: 42, up: 16, past: 10, low: 12 };
 // Glasses: the front of the face, brow to chin, and where both arms start, about the middle of the head (calmCut see). A frame is 140
 // wide, and is to be 120 px (119.6 on a screen 320 wide: enough). The front stands 4 cm nearer the camera than the eyes: it is drawn 1.12 times as wide as it is, so the widest
@@ -24,26 +24,30 @@ export const LASHES = { ...LENSES, high: 42, up: 16, past: 10, low: 12 };
 // past, near: over 27 clips' points (27 Dec 2026) no frame's end was cut by more than 5 mm on a head at rest, turned or not, nor the top of any
 // with the phone held low; and the cut stood still for 76% of the time, two on a phone, where with 170 wide it did for 59%.
 // ponytail: one width for all pairs, or the sections would move as one is changed; a wide pair on a small face still loses its ends' last mm.
-export const GLASSES = { ...LENSES, wide: 185, high: 170, up: 40, past: 30, low: 98, least: 119 / 140, across: 2, most: [Infinity, 340], near: 1.08 };
+export const GLASSES = { ...LENSES, wide: 185, high: 170, up: 40, past: 30, low: 98, least: 119 / 140, most: [Infinity, 340], near: 1.08 };
+const LOW = 90; // px: a section is so high at least, or its name would lie on the eyes
 const LARGE = 4; // px for a mm: an iris of 47, as large as today's zoom ever makes it; with more room a section shows more of the face
 export const EYES_MM = 90; // between the eyes' outer corners
 const LIFT = 0.05; // of a section's height: the eyes' place is this much above its middle, the name being in a lower corner
 
 export type Layout = { cols: number; w: number; h: number; mm: number; of: typeof LENSES }; // so many side by side; a section, px of the screen; mm: how large a mm is in it
-/** n sections in a box w × h: side by side, or one above the other (glasses: in rows of two), whichever shows the face larger. Side
- * by side if it is nearly as large so: on a laptop three strips had it 7% larger, each 1280 × 126 px, and a head at rest hardly room to move. */
+/** n sections in a box w × h, divided alike whatever is compared (owner, 27 Dec 2026): two side by side, four two above two; three two above one, or
+ * side by side where glasses are not much smaller so (a laptop). */
 export function layout(n: number, w: number, h: number, of = LENSES): Layout {
   const part = (all: number, of: number) => Math.max(1, Math.floor((all - GAP * (of - 1)) / of));
-  const [stack, row] = [of.across, n].map((cols) => {
+  const lay = (cols: number, of: typeof LENSES) => {
     const [pw, ph] = [part(w, cols), part(h, Math.ceil(n / cols))], mm = Math.min(pw / of.wide, ph / of.high, LARGE);
     const [mw, mh] = of.most.map((v) => Math.floor(v * mm));
     return { cols, w: Math.min(pw, mw), h: Math.min(ph, mh), mm, of };
-  });
-  return row.mm * 1.15 > stack.mm ? row : stack;
+  };
+  return lay(n === 3 && lay(3, GLASSES).mm * 1.15 > lay(2, GLASSES).mm ? 3 : 2, of);
 }
 /** Whether n of them show the eyes, or the glasses, of somebody who holds the phone as usual large enough. long: the screen's longer side, which the
  * camera picture's is as long as; the sections show it no more than twice as large, as the zoom does. */
-export const fits = (n: number, w: number, h: number, long: number, of = LENSES) => Math.min(layout(n, w, h, of).mm, 2 * NEAR * long) >= of.least;
+export function fits(n: number, w: number, h: number, long: number, of = LENSES) {
+  const part = layout(n, w, h, of);
+  return Math.min(part.mm, 2 * NEAR * long) >= of.least && part.h >= LOW;
+}
 
 /** One step, dt seconds, of a glide from x at speed v to `to`: a critically damped spring of w a second, which starts and ends
  * softly. A speed that would carry it past is held: it never goes too far and back. */
