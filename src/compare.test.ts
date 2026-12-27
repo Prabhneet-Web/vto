@@ -1,12 +1,14 @@
 import { expect, test } from 'vitest';
 import { calmCut, fits, GAP, GLASSES, glide, LASHES, layout, type Layout, LENSES } from './compare';
 
-test('sections lie alike whatever is compared: two side by side, four two above two; and fill their box', () => {
+test('sections lie alike whatever is compared: two side by side, four two above two; and fill their box. Too small so, as they still fit', () => {
   // Between the tabs and the products: an iPhone's whole screen, the same in Safari, on its side, a tablet, a laptop. The third of three has the
   // row's other place empty beside it
   for (const [n, w, h, across, of] of [
     ...[LENSES, LASHES, GLASSES].flatMap((of) => ([[2, 390, 346, 2, of], [3, 390, 346, 2, of], [4, 390, 526, 2, of], [3, 414, 342, 2, of], [4, 414, 342, 2, of], [4, 768, 714, 2, of], [3, 1280, 410, 3, of], [4, 1280, 410, 2, of]] as const)),
     [2, 1280, 410, 2, GLASSES],
+    [3, 375, 235, 2, LENSES], [3, 1280, 290, 3, GLASSES], [4, 1280, 290, 4, GLASSES], [4, 1280, 290, 2, LENSES], // an iPhone SE in Safari, a low window
+    [2, 312, 387, 1, LENSES], [4, 312, 387, 1, LASHES], [2, 303, 360, 1, LENSES], // a phone with its page enlarged, or 360 high on its side
   ] as const) {
     const at = layout(n, w, h, of);
     expect(at.cols, `${n} in ${w}×${h}`).toBe(across);
@@ -19,13 +21,30 @@ test('sections lie alike whatever is compared: two side by side, four two above 
 });
 
 test('a number of sections that leaves an iris under 14 px, or no room for its name, is not offered', () => {
-  const most = (w: number, h: number, long: number) => [2, 3, 4].filter((n) => fits(n, w, h, long)).at(-1) ?? 0;
-  expect(most(390, 330, 664)).toBe(4); // an iPhone in Safari
-  expect(most(360, 225, 564)).toBe(4);
-  expect(most(414, 342, 750)).toBe(4); // on its side
-  expect(most(320, 180, 454)).toBe(2); // a small one in Safari
-  expect(most(320, 80, 454)).toBe(0); // the names would lie on the eyes
-  expect(most(300, 400, 640)).toBe(0); // narrower than any phone
+  for (const of of [LENSES, LASHES]) {
+    const offered = (w: number, h: number, long: number) => [2, 3, 4].filter((n) => fits(n, w, h, long, of));
+    expect(offered(390, 330, 664)).toEqual([2, 3, 4]); // an iPhone in Safari
+    expect(offered(375, 235, 559)).toEqual([2, 3, 4]); // an SE: it had no 3
+    expect(offered(360, 225, 564)).toEqual([2, 3, 4]);
+    expect(offered(414, 342, 750)).toEqual([2, 3, 4]); // on its side
+    expect(offered(312, 387, 675)).toEqual([2, 3, 4]); // an iPhone with its page enlarged
+    expect(offered(320, 180, 454)).toEqual([2]); // a small one in Safari
+    expect(offered(320, 80, 454)).toEqual([]); // the names would lie on the eyes
+  }
+});
+
+test('no number is missing below one that is offered, on any screen', () => {
+  for (const of of [LENSES, LASHES, GLASSES]) for (let w = 240; w <= 1920; w += 7) for (let h = 60; h <= 900; h += 5) {
+    const offered = [2, 3, 4].map((n) => fits(n, w, h, Math.max(w, h), of));
+    expect(offered, `${w}×${h}`).toEqual([...offered].sort((a, b) => Number(b) - Number(a)));
+  }
+});
+
+test('of a photo that a face fills, a section shows no more than there is: both eyes with their ends', () => {
+  for (const of of [LENSES, LASHES]) for (const high of [130, 160, 180, 240]) for (const [n, w, h] of [[2, 390, 346], [2, 390, 526], [4, 390, 526]]) {
+    const part = layout(n, w, h, { ...of, most: [180, high] }), zoom = Math.max(part.mm, part.w / 180, part.h / high); // (calmCut cut)
+    expect(part.w / zoom, `${n} in ${w}×${h}, ${high} mm high`).toBeGreaterThan(of.wide - 1);
+  }
 });
 
 test('nor one that leaves a pair of glasses under 120 px; and a section is no taller than a picture can fill, two of lenses as high as of glasses', () => {

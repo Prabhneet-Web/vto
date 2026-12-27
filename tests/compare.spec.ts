@@ -381,21 +381,22 @@ test('another photo, a lost display and what else the shop\'s page may say: Comp
   expect(await worn(page)).toEqual(['1: Blue ✓', '2: No lenses']);
 });
 
-// The screens of layout.spec.ts, and an iPhone inside Safari's bars, which the strips were worked out for.
-const SCREENS = [[320, 454], [320, 568], [360, 640], [390, 664], [390, 844], [667, 375], [750, 342], [852, 393], [1280, 720]];
+// The screens of layout.spec.ts, and iPhones inside Safari's bars.
+const SCREENS = [[320, 454], [320, 568], [360, 640], [375, 553], [390, 664], [390, 844], [667, 375], [750, 342], [852, 393], [1280, 720]];
 for (const [url, rtl, sku] of [['/c/demo/', false, 'DEMO-OVAL-52'], ['/c/primzee/ar/', true, 'DEMO-OVAL-52'], ['/c/demo/', false, 'DEMO-CL-BLUE'], ['/c/primzee/ar/', true, 'DEMO-CL-BLUE'], ['/c/lashes/', false, 'LASH-11'], ['/c/primzee/ar/', true, 'LASH-11']] as const) test(`the sections and their controls fit the screen, whatever it is (${url}, ${sku})`, async ({ page }) => {
   await open(page, `${url}?stats&delegate=CPU&sku=${sku}`);
   await page.locator('#split').click();
   for (const [width, height] of SCREENS) {
-    if ((width === 750 && sku === 'LASH-11') || (width === 667 && sku !== 'DEMO-OVAL-52')) continue; // (there the X touches the end of the brow, and of the longest lashes' box)
     await page.setViewportSize({ width, height });
     await show(page, 2);
-    if (width === 667) await expect.soft(page.locator('#views button:disabled'), 'beside the X the frames of 3 and 4 would be under 120 px').toHaveText(['3', '4']);
+    // Beside the X the frames of 3 and 4 would be under 120 px; and there is never a 4 without a 3
+    if (width === 667) await expect.soft(page.locator('#views button:disabled')).toHaveText(sku === 'DEMO-OVAL-52' ? ['3', '4'] : []);
+    if (width === 375) await expect.soft(page.locator('#views button:disabled')).not.toHaveText(['3']);
     for (const n of [2, 3, 4]) {
       if (await page.locator('#views button').nth(n - 1).isDisabled()) continue;
       if (n > 2) await show(page, n);
       await page.locator('#prompt').evaluate((p) => ([p.textContent, (p as HTMLElement).hidden] = ["This product couldn't be loaded. Check your connection, then tap it again.", false])); // (the longest: two lines on a phone)
-      const found = await page.evaluate((glasses) => {
+      const found = await page.evaluate((rows) => {
         const at = (e: Element) => e.getBoundingClientRect(), seen = (id: string) => [...document.querySelectorAll<HTMLElement>(id)].filter((e) => e.offsetParent);
         const boxes = seen('#close, #views, #live, #rx, #sections button, #groups, #contacts, #lashes, #chips, #frames, #info > *, #actions > button').map((e) => [e.id || e.getAttribute('aria-label')!, at(e)] as const);
         const off = boxes.filter(([, r]) => r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1).map(([id]) => `${id} off the screen`);
@@ -420,7 +421,7 @@ for (const [url, rtl, sku] of [['/c/demo/', false, 'DEMO-OVAL-52'], ['/c/primzee
         });
         const [message, x] = ['prompt', 'close'].map((id) => at(document.getElementById(id)!));
         const hidden = parts.flatMap((p, i) => eyes.map(([l, t, r, b]) => new DOMRect(p.left + l, p.top + t, r - l, b - t)).flatMap((eye) => [...(meet(eye, names[i]) ? [`a name over an eye of ${i + 1}`] : []), ...(meet(eye, message) ? [`a message over an eye of ${i + 1}`] : []), ...(meet(eye, x) ? ['the X over an eye'] : [])]));
-        if (glasses) hidden.push(...names.filter((n) => meet(n, message)).map(() => 'a message over a name'));
+        if (rows && parts[0].height > 150) hidden.push(...names.filter((n) => meet(n, message)).map(() => 'a message over a name')); // (in a lower one two lines have no room above it)
         return {
           wrong: [...off, ...over, ...hidden, ...(document.documentElement.scrollWidth > innerWidth ? ['the page wider than the screen'] : [])],
           equal: new Set(parts.map((p) => `${Math.round(p.width)}×${Math.round(p.height)}`)).size,
@@ -429,15 +430,45 @@ for (const [url, rtl, sku] of [['/c/demo/', false, 'DEMO-OVAL-52'], ['/c/primzee
           eyes: eyes.map(([l, , r]) => Math.round(r - l)),
           offered: !document.getElementById('split')!.hidden, // (left open on a screen turned or made smaller, it stays)
         };
-      }, sku === 'DEMO-OVAL-52' && n > 2);
+      }, n > 2);
       expect.soft(found.wrong, `${width}×${height}, ${n}: ${JSON.stringify(found.eyes)}`).toEqual([]);
       expect.soft(found.equal, 'all as large').toBe(1);
       if (found.offered) expect.soft(Math.min(...found.eyes), `${width}×${height}, ${n}: an iris of 14 px, its soft edge aside; half a pair of 120`).toBeGreaterThan(sku === 'DEMO-OVAL-52' ? 45 : 9);
       const side = rtl ? 1 : -1; // where reading starts: the first number and section, and the names
       expect.soft(found.first[1], 'the numbers').toBe(side);
-      expect.soft([0, side], 'the sections').toContain(found.first[0]);
+      expect.soft(found.first[0], 'the sections').toBe(side);
       expect.soft(found.name, 'the names').toBe(side);
     }
+  }
+});
+
+test('a photo that a face fills, brow to chin: both eyes in the sections, to the lashes\' ends', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await open(page, '/c/lashes/?stats&delegate=CPU&sku=LASH-11');
+  const near = await page.evaluate(async (jpeg) => {
+    const c = Object.assign(document.createElement('canvas'), { width: 936, height: 624 }), whole = await createImageBitmap(new Blob([Uint8Array.from(atob(jpeg), (b) => b.charCodeAt(0))]));
+    c.getContext('2d')!.drawImage(whole, 249, 105, 312, 208, 0, 0, 936, 624);
+    return c.toDataURL('image/jpeg', 0.95).split(',')[1];
+  }, readFileSync('tests/fixtures/portrait.jpg').toString('base64'));
+  await page.locator('#split').click();
+  await page.evaluate(() => new MutationObserver(() => ((window as unknown as { cut: boolean[] }).cut ??= []).push('cut' in document.body.dataset)).observe(document.body, { attributeFilter: ['data-cut'] }));
+  await page.locator('#photo-input').setInputFiles({ name: 'near.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(near, 'base64') });
+  await expect.poll(() => page.evaluate(() => (window as unknown as { cut?: boolean[] }).cut), { timeout: 60_000 }).toEqual([false, true]);
+  for (const [height, n] of [[664, 2], [664, 4], [844, 2]]) {
+    await page.setViewportSize({ width: 390, height });
+    await show(page, n);
+    const beside = await page.evaluate(() => { // px of the screen between the lashes, which the second section has not, and the first one's sides
+      (window as unknown as { vtoView: { render(): void } }).vtoView.render();
+      const c = document.getElementById('canvas') as HTMLCanvasElement, all = c.getBoundingClientRect(), k = c.width / all.width;
+      const [a, b] = [...document.querySelectorAll('#sections button')].slice(0, 2).map((e) => e.getBoundingClientRect()), [w, h] = [Math.floor(a.width * k), Math.floor(a.height * k)];
+      const [p, q] = [a, b].map((r) => {
+        const pen = Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext('2d')!;
+        return pen.drawImage(c, -Math.round((r.left - all.left) * k), -Math.round((r.top - all.top) * k)), pen.getImageData(0, 0, w, h).data;
+      });
+      const xs = Array.from({ length: w }, (_, x) => x).filter((x) => { let n = 0; for (let y = 0; y < h; y++) n += Number(Math.abs(p[4 * (y * w + x)] - q[4 * (y * w + x)]) > 30); return n > 1; });
+      return [xs[0] / k, (w - 1 - xs.at(-1)!) / k];
+    });
+    expect.soft(Math.min(...beside), `${n} at 390×${height}: ${beside}`).toBeGreaterThan(4);
   }
 });
 
