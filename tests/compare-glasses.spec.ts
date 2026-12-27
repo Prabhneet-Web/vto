@@ -181,7 +181,7 @@ test('each section has its pair as worn alone: its place, its arms, its shadow a
       for (const [i, p] of pairs.entries()) alone[i] = (await play([p], true, { photo: true, hair }))[0];
       together.forEach((o, j) => (each[`a photo${hair ? ', hair' : ''}, ${j + 1}`] = against(o, alone[[0, 1, 4, 3][j]])));
     }
-    for (const [on, order] of [[undefined, [0, 1, 2, 3]], [lash, [1, 3, 4, 0]]] as const) {
+    for (const [on, order] of [[undefined, [0, 1, 2, 3]], [lash, [0, 2, 4, 1]]] as const) {
       await v.setLashes(on); // (behind a lens with a prescription they are scaled as the eye is)
       const how = { cloth: !on, hair: Boolean(on) };
       if (on) await play([null], true, how); // (which eye's lid was read last goes on from one to the next)

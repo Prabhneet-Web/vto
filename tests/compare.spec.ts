@@ -573,6 +573,7 @@ test('glasses worn under lashes: off in the sections, and on again as they were'
   await sameGrain(page);
   await page.locator('[data-kind="lash"]').click();
   await expect.poll(() => page.evaluate(() => Boolean((window as unknown as { vtoView: { lashOn?: object } }).vtoView.lashOn))).toBe(true);
+  await receive(page, { type: 'vto:setRx', sph: -6 });
   await page.waitForTimeout(700); // (the light and the ears are looked at every half second)
   await look(page, 'usual');
   await page.locator('#split').click();
@@ -580,6 +581,11 @@ test('glasses worn under lashes: off in the sections, and on again as they were'
   await show(page, 1);
   expect((await look(page, 'again', 'usual')).whole).toBe(0);
   await expect(page.locator('#canvas')).toHaveAttribute('aria-label', new RegExp(`${glasses}.*Natural`));
+  await page.locator('[data-kind="frame"]').click();
+  await page.getByRole('button', { name: 'No glasses', exact: true }).click();
+  await page.locator('[data-kind="lash"]').click();
+  await page.locator('#split').click();
+  for (const n of (await look(page, 'none', 'two')).each) expect(n, 'the sections as with no glasses worn').toBeLessThan(20);
 });
 
 test('lashes that download late, or not at all: nothing under a wrong name, and the section is as it was', async ({ page }) => {
