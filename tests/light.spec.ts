@@ -154,15 +154,20 @@ test('nothing of the glasses is drawn where none are worn, and their shadow is t
     v.showGlasses(false);
     const bare = draws(), without = w.look();
     v.showGlasses(true);
-    const again = w.apart(worn, w.look()), rect = w.as(await v.getFrame(RECT)), of = (...parts: object[]) => (w.sections(parts), draws());
+    const again = w.apart(worn, w.look());
+    v.setDetail(1.5, false);
+    const shadow = w.apart(worn, w.look(), 1); // what the shadow alone changes: that it is there to come back
+    v.setDetail(1.5, true);
+    const rect = w.as(await v.getFrame(RECT)), of = (...parts: object[]) => (w.sections(parts), draws());
     const sections = { one: of(rect), none: of(w.none), mixed: of(w.none, rect, w.none, rect) };
-    return { glasses, bare, again, unlike: w.apart(worn, without, 1), sections };
+    return { glasses, bare, again, shadow, unlike: w.apart(worn, without, 1), sections };
   }, [RECT]);
   console.log(JSON.stringify(got));
   expect(got.bare, 'the picture only').toBeLessThanOrEqual(1);
   expect(got.glasses).toBeGreaterThan(8);
   expect(got.unlike).toBeGreaterThan(1000);
   expect(got.again, 'the same glasses and shadow as before').toBe(0);
+  expect(got.shadow, 'the shadow').toBeGreaterThan(300);
   expect(got.sections.none).toBe(got.bare);
   expect(got.sections.mixed).toBe(2 * got.sections.one + 2 * got.bare);
 });

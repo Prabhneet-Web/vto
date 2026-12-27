@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { again } from './again';
 import { EYES, irisShape, smooth } from './contacts';
 import { IRIS_MM } from './fit';
 
@@ -762,7 +763,7 @@ export function createLashes(scene: THREE.Scene, place: THREE.IUniform, anisotro
   /** A style's picture and shape, to put on: whoever asked for it disposes of it. steady: the hold on its hairs' way, which is its
    * own (a longer hair moves further at the tip for the same turn). */
   const load = async (look: LashLook, steady = EYES.map(() => holdStill())): Promise<LashStyle> => {
-    const map = await loader.loadAsync(look.texture); // blended as sRGB values in the shader
+    const map = await again(look.texture, (at) => loader.loadAsync(at)); // blended as sRGB values in the shader
     map.anisotropy = anisotropy; // seen squashed, it stays sharp along the band
     return { look, map, lengths: PLACES.map((b) => lengthAt(b, look.worn)), steady, dispose: () => map.dispose() };
   };

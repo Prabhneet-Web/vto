@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { again } from './again';
 import { follow } from './fit';
 import { holdStill, LID_STEADY, turnedAway } from './lashes';
 
@@ -580,10 +581,9 @@ export function createContacts(scene: THREE.Scene, place: THREE.IUniform = { val
     }
     renderer.setRenderTarget(to);
   };
-  const loader = new THREE.TextureLoader(), failed = new Map<string, number>(); // how often each lens's picture failed to load
+  const loader = new THREE.TextureLoader();
   const load = async (url: string) => {
-    const n = failed.get(url); // asked again under a new address: a cached 404 can't answer it (as frames, scene.ts)
-    const tex = await loader.loadAsync(n ? `${url}?retry=${n}` : url).catch((e) => (failed.set(url, (n ?? 0) + 1), Promise.reject(e)));
+    const tex = await again(url, (at) => loader.loadAsync(at));
     tex.colorSpace = THREE.NoColorSpace; // blended as sRGB values in the shader
     return tex;
   };

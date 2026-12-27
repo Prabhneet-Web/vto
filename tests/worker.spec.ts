@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Request } from '@playwright/test';
 
 // Face tracking runs in a worker (src/track.worker.ts): the page spawns it, ?stats says so, and the clip plays no
 // slower than with MediaPipe on the page's own thread (?track=main, the fallback path, measured first).
@@ -238,9 +238,9 @@ const loseFetch = async (page: Page, file: string) => {
   }, file);
 };
 /** The first request for it is lost. */
-const once = (page: Page, url: string | RegExp) => {
+const once = (page: Page, url: string | RegExp, counts = (_: Request) => true) => {
   let n = 0;
-  return page.route(url, (route) => (n++ ? route.fallback() : route.abort()));
+  return page.route(url, (route) => (!counts(route.request()) || n++ ? route.fallback() : route.abort()));
 };
 
 // One download lost at the start is no worker that can't track: it was taken for one, and the whole visit then tracked on
@@ -249,7 +249,7 @@ const once = (page: Page, url: string | RegExp) => {
 for (const [what, lose] of [
   ['the face model', (page: Page) => loseFetch(page, '.task')],
   ['the runtime', (page: Page) => loseFetch(page, '.wasm')],
-  ["the runtime's loader", (page: Page) => once(page, '**/vision_wasm_internal.js')],
+  ["the runtime's loader", (page: Page) => once(page, '**/vision_wasm_internal.js', (r) => r.resourceType() !== 'fetch')], // (the worker's: the page fetches it ahead, main.ts)
   ["the worker's script", (page: Page) => once(page, /track\.worker.*\.js/)],
 ] as [string, (page: Page) => Promise<unknown>][])
   test(`${what} lost once at the start: asked for again, and tracking stays in the worker`, async ({ page }) => {

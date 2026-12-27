@@ -380,7 +380,9 @@ Then, in the shop on one phone:
 | D52 | On a computer, make the browser's window taller than it is wide and start the camera | The camera's light comes on once, not off and on again, and the picture is there a little sooner | Next |
 | D53 | On a computer, switch off the browser's graphics acceleration (Chrome: Settings, System), start the browser again and open the try-on | The first live picture after about 10 seconds, where it took about 25. It stays slower than on other computers | Next |
 | D54 | In the shop's admin, open **Catalog → Try-on** and look at the pictures of the frames, lenses and lash strips | Every one has its picture, as before | Next |
-| D55 | On an Android phone in Chrome, open the shop's home page and don't scroll; then open a product page. Watch the phone's data counter | The try-on's files (about 8 MB, once) are fetched only when a **Try on** button is on the screen or nearly so, not on the home page's top | Next |
+| D55 | On an Android phone in Chrome, on mobile data and in a private tab: open PRIMZEE's home page, read for ten seconds, tap **Try on** at its top | As quick as before: the try-on's files (about 8 MB, once per phone) came while you read. On a page whose first **Try on** is more than a screen away they come only when you scroll near it | Next |
+| D56 | The same phone, another private tab: scroll down to a **Try on** button and tap it the moment you see it | No slower than before: what the page was fetching ahead makes way for the try-on | Next |
+| D57 | Just after a release, tap a pair, a lens and a lash style; if one "couldn't be loaded", tap it again, or open the try-on again later | It comes on the second tap; nothing stays missing on that phone | Next |
 
 ## Known limits
 

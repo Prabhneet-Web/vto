@@ -193,8 +193,9 @@ function fail(text: Word, offerPhoto = false, action?: [label: Word, run: () => 
  * getTracker() asks for again on the next try; or the product list, asked for once, with the page: that is loaded again. */
 const offline = (again: () => void) =>
   fail("The try-on couldn't start. Check your connection and try again.", false, ['Try again', () => (bridge ? (askAgain(), again()) : location.reload())]);
-/** A lost picture, asked for again under a new address: a cached 404 can't answer it (as frames, scene.ts). */
+/** A lost picture, asked for again under a new address: a cached 404 can't answer it (again.ts). */
 const newAddress = (img: HTMLImageElement) => img.complete && !img.naturalWidth && (img.src = `${img.src.split('?retry=')[0]}?retry=${Date.now()}`);
+const onceMore = (img: HTMLImageElement) => (img.onerror = () => setTimeout(() => ((img.onerror = null), newAddress(img)), 2000));
 /** The strip's pictures that failed meanwhile, too: a browser never asks again by itself. */
 const askAgain = () => [...document.images].forEach(newAddress);
 addEventListener('online', askAgain);
@@ -215,7 +216,7 @@ function card(name: string, image: string | undefined, kind: 'card' | 'swatch', 
     img.decoding = 'async';
     // Lost on the line: once more by itself, then as a tab is tapped or the line is back (askAgain). A shade's picture is all
     // that tells it from the next, and it stayed a broken sign for the whole visit (review, Dec 2026).
-    img.onerror = () => setTimeout(() => ((img.onerror = null), newAddress(img)), 2000);
+    onceMore(img);
     b.append(img);
   }
   // …and an iPhone, where Safari has no vibrate(): its switch control gives a tap when a finger moves it, and a tap on a
@@ -814,6 +815,7 @@ function showTab(kind: Kind) {
   const image = kind === 'lash' ? lash?.thumb : frame?.poster ?? contact?.texture;
   if (image && !$('hero').childElementCount) {
     const img = new Image();
+    onceMore(img);
     img.src = image;
     img.alt = '';
     $('hero').className = kind; // frame, contact or lash: style.css #hero

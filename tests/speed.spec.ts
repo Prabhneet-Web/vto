@@ -40,7 +40,7 @@ test('a shop with lenses only: no hair or person models, and the real download s
 
 test('a shop with glasses: the hair model runs while glasses are worn, not lenses', async ({ page }) => {
   await page.goto('/?stats&delegate=CPU'); // opens on the first frame
-  await expect(page.locator('#size')).toHaveText('The first try-on downloads about 9 MB.');
+  await expect(page.locator('#size')).toHaveText('The first try-on downloads about 8 MB.');
   await page.getByRole('button', { name: 'Start camera' }).click();
   const stats = page.locator('#stats');
   await expect(stats).toContainText('PD ', { timeout: 60_000 });
@@ -133,6 +133,38 @@ test('a lens page fetches ahead without the glasses-only models', async ({ page 
   await expect.poll(() => done.length, { timeout: 15_000 }).toBe(warm.length);
   await page.waitForTimeout(1000);
   expect(done.filter((f) => SEGMENTERS.test(f))).toEqual([]);
+});
+
+// PRIMZEE's "Try on" links: each has a button beside it that its style keeps off the page, and asks by it whether the try-on has the
+// product. Its home page has one at the top and the first real button four screens below: tapped there, the glasses came 5.4 s later.
+test('ahead for a shop\'s own link on the screen too, not for one in the header; and not beside a try-on that is open', async ({ page }) => {
+  const done: string[] = [], asked = () => done.length;
+  ahead(page, done);
+  const beside = (top: string) => page.evaluate((top) => {
+    document.body.innerHTML = `${top}<div style="height: 400vh"></div><button data-vto-sku="DEMO-OVAL-52" hidden>Try on</button>`;
+    const s = document.createElement('script');
+    s.src = '/v1/sdk.js';
+    s.dataset.client = 'demo';
+    document.head.append(s);
+  }, top);
+  const link = '<a href="#">Try it</a><button data-vto-sku="DEMO-OVAL-52" style="display: none !important" hidden></button>';
+  await page.goto('/404.html');
+  await beside(`<header>${link}</header>`);
+  await page.waitForTimeout(5000);
+  expect(asked(), 'a link in the header').toBe(0);
+
+  await page.goto('/404.html');
+  await beside(link);
+  await expect.poll(asked, { timeout: 15_000, message: 'a link on the page' }).toBeGreaterThan(4);
+
+  await page.goto('/404.html');
+  done.length = 0;
+  await beside(link);
+  await page.waitForFunction(() => 'VTO' in window && document.querySelector('[data-vto-sku]:not([hidden])'));
+  await page.waitForTimeout(700); // seen, and its 3 s running
+  await page.evaluate(() => (window as unknown as { VTO: { open(sku: string): void } }).VTO.open('DEMO-OVAL-52'));
+  await page.waitForTimeout(4500);
+  expect(asked(), 'the try-on open').toBe(0);
 });
 
 test('no head start when the phone is saving data', async ({ page }) => {

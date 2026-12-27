@@ -151,7 +151,7 @@ const shopUrl = (u) => { // https, or a shop on this machine
 // Each client's page shows its consent screen right as its shoppers first see it, before catalog.json arrives (main.ts
 // then sets the same): its colour, and for lenses only the 7 MB note and no glasses tip.
 const app = readFileSync('dist/index.html', 'utf8');
-for (const s of ['</head>', '<link rel="preload"', 'about 9 MB', '<li id="tip-glasses">']) check(app.includes(s), `dist/index.html: "${s}" not found (each client's page)`);
+for (const s of ['</head>', '<link rel="preload"', 'about 8 MB', '<li id="tip-glasses">']) check(app.includes(s), `dist/index.html: "${s}" not found (each client's page)`);
 
 // noindex: a try-on is opened from a shop, never found by a search (every client's is under the same address).
 let moved = '';
@@ -315,7 +315,7 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
   // The product list (4 KB) is asked for with the page, before the tracker's runtime: asked for by the script, behind it, the
   // start screen's picture came 5 s later on slow 4G. With the runtime's media query: Safari would ask for it twice too.
   let html = app.replace(/<link rel="preload" href="[^"]+"([^>]*>)/, `<link rel="preload" href="/c/${id}/catalog.json"$1\n    $&`);
-  if (!c.frames?.length) html = html.replace('about 9 MB', 'about 7 MB').replace('<li id="tip-glasses">', '<li id="tip-glasses" hidden>');
+  if (!c.frames?.length) html = html.replace('about 8 MB', 'about 7 MB').replace('<li id="tip-glasses">', '<li id="tip-glasses" hidden>');
   // The first language is the client's address; each other one is /c/<id>/<lang>/ (sdk.js and apps pick it).
   const languages = Object.keys(consent ?? {});
   const title = (words) => `${words['Virtual try-on'] ?? 'Virtual try-on'} · ${c.name}`;
@@ -336,11 +336,11 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
   if (languages.length) c.languages = languages;
   writeFileSync(`dist/c/${id}/catalog.json`, JSON.stringify({ id, ...c, warm, ...(c.frames?.length && { warmFrames }) }));
   // What the shop's admin can pick from: each lens's newest texture, then its imported lash strips and frames.
-  const textures = [...lenses, ...lashStrips.map((s) => s.texture), ...frameModels.filter((m) => !m.withdrawn).map((m) => m.glb)]; // withdrawn: not offered
+  const made = [...lenses, ...lashStrips.map((s) => s.texture), ...frameModels.map((m) => m.glb)], textures = made.filter((t) => !frameModels.some((m) => m.withdrawn && m.glb === t)); // withdrawn: not offered
   if (textures.length) writeFileSync(`dist/c/${id}/textures.json`, JSON.stringify(textures));
   // An older version's picture, cleared away since (docs/operations.md), leads to the newest: the shop's admin keeps the
   // names it published and shows the picture of each (a model's is its .png).
-  for (const picture of textures.map((t) => t.replace(/\.glb$/, '.png'))) {
+  for (const picture of made.map((t) => t.replace(/\.glb$/, '.png'))) {
     for (let v = picture.match(/v(\d+)\.\w+$/)?.[1] - 1; v > 0; v--) {
       const old = picture.replace(/v\d+(\.\w+)$/, `v${v}$1`);
       if (!existsSync(`dist${old}`)) moved += `${old} ${picture} 302\n`;

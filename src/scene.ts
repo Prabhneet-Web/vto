@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { again } from './again';
 import { createContacts } from './contacts';
 import { createLashes, type LashStyle } from './lashes';
 import { backlit, fitLight, shadeFresh, shadeLook, SKIN } from './light';
@@ -874,7 +875,6 @@ float templeFade() {
   // didn't come where the connection was gone and the browser keeps no store.
   const KEPT = 8;
   const frames = new Map<string, Promise<Frame>>(), loaded = new Map<string, Frame>(), files = new Map<string, ArrayBuffer>();
-  const failures = new Map<string, number>();
   const letGo = () => {
     for (const url of [...frames.keys()].slice(0, -KEPT)) {
       const pair = loaded.get(url);
@@ -894,10 +894,8 @@ float templeFade() {
     const kept = frames.get(url);
     if (kept) frames.delete(url), frames.set(url, kept); // the last asked for
     else {
-      // A retry asks under a new address: frames are served "immutable for a year", and that header also rides on a
-      // 404 (seen on the live site), which a browser may then keep answering from its cache.
-      const n = failures.get(url), file = files.get(url) ?? (new THREE.FileLoader().setResponseType('arraybuffer').loadAsync(n ? `${url}?retry=${n}` : url) as Promise<ArrayBuffer>);
-      frames.set(url, Promise.resolve(file).then(async (data) => {
+      frames.set(url, again(url, async (at) => {
+        const data = files.get(url) ?? (await new THREE.FileLoader().setResponseType('arraybuffer').loadAsync(at) as ArrayBuffer);
         const { scene: model } = await loader.parseAsync(data, ''), pair = newPair();
         pair.glasses.add(model);
         loaded.set(url, pair);
@@ -905,7 +903,6 @@ float templeFade() {
         return pair;
       }).catch((e) => {
         frames.delete(url); // allow a retry
-        failures.set(url, (n ?? 0) + 1);
         throw e;
       }));
       letGo();

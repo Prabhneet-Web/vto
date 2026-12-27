@@ -77,7 +77,7 @@
     }
     // Watched by the browser, not asked for its place: a button far down the page counted as shown, and a shop's home page,
     // its first one four screens below, fetched 7.8 MB for whoever opened it (review, Dec 2026). (display:none never is near.)
-    near ??= new IntersectionObserver((seen) => {
+    near = near ?? new IntersectionObserver((seen) => {
       if (started || !seen.some((button) => button.isIntersecting)) return;
       started = true;
       near?.disconnect();
@@ -85,12 +85,17 @@
       const files = shown.some((el) => frameSkus.has((/** @type {HTMLElement} */ (el).dataset.vtoSku ?? '').toLowerCase())) ? [...warm, ...warmFrames] : warm;
       // Read to the end (CORS: _headers): an unread body can stop part-way and leave half a file in the cache.
       const get = (/** @type {string} */ f) => fetch(base + f, /** @type {RequestInit} */ ({ priority: 'low' })).then((r) => r.arrayBuffer());
-      setTimeout(() => files.forEach((f) => get(f).catch(() => {})), 3000);
+      setTimeout(() => overlay || files.forEach((f) => get(f).catch(() => {})), 3000); // (open by then, it asks itself, for what it needs first: the glasses came 4.6 s later, 4G)
     }, { rootMargin: '100% 0px' });
     // At most one look every half second, however often a single-page shop changes the page.
     looking = window.setTimeout(() => {
       looking = 0;
-      document.querySelectorAll('[data-vto-sku]').forEach((el) => near?.observe(el)); // (one watched already stays so, once)
+      document.querySelectorAll('[data-vto-sku]').forEach((el) => {
+        near?.observe(el); // (one watched already stays so, once)
+        // One that the shop's own style keeps off the page stands for what is before it: a link of the shop's, which asks by it
+        // whether the try-on has the product (PRIMZEE's home page: 5.4 s longer to the glasses, 4G). In the header it is on every page.
+        if (el instanceof HTMLElement && !el.hidden && !el.getClientRects().length && !el.closest('header') && el.previousElementSibling) near?.observe(el.previousElementSibling);
+      });
     }, 500);
   }
 
