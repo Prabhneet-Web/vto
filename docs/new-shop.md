@@ -15,7 +15,7 @@
 
 Later products: send them the same way (steps 1, 3, 4). Your buttons for them appear by themselves.
 
-**Compare.** Shoppers can see 2, or up to 4, coloured lenses or lash styles on themselves at once. It is included, and nothing changes on your side. Tell us if you would rather not have it.
+**Compare.** Shoppers can see 2, or up to 4, pairs of glasses, coloured lenses or lash styles on themselves at once. It is included, and nothing changes on your side. Tell us if you would rather not have it.
 
 The pieces below work on a product page and offer that product's own colours. In both, put your try-on address in place of `https://vto.example.com` and your id in place of `your-id`. A product's **SKU** in the shop must be the one you sent us (capital or small letters make no difference). A link that opens the try-on by itself (an ad, a QR code): the product's page with `?tryon=<its SKU>`.
 

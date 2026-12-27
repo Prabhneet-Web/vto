@@ -90,7 +90,6 @@ body[data-compare] #canvas {
   position: absolute;
   display: none;
   grid-auto-rows: 1fr;
-  grid-auto-columns: 1fr;
   gap: 4px; /* compare.ts GAP */
 }
 body[data-cut]:not([data-mode='off'], [data-scan]) #sections {
@@ -118,9 +117,10 @@ body[data-cut]:not([data-mode='off'], [data-scan]) #sections {
   transform: none;
 }
 #sections span {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  box-sizing: border-box;
+  max-width: calc(100% - 16px);
+  overflow: hidden;
+  text-overflow: ellipsis;
   margin: 8px;
   padding: 0 10px;
   border-radius: 9px;
@@ -133,8 +133,9 @@ body[data-cut]:not([data-mode='off'], [data-scan]) #sections {
 }
 #sections [aria-pressed='true'] span::before {
   content: '✓';
+  display: inline-block;
   width: 16px;
-  margin-inline-start: -3px;
+  margin-inline: -3px 6px;
   border-radius: 50%;
   background: #fff;
   color: #000;
@@ -155,16 +156,16 @@ body[data-cut]:not([data-mode='off'], [data-scan]) #sections {
     font: 700 9px/14px system-ui, sans-serif;
   }
 }
-/* A message covers no eye: it lies on the seam between two sections, or above them where they are side by side. */
+/* A message covers no eye, and no glasses: it lies on the seam between two sections, or above them where they are side by side (main.ts cutSections). */
 body[data-cut]:not([data-scan]) #prompt {
   top: var(--seam);
-  translate: 0 -50%;
+  translate: 0 var(--rise);
   max-width: calc(100% - 24px);
   padding: 5px 12px;
   border-radius: 14px;
   font-size: 13px;
   line-height: 1.25;
-  background: rgb(20 20 22 / 0.8);
+  background: rgb(20 20 22 / 0.94); /* (over the names of two sections: they must not show through its words) */
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
@@ -825,6 +826,9 @@ select:focus-visible {
 #chips > button {
   margin: 0;
 }
+body[data-compare] #chips {
+  min-height: 56px; /* as high with no lens colour to choose (main.ts showFit) */
+}
 .chips i {
   width: 14px;
   height: 14px;
@@ -928,16 +932,41 @@ select:focus-visible {
     grid-template-columns: auto auto;
   }
 }
+/* (Four, with Compare's on the Glasses tab, need more room below the tabs.) */
+@media (orientation: portrait) and (max-height: 559px) {
+  body:not([data-compare]) #rail:has(#split:not([hidden]) ~ #rx:not([hidden])) {
+    grid-template-columns: auto auto;
+  }
+}
 /* Compare on a narrow phone: the close button, the switch and "Back to camera" in one row. */
 @media (max-width: 359px) {
   #views button {
     width: 40px;
   }
 }
+/* What is left of the round buttons, "Back to camera" and the prescription: beside the numbers, off the sections. */
 body[data-compare] #rail {
-  grid-area: top; /* "Back to camera", all that is left of it: off the sections */
+  grid-area: top;
   align-self: end;
+  grid-template: none;
+  grid-auto-flow: column;
+  gap: 8px;
   margin-block: 0;
+}
+/* Both of them on a phone: the numbers closer together, from the close button on. */
+@media (max-width: 479px), (orientation: landscape) and (max-height: 520px) {
+  body[data-compare] #controls:has(#rx:not([hidden]) ~ #live:not([hidden])) #views {
+    justify-self: start;
+    margin-inline-start: 64px;
+  }
+  body[data-compare] #controls:has(#rx:not([hidden]) ~ #live:not([hidden])) #views button {
+    width: 40px;
+  }
+}
+@media (max-width: 355px) {
+  body[data-compare] #rx:has(~ #live:not([hidden])) {
+    display: none; /* no room for it: the strength is as it was chosen before */
+  }
 }
 
 /* Products: a strip that keeps the chosen one in the middle (main.ts centres it). */
@@ -1085,6 +1114,7 @@ body[data-mode='turn'] #actions {
 @media (orientation: landscape) and (max-height: 520px) {
   :root {
     --side: calc(21rem + env(safe-area-inset-right)); /* the notch's side is not part of the column */
+    --notch: env(safe-area-inset-left); /* (main.ts space) */
   }
   #canvas {
     width: calc(100% - var(--side));
@@ -1134,6 +1164,36 @@ body[data-mode='turn'] #actions {
   #zoom svg:last-child {
     order: -1;
   }
+  /* With Compare the glasses have four round buttons, and beside the zoom is room for three: its own stands at the end of the
+     tabs' row, where its numbers come, whatever the tab. */
+  body:not([data-compare]) #controls:has(#split:not([hidden])) {
+    grid-template: 'top top top split' auto 'zoom hold rx turn' auto 'dock dock dock dock' auto / minmax(0, 1fr) auto auto auto;
+  }
+  body:not([data-compare]) #controls:has(#split:not([hidden])) #rail {
+    display: contents;
+  }
+  body:not([data-compare]) #controls:has(#split:not([hidden])) #rail > * {
+    margin: 12px 0 0;
+    margin-inline-end: 12px;
+  }
+  body:not([data-compare]) #controls:has(#split:not([hidden])) #compare {
+    grid-area: hold;
+  }
+  body:not([data-compare]) #controls:has(#split:not([hidden])) #split {
+    grid-area: split;
+  }
+  body:not([data-compare]) #controls:has(#split:not([hidden])) #rx {
+    grid-area: rx;
+  }
+  body:not([data-compare]) #controls:has(#split:not([hidden])) :is(#turn-start, #live) {
+    grid-area: turn;
+  }
+  body:not([data-compare]) #controls:has(#split:not([hidden])) #zoom {
+    grid-area: zoom;
+  }
+  body[data-compare] #controls:has(#rx:not([hidden]) ~ #live:not([hidden])) #views {
+    margin-inline-start: 12px; /* (the close button is in the picture's corner) */
+  }
   :is(.carousel, #info, #actions, #turn) {
     background: none;
   }
@@ -1157,7 +1217,7 @@ body[data-mode='turn'] #actions {
     width: 21rem;
   }
   #sections span {
-    margin-left: max(8px, env(safe-area-inset-left)); /* clear of a notch */
+    margin-left: max(8px, calc(env(safe-area-inset-left) - var(--from))); /* clear of a notch, where they start under it (main.ts cutSections) */
   }
   #scan svg {
     width: min(30vw, 46vh);
@@ -1243,8 +1303,8 @@ body[data-mode='turn'] #actions {
 /* Lower than the column with "Fits me" in a row of its own (370 px), that row would push Add to cart below the edge: the marks
    on the cards say it there. Pressed, it stays, or the other frames could not be brought back. */
 @media (orientation: landscape) and (max-height: 369px) {
-  #chips:has(#tints[hidden]):has(#fits-me[aria-pressed='false']) {
-    display: none;
+  body:not([data-compare]) #chips:has(#tints[hidden]):has(#fits-me[aria-pressed='false']) {
+    display: none; /* (in Compare there is room, the round buttons being gone, and the rows are not to move) */
   }
 }
 /* A page read right to left: all of it is mirrored but the picture and the sliders (the 180° one follows the head;

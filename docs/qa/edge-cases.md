@@ -127,7 +127,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | L4 | Turn slowly from the front to 45° and back, each way; again with a tilted head, with your eyes lowered and shut, and with the phone held low | The far eye's lashes stay on its lid, reach its outer corner and thin out softly towards the edge of the face. No straight cut, none on the nose or on the background, and nothing comes and goes | Live |
 | L5 | Try hooded or narrow eyes | The strip follows the lid and doesn't cover the iris | Live |
 | L6 | Wear mascara, or have thick lashes of your own | Still one clean lash line | Live |
-| L7 | Go through all 12 styles, each beside its worn close-up on the button | Each looks like it, and no two look alike | Next |
+| L7 | Go through all 12 styles, each beside its worn close-up on the button | Each looks like it, and no two look alike | Live |
 | L8 | Wear glasses and lashes together | The glasses are in front of the lashes | Live |
 | L9 | Use a dim room | No trembling at the tips | Live |
 | L10 | Wear Volume, then Mega Volume, beside their worn close-ups | Black at the lid; clusters with skin between them higher up; uneven tips; short at the nose, longest at the temple. No flat wall | Live |
@@ -141,12 +141,12 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | L18 | Wear Mega Volume and look closely at the lid, in bright light | One black line into the roots, no thin light line above it | Live |
 | L19 | Look down at the keyboard for 5 seconds and up again, three times | The strip goes down with the lid and stays down: it doesn't stand up and lie down again in between | Live |
 | L20 | Blink ten times, slowly and fast | The strips are up as soon as the eyes are open | Live |
-| L21 | Wear Volume, Russian Volume, Mega Volume and Dramatic, face front, at arm's length, beside their worn close-ups | Worn, not drawn on: near the temple the hairs lie out along the lid, dip a little under the outer corner and turn up at their tips. No crown over the lid, no comb of straight spikes, no grey see-through streaks | Next |
-| L22 | Tell those four apart with the names covered | Volume short, even and soft; Russian Volume finer, with airy tips and longer to the outside; Mega Volume the fullest, tall clusters; Dramatic spiky, separate clusters | Next |
-| L23 | Relax your eyes, look down at the phone, shut them slowly and open them again | On a relaxed lid the lashes stay up and don't rock. They go down as the lid shuts and come up with it. Shut, they sweep out along the lid: no black fish tail at the outer end | Next |
-| L24 | Zoom in on the line where the strip meets the eye | One smooth black line, no steps like a stair, no pale dots | Next |
-| L25 | Wear Wet Look, Doll Eye and Wispy | Wet Look: long separate spikes all along. Doll Eye: longer over the middle of the eye. Wispy: spikes between short hairs, with no thin hook out of the corner | Next |
-| L26 | Wear lashes behind your own glasses, near a lamp or window | Black hairs, not speckled | Next |
+| L21 | Wear Volume, Russian Volume, Mega Volume and Dramatic, face front, at arm's length, beside their worn close-ups | Worn, not drawn on: near the temple the hairs lie out along the lid, dip a little under the outer corner and turn up at their tips. No crown over the lid, no comb of straight spikes, no grey see-through streaks | Live |
+| L22 | Tell those four apart with the names covered | Volume short, even and soft; Russian Volume finer, with airy tips and longer to the outside; Mega Volume the fullest, tall clusters; Dramatic spiky, separate clusters | Live |
+| L23 | Relax your eyes, look down at the phone, shut them slowly and open them again | On a relaxed lid the lashes stay up and don't rock. They go down as the lid shuts and come up with it. Shut, they sweep out along the lid: no black fish tail at the outer end | Live |
+| L24 | Zoom in on the line where the strip meets the eye | One smooth black line, no steps like a stair, no pale dots | Live |
+| L25 | Wear Wet Look, Doll Eye and Wispy | Wet Look: long separate spikes all along. Doll Eye: longer over the middle of the eye. Wispy: spikes between short hairs, with no thin hook out of the corner | Live |
+| L26 | Wear lashes behind your own glasses, near a lamp or window | Black hairs, not speckled | Live |
 
 ## W. Choosing and switching
 
@@ -185,9 +185,10 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | W31 | Choose −8 and −4 on a clear pair | A thin bright rim at the edge of each lens, and no dark oval on the cheeks inside it | Live |
 | W32 | Beside their shop photos, face front and turned 25 to 40° both ways: the pink kids' pair (G45), Translucent Rose (G27), the hearts (G37), Minimalist Round (G06) and the aviator G39; then the wayfarer (G02) turned in a dim room | G45 one pink inside its rims too, no bump under them, no gap at the hinge; G27 lets the face through, with no brown veins; G37 a thin wire from the side; G06's arms as dark as its front; G39's lenses taupe to pink, less orange than before (on dark skin they stay warm); the bar on G02's arm dims with the room | Live |
 
-## V. Compare: 2 to 4 lenses, or lash styles, at once
+## V. Compare: 2 to 4 lenses, lash styles or pairs of glasses, at once
 
-On the Contacts and the Lashes tab, the round button with a frame cut in two.
+On every tab, the round button with a frame cut in two. With the phone on its side it is at the end of the tabs' row.
+V1 to V24 are lenses and lashes, V25 on are glasses.
 
 | # | Do this | You should see | Ready |
 |---|---|---|---|
@@ -208,13 +209,32 @@ On the Contacts and the Lashes tab, the round button with a frame cut in two.
 | V15 | Go to another app for 10 seconds and back; close the try-on in the middle and open it again | It goes on in Compare; opened again, it is the usual view | Live |
 | V16 | Slow or no internet: tap a shade for one picture, then at once another for the next | "Loading…" on the line between the pictures, over no eye. Each comes by itself. One that can't be loaded says so, and that picture stays as it was | Live |
 | V17 | 5 minutes with four lenses, on your iPhone; then **1** | The picture stays smooth, and never gets blurred; the phone may get warm. With **1** the whole picture is as sharp as before, and doesn't say that your phone is struggling | Live |
-| V18 | A shop without Compare, our test shop NSS Global (`/c/nssglobal/`), Contacts tab | No Compare button, everything as before | Live |
+| V18 | Our test shop NSS Global (`/c/nssglobal/`), Contacts tab | Compare is there too, as in every shop | Live |
 | V19 | On the Lashes tab wear a style and tap **Compare**; tap the second picture, then another style; then 3 and 4 | The same as with lenses: only the ringed picture changes, **No lashes** is your own, and the ringed one goes in the cart and stays with **1** | Live |
 | V20 | Compare lashes: blink, look down, shut your eyes for a few seconds, turn your head | The lashes move with your lids in every picture, all alike, as in the usual view | Live |
 | V21 | Wear a lens, then compare lashes | The same lens in every picture; it is still on after **1** | Live |
 | V22 | Wear glasses and lashes, and compare the lashes | No glasses in the pictures, which are of the eyes; with **1** they are back on | Live |
 | V23 | On a new phone (or in a private window): start with a photo, add lashes, compare them, then **Back to camera** | The dotted oval is over your whole face while it asks you to turn your head; then the pictures of your eyes are back | Live |
 | V24 | On a laptop, go to the second picture with the Tab key, look away for 3 seconds and come back | The keyboard is on the number (1 to 4) then, not at the start of the page | Live |
+| V25 | Wear a pair of glasses and tap **Compare**; then 3 and 4 | Whole faces, brow to chin, both arms' start in the picture: that pair (white ring, tick, its name) and **No glasses**. On a phone two side by side, 3 and 4 in two rows; with 3, one place stays black. On a laptop all in one row | Live |
+| V26 | Tap the second picture, then a pair; then ring one after the other | Only the ringed picture changes. The name, "Good fit for your face" and the lens colours below are the ringed pair's; no picture moves or changes its size as you ring another, **No glasses** too | Live |
+| V27 | Fill all four and hold the phone still for 10 seconds | No pair moves on the face, in none of the pictures, and the pictures stand still | Live |
+| V28 | Put on the four pairs that you know best, one after the other alone (**1**), then together | Each sits on the nose and ears as it does alone: height, size, where the arms end in hair or under a cap or turban, its shadow | Live |
+| V29 | With four on: turn your head slowly to both sides, nod, lean, come nearer, walk about | Each pair stays on your nose. All four pictures glide after you together, softly, once for each move; they don't swim. Both ends of the glasses stay in, but for a sliver of the far one as you turn; and when you stop (nearer, turned a little, or with the phone held low) all of each pair is in, top and ends, and no streaks are over your head | Live |
+| V30 | Put a pair in two pictures and choose another lens colour for each | Each has its own: "Oval tortoise" and "Oval tortoise · Grey". The other pictures stay as they are | Live |
+| V31 | Sunglasses, a clear pair, a gold wire and a black pair at once; then change one | Each has its own lens, shine and shadow; nothing of one shows on another, and the other three don't change at all | Live |
+| V32 | Choose −4 under **No Rx** (beside the numbers), with a clear pair in two pictures; then **No Rx** again | The lenses change in both alike | Live |
+| V33 | **Add to cart** with each picture ringed; then **1** | The ringed pair goes in, in its lens colour; **1** shows that pair in that colour | Live |
+| V34 | Swipe sideways over the pictures; tap **Fits me** | The ringed picture gets the next pair; the row shows only pairs that fit, for whichever picture is ringed | Live |
+| V35 | Slow or no internet: tap a new pair for one picture, then at once another for the next | "Loading…", over no glasses. Each pair comes by itself, in its own picture. One that can't be loaded says so, and that picture stays as it was. Tap **1** while a pair is loading: the one before it doesn't come back for a moment | Live |
+| V36 | Wear lashes, then compare glasses | The same lashes in every picture, and under the picture that you save | Live |
+| V37 | **Save picture** with 4 pairs | All four, each with its whole name, and its lens colour if it isn't clear; a long one in smaller letters, inside its own picture | Live |
+| V38 | Phone on its side, all three tabs, before and in Compare, with 2, 3 and 4 | Compare is at the end of the tabs' row, every button free of the next. No name, no message, no notch and not the X lies over glasses; a short message covers no name either | Live |
+| V39 | A photo that your face fills, and one of you from far away | Both ends of the glasses are in every picture, as far as the photo has them | Live |
+| V40 | A very small phone (iPhone SE, the first one), or one with big letters | A number that would show the glasses too small to judge is grey. With none that fits there is no Compare button | Live |
+| V41 | Compare glasses in Arabic | The first picture is at the right, and with 3 the black place is at the left | Live |
+| V42 | 5 minutes with four pairs, on your iPhone; then **1** | As V17. The soft shadow under the glasses may go when the phone gets warm, the glasses don't shake, and **1** has it again | Live |
+| V43 | In a turban, a cap or with hair over your temples: compare four pairs, look away or leave the picture for 3 seconds, come back | All of the picture for a second, then the four again, each arm going in where it did before. With **No glasses** ringed, none are on you in that second | Live |
 
 ## F. Fit and size
 
@@ -418,6 +438,9 @@ These are known, so they don't need a report unless they look worse than describ
 - Two shades that differ only in their pattern look alike, as in the usual view from that far. So do two like lash styles in a soft picture.
 - With three or four pictures of lashes, a name can lie over the end of the lashes while your eyes are shut or looking down, or your head is aslant.
 - With three or four pictures of lenses, a name can lie over part of the lower eye while your head is aslant; the other eye is free.
+- Glasses are smaller in Compare than alone (on an iPhone in Safari 159 px wide with two, 141 with four, 190 alone): the last look is **1**.
+- With the head turned far, the ear at the far side of the arm can be outside the picture.
+- A long name is cut with "…"; the whole name is below the row while its picture is ringed.
 
 **Lashes**
 - Opening the eyes wider doesn't swing the lashes out any further.
