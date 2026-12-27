@@ -95,7 +95,7 @@ test('with a window behind the face the glasses are in the shade with it, on dar
 // thin wire is under half of what "Hold to see yourself without it" changes, so the median of it all sat on the lenses' glare (297) as
 // soon as a few gold pixels went. Lit hue 79 (71 in the amber; the photo's 83).
 test('a gold frame built from a photo takes the shade of gold in it', async ({ page }) => {
-  await page.route('**/frames/round-gold/v7.glb', (r) => r.continue({ url: r.request().url().replace('round-gold/v7', 'primzee/prz-g23-gold/v4') }));
+  await page.route('**/frames/round-gold/v7.glb', (r) => r.continue({ url: r.request().url().replace('round-gold/v7', 'primzee/prz-g23-gold/v6') }));
   const { litHue } = await worn(page, 'DEMO-ROUND-49');
   console.log({ litHue });
   expect(litHue).toBeGreaterThan(76);

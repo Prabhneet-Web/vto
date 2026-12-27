@@ -16,6 +16,7 @@
 //     not published yet has none: its page goes live empty, with the list its admin picks from (textures.json).
 // data/clients/<id>.local.json (git-ignored) overrides fields for a shop on a laptop, e.g.
 // {"origins": ["http://localhost:3000"], "contactsUrl": "http://127.0.0.1:8000/…"}; deploys ignore it.
+//   dist/_redirects            a shop's older pictures, cleared away since, to the newest
 //   dist/_headers              + `frame-ancestors <client origins>` for /c/<id>/*, so only their sites can embed it (and a
 //                              page on the developer's own computer: src/bridge.ts, public/v1/sdk.js), and a rule for each
 //                              script and stylesheet
@@ -153,6 +154,7 @@ const app = readFileSync('dist/index.html', 'utf8');
 for (const s of ['</head>', '<link rel="preload"', 'about 9 MB', '<li id="tip-glasses">']) check(app.includes(s), `dist/index.html: "${s}" not found (each client's page)`);
 
 // noindex: a try-on is opened from a shop, never found by a search (every client's is under the same address).
+let moved = '';
 let rules = `\n/\n  Content-Security-Policy: ${CSP("'self'")}\n  X-Robots-Tag: noindex\n`;
 // Scripts and stylesheets are kept for a year, by name: a rule for all of /assets/ kept its "not found" as long, and a
 // phone that asked for a new release's script a moment too early had no try-on until the next release.
@@ -336,6 +338,14 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
   // What the shop's admin can pick from: each lens's newest texture, then its imported lash strips and frames.
   const textures = [...lenses, ...lashStrips.map((s) => s.texture), ...frameModels.filter((m) => !m.withdrawn).map((m) => m.glb)]; // withdrawn: not offered
   if (textures.length) writeFileSync(`dist/c/${id}/textures.json`, JSON.stringify(textures));
+  // An older version's picture, cleared away since (docs/operations.md), leads to the newest: the shop's admin keeps the
+  // names it published and shows the picture of each (a model's is its .png).
+  for (const picture of textures.map((t) => t.replace(/\.glb$/, '.png'))) {
+    for (let v = picture.match(/v(\d+)\.\w+$/)?.[1] - 1; v > 0; v--) {
+      const old = picture.replace(/v\d+(\.\w+)$/, `v${v}$1`);
+      if (!existsSync(`dist${old}`)) moved += `${old} ${picture} 302\n`;
+    }
+  }
   if (fetched) {
     // A lens has no name of its own before its shade is published: its folder's.
     const contacts = lenses.map((texture) => ({ sku: folder(texture).split('/').pop(), name: folder(texture).split('/').pop(), texture, opacity: 0.9, ...c.contacts?.find((l) => l.texture === texture) }));
@@ -349,4 +359,5 @@ if (problems.length) {
 }
 for (const n of notes) console.warn(`${process.env.GITHUB_ACTIONS ? '::warning::' : ''}${n}`); // on a Publish run's own page
 appendFileSync('dist/_headers', rules);
+writeFileSync('dist/_redirects', moved); // ponytail: Cloudflare reads 2,000 lines at most
 console.log(`clients: ${readdirSync('dist/c').join(', ')}`);

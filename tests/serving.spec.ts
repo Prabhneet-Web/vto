@@ -80,3 +80,16 @@ test('?library shows what the shop could publish, and says that it is a preview;
   const { frames, lashes } = await (await page.request.get('/c/primzee/catalog.json')).json(); // (as many as the library, once all are published)
   await expect(page.locator('#frames > button')).toHaveCount(frames.length + (lashes?.length ? 1 : 0));
 });
+
+// The full review, 27 Dec 2026: over half the published files were pictures and models no list named. Cleared away; the shop's
+// admin still shows the pictures it published, by their old names (tools/build-clients.mjs, dist/_redirects).
+test("a picture the shop's admin still names by an old version shows the newest", async ({ page }) => {
+  const at = async (path: string) => { const r = await page.request.get(path); return `${r.status()} ${r.headers()['content-type']} ${new URL(r.url()).pathname}`; };
+  const textures: string[] = await (await page.request.get('/c/primzee/textures.json')).json();
+  for (const folder of ['/contacts/primzee/amber-gold/', '/lashes/primzee/', '/frames/primzee/prz-g10-gold/']) {
+    const picture = textures.find((t) => t.startsWith(folder))!.replace(/\.glb$/, '.png');
+    expect(picture).not.toMatch(/\/v1\.\w+$/);
+    expect(await at(picture.replace(/v\d+(\.\w+)$/, 'v1$1'))).toBe(await at(picture));
+    expect(await at(picture)).toMatch(/^200 image\//);
+  }
+});
