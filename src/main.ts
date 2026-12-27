@@ -962,7 +962,8 @@ async function startCamera(mine: number) {
   const [long, short] = [1280, portrait ? 960 : 720];
   // iPhones may answer a portrait request with landscape frames (a short band across the screen): ask once more with
   // the sizes swapped and keep whichever matches the screen.
-  const asks = portrait ? [[short, long], [long, short]] : [[long, short], [short, long]];
+  // A computer's webcam lies on its side whatever the window: in an upright one it was opened, closed and opened again.
+  const asks = !portrait ? [[long, short], [short, long]] : navigator.maxTouchPoints ? [[short, long], [long, short]] : [[long, short]];
   for (const [width, height] of asks) {
     stopCamera(); // asking again (or back from a photo) re-opens the camera: release the old stream first, or it stays on
     const stream = await navigator.mediaDevices.getUserMedia({
