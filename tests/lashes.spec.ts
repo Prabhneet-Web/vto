@@ -440,6 +440,7 @@ test('a style that fails to download: the one worn stays, named, pressed and in 
   await expect(page.locator('#prompt')).toContainText("couldn't be loaded");
   await expect(page.locator('#name')).toHaveText('Mega Volume');
 
+  await page.evaluate(() => sessionStorage.clear()); // (a style worn for 3 s is remembered, and lies first in the row: catalog.ts beside)
   await openPhoto(page, 'LASH-99');
   await expect(page.getByRole('button', { name: 'Natural' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('canvas')).toHaveAttribute('aria-label', 'Camera view, wearing Natural lashes');
