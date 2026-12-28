@@ -1802,7 +1802,8 @@ float templeFade() {
      * networks. Fails where any of it can't be had, and can be asked again. lost: they ran, and have crashed since. */
     async startMakeup(mp: string, wasm: Runtime, lost: () => void) {
       if (!makeup) {
-        makeup = (await import('./makeup')).createMakeup(scene, place);
+        const [{ createMakeup }] = await Promise.all([import('./makeup'), faceReady()]);
+        makeup = createMakeup(scene, place, faceMesh!.geometry.index!.array, canonical!);
         makeup.onAnswer = () => void (source === still && render());
         if (source === still && eyes) makeup.update(eyes, head.matrix.elements, scene.background as THREE.Texture, ...(sizeOf(source) as [number, number]), false); // (a photo's points come once)
       }

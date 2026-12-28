@@ -1,7 +1,7 @@
 import '../no-statistics'; // first: before any of MediaPipe's code
 import { FilesetResolver, ImageSegmenter } from '@mediapipe/tasks-vision';
 import { at, compiled, onRuntime, type Runtime } from '../runtime';
-import { type Box, FACE_PX, type FaceRead, MOUTH_PX, type MouthRead, readFace, readMouth, skinBeside, softmax, type XY } from './partsum';
+import { type Box, FACE_PX, type FaceRead, MOUTH_PX, type MouthRead, type Person, readFace, readMouth, skinBeside, softmax, type XY } from './partsum';
 
 // Two small networks of our own, off the page's thread and on the processor: the mouth's (which dot is lip) and the face's (what
 // lies in front of it). Each crop comes ready cut (parts.ts) and is answered once, in order. A classic worker, as
@@ -12,8 +12,9 @@ export type Ask =
 export type Answer = { type: 'ready' } | { type: 'error'; error: string } | ({ type: 'mouth'; id: number; ms: number; skin: number } & MouthRead) | ({ type: 'face'; id: number; ms: number } & FaceRead);
 export type Net = 'mouth' | 'face';
 
-const SHARES = { mouth: 7, face: 11 }; // (the face's has two planes more, of glasses, which nothing asks for)
+const PLANES = { mouth: 7, face: 13 }, SHARES = { mouth: 7, face: 11 }; // (the face's last two, glasses and their rims, are shares by themselves)
 const nets: Partial<Record<Net, ImageSegmenter>> = {};
+let who: Person = {}, whose = -1, then = 0; // the person last seen, and when
 const look = new OffscreenCanvas(MOUTH_PX / 2, MOUTH_PX / 2).getContext('2d', { alpha: false, willReadFrequently: true }); // the crop as small as the answer (skinBeside)
 
 /** The network's planes for this crop: half its size a side. */
@@ -22,7 +23,7 @@ function run(net: Net, image: ImageBitmap) {
   const px = image.width;
   nets[net]!.segment(image, (r) => {
     w = r.confidenceMasks![0].width;
-    planes = r.confidenceMasks!.slice(0, SHARES[net]).map((m) => (w === px ? halved(m.getAsFloat32Array(), w) : m.getAsFloat32Array().slice())); // (only valid in here)
+    planes = r.confidenceMasks!.slice(0, PLANES[net]).map((m) => (w === px ? halved(m.getAsFloat32Array(), w) : m.getAsFloat32Array().slice())); // (only valid in here)
   });
   image.close();
   return { planes, n: w === px ? w >> 1 : w };
@@ -73,8 +74,10 @@ async function answer(m: Ask): Promise<[Answer, Transferable[]]> {
     const r = readMouth(shares, n, m.box, m.mm, p, m.side), skin = look ? skinBeside(shares, n, m.box, m.mm, p, look.getImageData(0, 0, n, n).data) : NaN;
     return [{ type: 'mouth', id: m.id, skin, ...r, ms: performance.now() - t }, [r.steps, r.share, r.say, r.bare, r.sayBare].map((v) => v.buffer)];
   }
-  const r = readFace(shares, n, m.box, p);
-  return [{ type: 'face', id: m.id, ...r, ms: performance.now() - t }, [r.front.buffer]];
+  if (m.id !== whose) [who, whose] = [{}, m.id];
+  const [glasses, rims] = planes.slice(11).map((q) => q.map((v) => 1 / (1 + Math.exp(-v)))), r = readFace(shares, glasses, rims, n, m.box, m.mm, p, who, (t - then) / 1000);
+  then = t;
+  return [{ type: 'face', id: m.id, ...r, ms: performance.now() - t }, [r.front.buffer, r.skin.buffer]];
 }
 
 let queue = Promise.resolve(); // one after another

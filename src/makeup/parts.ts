@@ -11,6 +11,7 @@ import type { Answer, Ask, Net } from './parts.worker';
 const FILES = '/makeup/3/'; // (kept for a year: a new network goes into a folder of its own)
 const EAGER = 15; // a face's first pictures: asked about as often as the worker can
 const SHARE = 0.25; // of a processor: how often the mouth's is asked goes by what it takes. (Not less than every fifth picture: on a phone where it takes over 40 ms it is more)
+const OFTEN = { least: 9, most: 3 }; // pictures between two questions to the face's, for paint on the skin, by what it takes: a hand is to lose its paint soon
 const LEARN = 0.85; // of the learnt steps is kept from one picture (at 30 a second) to the next
 const ODD = 0.04; // of the lips under a thing: more, and the face's network is asked as well
 type Said<T> = T & { box: Box; no: number }; // …of which picture
@@ -19,10 +20,10 @@ export function createParts() {
   const cuts = { mouth: new OffscreenCanvas(MOUTH_PX, MOUTH_PX), face: new OffscreenCanvas(FACE_PX, FACE_PX) };
   const steps = new Float32Array(STEPS * PLACES);
   let worker: Worker | undefined, up = false, alone = false, id = 0; // alone: the mouth's (start); id: of the face asked about, for an answer about the last one is dropped
-  let hold = holdPoints(), last = 0, no = 0, from = 0, due = 0, takes = 0;
+  let hold = holdPoints(), last = 0, no = 0, from = 0, due = 0, takes = 0, dueFace = 0, takesFace = 0;
   let shown: { image: CanvasImageSource; p: XY[]; mm: number; live: boolean; side: number } | undefined; // the picture as it is now
   const out: Partial<Record<Net, { box: Box; no: number; p: XY[] }>> = {}; // asked, and not answered yet
-  let mouth: Said<MouthRead & { skin: number }> | undefined, was: Float32Array | undefined, face: Said<FaceRead> | undefined, asked = 0;
+  let mouth: Said<MouthRead & { skin: number }> | undefined, was: Float32Array | undefined, face: Said<FaceRead> | undefined, asked = 0, askedFace = 0;
   let idle: (() => void)[] = [];
 
   /** The picture shown now to a network, cut and turned level. */
@@ -36,6 +37,7 @@ export function createParts() {
     x.drawImage(image, 0, 0);
     out[net] = { box, no, p };
     if (net === 'mouth') [asked, due] = [no, Math.min(5, Math.max(1, Math.ceil(takes / (33 * SHARE))))];
+    else [askedFace, dueFace] = [no, Math.min(OFTEN.least, Math.max(OFTEN.most, Math.ceil(takesFace / (33 * SHARE))))];
     const crop = c.transferToImageBitmap(), points = Float32Array.from(p.flat());
     worker!.postMessage({ type: net, id, image: crop, box, mm, p: points, side } satisfies Ask, [crop, points.buffer]);
   }
@@ -51,16 +53,19 @@ export function createParts() {
         const first = !mouth || !shown?.live;
         [was, mouth, takes] = [mouth?.steps, { ...m, box, no: of }, m.ms];
         if (first) steps.forEach((_, i) => (steps[i] = m.steps[2 * i] * m.steps[2 * i + 1]));
-      } else face = { ...m, box, no: of };
+      } else [face, takesFace] = [{ ...m, box, no: of }, m.ms];
     }
     askFace();
     // A photo, or a frame of the 180° view, that came while one before it was being looked at: nothing else asks about it.
-    if (shown && !shown.live && !out.mouth && asked !== no) ask('mouth');
+    if (shown && !shown.live && !out.mouth && asked !== no && api.wants.lips) ask('mouth');
+    if (shown && !shown.live && !out.face && askedFace !== no && api.wants.skin && !alone) ask('face');
     if (!out.mouth && !out.face) idle.splice(0).forEach((done) => done());
     api.onAnswer?.();
   }
 
   const api = {
+    /** What is worn, and so who is asked (index.ts). */
+    wants: { lips: false, skin: false },
     /** After each answer (a photo is drawn again then). */
     onAnswer: undefined as (() => void) | undefined,
     /** The worker and both networks, up; fails where they can't be had, and can be asked again. lost: one that ran has crashed. */
@@ -104,15 +109,18 @@ export function createParts() {
     update(points: { x: number; y: number }[] | undefined, turn: number, video: THREE.Texture, w: number, h: number, live: boolean) {
       const t = performance.now(), held = points && hold(points.map((p): XY => [p.x * w, p.y * h]));
       if (!held || held.fresh) { // nobody, or somebody else
-        [mouth, face, from, due] = [undefined, undefined, no, 0];
+        [mouth, face, from, due, dueFace] = [undefined, undefined, no, 0, 0];
         steps.fill(0);
         id++;
       }
       if (!held) return void ([hold, shown] = [holdPoints(), undefined]);
       no++;
       due--;
+      dueFace--;
       shown = { image: video.image as CanvasImageSource, p: held.p, mm: held.mm, live, side: Math.min(1, Math.max(0, (Math.abs(turn) - 44) / 8)) };
-      if (up && !out.mouth && (!live || due <= 0 || no - from <= EAGER)) ask('mouth');
+      const early = !live || no - from <= EAGER;
+      if (up && !out.mouth && api.wants.lips && (early || due <= 0)) ask('mouth');
+      if (up && !out.face && api.wants.skin && !alone && (early || dueFace <= 0)) ask('face');
       if (mouth && live) {
         const go = 1 - LEARN ** (Math.min(0.2, Math.max(0.001, (t - last) / 1000)) * 30);
         for (let i = 0; i < steps.length; i++) {
@@ -134,6 +142,13 @@ export function createParts() {
     },
     get face() {
       return mouth && mouth.odd > ODD && face && face.no >= mouth.no ? face : undefined;
+    },
+    /** Where cheek paint may lie, by the face network's last answer; blind: it can't be had here. */
+    get skin() {
+      return face?.skin;
+    },
+    get blind() {
+      return up && alone;
     },
     /** This picture was asked about: its lines are the ones its answer will be laid on. */
     get askedNow() {
