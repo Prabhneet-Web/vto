@@ -22,7 +22,7 @@ export function createParts() {
   let hold = holdPoints(), last = 0, no = 0, from = 0, due = 0, takes = 0;
   let shown: { image: CanvasImageSource; p: XY[]; mm: number; live: boolean; side: number } | undefined; // the picture as it is now
   const out: Partial<Record<Net, { box: Box; no: number; p: XY[] }>> = {}; // asked, and not answered yet
-  let mouth: Said<MouthRead> | undefined, face: Said<FaceRead> | undefined, asked = 0;
+  let mouth: Said<MouthRead> | undefined, was: Float32Array | undefined, face: Said<FaceRead> | undefined, asked = 0;
   let idle: (() => void)[] = [];
 
   /** The picture shown now to a network, cut and turned level. */
@@ -49,7 +49,7 @@ export function createParts() {
     if (m.id === id) {
       if (m.type === 'mouth') {
         const first = !mouth || !shown?.live;
-        [mouth, takes] = [{ ...m, box, no: of }, m.ms];
+        [was, mouth, takes] = [mouth?.steps, { ...m, box, no: of }, m.ms];
         if (first) steps.forEach((_, i) => (steps[i] = m.steps[2 * i] * m.steps[2 * i + 1]));
       } else face = { ...m, box, no: of };
     }
@@ -116,7 +116,10 @@ export function createParts() {
       if (mouth && live) {
         const go = 1 - LEARN ** (Math.min(0.2, Math.max(0.001, (t - last) / 1000)) * 30);
         for (let i = 0; i < steps.length; i++) {
-          const d = mouth.steps[2 * i] - steps[i], far = Math.min(1, Math.max(0, Math.abs(d) - 0.5)); // (over 1.5 mm off the mouth has moved: that is not grain)
+          // Over 1.5 mm off the mouth has moved: that is not grain. But further into the mouth only when two answers in a row say
+          // so: in a grainy picture one alone may take a tooth for lip, and red came and went on it.
+          const d = mouth.steps[2 * i] - steps[i], off = i < LINES.length * PLACES || d < 0 ? Math.abs(d) : Math.min(d, (was?.[2 * i] ?? 0) - steps[i]);
+          const far = Math.min(1, Math.max(0, off - 0.5));
           steps[i] += Math.max(go, 0.6 * far) * mouth.steps[2 * i + 1] * d;
         }
       }
