@@ -30,7 +30,7 @@ type P = { x: number; y: number };
 
 const LIPS = [...new Set([...UPPER, ...UPPER_IN, ...LOWER, ...LOWER_IN])];
 // Points that no mouth moves, and where they lie on MediaPipe's own model face (mm, y down): the head's own frame goes through them.
-const RIGID = [
+export const RIGID = [
   [168, 0, -32.7], [6, 0, -24.7], [197, 0, -17.3], [195, 0, -10.6], [5, 0, -3.7], [4, 0, 4.6], [1, 0, 11.3], [2, 0, 20.9], [33, -44.5, -26.6], [133, -18.6, -25.9], [362, 18.6, -25.9], [263, 44.5, -26.6],
   [127, -77.4, -23.6], [356, 77.4, -23.6], [234, -76.6, -6.7], [454, 76.6, -6.7], [10, 0, -82.6], [151, 0, -65.5], [9, 0, -48.9], [8, 0, -40.2], [67, -35.2, -80.1], [109, -18.9, -82.4], [338, 18.9, -82.4],
   [297, 35.2, -80.1], [103, -51.3, -74.9], [332, 51.3, -74.9], [54, -62.8, -66.2], [284, 62.8, -66.2], [48, -16.1, 9.4], [278, 16.1, 9.4], [64, -15.9, 12.6], [294, 15.9, 12.6], [98, -14.1, 17.1], [327, 14.1, 17.1],
@@ -561,6 +561,12 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
   /** The sheet for this picture (dt seconds after the last; at once: a photo). Gives how much of each lip is in view, 0–1. */
   function ease(dt: number, once: boolean) {
     const r = parts.mouth, mm = u.uMm.value, px = sheet.image.data as Uint8Array, col = u.uCol.value;
+    const thick = (c: THREE.Vector4) => Math.hypot(c.z - c.x, c.w - c.y);
+    const note = () => col.forEach((c, i) => {
+      const t = thick(c) || 1e-3;
+      asked.set([c.x, c.y, ((c.z - c.x) / t) * mm, ((c.w - c.y) / t) * mm, t / mm], 5 * i);
+    });
+    if (parts.answered) note(); // a still picture: its answer lies on the lines as it has just moved them
     if (r && (r.no !== read || (late && parts.face))) lay(r);
     if (r) {
       born = once ? 1 : Math.min(1, born + dt / BORN);
@@ -575,7 +581,6 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
       px.fill(0);
     }
     sheet.needsUpdate = true;
-    const thick = (c: THREE.Vector4) => Math.hypot(c.z - c.x, c.w - c.y);
     // Between the two inner lines, half way from either: lip there means the mouth is shut, whatever the points say (a closed smile: they
     // leave a wedge open).
     const shut = Array.from(closed, (_, j) => {
@@ -594,11 +599,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
       for (let k = -2; k <= 2; k++) s += shut[Math.min(PLACES - 1, Math.max(0, j + k))] / 5;
       closed[j] = r ? smoothstep(s, 0.6, 0.85) : 0;
     }
-    if (parts.askedNow) // one question at a time: these are the lines its answer will lie on
-      col.forEach((c, i) => {
-        const t = thick(c) || 1e-3;
-        asked.set([c.x, c.y, ((c.z - c.x) / t) * mm, ((c.w - c.y) / t) * mm, t / mm], 5 * i);
-      });
+    if (parts.askedNow) note(); // one question at a time: these are the lines its answer will lie on
     return [0, 1].map((l) => {
       let s = 0;
       for (let j = 3; j < PLACES - 3; j++) {
@@ -670,6 +671,8 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         }
       }
       u.uCol.value.forEach((c, i) => c.set(outer[i][0], outer[i][1], inner[i][0], inner[i][1]));
+      // Lips folded in: what is still drawn of both together, in the middle of the mouth, is their seam and the shade under it, no lip.
+      const left = smoothstep(outer.reduce((s, o, i) => s + (Math.abs((i % PLACES) - last_ / 2) < 6.5 ? Math.hypot(inner[i][0] - o[0], inner[i][1] - o[1]) / mm / 13 : 0), 0), 2.5, 4.5);
       const now = performance.now(), dt = Math.min(200, now - last), free = ease(dt / 1000, !live);
       last = now;
       const soft = Math.max(0.65 * mm, 1.3), rim = Math.max(RIM[1] * mm, 2.2); // the inner edge is sharp, or teeth get paint; the outer one as soft as the picture is (in the shader), so wide at most
@@ -704,7 +707,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
           side.setXYZW(k, out[0] * row.with[0] * calm, out[1] * row.with[0] * calm, e[0] * row.with[1] * learnt, e[1] * row.with[1] * learnt);
           on.setXYZ(k, j / last_, row.mm / mm, (r < 3 ? row.mm - thick : r < 4 ? row.go : Math.hypot(...over)) / mm);
         });
-        const whole = smoothstep(free[Number(low)], 0.08, 0.25) * smoothstep(thick / mm, 0.3, 0.9); // a lip that is all but gone: no scraps of it
+        const whole = smoothstep(free[Number(low)], 0.08, 0.25) * smoothstep(thick / mm, 0.3, 0.9) * left; // a lip that is all but gone: no scraps of it
         [whole, whole, whole, whole, shut * whole].forEach((v, r) => cover.setX(i * ROWS + r, v));
       }
       at.needsUpdate = bare.needsUpdate = cover.needsUpdate = side.needsUpdate = on.needsUpdate = news = true;

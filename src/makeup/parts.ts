@@ -167,6 +167,10 @@ export function createParts() {
     get askedNow() {
       return asked === no;
     },
+    /** The last answer is about this very picture (a photo). */
+    get answered() {
+      return mouth?.no === no;
+    },
     /** Something moves over the lips: ask about the very next picture. */
     hurry() {
       due = 0;
