@@ -369,7 +369,7 @@ export function holdPoints() {
   let held: XY[] | undefined;
   return (q: ArrayLike<number>[]) => { // px of the picture
     const mm = len(sub(q[468], q[473])) / 62.5, still = 0.05 * 5.85 * mm;
-    const far = held?.map((v, i) => len(sub(q[i], v))).sort((a, b) => a - b), fresh = !far || far[far.length >> 1] > 40 * mm;
+    const fresh = !held || held.filter((v, i) => Math.hypot(q[i][0] - v[0], q[i][1] - v[1]) > 40 * mm).length >= held.length / 2; // (the most of them: no sorting, the page's own thread runs this for each picture)
     held = fresh ? Array.from(q, (v): XY => [v[0], v[1]]) : held!.map((h, i): XY => {
       const d = sub(q[i], h), l = len(d);
       return l > 5 * still ? [q[i][0], q[i][1]] : l > still ? [q[i][0] - (d[0] / l) * still, q[i][1] - (d[1] / l) * still] : h;
