@@ -35,8 +35,11 @@ export function createLight() {
   let of = fresh(0), at: number[] | undefined, seen = NaN, burst = 0, now = NaN;
   function read(from: CanvasImageSource, points: { x: number; y: number; z?: number }[], t: number, live: boolean, w: number, h: number) {
     const X = EYES.map((i) => points[i].x * w), Y = EYES.map((i) => points[i].y * h);
-    const [x0, y0] = [X, Y].map((v) => Math.max(0, Math.floor(Math.min(...v)) - 3)), [x1, y1] = [[X, w] as const, [Y, h] as const].map(([v, end]) => Math.min(end, Math.ceil(Math.max(...v)) + 3));
-    if (x1 - x0 <= 8 || y1 - y0 <= 4) return;
+    // (Eyes off the picture, a phone held close to the lips: a few dots at its edge, and the room alone is read.)
+    const [[x0, x1], [y0, y1]] = [[X, w] as const, [Y, h] as const].map(([v, end]) => {
+      const from = Math.min(end - 9, Math.max(0, Math.floor(Math.min(...v)) - 3));
+      return [from, Math.max(from + 9, Math.min(end, Math.ceil(Math.max(...v)) + 3))];
+    });
     const p = points.map((q) => [q.x * w - x0, q.y * h - y0]);
     const cues = readCues(cut(eyes, from, x0, y0, x1 - x0, y1 - y0, x1 - x0, y1 - y0), cut(small, from, 0, 0, w, h, 48, Math.max(1, Math.round((48 * h) / w))), p);
     // No eye to read (turned far, shut, laughing): for half a second what was read last stays; then the room's two numbers go on
