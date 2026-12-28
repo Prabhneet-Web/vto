@@ -1,0 +1,333 @@
+{
+  "name": "Makeup Studio (test)",
+  "origins": [
+    "https://vto.imailcode.workers.dev"
+  ],
+  "brandColor": "#8c1d40",
+  "compare": 4,
+  "consent": {
+    "en": {
+      "title": "Find Your Shade",
+      "lead": "Try lipsticks, glasses, lenses and lashes on your own face.",
+      "terms": "By continuing, you allow us to use your camera for the try-on: your {Privacy} is kept, as the picture never leaves this device.",
+      "privacy": "https://vto.imailcode.workers.dev/",
+      "agree": "Start camera",
+      "later": "Maybe Later"
+    },
+    "ar": {
+      "title": "اختاري لونك",
+      "lead": "جرّبي أحمر الشفاه والنظارات والعدسات والرموش على وجهك.",
+      "terms": "بالمتابعة، أنتِ تسمحين باستخدام الكاميرا للتجربة: {الخصوصية} محفوظة، فالصورة لا تغادر هذا الجهاز.",
+      "privacy": "https://vto.imailcode.workers.dev/",
+      "agree": "تشغيل الكاميرا",
+      "later": "ربما لاحقاً"
+    }
+  },
+  "frames": [
+    {
+      "sku": "MU-OVAL",
+      "name": "Oval tortoise",
+      "glb": "/frames/oval-tortoise/v7.glb",
+      "poster": "/frames/oval-tortoise/v7.webp",
+      "thumb": "/frames/oval-tortoise/v7-row.webp",
+      "size": {
+        "lens": 52,
+        "bridge": 18,
+        "temple": 140,
+        "total": 132
+      },
+      "lenses": [
+        "clear",
+        "grey",
+        "brown",
+        "mirror"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "MU-RECT",
+      "name": "Rectangle black",
+      "glb": "/frames/rect-black/v7.glb",
+      "poster": "/frames/rect-black/v7.webp",
+      "thumb": "/frames/rect-black/v7-row.webp",
+      "size": {
+        "lens": 54,
+        "bridge": 18,
+        "temple": 145,
+        "total": 140
+      },
+      "lenses": [
+        "clear",
+        "grey",
+        "brown",
+        "mirror"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 6
+      }
+    },
+    {
+      "sku": "MU-ROUND",
+      "name": "Round gold",
+      "glb": "/frames/round-gold/v7.glb",
+      "poster": "/frames/round-gold/v7.webp",
+      "thumb": "/frames/round-gold/v7-row.webp",
+      "size": {
+        "lens": 49,
+        "bridge": 21,
+        "temple": 145,
+        "total": 124
+      },
+      "lenses": [
+        "clear",
+        "grey",
+        "brown",
+        "mirror"
+      ],
+      "fit": {
+        "offsetCm": [
+          0,
+          0,
+          0
+        ],
+        "tiltDeg": 8
+      }
+    }
+  ],
+  "contacts": [
+    {
+      "sku": "MU-CL-HAZEL",
+      "name": "Hazel",
+      "texture": "/contacts/hazel/v2.png",
+      "opacity": 0.85
+    },
+    {
+      "sku": "MU-CL-GREEN",
+      "name": "Green",
+      "texture": "/contacts/green/v2.png",
+      "opacity": 0.85
+    },
+    {
+      "sku": "MU-CL-GREY",
+      "name": "Grey",
+      "texture": "/contacts/grey/v2.png",
+      "opacity": 0.85
+    }
+  ],
+  "lashes": [
+    {
+      "sku": "MU-LASH-01",
+      "name": "Natural",
+      "texture": "/lashes/primzee/natural/v7.webp",
+      "ratio": 0.45,
+      "thumb": "/lashes/lashes/lash-01/thumb-v5.webp",
+      "curl": "J"
+    },
+    {
+      "sku": "MU-LASH-02",
+      "name": "Classic",
+      "texture": "/lashes/primzee/classic/v5.webp",
+      "ratio": 0.47,
+      "thumb": "/lashes/lashes/lash-02/thumb-v5.webp",
+      "curl": "C"
+    },
+    {
+      "sku": "MU-LASH-06",
+      "name": "Cat Eye",
+      "texture": "/lashes/primzee/cat-eye/v5.webp",
+      "ratio": 0.5,
+      "thumb": "/lashes/lashes/lash-06/thumb-v5.webp",
+      "curl": "C"
+    }
+  ],
+  "makeup": [
+    {
+      "sku": "MU-LIP-01",
+      "name": "Deep Red",
+      "kind": "lips",
+      "color": "#861019",
+      "finish": "satin",
+      "strength": 0.92,
+      "group": "Satin Lipstick"
+    },
+    {
+      "sku": "MU-LIP-02",
+      "name": "Classic Red",
+      "kind": "lips",
+      "color": "#a3121f",
+      "finish": "satin",
+      "strength": 0.92,
+      "group": "Satin Lipstick"
+    },
+    {
+      "sku": "MU-LIP-03",
+      "name": "Wine",
+      "kind": "lips",
+      "color": "#64202b",
+      "finish": "satin",
+      "strength": 0.9,
+      "group": "Satin Lipstick"
+    },
+    {
+      "sku": "MU-LIP-04",
+      "name": "Chestnut",
+      "kind": "lips",
+      "color": "#8a5140",
+      "finish": "satin",
+      "group": "Satin Lipstick",
+      "best": "Best on medium to dark skin"
+    },
+    {
+      "sku": "MU-LIP-05",
+      "name": "Cool Brown",
+      "kind": "lips",
+      "color": "#7a4642",
+      "finish": "satin",
+      "group": "Satin Lipstick",
+      "best": "Best on medium to deep skin"
+    },
+    {
+      "sku": "MU-LIP-06",
+      "name": "Cocoa",
+      "kind": "lips",
+      "color": "#54302a",
+      "finish": "satin",
+      "group": "Satin Lipstick",
+      "best": "Best on dark to deep skin"
+    },
+    {
+      "sku": "MU-LIP-07",
+      "name": "Deep Red",
+      "kind": "lips",
+      "color": "#861019",
+      "finish": "matte",
+      "group": "Matte Lipstick"
+    },
+    {
+      "sku": "MU-LIP-08",
+      "name": "Classic Red",
+      "kind": "lips",
+      "color": "#a3121f",
+      "finish": "matte",
+      "group": "Matte Lipstick"
+    },
+    {
+      "sku": "MU-LIP-09",
+      "name": "Wine",
+      "kind": "lips",
+      "color": "#64202b",
+      "finish": "matte",
+      "group": "Matte Lipstick"
+    },
+    {
+      "sku": "MU-LIP-10",
+      "name": "Cool Brown",
+      "kind": "lips",
+      "color": "#7a4642",
+      "finish": "matte",
+      "strength": 0.86,
+      "group": "Matte Lipstick",
+      "best": "Best on medium to deep skin"
+    },
+    {
+      "sku": "MU-LIP-11",
+      "name": "Pink",
+      "kind": "lips",
+      "color": "#c84a5c",
+      "finish": "gloss",
+      "group": "Lip Gloss"
+    },
+    {
+      "sku": "MU-LIP-12",
+      "name": "Red",
+      "kind": "lips",
+      "color": "#a3121f",
+      "finish": "gloss",
+      "strength": 0.85,
+      "group": "Lip Gloss"
+    },
+    {
+      "sku": "MU-LIP-13",
+      "name": "Deep Red",
+      "kind": "lips",
+      "color": "#861019",
+      "finish": "gloss",
+      "strength": 0.85,
+      "group": "Lip Gloss"
+    },
+    {
+      "sku": "MU-LIP-14",
+      "name": "Wine",
+      "kind": "lips",
+      "color": "#64202b",
+      "finish": "gloss",
+      "strength": 0.8,
+      "group": "Lip Gloss"
+    },
+    {
+      "sku": "MU-LIP-15",
+      "name": "Cherry Stain",
+      "kind": "lips",
+      "color": "#a82c3a",
+      "finish": "stain",
+      "strength": 0.38,
+      "group": "Stain and Balm"
+    },
+    {
+      "sku": "MU-LIP-16",
+      "name": "Warm Stain",
+      "kind": "lips",
+      "color": "#b03a3c",
+      "finish": "stain",
+      "strength": 0.32,
+      "group": "Stain and Balm"
+    },
+    {
+      "sku": "MU-LIP-17",
+      "name": "Wine Stain",
+      "kind": "lips",
+      "color": "#64202b",
+      "finish": "stain",
+      "strength": 0.4,
+      "group": "Stain and Balm"
+    },
+    {
+      "sku": "MU-LIP-18",
+      "name": "Rose Balm",
+      "kind": "lips",
+      "color": "#d9607f",
+      "finish": "balm",
+      "group": "Stain and Balm"
+    },
+    {
+      "sku": "MU-LIP-19",
+      "name": "Copper",
+      "kind": "lips",
+      "color": "#9a4b33",
+      "finish": "metal",
+      "sheen": "#f0b08a",
+      "group": "Metal and Glitter"
+    },
+    {
+      "sku": "MU-LIP-20",
+      "name": "Berry Glitter",
+      "kind": "lips",
+      "color": "#a3283f",
+      "finish": "glitter",
+      "sheen": "#ffe2c4",
+      "group": "Metal and Glitter"
+    }
+  ]
+}

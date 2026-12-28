@@ -30,6 +30,7 @@ import { MeshoptDecoder } from 'meshoptimizer';
 import { folder, onModel, onNewest, own as listed, unnamed } from './frame-library.mjs';
 
 const TINTS = ['clear', 'grey', 'brown', 'green', 'mirror'];
+const FINISHES = ['satin', 'matte', 'gloss', 'stain', 'balm', 'metal', 'glitter']; // src/makeup/mouth.ts
 const CSP = (ancestors, style = '') =>
   `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'${style && ` 'sha256-${createHash('sha256').update(style).digest('base64')}'`}; img-src 'self' blob: data:; ` +
   `media-src 'self' blob:; connect-src 'self' blob: data:; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; ` +
@@ -296,15 +297,27 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
       check(lashStrips.some((s) => s.texture === l.texture), `${where}: texture must be one of ${id}'s lashStrips (tools/import-lashes.mjs)`);
     }
   }
+  for (const m of c.makeup ?? []) {
+    const where = `${at} makeup ${m.sku}`, colour = (v) => /^#[0-9a-f]{6}$/i.test(v ?? '');
+    check(/^[A-Za-z0-9-]{1,64}$/.test(m.sku) && !skus.has(m.sku), `${where}: sku missing, duplicated, or not letters, digits and dashes`);
+    skus.add(m.sku);
+    check(typeof m.name === 'string' && m.name && m.name.length <= 120, `${where}: name must be text, up to 120 characters`);
+    check(m.kind === 'lips', `${where}: kind must be lips`);
+    check(colour(m.color), `${where}: color must look like #861019`);
+    check(FINISHES.includes(m.finish), `${where}: finish must be from ${FINISHES}`);
+    check(m.strength === undefined || (m.strength > 0 && m.strength <= 1), `${where}: strength must be in (0, 1]`);
+    check(m.sheen === undefined || colour(m.sheen), `${where}: sheen must look like #f0b08a`);
+    for (const k of ['group', 'best']) check(m[k] === undefined || (typeof m[k] === 'string' && m[k] && m[k].length <= 120), `${where}: ${k} must be text, up to 120 characters`);
+  }
   for (const s of lashStrips) {
     const where = `${at} lashStrips ${s.sku}`;
     check(new RegExp(`^/lashes/${id}/[a-z0-9-]+/v\\d+\\.(png|webp)$`).test(s.texture) && existsSync(`dist${s.texture}`), `${where}: texture must exist under /lashes/${id}/ and be versioned (…/v1.webp)`);
   }
   // Names in other languages, where the shop's list sends them (a blank one shows the page's own, else the English: catalog.ts).
-  for (const p of [...(c.frames ?? []), ...(c.contacts ?? []), ...(c.lashes ?? [])])
+  for (const p of [...(c.frames ?? []), ...(c.contacts ?? []), ...(c.lashes ?? []), ...(c.makeup ?? [])])
     for (const [lang, n] of Object.entries(p.names ?? {}))
-      check(n === null || typeof n === 'object' && [n.name ?? '', n.group ?? ''].every((s) => typeof s === 'string' && s.length <= 120), `${at} ${p.sku}: names.${lang} must be {name, group?}, text up to 120 characters`);
-  check(skus.size || unpublished || (fetched && !deploying), `${at}: at least one frame, contact lens or lash`);
+      check(n === null || typeof n === 'object' && [n.name ?? '', n.group ?? '', n.best ?? ''].every((s) => typeof s === 'string' && s.length <= 120), `${at} ${p.sku}: names.${lang} must be {name, group?, best?}, text up to 120 characters`);
+  check(skus.size || unpublished || (fetched && !deploying), `${at}: at least one frame, contact lens, lash or shade of makeup`);
   for (const f of [...(c.frames ?? []), ...frameModels.filter((m) => !m.withdrawn)]) await checkShape(f, `${at} frame ${f.sku}`);
 
   mkdirSync(`dist/c/${id}`, { recursive: true });
@@ -326,7 +339,7 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
     mkdirSync(dir, { recursive: true });
     const page = words ? inLanguage(html, lang, words, names, `${at} ${lang}`) : html; // (English; or only a start screen in that language)
     writeFileSync(`${dir}/index.html`, finish(startScreen(page, lang, consent[lang], `${at} consent.${lang}`, words || {}), title(words || {}), consent[lang]?.lead));
-    const english = words ? unnamed([...(c.frames ?? []), ...(c.contacts ?? []), ...(c.lashes ?? [])], names, lang) : [];
+    const english = words ? unnamed([...(c.frames ?? []), ...(c.contacts ?? []), ...(c.lashes ?? []), ...(c.makeup ?? [])], names, lang) : [];
     if (english.length) notes.push(`${at}: no ${lang} name, shown in English: ${english.join(', ')}. Run node tools/shop-names.mjs ${id} ${lang} <the shop's sitemap>, commit and deploy`);
     if (words) { // sdk.js names its frame by it, and the X it shows until the page has its own
       c.labels = { ...c.labels, [lang]: words['Virtual try-on'] };
