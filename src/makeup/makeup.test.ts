@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { createLight } from './eyelight';
 import { createHeld, type Cues, dimmed, readLight, type RGB } from './facelight';
 import { holdCalm } from './mouth';
-import { MOUTH_PX, mouthBox, PLACES, readMouth, skinBeside, type XY } from './partsum';
+import { MOUTH_PX, mouthBox, PLACES, readMouth, skinBeside, weigh, type XY } from './partsum';
 import { linear, shadeOf } from './shade';
 
 test('a shade is its own colour and its cover: thick it hides the lip, thin it lets it through, and never adds more light than falls on it', () => {
@@ -126,6 +126,32 @@ describe('what the mouth network says of a mouth 50 mm wide, 4 px a mm', () => {
     const at = (y: number) => share[n * Math.round(n / 2 + y * mm * n * Math.hypot(spot[2][0], spot[2][1])) + n / 2];
     expect(at(6)).toBe(1);
     expect(at(0)).toBeLessThan(0.1);
+  });
+
+  test('what looks a little like a tooth is one in the opening, and shine on the lip well away from it', () => {
+    const bare = (open: number, y: number) => {
+      const p = pointsOf(open), said = answer(p, (_, v) => (v < 0 ? UP : LOW)), a = said[0]; // lip all over, and a third of a tooth from the middle down to y
+      const row = (v: number) => Math.round(n / 2 + v * mm * n * Math.hypot(said[2][0], said[2][1]));
+      for (let j = row(-1); j <= row(y); j++) for (let i = 0; i < n; i++) a.set([0, 0, 0.7, 0, 0.3, 0, 0], (j * n + i) * 7);
+      return readMouth(...said).share[n * row(y - 0.5) + n / 2] < 0.3;
+    };
+    expect(bare(0, 5)).toBe(false);
+    expect(bare(3, 2)).toBe(true);
+  });
+
+  test('a dot in doubt is what it looks like: lip-coloured lip, tooth-coloured tooth, and what the network is sure of stays', () => {
+    const p = pointsOf(1), said = answer(p, (_, y) => (y < -1 ? UP : y > 1 ? LOW : TEETH)), a = said[0], middle = n * (n / 2) + n / 2, px: number[] = [];
+    for (let i = 0; i < n * n; i++) px.push(...(a[i * 7 + TEETH] ? [220, 215, 205, 255] : [150, 70, 70, 255]));
+    const at = (i: number, color: number[]) => {
+      a.set([0, 0, 0.5, 0, 0.5, 0, 0], i * 7);
+      px.splice(4 * i, 3, ...color);
+    };
+    at(middle, [150, 70, 70]);
+    at(middle + 9, [220, 215, 205]);
+    weigh(a, n, mm, p, px);
+    expect(a[middle * 7 + LOW]).toBeGreaterThan(0.8);
+    expect(a[(middle + 9) * 7 + TEETH]).toBeGreaterThan(0.8);
+    expect(a[(middle - 9) * 7 + TEETH]).toBeGreaterThan(0.99);
   });
 
   test('on a head turned far, the skin that its points run on to gets no paint', () => {

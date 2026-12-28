@@ -2,7 +2,7 @@ import '../no-statistics'; // first: before any of MediaPipe's code
 import { FilesetResolver, ImageSegmenter } from '@mediapipe/tasks-vision';
 import { at, compiled, onRuntime, type Runtime } from '../runtime';
 import { type Cues, readCues } from './facelight';
-import { type Box, FACE_PX, type FaceRead, MOUTH_PX, type MouthRead, readFace, readMouth, skinBeside, softmax, type XY } from './partsum';
+import { type Box, FACE_PX, type FaceRead, MOUTH_PX, type MouthRead, readFace, readMouth, skinBeside, softmax, weigh, type XY } from './partsum';
 
 // Two small networks of our own, off the page's thread and on the processor: the mouth's (which dot is lip) and the face's (what
 // lies in front of it). Each crop comes ready cut (parts.ts) and is answered once, in order. A classic worker, as
@@ -17,7 +17,7 @@ export type Net = 'mouth' | 'face';
 const SHARES = { mouth: 7, face: 11 }; // (the face's has two planes more, of glasses, which nothing asks for)
 const nets: Partial<Record<Net, ImageSegmenter>> = {};
 const plain = (w: number, h: number) => new OffscreenCanvas(w, h).getContext('2d', { alpha: false, willReadFrequently: true });
-const look = plain(MOUTH_PX / 2, MOUTH_PX / 2), bright = plain(1, 1); // the crop as small as the answer (skinBeside); what the light is read from
+const look = plain(MOUTH_PX / 2, MOUTH_PX / 2), bright = plain(1, 1); // the crop as small as the answer (skinBeside, weigh); what the light is read from
 
 /** The network's planes for this crop: half its size a side. */
 function run(net: Net, image: ImageBitmap) {
@@ -81,7 +81,9 @@ async function answer(m: Ask): Promise<[Answer, Transferable[]]> {
   if (m.type === 'mouth') look?.drawImage(m.image, 0, 0, look.canvas.width, look.canvas.height);
   const t = performance.now(), { planes, n } = run(m.type, m.image), shares = softmax(planes, SHARES[m.type]);
   if (m.type === 'mouth') {
-    const r = readMouth(shares, n, m.box, m.mm, p, m.side), skin = look ? skinBeside(shares, n, m.box, m.mm, p, look.getImageData(0, 0, n, n).data) : NaN;
+    const px = look?.getImageData(0, 0, n, n).data;
+    if (px) weigh(shares, n, m.mm, p, px);
+    const r = readMouth(shares, n, m.box, m.mm, p, m.side), skin = px ? skinBeside(shares, n, m.box, m.mm, p, px) : NaN;
     return [{ type: 'mouth', id: m.id, skin, ...r, ms: performance.now() - t }, [r.steps, r.share, r.say, r.bare, r.sayBare].map((v) => v.buffer)];
   }
   const r = readFace(shares, n, m.box, p);
