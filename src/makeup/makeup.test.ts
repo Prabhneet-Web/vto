@@ -1,5 +1,6 @@
-import { describe, expect, test } from 'vitest';
-import { createHeld, dimmed, readLight, type RGB } from './facelight';
+import { describe, expect, test, vi } from 'vitest';
+import { createLight } from './eyelight';
+import { createHeld, type Cues, dimmed, readLight, type RGB } from './facelight';
 import { holdCalm } from './mouth';
 import { MOUTH_PX, mouthBox, PLACES, readMouth, skinBeside, type XY } from './partsum';
 import { linear, shadeOf } from './shade';
@@ -138,4 +139,20 @@ describe('what the mouth network says of a mouth 50 mm wide, 4 px a mm', () => {
     expect(dot(side, 10)[1]).toBe(1);
     expect(dot(side, 0)[0]).toBe(1);
   });
+});
+
+test('the light: a photo that comes while the camera is still being read is read by itself, and the late answer is not taken for its own', () => {
+  vi.stubGlobal('OffscreenCanvas', class { getContext = () => ({ drawImage() {} }); transferToImageBitmap = () => ({}); });
+  const asked: ((c: Cues) => void)[] = [], bright = (v: number): Cues => ({ eyes: [], pic: { p90: v, p99: v, g: [v, v, v] } });
+  const light = createLight({ get reading() { return asked.length > 0; }, cues: (_image, _eyes, _p, done) => void asked.push(done) });
+  const face = Array.from({ length: 478 }, (_, i) => ({ x: 0.3 + 0.4 * ((i % 20) / 20), y: 0.3 + i / 1200 })), from = { image: {} } as never;
+  light.update(face, from, 300, 400, true);
+  light.update(face, from, 300, 400, false);
+  expect(asked.length).toBe(1); // one at a time
+  asked.shift()!(bright(0.05));
+  expect(light.uLit.value.w).toBe(0); // the camera's, not the photo's
+  asked.shift()!(bright(0.9)); // asked for by itself
+  expect(light.uLit.value.w).toBe(1);
+  expect(light.uLit.value.y).toBeGreaterThan(0.8);
+  vi.unstubAllGlobals();
 });

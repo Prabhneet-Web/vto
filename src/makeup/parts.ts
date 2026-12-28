@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import { again } from '../again';
 import type { Runtime } from '../runtime';
+import type { Cues } from './facelight';
 import { faceBox, FACE_PX, type FaceRead, holdPoints, MOUTH_PX, mouthBox, type MouthRead, PLACES, STEPS, type XY, type Box } from './partsum';
 import type { Answer, Ask, Net } from './parts.worker';
 
@@ -23,6 +24,7 @@ export function createParts() {
   let shown: { image: CanvasImageSource; p: XY[]; mm: number; live: boolean; side: number } | undefined; // the picture as it is now
   const out: Partial<Record<Net, { box: Box; no: number; p: XY[] }>> = {}; // asked, and not answered yet
   let mouth: Said<MouthRead & { skin: number }> | undefined, was: Float32Array | undefined, face: Said<FaceRead> | undefined, asked = 0;
+  let lit: ((c: Cues) => void) | undefined; // who asked about the light, and is not answered yet
   let idle: (() => void)[] = [];
 
   /** The picture shown now to a network, cut and turned level. */
@@ -44,6 +46,12 @@ export function createParts() {
 
   function hear(m: Answer) {
     if (m.type === 'ready' || m.type === 'error') return;
+    if (m.type === 'light') {
+      const done = lit!;
+      lit = undefined;
+      done(m.cues);
+      return answered();
+    }
     const { box, no: of } = out[m.type]!;
     out[m.type] = undefined;
     if (m.id === id) {
@@ -56,7 +64,10 @@ export function createParts() {
     askFace();
     // A photo, or a frame of the 180° view, that came while one before it was being looked at: nothing else asks about it.
     if (shown && !shown.live && !out.mouth && asked !== no) ask('mouth');
-    if (!out.mouth && !out.face) idle.splice(0).forEach((done) => done());
+    answered();
+  }
+  function answered() {
+    if (!out.mouth && !out.face && !lit) idle.splice(0).forEach((done) => done());
     api.onAnswer?.();
   }
 
@@ -80,7 +91,7 @@ export function createParts() {
         w.terminate();
         w.onmessage = w.onerror = null;
         if (worker === w) worker = undefined;
-        [up, mouth, face, out.mouth, out.face] = [false, undefined, undefined, undefined, undefined];
+        [up, mouth, face, out.mouth, out.face, lit] = [false, undefined, undefined, undefined, undefined, undefined];
         idle.splice(0).forEach((done) => done());
       };
       await new Promise<void>((resolve, reject) => {
@@ -125,6 +136,16 @@ export function createParts() {
       }
       last = t;
     },
+    /** What the light is read from (facelight.ts readCues), out of an image of the eyes and the whole picture (eyelight.ts). Only when not `reading`. */
+    cues(image: ImageBitmap, eyes: number[], p: number[][], done: (c: Cues) => void) {
+      const points = Float32Array.from(p.flat());
+      lit = done;
+      worker!.postMessage({ type: 'light', image, eyes, p: points } satisfies Ask, [image, points.buffer]);
+    },
+    /** It can't be asked about the light now: not up, or not yet done with the last picture. */
+    get reading() {
+      return !up || Boolean(lit);
+    },
     /** Learnt, mm, PLACES of them: from the points' inner line of the upper lip to the network's; and how far each lip goes on (partsum.ts). */
     step: steps.subarray(0, PLACES),
     more: [steps.subarray(PLACES, 2 * PLACES), steps.subarray(2 * PLACES)],
@@ -144,7 +165,7 @@ export function createParts() {
       due = 0;
     },
     /** All that was asked is answered (tests). */
-    idle: () => new Promise<void>((done) => (out.mouth || out.face ? void idle.push(done) : done())),
+    idle: () => new Promise<void>((done) => (out.mouth || out.face || lit ? void idle.push(done) : done())),
   };
   return api;
 }
