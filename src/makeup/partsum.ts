@@ -106,6 +106,30 @@ export function softmax(planes: Float32Array[], C: number) {
   return out;
 }
 
+/** The dots that are no lip (by `lip`, n × n) but lie wholly within one lip: a glint or a wet spot, taken for a tooth. (A mouth's opening
+ * borders on both, and what lies in front comes from outside.) */
+function holes(lip: Float32Array, a: Float32Array, n: number) {
+  const seen = new Uint8Array(n * n), found: number[] = [];
+  for (let i = 0; i < n * n; i++) {
+    if (seen[i] || lip[i] >= 0.6) continue;
+    const all = [i], beside = [0, 0]; // upper, lower
+    let shut = true;
+    seen[i] = 1;
+    for (const z of all) { // (grows as it goes)
+      if (z % n === 0 || z % n === n - 1 || z < n || z >= n * (n - 1)) shut = false;
+      else
+        for (const q of [z - 1, z + 1, z - n, z + n])
+          if (lip[q] >= 0.6) beside[Number(a[q * C + 2] > a[q * C + 1])]++;
+          else if (!seen[q]) {
+            seen[q] = 1;
+            all.push(q);
+          }
+    }
+    if (shut && Math.min(...beside) < 0.1 * Math.max(...beside)) found.push(...all);
+  }
+  return found;
+}
+
 /** steps: per row (STEPS) and place [mm; how sure]: from the points' line to the network's edge; how far a lip goes on. share: lip against what is surely
  * not lip, dot by dot (a hint of a tooth counts eightfold); say: how much the network has to say there at all (where it sees
  * neither, in a blurred picture, what was drawn stays). bare, sayBare: the same without `thing` (a hand, a spoon): it is taken for
@@ -199,6 +223,7 @@ export function readMouth(a: Float32Array, n: number, B: Box, mm: number, p: XY[
     bare[i] = lip / Math.max(lip + no, 0.02);
     sayBare[i] = Math.min(1, (lip + no) / 0.35) ** 2;
   }
+  for (const i of holes(bare, a, n)) share[i] = say[i] = bare[i] = sayBare[i] = 1;
   let odd = 0, all = 0;
   for (const [outer, inner] of [[UPPER, UPPER_IN], [LOWER, LOWER_IN]])
     for (let k = 2; k < 9; k++)

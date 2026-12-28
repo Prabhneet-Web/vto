@@ -120,6 +120,13 @@ describe('what the mouth network says of a mouth 50 mm wide, 4 px a mm', () => {
     expect(skinBeside(...answer(p, () => LOW), px)).toBeNaN();
   });
 
+  test('a glint in the middle of one lip is that lip, an opening between the two is not', () => {
+    const p = pointsOf(1), spot = answer(p, (x, y) => (Math.hypot(x, y - 6) < 2 || Math.hypot(x, y) < 2 ? TEETH : y < 0 ? UP : LOW)), { share } = readMouth(...spot);
+    const at = (y: number) => share[n * Math.round(n / 2 + y * mm * n * Math.hypot(spot[2][0], spot[2][1])) + n / 2];
+    expect(at(6)).toBe(1);
+    expect(at(0)).toBeLessThan(0.1);
+  });
+
   test('on a head turned far, the skin that its points run on to gets no paint', () => {
     const p = pointsOf(1), half = answer(p, (x) => (x < 5 ? LOW : SKIN)), dot = (r: ReturnType<typeof readMouth>, x: number) => {
       const i = Math.round((n * n) / 2 + n / 2 + x * mm * n * Math.hypot(half[2][0], half[2][1]));

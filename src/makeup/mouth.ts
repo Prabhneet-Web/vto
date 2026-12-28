@@ -454,16 +454,13 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
     let news = 0;
     for (let i = 0; i < N; i++) {
       const [ox, oy, ex, ey, thick] = laid.subarray(5 * i, 5 * i + 5);
-      let within = 0; // lip seen further in, on the same lip: what lies before it (a glint, a wet spot) is no tooth
-      for (let k = SHEET - 1; k >= 0; k--) {
+      for (let k = 0; k < SHEET; k++) {
         const d = Math.max(0, ((k + 0.5) / SHEET) * (thick + 2 * BEYOND) - BEYOND), x = ox + d * ex, y = oy + d * ey, t = k * N + i; // (beyond the outer line: as at the line, the paint's own soft edge ends it)
         const of = (map: Float32Array) => between(map, n, r.box, x, y);
         // How far a thing counts here: only where the face's network, too, sees something there, or a hand on the skin round the mouth
         // (the mouth's alone took a dark pursed mouth for a hand).
         const w = face ? Math.max(smoothstep(face.round, 0.08, 0.18), smoothstep(between(face.front, m, face.box, x, y), 0.3, 0.5)) : 1;
-        const lip = of(r.bare);
-        if (d < thick && !r.side) within = Math.max(within, lip);
-        const v = w * of(r.share) + (1 - w) * Math.max(lip, within), go = v - said[t];
+        const v = w * of(r.share) + (1 - w) * of(r.bare), go = v - said[t];
         said[t] += first ? go : (0.25 + 0.75 * smoothstep(Math.abs(go), 0.1, 0.4)) * go; // (a small change is the camera's grain: taken in slowly)
         sure[t] = w * of(r.say) + (1 - w) * of(r.sayBare);
       }
@@ -581,28 +578,34 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
       const now = performance.now(), dt = Math.min(200, now - last), free = ease(dt / 1000, !live);
       last = now;
       const soft = Math.max(0.65 * mm, 1.3), rim = Math.max(RIM * mm, 1); // the inner edge is sharp, or teeth get paint
+      // Shut, or so nearly that the points cannot tell: there the two lips meet on one line, half way between theirs. Evened out along the
+      // mouth, or its opening ends in steps.
+      const shuts = Array.from(closed, (c, j) => {
+        const gap = Math.hypot(inner[PLACES + j][0] - inner[j][0], inner[PLACES + j][1] - inner[j][1]);
+        return Math.max(1 - gap / soft, 1 - smoothstep(gap / mm, 1.2, 2.2), c * (1 - smoothstep(gap / mm, 6, 8)));
+      }).map((v, j, l) => v / 2 + (l[Math.max(0, j - 1)] + l[Math.min(last_, j + 1)]) / 4);
       for (let i = 0; i < N; i++) {
         const [o, n] = [outer[i], inner[i]], low = i >= PLACES, from = low ? PLACES : 0, j = i - from, [a, b] = [outer[from + Math.max(0, j - 1)], outer[from + Math.min(last_, j + 1)]];
         const d = [n[0] - o[0], n[1] - o[1]], thick = Math.hypot(d[0], d[1]) || 1e-3, e = [d[0] / thick, d[1] / thick], t = (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1) * (low ? -1 : 1);
-        const out = [(b[1] - a[1]) / t, (a[0] - b[0]) / t]; // square to the outer line, away from the mouth
+        const tip = j % last_ === 0, end = outer[from + last_ - j], long = Math.hypot(o[0] - end[0], o[1] - end[1]) || 1;
+        const out = tip ? [(o[0] - end[0]) / long, (o[1] - end[1]) / long] : [(b[1] - a[1]) / t, (a[0] - b[0]) / t]; // square to the outer line, away from the mouth; at a corner both lips' go on the same way
         const other = inner[low ? j : PLACES + j], gap = Math.hypot(other[0] - n[0], other[1] - n[1]), wide = smoothstep(gap / mm, 1.5, 3.5);
-        // Shut, or so nearly that the points cannot tell: the two lips go a little over one another, no bare seam.
-        const shut = Math.max(1 - gap / soft, 1 - smoothstep(gap / mm, 1.2, 2.2), closed[j] * (1 - smoothstep(gap / mm, 6, 8)));
-        const edge = Math.min(soft, 0.6 * thick) * (1 - shut), beyond = 0.35 * mm * (1 - wide) * (1 - shut), over = (0.5 * edge + beyond) * (1 - shut) + shut * (0.5 * gap + 0.4 * mm);
+        const shut = shuts[j], edge = Math.min(soft, 0.6 * thick) * (1 - shut), beyond = 0.35 * mm * (1 - wide) * (1 - shut);
+        const over = [0, 1].map((k) => (1 - shut) * (0.5 * edge + beyond) * e[k] + 0.5 * shut * (other[k] - n[k]));
         const calm = Math.min(1, thick / (2.5 * mm), Math.min(j, last_ - j) / 2) * mm; // at the very corners the points alone: there both lips share one
-        const learnt = low ? calm * wide * Math.max(0, 1 - more[1][j]) : 0; // (where the network took the line up, the picture is not asked: a wet lip looks unlike a lip)
+        const learnt = low ? calm * wide * (1 - shut) * Math.max(0, 1 - more[1][j]) : 0; // (where the network took the line up, the picture is not asked: a wet lip looks unlike a lip)
         const rimIn = Math.min(rim, 0.55 * thick);
         [
-          { from: o, way: out, go: rim, mm: -rim, with: [1, 0] },
+          { from: o, way: out, go: tip ? 0.6 * rim : rim, mm: -rim, with: [1, 0] },
           { from: o, way: e, go: rimIn, mm: rimIn, with: [1, 0] },
           { from: o, way: e, go: 0.62 * thick, mm: 0.62 * thick, with: [0.45, 0.3] },
           { from: n, way: e, go: beyond - 0.5 * edge, mm: thick - 0.5 * edge, with: [0, 1] },
-          { from: n, way: e, go: over, mm: thick, with: [0, 1] },
+          { from: n, way: over, go: 1, mm: thick, with: [0, 1] },
         ].forEach((row, r) => {
           const k = i * ROWS + r;
           at.setXY(k, row.from[0] + row.way[0] * row.go, row.from[1] + row.way[1] * row.go);
           side.setXYZW(k, out[0] * row.with[0] * calm, out[1] * row.with[0] * calm, e[0] * row.with[1] * learnt, e[1] * row.with[1] * learnt);
-          on.setXYZ(k, j / last_, row.mm / mm, (r < 3 ? row.mm - thick : row.go) / mm);
+          on.setXYZ(k, j / last_, row.mm / mm, (r < 3 ? row.mm - thick : r < 4 ? row.go : Math.hypot(...over)) / mm);
         });
         cover.setX(i * ROWS + 4, shut);
       }

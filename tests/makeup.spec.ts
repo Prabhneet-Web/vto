@@ -237,6 +237,12 @@ test('in Arabic: the tab, the shade, its range and whom it suits', async ({ page
   await expect(page.locator('#kinds [aria-pressed="true"]')).toHaveText('مكياج');
   await expect(page.locator('#name')).toHaveText('كستنائي');
   await expect(page.locator('#best')).toHaveText('الأنسب للبشرة المتوسطة إلى الداكنة');
+  // Windows' contrast themes: the discs keep their shades, they say nothing else.
+  const disc = page.locator('#makeup button[style*="--shade"]:visible').first(), look = () => disc.evaluate((e) => getComputedStyle(e).background);
+  const own = await look();
+  await page.emulateMedia({ forcedColors: 'active' });
+  expect(await look()).toBe(own);
+  await page.emulateMedia({ forcedColors: null });
   await expect(page.locator('#groups button:visible').first()).toHaveText('أحمر شفاه ساتان');
   await expect(page.locator('#canvas')).toHaveAttribute('aria-label', /أحمر شفاه ساتان · كستنائي$/, { timeout: 30_000 });
   for (const width of [320, 390]) { // whom it suits: whole beside the name, or not in sight
@@ -322,6 +328,24 @@ test('the graphics taken by the browser and given back: the same lipstick on the
   await page.waitForTimeout(1500);
   await snap(page, 'after'); // (what is read from the picture was lost with them: the lips came back flat and dark)
   expect((await changed(page, 'after', 'before')).mouth).toBe(0);
+});
+
+test("the worker's graphics lost while it looks at a photo: another worker, and the lipstick is on", async ({ page }) => {
+  let workers = 0;
+  await page.route('**/assets/parts.worker-*.js', async (r) => {
+    const from = await r.fetch(), lose = `{ const get = OffscreenCanvas.prototype.getContext, got = [];
+      OffscreenCanvas.prototype.getContext = function (...a) { const c = get.apply(this, a); if (/webgl/.test(a[0])) got.push(c); return c; };
+      addEventListener('message', ({ data }) => data.type === 'mouth' && got.forEach((c) => c?.getExtension('WEBGL_lose_context')?.loseContext())); }\n`;
+    await r.fulfill({ response: from, body: (workers++ ? '' : lose) + (await from.text()) });
+  });
+  await openPhoto(page, '&sku=MU-LIP-08');
+  await wearing(page, 'Matte Lipstick · Classic Red');
+  await expect.poll(() => workers, { timeout: 30_000 }).toBe(2);
+  await page.getByRole('button', { name: 'No lipstick' }).click();
+  await snap(page, 'off');
+  await page.getByRole('button', { name: 'Classic Red' }).click();
+  await wearing(page, 'Matte Lipstick · Classic Red');
+  await expect.poll(async () => (await snap(page, 'on'), (await changed(page, 'on', 'off')).mouth), { timeout: 60_000 }).toBeGreaterThan(0.08);
 });
 
 test('without its networks the try-on goes on, says so, and never paints half a mouth', async ({ page }) => {
