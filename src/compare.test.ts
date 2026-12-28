@@ -1,11 +1,11 @@
 import { expect, test } from 'vitest';
-import { calmCut, fits, GAP, GLASSES, glide, LASHES, layout, type Layout, LENSES } from './compare';
+import { calmCut, fits, GAP, GLASSES, glide, LASHES, layout, type Layout, LENSES, LIPS } from './compare';
 
 test('sections lie alike whatever is compared: two side by side, four two above two; and fill their box. Too small so, as they still fit', () => {
   // Between the tabs and the products: an iPhone's whole screen, the same in Safari, on its side, a tablet, a laptop. The third of three has the
   // row's other place empty beside it
   for (const [n, w, h, across, of] of [
-    ...[LENSES, LASHES, GLASSES].flatMap((of) => ([[2, 390, 346, 2, of], [3, 390, 346, 2, of], [4, 390, 526, 2, of], [3, 414, 342, 2, of], [4, 414, 342, 2, of], [4, 768, 714, 2, of], [3, 1280, 410, 3, of], [4, 1280, 410, 2, of]] as const)),
+    ...[LENSES, LASHES, GLASSES, LIPS].flatMap((of) => ([[2, 390, 346, 2, of], [3, 390, 346, 2, of], [4, 390, 526, 2, of], [3, 414, 342, 2, of], [4, 414, 342, 2, of], [4, 768, 714, 2, of], [3, 1280, 410, 3, of], [4, 1280, 410, 2, of]] as const)),
     [2, 1280, 410, 2, GLASSES],
     [3, 375, 235, 2, LENSES], [3, 1280, 290, 3, GLASSES], [4, 1280, 290, 4, GLASSES], [4, 1280, 290, 2, LENSES], // an iPhone SE in Safari, a low window
     [2, 312, 387, 1, LENSES], [4, 312, 387, 1, LASHES], [2, 303, 360, 1, LENSES], // a phone with its page enlarged, or 360 high on its side
@@ -21,7 +21,7 @@ test('sections lie alike whatever is compared: two side by side, four two above 
 });
 
 test('a number of sections that leaves an iris under 14 px, or no room for its name, is not offered', () => {
-  for (const of of [LENSES, LASHES]) {
+  for (const of of [LENSES, LASHES, LIPS]) {
     const offered = (w: number, h: number, long: number) => [2, 3, 4].filter((n) => fits(n, w, h, long, of));
     expect(offered(390, 330, 664)).toEqual([2, 3, 4]); // an iPhone in Safari
     expect(offered(375, 235, 559)).toEqual([2, 3, 4]); // an SE: it had no 3
@@ -37,14 +37,16 @@ test('a number of sections that leaves an iris under 14 px, or no room for its n
 });
 
 test('no number is missing below one that is offered, on any screen', () => {
-  for (const of of [LENSES, LASHES, GLASSES]) for (let w = 240; w <= 1920; w += 7) for (let h = 60; h <= 900; h += 5) {
-    const offered = [2, 3, 4].map((n) => fits(n, w, h, Math.max(w, h), of));
-    expect(offered, `${w}×${h}`).toEqual([...offered].sort((a, b) => Number(b) - Number(a)));
+  const missing: string[] = [];
+  for (const of of [LENSES, LASHES, GLASSES, LIPS]) for (let w = 240; w <= 1920; w += 7) for (let h = 60; h <= 900; h += 5) {
+    const [two, three, four] = [2, 3, 4].map((n) => fits(n, w, h, Math.max(w, h), of));
+    if (four > three || three > two) missing.push(`${w}×${h}`);
   }
+  expect(missing).toEqual([]);
 });
 
 test('of a photo that a face fills, a section shows no more than there is: both eyes with their ends', () => {
-  for (const of of [LENSES, LASHES]) for (const high of [130, 160, 180, 240]) for (const [n, w, h] of [[2, 390, 346], [2, 390, 526], [4, 390, 526]]) {
+  for (const of of [LENSES, LASHES, LIPS]) for (const high of [130, 160, 180, 240]) for (const [n, w, h] of [[2, 390, 346], [2, 390, 526], [4, 390, 526]]) {
     const part = layout(n, w, h, { ...of, most: [180, high] }), zoom = Math.max(part.mm, part.w / 180, part.h / high); // (calmCut cut)
     expect(part.w / zoom, `${n} in ${w}×${h}, ${high} mm high`).toBeGreaterThan(of.wide - 1);
   }
@@ -60,7 +62,7 @@ test('nor one that leaves a pair of glasses under 120 px; and a section is no ta
   const frame = (n: number, w: number, h: number) => Math.round(140 * layout(n, w, h, GLASSES).mm);
   expect([frame(2, 390, 346), frame(4, 390, 346), frame(2, 414, 342), frame(4, 414, 342), frame(4, 1280, 410)]).toEqual([146, 141, 155, 139, 167]); // px
   expect(layout(2, 390, 526, GLASSES)).toMatchObject({ w: 193, h: 354 }); // (all 526 high, it was as wide as a picture's 124 mm, 27 cm away)
-  for (const of of [LENSES, LASHES]) expect(layout(2, 390, 526, of)).toMatchObject({ w: 193, h: 356 });
+  for (const of of [LENSES, LASHES, LIPS]) expect(layout(2, 390, 526, of)).toMatchObject({ w: 193, h: 356 });
   expect(layout(2, 390, 526, { ...GLASSES, most: [207, 207] })).toMatchObject({ w: 193, h: 215 }); // a photo that a face fills
 });
 
