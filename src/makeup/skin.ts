@@ -97,6 +97,8 @@ const mesh = (position: string, more = '', lines = '') => /* glsl */ `
     ${lines}
     gl_Position = ${position};
   }`;
+/** Where the paint lies in the picture; as deep as the head is turned, but behind all else in the scene. back: cm further away. */
+const laid = (back: number) => `vec4(placed(px).xy, 0.9995 - 0.00003 * ((mat3(uHead) * position).z - ${back.toFixed(1)}), 1.0)`;
 const varyings = 'varying vec2 vPx; varying vec3 vAt, vMarks, vOut; varying float vFacing;';
 
 /** scene: its drawing goes into it; place: the part of the picture that is drawn; index, at: the face's mesh, its triangles and where each point lies on it (cm). */
@@ -170,7 +172,7 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
     // the whole face's brightness, the mean of the wide picture; the lamp's colour, where the face has one that no skin has by
     // itself; and where a mirror on it throws the lamp back to the camera: half way to the side of the face that is the brighter
     // one, and somewhat up, as lamps hang
-    mesh('placed(px)', 'uniform sampler2D uWide; flat varying float vWhole; flat varying vec3 vMirror, vLamp;', `
+    mesh(laid(0), 'uniform sampler2D uWide; flat varying float vWhole; flat varying vec3 vMirror, vLamp;', `
     vec4 all = vec4(0.0), right = vec4(0.0);
     for (int i = 0; i < 6; i++) for (int j = 0; j < 8; j++) {
       vec4 t = textureLod(uWide, (vec2(i, j) + 0.5) / vec2(6.0, 8.0), 0.0);
@@ -238,9 +240,13 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
         }
       }
       gl_FragColor = vec4(sRGBTransferOETF(vec4(clamp(o, 0.0, 1.0), 1.0)).rgb, 1.0);
-    }`)));
+    }`, { depthTest: true })));
   paint.renderOrder = -4; // on the camera's picture, under all else
   paint.visible = false;
+  // On a turned face the nose hides some of the far cheek, whose paint lay as a line down the nose's ridge.
+  const hides = still(new THREE.Mesh(geo, material(mesh(laid(0.7)), 'void main() {}', { depthTest: true, depthWrite: true, colorWrite: false })));
+  hides.renderOrder = -5;
+  paint.add(hides);
   scene.add(paint);
 
   const held: Record<number, XY> = {}, shown = new Float32Array(DOTS * DOTS), clear = new Float32Array(DOTS * DOTS);
