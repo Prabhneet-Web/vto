@@ -249,7 +249,7 @@ button:disabled {
   button {
     border: 1px solid; /* Windows' contrast themes take the background away: nothing said it is a button */
   }
-  .swatch[style],
+  .swatch[style*='--shade'],
   #groups button::before,
   #hero.makeup i {
     forced-color-adjust: none; /* a shade is its colour */
@@ -1125,7 +1125,7 @@ body[data-compare] #rail {
   background: #1c110c; /* a dark eye's pupil, in the pattern's clear middle */
 }
 /* A shade of makeup: its colour, as large as a lens is in its own ring. */
-.swatch[style] {
+.swatch[style*='--shade'] {
   background: radial-gradient(circle closest-side, var(--shade) 87.5%, #fff 90%);
 }
 /* "No glasses", "No lenses", "No lashes", "No lipstick": the first of each row, in words. And a skin finish, on a disc of any colour. */

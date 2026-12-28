@@ -925,7 +925,7 @@ function showTab(kind: Kind, of = place) {
         const worn = 'kind' in all[0] ? all.find(isOn) as Makeup | undefined : undefined; // a sign of it on its pill: five things may be on
         b.hidden = kind !== of || Boolean(parts.length && 'kind' in all[0] && all[0].kind !== place);
         b.setAttribute('aria-pressed', String(all.includes(last!)));
-        worn ? b.setAttribute('aria-label', `${b.textContent}, ${t('on your face')}`) : b.removeAttribute('aria-label');
+        b.setAttribute('aria-label', b.textContent + (worn ? `, ${t('on your face')}` : ''));
         b.style.setProperty('--shade', worn?.color ?? '');
       }
       const range = pills.find(([, all]) => all.includes(last!))?.[1];
@@ -2499,7 +2499,7 @@ $('save').onclick = async () => {
       });
       if (cutAt) nameSections(ctx);
     });
-    const file = new File([blob], `${on.length && !compared ? on.join(t(' and ')).slice(0, 120).replace(/[\\/:*?"<>|]+/g, ' ') : 'try-on'}.jpg`, { type: 'image/jpeg' });
+    const file = new File([blob], `${on.length && !compared ? on.join(t(' and ')).slice(0, 120).trim().replace(/[\\/:*?"<>|]+/g, ' ') : 'try-on'}.jpg`, { type: 'image/jpeg' });
     // The share sheet only on an iPhone or iPad, whose sheet has "Save Image" (known by a style no other browser has):
     // Android's and a Mac's offer apps to send it to, and nothing was saved (review, Dec 2026).
     if (CSS.supports('-webkit-touch-callout', 'none') && navigator.canShare?.({ files: [file] })) {

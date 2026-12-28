@@ -4,9 +4,9 @@
 
 | | Who | What | How long |
 |---|---|---|---|
-| 1 | You | Send: your website addresses (every one that will show the try-on, test sites too, for example `https://your-shop.myshopify.com`), your name and brand colour, and the products with their photos ([how to photograph them](upload-guide.md); for lipsticks, a spreadsheet with each shade's colour is enough) | |
+| 1 | You | Send: your website addresses (every one that will show the try-on, test sites too, for example `https://your-shop.myshopify.com`), your name and brand colour, and the products with their photos ([how to photograph them](upload-guide.md); for makeup, a spreadsheet with each shade's colour is enough) | |
 | 2 | You | If you want your own start screen: its words, in each language, and the address of your privacy page ([integration.md](integration.md)) | |
-| 3 | We | Build each product from its photo and look at it on a face. Those a photo can't build come back on a list | glasses: the same day for a good photo. Lenses, lashes and lipsticks: minutes |
+| 3 | We | Build each product from its photo and look at it on a face. Those a photo can't build come back on a list | glasses: the same day for a good photo. Lenses, lashes and makeup: minutes |
 | 4 | We | Test and release, then send you your client id and a link to your try-on | about an hour |
 | 5 | You | Look at every product on your own face, from the link, and tell us which don't look right | |
 | 6 | You | Add the script, the buttons and the cart: Shopify and WooCommerce below, any other shop or an app in [integration.md](integration.md). It works on your own computer (`http://localhost`) from the first day, with your id or with ours for testing | |
@@ -15,7 +15,7 @@
 
 Later products: send them the same way (steps 1, 3, 4). Your buttons for them appear by themselves.
 
-**Compare.** Shoppers can see 2, or up to 4, pairs of glasses, coloured lenses, lash styles or lipsticks on themselves at once. It is included, and nothing changes on your side. Tell us if you would rather not have it.
+**Compare.** Shoppers can see 2, or up to 4, pairs of glasses, coloured lenses, lash styles or shades of makeup on themselves at once. It is included, and nothing changes on your side. Tell us if you would rather not have it.
 
 The pieces below work on a product page and offer that product's own colours or shades. In both, put your try-on address in place of `https://vto.example.com` and your id in place of `your-id`. A product's **SKU** in the shop must be the one you sent us (capital or small letters make no difference). A link that opens the try-on by itself (an ad, a QR code): the product's page with `?tryon=<its SKU>`.
 

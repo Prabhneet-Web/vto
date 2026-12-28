@@ -1,8 +1,9 @@
-import { mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
 
-// Lipstick on a real face (the test customer, data/clients/makeup.json), in photo mode: on the lips and on nothing else, beside
-// glasses and lashes, taken off, compared, added to the cart; and what a shop without makeup, or one whose networks are lost, sees of it.
+// Makeup on a real face (the test customer, data/clients/makeup.json), in photo mode: a lipstick on the lips and on nothing else, beside
+// glasses and lashes, taken off, compared, added to the cart; the same for blush, highlighter, contour, concealer and a skin finish, all of
+// them at once; and what a shop without makeup, or one whose networks are lost, sees of it.
 test.use({
   viewport: { width: 390, height: 844 },
   launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--enable-unsafe-swiftshader', '--disable-features=LocalNetworkAccessChecks'] }, // (embed.spec.ts)
@@ -50,7 +51,7 @@ const shopWith = (page: Page, change: (c: Shop) => object) =>
     const c = await (await r.fetch()).json();
     await r.fulfill({ json: { ...c, ...change(c) } });
   });
-type Shop = { makeup: { sku: string; name: string; group?: string }[] };
+type Shop = { makeup: { sku: string; name: string; kind: string; group?: string }[] };
 
 /** Where a differs from b (bare): dots about the mouth (in eye spans under the eyes) and anywhere else; the mean colour it has there, and
  * the share of the teeth's dots (bright and without colour in b) that are painted. */
@@ -126,7 +127,7 @@ test('worn beside glasses, a lens and lashes; each group has its shades; the car
   // Last tried first: opened again, the shade now worn is beside "No lipstick".
   await expect.poll(() => page.evaluate(() => Object.values(sessionStorage).join()), { timeout: 30_000 }).toContain('MU-LIP-11'); // (worn for 3 s)
   await page.reload();
-  await expect(page.locator('#makeup button').nth(1)).toHaveAttribute('aria-label', 'Pink');
+  await expect(page.locator('#makeup [style*="--shade"]').first()).toHaveAttribute('aria-label', 'Pink');
 });
 
 test('on another face, with lashes and glasses, then a lens: only the lips change, and nothing that is worn beside them', async ({ page }) => {
@@ -383,4 +384,358 @@ test('a shop without makeup sees no tab of it and loads nothing of it; one with 
   await page.locator('#photo-input').setInputFiles('tests/fixtures/portrait.jpg');
   await expect.poll(() => ours().length, { timeout: 30_000 }).toBeGreaterThanOrEqual(4);
   expect(ours().map((u) => u.replace(/-[\w-]{8}\.js$/, '')).sort()).toEqual(['/assets/makeup', '/assets/parts.worker', '/makeup/3/face.tflite', '/makeup/3/mouth.tflite']);
+});
+
+// ---------- all kinds of makeup ----------
+
+const PORTRAIT = [820, 1024]; // portrait.jpg, px
+const PILLS = ['Satin Lipstick', 'Matte Lipstick', 'Lip Gloss', 'Stain and Balm', 'Metal and Glitter', 'Blush', 'Highlighter', 'Contour', 'Concealer', 'Skin finish'];
+const KINDS = [['Blush', 'No blush', 'Rose', 'BL-01'], ['Highlighter', 'No highlighter', 'Champagne', 'HI-01'], ['Contour', 'No contour', 'Light', 'CT-01'], ['Concealer', 'No concealer', 'Light', 'CO-01'], ['Skin finish', 'Natural skin', 'Matte Powder', 'FI-01']];
+const pill = (page: Page, name: string) => page.locator('#groups button', { hasText: name });
+const onFace = (page: Page) => page.locator('#groups button').evaluateAll((all) => all.filter((b) => b.getAttribute('aria-label')!.endsWith(', on your face')).map((b) => b.textContent));
+const inCart = (page: Page) => page.evaluate(() => (window as unknown as Page_).sent.filter((m) => m.type === 'vto:addToCart').at(-1));
+/** The shop asks for a product while the try-on is open (an app's call; a page's comes the same way). */
+const asked = (page: Page, sku: string) => page.evaluate((sku) => (window as unknown as { vto: { receive(m: object): void } }).vto.receive({ type: 'vto:setFrame', sku }), sku);
+/** A shop's app around it (Flutter): it has a cart. */
+const inApp = (page: Page) =>
+  page.addInitScript(() => {
+    const w = window as unknown as Page_ & { VTO: object };
+    w.sent = [];
+    w.VTO = { postMessage: (m: string) => w.sent.push(JSON.parse(m)) };
+  });
+const all = 'Satin Lipstick · Deep Red and Blush · Rose and Highlighter · Champagne and Contour · Light and Concealer · Light and Skin finish · Matte Powder';
+
+test('one of each kind, all at once: each pill puts its first shade on or shows what is worn, its first disc takes only that off, and the cart gets the one in view', async ({ page }) => {
+  await inApp(page);
+  await openPhoto(page, '&sku=MU-ROUND');
+  await page.getByRole('button', { name: 'Makeup', exact: true }).click();
+  await expect(page.locator('#groups button')).toHaveText(PILLS);
+  await expect(page.locator('#name')).toHaveText('Deep Red');
+  for (const [name, off, first, sku] of KINDS) {
+    await pill(page, name).click();
+    await expect(page.locator('#name')).toHaveText(first);
+    await expect(pill(page, name)).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#groups [aria-pressed="true"]')).toHaveCount(1);
+    await expect(page.locator('#makeup button:visible').first()).toHaveAttribute('aria-label', off);
+    await page.locator('#cart').click();
+    expect(await inCart(page)).toMatchObject({ sku: `MU-${sku}` });
+  }
+  await wearing(page, `Round gold and ${all}`);
+  expect(await onFace(page)).toEqual(['Satin Lipstick', ...KINDS.map(([name]) => name)]);
+  // Its own shades in each row; what is worn stays when its pill is tapped.
+  await pill(page, 'Contour').click();
+  await expect(page.locator('#makeup button:visible')).toHaveCount(4);
+  await page.locator('#makeup button:visible').nth(2).click();
+  await pill(page, 'Satin Lipstick').click();
+  await expect(page.locator('#name')).toHaveText('Deep Red');
+  await pill(page, 'Contour').click();
+  await expect(page.locator('#name')).toHaveText('Medium');
+  await expect(page.locator('#makeup [aria-pressed="true"]')).toHaveCount(1);
+  // Another range of a kind that is worn: its first shade, as ever; still one lipstick.
+  await pill(page, 'Lip Gloss').click();
+  await expect(page.locator('#name')).toHaveText('Pink');
+  expect((await onFace(page)).slice(0, 2)).toEqual(['Lip Gloss', 'Blush']);
+  // One kind off, the rest on; to another tab and back it is as it was left.
+  await pill(page, 'Blush').click();
+  await page.getByRole('button', { name: 'No blush' }).click();
+  const rest = 'Lip Gloss · Pink and Highlighter · Champagne and Contour · Medium and Concealer · Light and Skin finish · Matte Powder';
+  await wearing(page, `Round gold and ${rest}`);
+  await expect(page.locator('#cart')).toBeDisabled();
+  await expect(pill(page, 'Blush')).toHaveAttribute('aria-pressed', 'true'); // its row is still in view
+  await page.getByRole('button', { name: 'Contacts', exact: true }).click();
+  await expect(page.locator('#groups')).toBeHidden();
+  await page.getByRole('button', { name: 'Makeup', exact: true }).click();
+  await wearing(page, `Hazel and ${rest}`);
+  await expect(page.locator('#name')).toHaveText('No blush');
+  // Held to compare, the face is bare, and all of it comes back.
+  await page.locator('#compare').hover();
+  await page.mouse.down();
+  await wearing(page, 'nothing');
+  await page.mouse.up();
+  await wearing(page, `Hazel and ${rest}`);
+});
+
+test('a skin finish says matte or dewy on its disc, whatever its name and colour', async ({ page }) => {
+  await shopWith(page, (c) => ({ makeup: c.makeup.map((m) => (m.kind === 'finish' ? { ...m, name: 'Ultra Long Wearing Velvet Setting Powder 01', color: '#3d2a25' } : m)) }));
+  await openPhoto(page, '&sku=MU-FI-02');
+  await expect(page.locator('#makeup button:visible')).toHaveText(['Natural skin', 'Matte', 'Dewy']);
+  await wearing(page, 'Skin finish · Ultra Long Wearing Velvet Setting Powder 01');
+  for (const b of await page.locator('#makeup button:visible').all()) expect(await b.evaluate((b) => b.scrollWidth <= b.clientWidth + 1)).toBe(true);
+});
+
+test("opened on a shade of any kind; the last tried first in each kind's row; the shop's own call for another kind; a cut-down list", async ({ page }) => {
+  await openPhoto(page, '&sku=mu-co-03');
+  await expect(page.locator('#kinds [aria-pressed="true"]')).toHaveText('Makeup');
+  await expect(pill(page, 'Concealer')).toHaveAttribute('aria-pressed', 'true');
+  await expect(pill(page, 'Concealer')).toBeInViewport();
+  await wearing(page, 'Concealer · Deep');
+  await pill(page, 'Blush').click();
+  await page.locator('#makeup').getByRole('button', { name: 'Plum' }).click();
+  await wearing(page, 'Blush · Plum and Concealer · Deep');
+  await asked(page, 'MU-HI-02');
+  await wearing(page, 'Blush · Plum and Highlighter · Gold and Concealer · Deep');
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('vto-tried')), { timeout: 30_000 }).toContain('MU-BL-06'); // (worn for 3 s)
+  await page.goto('/c/makeup/?stats&delegate=CPU&sku=MU-LIP-03');
+  const blushes = () => page.locator('#makeup [style*="--shade"]').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')).slice(20, 22)); // (after the 20 lipsticks)
+  await expect.poll(blushes).toEqual(['Plum', 'Rose']);
+  await page.goto('/c/makeup/?stats&delegate=CPU&only=MU-LIP-02,mu-bl-02,MU-BL-04,MU-FI-01&sku=MU-BL-04');
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/portrait.jpg');
+  await wearing(page, 'Blush · Berry');
+  await expect(page.locator('#groups button')).toHaveText(['Satin Lipstick', 'Blush', 'Skin finish']);
+  await expect(page.locator('#makeup button:visible')).toHaveCount(3);
+});
+
+test('swiped over and with the keys: along the row in view, and along the pills of all kinds', async ({ page }) => {
+  await openPhoto(page, '&sku=MU-BL-01');
+  await wearing(page, 'Blush · Rose');
+  const swipe = async (dx: number) => {
+    await page.mouse.move(200, 300);
+    await page.mouse.down();
+    await page.mouse.move(200 + dx, 300, { steps: 4 });
+    await page.mouse.up();
+  };
+  await swipe(-120);
+  await expect(page.locator('#name')).toHaveText('Coral');
+  await swipe(120);
+  await swipe(120);
+  await expect(page.locator('#name')).toHaveText('No blush');
+  await swipe(120); // (nothing before it: no other kind's)
+  await expect(page.locator('#name')).toHaveText('No blush');
+  await pill(page, 'Blush').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(pill(page, 'Highlighter')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await wearing(page, 'Highlighter · Champagne');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#makeup').getByRole('button', { name: 'Champagne' })).toBeFocused(); // one Tab stop for each row
+});
+
+test('Compare goes by the kind in view: its shades in the sections, both cheeks and the eyes in the cut, the lipstick on all of them', async ({ page }) => {
+  await openPhoto(page, '&sku=MU-LIP-08');
+  await pill(page, 'Blush').click();
+  await wearing(page, 'Matte Lipstick · Classic Red and Blush · Rose');
+  await page.evaluate(() => { // what the scene is given to draw
+    const { vtoView: v } = window as unknown as { vtoView: { setSections(s?: object): void } }, w = window as unknown as { sections?: object }, set = v.setSections;
+    v.setSections = (s) => ((w.sections = s ?? w.sections), set(s));
+  });
+  await page.locator('#split').click();
+  await page.locator('#sections button').nth(1).click();
+  await expect(page.locator('#groups')).toBeHidden(); // the other kinds' pills are away, and one alone is no choice
+  await page.locator('#makeup').getByRole('button', { name: 'Berry' }).click();
+  for (const n of [3, 4]) {
+    await page.locator('#views button').nth(n - 1).click();
+    await page.locator('#makeup button:visible').nth(n).click();
+  }
+  await expect(page.locator('#sections button')).toHaveText([/Rose/, /Berry/, /Peach/, /Berry/]);
+  await wearing(page, 'Matte Lipstick · Classic Red and Blush · Berry');
+  const reds = [['MU-LIP-08', 'MU-BL-01'], ['MU-LIP-08', 'MU-BL-04'], ['MU-LIP-08', 'MU-BL-03'], ['MU-LIP-08', 'MU-BL-04']];
+  for (const [width, height] of [[390, 844], [375, 667], [1366, 657], [667, 375]]) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(300);
+    const { looks, sides, up, down } = await page.evaluate(([w, h]) => { // the cut's edges from the middle of the eyes, in the distance between the eyes
+      const { sections: { cut: [x, y, wide, high], parts } } = window as unknown as { sections: { cut: number[]; parts: { makeup?: Record<string, { sku: string } | undefined> }[] } };
+      const [l, r] = (window as unknown as Page_).vtoView.eyesDrawn.map((p) => [p[0] * w, p[1] * h]), e = Math.hypot(r[0] - l[0], r[1] - l[1]), at = [(l[0] + r[0]) / 2, (l[1] + r[1]) / 2];
+      return { looks: parts.map((p) => [p.makeup?.lips?.sku, p.makeup?.blush?.sku]), sides: Math.min(at[0] - x, x + wide - at[0]) / e, up: (at[1] - y) / e, down: (y + high - at[1]) / e };
+    }, PORTRAIT);
+    expect(looks).toEqual(reds);
+    for (const [what, room, least] of [['sides', sides, 0.95], ['up', up, 0.2], ['down', down, 1]] as const) expect(room, `${width} x ${height}: ${what}`).toBeGreaterThan(least); // (63 mm: a cheek ends 65 to 70 to the side, the mouth is 65 below)
+  }
+  // 1: the marked one's blush, the lipstick, and every pill again.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('#views button').first().click();
+  await wearing(page, 'Matte Lipstick · Classic Red and Blush · Berry');
+  await expect(page.locator('#groups button:visible')).toHaveCount(PILLS.length);
+  // The shop asks for another kind meanwhile: the usual view, with both.
+  await page.locator('#split').click();
+  await asked(page, 'MU-CT-02');
+  await wearing(page, 'Matte Lipstick · Classic Red and Blush · Berry and Contour · Medium');
+  await expect(page.locator('#sections')).toBeHidden();
+});
+
+test('Save picture with everything on: each name whole in a foot of several lines, all of them in the file\'s name', async ({ page }) => {
+  await page.addInitScript(() => { // every line written on it, and how high its foot is
+    const w = window as unknown as { lines: [string, number][]; foot: number }, { fillText, fillRect } = CanvasRenderingContext2D.prototype;
+    w.lines = [];
+    CanvasRenderingContext2D.prototype.fillText = function (text, x, y, most) { w.lines.push([text, most ? this.measureText(text).width / most : 0]); fillText.call(this, text, x, y, most!); };
+    CanvasRenderingContext2D.prototype.fillRect = function (x, y, wide, high) { w.foot = high / Math.min(wide, this.canvas.height - high); fillRect.call(this, x, y, wide, high); };
+  });
+  await openPhoto(page, '&sku=MU-ROUND');
+  await page.getByRole('button', { name: 'Lashes', exact: true }).click();
+  await wearing(page, 'Round gold and Natural lashes');
+  const save = async () => {
+    await page.evaluate(() => ((window as unknown as { lines: object[] }).lines = []));
+    const download = page.waitForEvent('download');
+    await page.locator('#save').click();
+    const name = (await download).suggestedFilename();
+    return { name, ...(await page.evaluate(() => { const { lines, foot } = window as unknown as { lines: [string, number][]; foot: number }; return { lines, foot }; })) };
+  };
+  const two = await save();
+  expect(two.lines.map(([text]) => text)).toEqual(['Round gold and Natural lashes', expect.stringContaining('Makeup Studio (test)')]);
+  expect(two.foot).toBeCloseTo(0.12, 2);
+  await page.getByRole('button', { name: 'Makeup', exact: true }).click();
+  for (const [name] of KINDS) await pill(page, name).click();
+  await wearing(page, `Round gold and Natural lashes and ${all}`);
+  const full = await save();
+  expect(full.lines.slice(0, -1).map(([text]) => text).join(' and ')).toBe(`Round gold and Natural lashes and ${all}`);
+  for (const [text, share] of full.lines) expect(share, text).toBeLessThan(1.15); // (squeezed by no more than that)
+  expect(full.foot).toBeGreaterThan(0.15);
+  expect(full.name).toMatch(/^Round gold and Natural lashes and Satin Lipstick · Deep Red and Blush · Rose.*\.jpg$/);
+  expect(full.name.length).toBeLessThanOrEqual(124);
+});
+
+test('a shop without lipsticks; one whose blushes come in ranges; 400 shades of five kinds', async ({ page }) => {
+  await shopWith(page, (c) => ({ frames: [], contacts: [], lashes: [], makeup: c.makeup.filter((m) => m.kind === 'blush') }));
+  await openPhoto(page, '');
+  await wearing(page, 'Blush · Rose');
+  await expect(page.locator('#kinds')).toBeHidden();
+  await expect(page.locator('#groups')).toBeHidden(); // (one kind, no ranges: nothing to choose)
+  await expect(page.locator('#makeup button:visible')).toHaveCount(7);
+  await page.unroute('**/c/makeup/catalog.json');
+  await shopWith(page, (c) => ({ makeup: c.makeup.filter((m) => m.kind === 'blush' || m.kind === 'finish').map((m, i) => (m.kind === 'blush' ? { ...m, group: i % 2 ? 'Cream Blush' : 'Powder Blush', name: `${i % 2 ? 'Cream Blush' : 'Powder Blush'} ${m.name}` } : m)) }));
+  await openPhoto(page, '&sku=MU-BL-02');
+  await expect(page.locator('#groups button')).toHaveText(['Powder Blush', 'Cream Blush', 'Skin finish']);
+  await wearing(page, 'Cream Blush · Coral');
+  await expect(page.locator('#name')).toHaveText('Coral'); // (its range is marked above it)
+  await pill(page, 'Powder Blush').click();
+  await wearing(page, 'Powder Blush · Rose');
+  await page.unroute('**/c/makeup/catalog.json');
+  await shopWith(page, (c) => ({ makeup: Array.from({ length: 400 }, (_, i) => ({ ...c.makeup[i % c.makeup.length], sku: `M-${i}`, name: `Shade ${i}` })) }));
+  await openPhoto(page, '&sku=M-399');
+  await expect(page.locator('#makeup button:visible [aria-pressed]')).toHaveCount(0);
+  await expect(page.locator('#makeup [aria-pressed="true"]')).toBeInViewport();
+  const took = await page.evaluate(async () => { // from one kind to another and back
+    const [a, b] = ['Blush', 'Contour'].map((name) => [...document.querySelectorAll<HTMLElement>('#groups button')].find((e) => e.textContent === name)!), t = performance.now();
+    for (let i = 0; i < 10; i++) for (const e of [a, b]) e.click(), await new Promise(requestAnimationFrame);
+    return (performance.now() - t) / 20;
+  });
+  expect(took).toBeLessThan(process.env.CI ? 200 : 60); // ms, a frame's wait included
+});
+
+test('many pills and six kinds on every screen: nothing over anything else, all in sight or a swipe away', async ({ page }) => {
+  test.slow();
+  for (const lang of ['', '/ar']) {
+    await openPhoto(page, '&sku=MU-CT-02', `makeup${lang}`);
+    for (const [width, height] of [[375, 667], [390, 844], [320, 568], [320, 640], [667, 375], [844, 390], [1366, 657]]) {
+      await page.setViewportSize({ width, height });
+      for (const n of [0, 5, 9]) {
+        await page.locator('#groups button').nth(n).click();
+        await page.waitForTimeout(500);
+        const wrong = await page.evaluate(() => {
+          const box = (s: string) => document.querySelector(s)!.getBoundingClientRect(), out: string[] = [];
+          const over = (a: string, b: string) => { const [p, q] = [box(a), box(b)]; if (p.width && q.width && p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1) out.push(`${a} over ${b}`); };
+          const pressed = '#groups [aria-pressed="true"]', shade = '#makeup [aria-pressed="true"]';
+          for (const [a, b] of [['#zoom', '#groups'], ['#rail', '#groups'], ['#groups', '#makeup'], ['#makeup', '#info'], ['#info', '#actions'], ['#kinds', '#rail'], ['#name', '#best']]) over(a, b);
+          for (const s of [pressed, shade, '#name', '#save', '#cart', '#shop'].filter((s) => box(s).width)) {
+            const r = box(s);
+            if (r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1) out.push(`${s} out of sight: ${[r.left, r.top, r.right, r.bottom].map(Math.round)}`);
+          }
+          if (document.documentElement.scrollWidth > innerWidth) out.push('the page is wider than the screen');
+          return out;
+        });
+        expect(wrong, `${lang} ${width} x ${height}, pill ${n}`).toEqual([]);
+      }
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+  }
+  // Windows' contrast themes: the dot on a pill keeps its shade.
+  await page.locator('#groups button').nth(5).click();
+  const dot = () => page.locator('#groups button').nth(5).evaluate((b) => getComputedStyle(b, '::before').backgroundColor);
+  await expect.poll(dot).toBe('rgb(198, 83, 102)');
+  await page.emulateMedia({ forcedColors: 'active' });
+  expect(await dot()).toBe('rgb(198, 83, 102)');
+});
+
+test('the start screen while its picture is on its way: no empty white disc; and a shade by its colour', async ({ page }) => {
+  let send = () => {};
+  const held = new Promise<void>((r) => (send = r));
+  await page.route(/\/frames\/.*\.webp$/, async (r) => (await held, r.continue()));
+  const white = () => page.locator('#hero').evaluate((e) => getComputedStyle(e).backgroundImage !== 'none');
+  await page.goto('/c/makeup/');
+  await page.locator('#hero img').waitFor({ state: 'attached' });
+  expect(await white()).toBe(false);
+  send();
+  await expect.poll(white).toBe(true);
+  await page.goto('/c/makeup/?sku=MU-BL-04');
+  await expect(page.locator('#hero i')).toHaveCSS('background-color', 'rgb(160, 48, 76)');
+});
+
+// The new kinds' paint, by the contract of src/makeup/index.ts.
+const engine = existsSync('src/makeup/skin.ts');
+/** What a has that b hasn't, in places of the face (in eye spans from the middle of the eyes): the share of its dots that differ, and by how much, r g b. */
+const places = (page: Page, a: string, b: string) =>
+  page.evaluate(([a, b]) => {
+    const w = window as unknown as Page_, [p, q] = [w.snaps![a], w.snaps![b]], [l, r] = w.vtoView.eyesDrawn.map(([x, y]) => [x * p.width, y * p.height]), e = Math.hypot(r[0] - l[0], r[1] - l[1]), o = [(l[0] + r[0]) / 2, (l[1] + r[1]) / 2];
+    const boxes: Record<string, number[][]> = { // [left, right, top, bottom]
+      cheeks: [[-0.95, -0.45, 0.25, 0.7], [0.45, 0.95, 0.25, 0.7]], under: [[-0.7, -0.3, 0.14, 0.3], [0.3, 0.7, 0.14, 0.3]], pupils: [[-0.55, -0.45, -0.04, 0.04], [0.45, 0.55, -0.04, 0.04]],
+      lips: [[-0.25, 0.25, 0.95, 1.2]], nose: [[-0.08, 0.08, 0.35, 0.6]], beyond: [[-9, -1.6, -9, 9], [1.6, 9, -9, 9], [-9, 9, 2.4, 9], [-9, 9, -9, -1.9]],
+    };
+    return Object.fromEntries(Object.entries(boxes).map(([name, all]) => {
+      let n = 0, other = 0;
+      const by = [0, 0, 0];
+      for (const [x0, x1, y0, y1] of all)
+        for (let y = Math.max(0, Math.round(o[1] + y0 * e)); y < Math.min(p.height, o[1] + y1 * e); y++)
+          for (let x = Math.max(0, Math.round(o[0] + x0 * e)); x < Math.min(p.width, o[0] + x1 * e); x++) {
+            const i = (y * p.width + x) * 4, d = [0, 1, 2].map((k) => p.data[i + k] - q.data[i + k]);
+            n++, (other += Number(Math.max(...d.map(Math.abs)) > 2)), d.forEach((v, k) => (by[k] += v));
+          }
+      return [name, { share: other / n, by: by.map((v) => v / n) }];
+    }));
+  }, [a, b]);
+
+test.describe('the paint of the new kinds', () => {
+  test.skip(!engine, 'waits for the skin engine (src/makeup/skin.ts)');
+  for (const photo of ['portrait.jpg', 'head-shot.jpg'])
+    test(`on ${photo}: each kind where it goes, none in the eyes, on the lips or beyond the face, off dot for dot`, async ({ page }) => {
+      test.slow();
+      await openPhoto(page, '&sku=MU-BL-01', 'makeup', photo);
+      await wearing(page, 'Blush · Rose');
+      await page.getByRole('button', { name: 'No blush' }).click();
+      await wearing(page, 'nothing');
+      await snap(page, 'bare');
+      for (const [name, off] of KINDS) {
+        await pill(page, name).click();
+        for (const [i, b] of (name === 'Skin finish' ? [1, 2] : [1]).entries()) {
+          await page.locator('#makeup button:visible').nth(b).click();
+          await arrived(page);
+          await snap(page, 'on');
+          const at = await places(page, 'on', 'bare'), said = `${name} ${b}: ${JSON.stringify(at)}`, light = (d: number[]) => 0.3 * d[0] + 0.6 * d[1] + 0.1 * d[2];
+          expect(at.beyond.share, said).toBe(0);
+          expect(at.pupils.share, said).toBeLessThan(0.02);
+          expect(at.lips.share, said).toBeLessThan(name === 'Skin finish' ? 1 : 0.05);
+          if (name === 'Blush') expect(at.cheeks.by[0] - at.cheeks.by[1], said).toBeGreaterThan(5); // redder
+          if (name === 'Contour') expect(light(at.cheeks.by), said).toBeLessThan(-0.5);
+          if (name === 'Highlighter') expect(light(at.cheeks.by), said).toBeGreaterThan(0.5);
+          if (name === 'Concealer') expect(at.under.share, said).toBeGreaterThan(0.2), expect(at.cheeks.share, said).toBeLessThan(at.under.share);
+          if (name === 'Skin finish') expect(at.cheeks.share + at.nose.share, `${said} ${i}`).toBeGreaterThan(0.02);
+        }
+        await page.getByRole('button', { name: off }).click();
+        await snap(page, 'off');
+        expect((await places(page, 'off', 'bare')).cheeks.share, name).toBe(0);
+      }
+    });
+
+  test('all of them with a lipstick: the lips as with the lipstick alone, and every section of Compare has its own blush', async ({ page }) => {
+    await openPhoto(page, '&sku=MU-LIP-08');
+    await wearing(page, 'Matte Lipstick · Classic Red');
+    await snap(page, 'lips');
+    for (const name of ['Blush', 'Highlighter', 'Contour', 'Concealer']) await pill(page, name).click();
+    await wearing(page, /Classic Red and Blush · Rose and Highlighter .* and Contour .* and Concealer · Light$/);
+    await snap(page, 'all');
+    const both = await places(page, 'all', 'lips');
+    expect(both.lips.share, JSON.stringify(both)).toBeLessThan(0.05);
+    expect(both.cheeks.by[0] - both.cheeks.by[1], JSON.stringify(both)).toBeGreaterThan(5);
+    await pill(page, 'Blush').click();
+    await page.locator('#split').click();
+    await page.locator('#sections button').nth(1).click();
+    await page.getByRole('button', { name: 'No blush' }).click();
+    await expect(page.locator('#sections button').nth(1)).toHaveText(/No blush/);
+    await snap(page, 'two');
+    const redder = await page.evaluate(() => { // the first section less the second, on the same dots
+      const p = (window as unknown as Page_).snaps!.two, half = Math.floor((p.width + 4) / 2);
+      let sum = 0, n = 0;
+      for (let y = 0; y < p.height; y += 2) for (let x = 0; x < half - 8; x += 2) { const [i, j] = [(y * p.width + x) * 4, (y * p.width + x + half) * 4]; sum += p.data[i] - p.data[i + 1] - p.data[j] + p.data[j + 1]; n++; }
+      return sum / n;
+    });
+    expect(redder).toBeGreaterThan(0.5);
+  });
 });

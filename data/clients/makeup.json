@@ -166,7 +166,7 @@
       "sku": "MU-LIP-02",
       "name": "Classic Red",
       "kind": "lips",
-      "color": "#a3121f",
+      "color": "#b8181f",
       "finish": "satin",
       "strength": 0.92,
       "group": "Satin Lipstick"
@@ -219,7 +219,7 @@
       "sku": "MU-LIP-08",
       "name": "Classic Red",
       "kind": "lips",
-      "color": "#a3121f",
+      "color": "#b8181f",
       "finish": "matte",
       "group": "Matte Lipstick"
     },
@@ -254,7 +254,7 @@
       "sku": "MU-LIP-12",
       "name": "Red",
       "kind": "lips",
-      "color": "#a3121f",
+      "color": "#b8181f",
       "finish": "gloss",
       "strength": 0.85,
       "group": "Lip Gloss"
@@ -281,7 +281,7 @@
       "sku": "MU-LIP-15",
       "name": "Cherry Stain",
       "kind": "lips",
-      "color": "#a82c3a",
+      "color": "#a2253a",
       "finish": "stain",
       "strength": 0.38,
       "group": "Stain and Balm"
@@ -290,7 +290,7 @@
       "sku": "MU-LIP-16",
       "name": "Warm Stain",
       "kind": "lips",
-      "color": "#b03a3c",
+      "color": "#b54034",
       "finish": "stain",
       "strength": 0.32,
       "group": "Stain and Balm"
