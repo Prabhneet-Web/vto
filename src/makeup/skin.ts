@@ -249,7 +249,7 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
   paint.add(hides);
   scene.add(paint);
 
-  const held: Record<number, XY> = {}, shown = new Float32Array(DOTS * DOTS), clear = new Float32Array(DOTS * DOTS);
+  const held: Record<number, XY> = {}, shown = new Float32Array(DOTS * DOTS), clear = new Float32Array(DOTS * DOTS), away = new Float32Array(DOTS * DOTS); // clear: s since a hand lay there; away: 0 while one lies there or just did, 1 long after
   let was = false, last = 0, born = 0, heard = false; // was: a face in the picture before; heard: the network has spoken of this one
   let worn = false, off = false, seen = false, news = false;
   const show = () => (paint.visible = worn && !off && seen);
@@ -277,23 +277,24 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
   /** What is skin, eased picture by picture. */
   function ease(dt: number, once: boolean) {
     const said = parts.skin, to = skin.image.data as Uint8Array;
-    if (said && !heard) shown.set(said.map((v) => Math.max(v, 0))), clear.fill(CLEAR), (born = 0);
+    if (said && !heard) shown.set(said.map((v) => Math.max(v, 0))), clear.fill(1), (born = 0);
     heard = Boolean(said);
     if (said) {
       born = once ? 1 : Math.min(1, born + dt / BORN);
       const gone = once ? 1 : 1 - Math.exp(-dt / GONE), back = once ? 1 : 1 - Math.exp(-dt / BACK);
-      let hand = false; // on the face, or gone a moment ago
+      let hand = false;
       for (let i = 0; i < shown.length; i++) {
         const v = Math.max(said[i], 0), d = v - shown[i];
         clear[i] = said[i] < 0 ? 0 : clear[i] + dt;
-        hand ||= clear[i] < CLEAR;
+        away[i] = Math.min(1, Math.max(0, (clear[i] - CLEAR) / BACK));
+        hand ||= away[i] < 1;
         // (A small change where the network is in two minds is grain.)
         const much = Math.abs(d) - 0.12 * (1 - Math.abs(2 * v - 1));
         if (once) shown[i] = v;
         else if (much > 0 && (d < 0 || clear[i] >= CLEAR)) shown[i] += (d < 0 ? -gone : back) * much;
       }
       // Beside a hand paint thins out over some 8 mm: the network draws a hand's edge now here, now there, and a cheek half painted showed it.
-      const soft = hand ? blurred(shown, DOTS, 2) : undefined;
+      const soft = hand ? blurred(away, DOTS, 2) : undefined;
       for (let i = 0; i < shown.length; i++) to[i] = Math.min(shown[i], soft ? Math.max(0, 2 * soft[i] - 1) : 1) * born * 255 + 0.5;
     } else to.fill(parts.blind ? 255 : 0);
     skin.needsUpdate = true;
