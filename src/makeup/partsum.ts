@@ -113,10 +113,12 @@ const opening = ({ upperIn, lowerIn }: ReturnType<typeof lines>, mm: number) =>
 
 const FAR = 12, GRAIN = [0.08, 0.08, 0.2]; // how unlike a dot can be at most; what always is let pass: two colour ratios, lightness
 /** The mouth network's answer `a`, weighed once more, in place, by what each dot looks like beside this mouth's own sure lip (the part
- * near by), teeth and inside: a wet, pale or shaded lip was taken for them. The further open the mouth, the less: there they are to be
- * expected. px: the crop as it was asked with, as small as the answer. */
+ * near by), teeth and inside: a wet, pale or shaded lip was taken for them. Not in an open mouth: there they are to be expected, and in a
+ * soft picture they look much like lip. px: the crop as it was asked with, as small as the answer. */
 export function weigh(a: Float32Array, n: number, mm: number, p: XY[], px: ArrayLike<number>) {
-  const much = 0.4 * (1 - 0.8 * soft(opening(lines(p), mm), 3, 7)), mine: number[] = [], look = new Float32Array(n * n * 3), odds = new Float32Array(n * n * 4);
+  const much = 0.4 * (1 - soft(opening(lines(p), mm), 3, 7));
+  if (!much) return;
+  const mine: number[] = [], look = new Float32Array(n * n * 3), odds = new Float32Array(n * n * 4);
   for (let i = 0, z = 0; i < n * n; i++, z += C) {
     if (a[z + 1] + a[z + 2] + a[z + 3] + a[z + 4] < 0.02) continue;
     const r = Math.log(px[4 * i] / 255 + 0.03), g = Math.log(px[4 * i + 1] / 255 + 0.03), b = Math.log(px[4 * i + 2] / 255 + 0.03);
