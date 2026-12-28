@@ -6,7 +6,8 @@ import type { createParts } from './parts';
 // here would hold the page's thread) and known a picture or two later: every picture in the first second and for half a second after
 // a lamp has changed, else five times a second. Held (createHeld); paint fades in over 0.13 s after the first reading.
 export const lightGlsl = /* glsl */ `
-  uniform vec4 uLit; // linear, soft above 1, half tinted; 1 = a white card is shown as white. a: how far paint has faded in`;
+  uniform vec4 uLit; // linear, soft above 1, half tinted; 1 = a white card is shown as white. a: how far paint has faded in
+  uniform float uVeil; // the grey that lies over the whole picture, linear: paint has it too`;
 
 const EVERY = 200, EARLY = 1000, BURST = 500, FADE = 130; // ms
 const JUMP = 0.15; // ln
@@ -17,7 +18,7 @@ const EYES = [33, 133, 159, 145, 160, 144, 158, 153, 263, 362, 386, 374, 385, 38
 type Points = { x: number; y: number; z?: number }[];
 
 export function createLight(parts: Pick<ReturnType<typeof createParts>, 'cues' | 'reading'>) {
-  const uLit = { value: new THREE.Vector4(0.45, 0.45, 0.45, 0) };
+  const uLit = { value: new THREE.Vector4(0.45, 0.45, 0.45, 0) }, uVeil = { value: 0 };
   const cut = new OffscreenCanvas(1, 1), draw = cut.getContext('2d', { alpha: false })!; // the eyes as they are, and below them the whole picture 48 dots wide
   const fresh = (t: number) => ({
     held: [0, 1, 2].map(createHeld), // brightness, red, blue
@@ -55,6 +56,7 @@ export function createLight(parts: Pick<ReturnType<typeof createParts>, 'cues' |
     if (!r) return;
     r.ln = dimmed(r.ln, cues.pic);
     const dt = Number.isNaN(of.last) ? 0 : Math.min(1, (t - of.last) / 1000);
+    uVeil.value += (Number.isNaN(of.last) ? 1 : 1 - Math.exp(-dt)) * (cues.pic.veil - uVeil.value);
     // Two witnesses of a lamp, each beside its own mean (so only a change counts): the room, and the skin under the eyes.
     const u = cues.eyes.flatMap((e) => (e.under ? [Math.log(lum(e.under) + 1e-3)] : []));
     const both = [room, u.length ? u.reduce((a, b) => a + b, 0) / u.length : of.was[1]];
@@ -71,6 +73,7 @@ export function createLight(parts: Pick<ReturnType<typeof createParts>, 'cues' |
 
   return {
     uLit,
+    uVeil,
     /** Every camera picture with a face, with its points (normalised); live false: a photo, read by itself. */
     update(points: Points, video: THREE.Texture, w: number, h: number, live: boolean) {
       const from = video.image as CanvasImageSource | undefined;

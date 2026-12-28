@@ -169,7 +169,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
   sheet.unpackAlignment = 1;
   const texture = (t: THREE.WebGLRenderTarget) => ({ value: t.texture as THREE.Texture });
   const u = {
-    uVideo: { value: null as THREE.Texture | null }, uRaw: { value: false }, uVideoPx: { value: new THREE.Vector2(1, 1) }, uPlace: place, uLit: light.uLit, uShade: { value: 1 }, // shade: how much of that light gets to the mouth
+    uVideo: { value: null as THREE.Texture | null }, uRaw: { value: false }, uVideoPx: { value: new THREE.Vector2(1, 1) }, uPlace: place, uLit: light.uLit, uVeil: light.uVeil, uShade: { value: 1 }, // shade: how much of that light gets to the mouth
     uCol: { value: Array.from({ length: N }, () => new THREE.Vector4()) }, uMm: { value: 1 },
     uT: { value: new THREE.Vector3() }, uS: { value: new THREE.Vector3() }, uSheen: { value: new THREE.Vector3() },
     uFinish: { value: new THREE.Vector4() }, uMetal: { value: 0 }, uTight: { value: 0 }, uGlitter: { value: new THREE.Vector3() }, // film, glow, keep, relief; glitter: how much, and the head's turn and nod, degrees
@@ -514,6 +514,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         float on = min(bright, 6.0 * m); // (a mouth in shade gets less of it)
         float shine = max(gleam * here * rim * mix(0.2, 1.0, peak) * uFinish.z, on * uFinish.y * glow) + on * uFinish.x * (1.0 + 0.8 * haze) * relief;
         worn = worn * pow(fine, mix(uFinish.w, 0.8, dim)) + lit * (1.0 - exp(-shine / bright));
+        worn += uVeil * (1.0 - uT); // (what lies on the lens is as grey over a covered lip)
         if (uGlitter.x > 0.0) worn += uGlitter.x * lit * relief * smoothstep(0.3, 1.0, vOn.y) * smoothstep(0.0, 0.6, -vOn.z) * flakes(vec2(vOn.x * 52.0, 8.0 * vOn.y / max(vOn.y - vOn.z, 1.0) + (vCol > ${PLACES - 1}.5 ? 100.0 : 0.0)));
         gl_FragColor = vec4(sRGBTransferOETF(vec4(clamp(worn, 0.0, 1.0), 1.0)).rgb, smoothstep(-0.5 * edge, 0.5 * edge, vOn.y) * smoothstep(0.0, 1.0, vCover) * isLip * uTurn * uLit.a);
       }`,

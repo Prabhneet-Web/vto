@@ -49,7 +49,7 @@ function dots({ data, width: w, height: h }: Picture, places: XY[]) {
 const mean = (v: RGB[]) => [0, 1, 2].map((k) => v.reduce((s, c) => s + c[k], 0) / v.length) as RGB;
 
 export type Eye = { open: number; white?: RGB; under?: RGB }; // open: lid gap ÷ width
-export type Cues = { eyes: Eye[]; pic: { p90: number; p99: number; g: RGB } }; // the picture's bright tenth and hundredth, and its mean colour
+export type Cues = { eyes: Eye[]; pic: { p90: number; p99: number; g: RGB; veil: number } }; // the picture's bright tenth and hundredth, its mean colour, and the grey that lies over its darkest hundredth (a dusty or cheap lens, a lamp in view)
 /** small: the whole picture 48 dots wide. p: the 478 points in dots of `img`. */
 export function readCues(img: Picture, small: Picture, p: ArrayLike<number>[]): Cues {
   const all = (l: number[]) => l.map((i): XY => [p[i][0], p[i][1]]);
@@ -70,8 +70,8 @@ export function readCues(img: Picture, small: Picture, p: ArrayLike<number>[]): 
     return eye;
   });
   const d = Array.from({ length: small.width * small.height }, (_, i) => [0, 1, 2].map((k) => decoded(small.data[4 * i + k])) as RGB);
-  const y = d.map(lum).sort((a, b) => a - b), n = y.length;
-  return { eyes, pic: { p90: y[Math.floor(0.9 * n)], p99: y[Math.floor(0.99 * n)], g: [0, 1, 2].map((k) => Math.exp(d.reduce((s, c) => s + Math.log(c[k] + 0.003), 0) / n)) as RGB } };
+  const y = d.map(lum).sort((a, b) => a - b), n = y.length, dark = d.filter((c) => lum(c) <= y[Math.floor(0.01 * n)]);
+  return { eyes, pic: { p90: y[Math.floor(0.9 * n)], p99: y[Math.floor(0.99 * n)], g: [0, 1, 2].map((k) => Math.exp(d.reduce((s, c) => s + Math.log(c[k] + 0.003), 0) / n)) as RGB, veil: Math.min(0.03, 0.8 * Math.min(...mean(dark))) } }; // (0.03: a picture may have nothing dark in it)
 }
 
 const K = { one: 0.662, white: 0.317, p90: 0.208, p99: 0.12, open: -0.265 }; // weights, fitted over 45 people in known light

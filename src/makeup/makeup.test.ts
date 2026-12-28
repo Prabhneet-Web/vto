@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 import { createLight } from './eyelight';
-import { createHeld, type Cues, dimmed, readLight, type RGB } from './facelight';
+import { createHeld, type Cues, dimmed, readCues, readLight, type RGB } from './facelight';
 import { holdCalm } from './mouth';
 import { CORNER, LEAN, MOUTH_PX, mouthBox, PLACES, readMouth, skinBeside, TEETH as TOOTH, weigh, widen, type XY } from './partsum';
 import { linear, LIT_SHARE, shadeOf } from './shade';
@@ -58,21 +58,31 @@ test("the held light: an eye that opens moves it slowly, a lamp switched on at o
 });
 
 test('a dim room gives no bright paint, a bright one all of it', () => {
-  const pic = (p99: number) => ({ p90: p99 / 2, p99, g: [p99, p99, p99].map((v) => v / 4) as RGB });
+  const pic = (p99: number) => ({ p90: p99 / 2, p99, g: [p99, p99, p99].map((v) => v / 4) as RGB, veil: 0 });
   expect(Math.exp(dimmed(-0.3, pic(0.06)))).toBeLessThan(0.12);
   expect(dimmed(0.2, pic(0.9))).toBe(0.2);
+});
+
+test('the grey that lies over a whole picture is read from its darkest dots, and never much of it', () => {
+  const veil = (...grey: number[]) => {
+    const small = { width: 48, height: 48, data: Uint8ClampedArray.from({ length: 48 * 48 * 4 }, (_, i) => grey[Number(i >> 2 >= 60)]) }, p = Array.from({ length: 478 }, () => [0, 0]);
+    return readCues(small, small, p).pic.veil;
+  };
+  expect(veil(0, 160)).toBe(0);
+  expect(veil(40, 160)).toBeCloseTo(0.8 * linear('#282828')[0], 4);
+  expect(veil(160, 160)).toBe(0.03);
 });
 
 test('an eye that shuts hands the light over to the other one without a jump', () => {
   const p = Array.from({ length: 478 }, () => [0, 0]), white = (v: number) => ({ white: [v, v, v] as RGB });
   [p[234], p[454]] = [[-10, 0], [10, 0]];
-  const seen = Array.from({ length: 30 }, (_, i) => readLight({ eyes: [{ open: 0.17 - i * 0.002, ...white(0.6) }, { open: 0.3, ...white(0.2) }], pic: { p90: 0.4, p99: 0.8, g: [0.2, 0.2, 0.2] } }, p)!.ln);
+  const seen = Array.from({ length: 30 }, (_, i) => readLight({ eyes: [{ open: 0.17 - i * 0.002, ...white(0.6) }, { open: 0.3, ...white(0.2) }], pic: { p90: 0.4, p99: 0.8, g: [0.2, 0.2, 0.2], veil: 0 } }, p)!.ln);
   expect(Math.abs(seen[29] - seen[0])).toBeGreaterThan(0.3);
   seen.slice(1).forEach((v, i) => expect(Math.abs(v - seen[i])).toBeLessThan(0.1));
 });
 
 test('a face lit in a room gone black still has a light', () => {
-  const p = Array.from({ length: 478 }, () => [0, 0]), light = readLight({ eyes: [{ open: 0.3, white: [0.3, 0.3, 0.3] }], pic: { p90: 0, p99: 0.4, g: [0.003, 0.003, 0.003] } }, Object.assign(p, { 234: [-10, 0], 454: [10, 0] }))!;
+  const p = Array.from({ length: 478 }, () => [0, 0]), light = readLight({ eyes: [{ open: 0.3, white: [0.3, 0.3, 0.3] }], pic: { p90: 0, p99: 0.4, g: [0.003, 0.003, 0.003], veil: 0 } }, Object.assign(p, { 234: [-10, 0], 454: [10, 0] }))!;
   expect(Math.exp(light.ln)).toBeGreaterThan(0.1);
 });
 
@@ -148,6 +158,8 @@ describe('what the mouth network says of a mouth 50 mm wide, 4 px a mm', () => {
     };
     expect(bare(0, 5)).toBe(false);
     expect(bare(3, 2)).toBe(true);
+    const p = pointsOf(1), said = answer(p, (_, y) => (y < 0 ? UP : LOW)), middle = (n * n + n) / 2, share = (hint: number) => readMouth(...said, 0, new Float32Array(n * n).fill(hint)).share[middle];
+    expect([share(0), share(0.5) > 0.6 && share(0.5) < 0.75]).toEqual([1, true]); // taken for lip after all: still painted, unless the dot itself looks like a tooth
   });
 
   test('a dot in doubt is what it looks like: lip-coloured lip, tooth-coloured tooth, and what the network is sure of stays', () => {
@@ -258,7 +270,7 @@ describe('what the mouth network says of a mouth 50 mm wide, 4 px a mm', () => {
 
 test('the light: a photo that comes while the camera is still being read is read by itself, and the late answer is not taken for its own', () => {
   vi.stubGlobal('OffscreenCanvas', class { getContext = () => ({ drawImage() {} }); transferToImageBitmap = () => ({}); });
-  const asked: ((c: Cues) => void)[] = [], bright = (v: number): Cues => ({ eyes: [], pic: { p90: v, p99: v, g: [v, v, v] } });
+  const asked: ((c: Cues) => void)[] = [], bright = (v: number): Cues => ({ eyes: [], pic: { p90: v, p99: v, g: [v, v, v], veil: 0 } });
   const light = createLight({ get reading() { return asked.length > 0; }, cues: (_image, _eyes, _p, done) => void asked.push(done) });
   const face = Array.from({ length: 478 }, (_, i) => ({ x: 0.3 + 0.4 * ((i % 20) / 20), y: 0.3 + i / 1200 })), from = { image: {} } as never;
   light.update(face, from, 300, 400, true);
