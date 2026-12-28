@@ -14,7 +14,7 @@ const EAGER = 15; // a face's first pictures: asked about as often as the worker
 const SHARE = 0.25; // of a processor: how often the mouth's is asked goes by what it takes. (Not less than every fifth picture: on a phone where it takes over 40 ms it is more)
 const OFTEN = { least: 9, most: 3 }; // pictures between two questions to the face's, for paint on the skin, by what it takes: a hand is to lose its paint soon
 const HAND = 300; // mm² of a hand near the face: then the face's network is asked twice as often as that, or it leaves paint on the fingers
-const LEARN = 0.85; // of the learnt steps is kept from one picture (at 30 a second) to the next
+const LEARN = 0.7; // of the learnt steps is kept from one picture (at 30 a second) to the next
 const ODD = 0.04; // of the lips under a thing: more, and the face's network is asked as well
 type Said<T> = T & { box: Box; no: number }; // …of which picture
 
@@ -139,10 +139,10 @@ export function createParts() {
       if (mouth && live) {
         const go = 1 - LEARN ** (Math.min(0.2, Math.max(0.001, (t - last) / 1000)) * 30);
         for (let i = 0; i < steps.length; i++) {
-          // Over 1.5 mm off the mouth has moved: that is not grain. But further into the mouth only when two answers in a row say
+          // Over 1.3 mm off the mouth has moved: that is not grain. But further into the mouth only when two answers in a row say
           // so: in a grainy picture one alone may take a tooth for lip, and red came and went on it.
           const d = mouth.steps[2 * i] - steps[i], off = i < PLACES || d < 0 ? Math.abs(d) : Math.min(d, (was?.[2 * i] ?? 0) - steps[i]);
-          const far = Math.min(1, Math.max(0, off - 0.5));
+          const far = Math.min(1, Math.max(0, off - 0.3));
           steps[i] += Math.max(go, 0.6 * far) * mouth.steps[2 * i + 1] * d;
         }
       }

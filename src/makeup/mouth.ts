@@ -103,7 +103,7 @@ const ROWS = 5; // of the drawn band, from outside the lip into the mouth
 // Lip or not, kept on the lip itself (the sheet): N columns, SHEET places from BEYOND mm outside its outer line to BEYOND mm past its
 // inner one. A mouth that shuts carries it along; kept in the picture's dots, the lips came to lie where teeth were a moment ago.
 const SHEET = 28, BEYOND = 3.5;
-const GONE = 0.018, BACK = 0.08, BORN = 0.1; // s: how quickly paint goes from what is no lip, comes back, and comes at first
+const GONE = 0.018, BACK = 0.04, BORN = 0.1; // s: how quickly paint goes from what is no lip, comes back, and comes at first
 const { smoothstep } = THREE.MathUtils;
 
 export const picture = /* glsl */ `
@@ -496,7 +496,10 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
       let s = 0;
       for (const i of [j, PLACES + j]) {
         const c = col[i], o = col[(i + PLACES) % N], t = thick(c) / mm, half = Math.min(BEYOND, Math.hypot(c.z - o.z, c.w - o.w) / mm / 2);
-        for (const f of [0.3, 0.65, 1]) s += isLip(shown[share(i, t + f * half, t)]) / 6;
+        for (const f of [0.3, 0.65, 1]) {
+          const k = share(i, t + f * half, t);
+          s += isLip(shown[k] + sure[k] * (said[k] - shown[k])) / 6; // (as last said, not eased: a mouth that shuts between two words left a pale line)
+        }
       }
       return s;
     });
