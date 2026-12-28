@@ -166,7 +166,7 @@ async function openLips(page: Page, folded: boolean) {
   await page.locator('#live').waitFor();
   await page.locator('#prompt').waitFor({ state: 'hidden', timeout: 30_000 });
 }
-const LIPS = [[250.5, 235], [255, 231.5], [262, 228.5], [269, 227], [275, 227.5], [281.5, 229.3], [288, 227.5], [295, 228], [303, 230.2], [309, 233], [313.5, 234], [309.5, 240], [304, 246], [297, 250], [289, 252.8], [281, 253.5], [273, 252.8], [266, 250], [260, 246], [255.5, 241], [252, 237.5]]; // their outline, drawn by eye on the photo
+const LIPS = [[250.5, 235], [255, 231.5], [262, 228.5], [269, 227], [275, 227.5], [281.5, 229.3], [288, 227.5], [295, 228], [303, 230.2], [309, 233], [313.5, 234], [309.5, 240], [304, 246], [297, 250], [289, 252.8], [281, 253.5], [273, 252.8], [266, 250], [260, 246], [255.5, 241], [252, 237.5]]; // their outline, drawn by eye on the photo. (The points lie right on these; where they lie wrong: makeup.test.ts)
 
 test('the colour goes to the edge of the lips and not past it; lips folded in lose it', async ({ page }) => {
   await page.goto('/c/makeup/?stats&delegate=CPU&sku=MU-LIP-09');

@@ -153,7 +153,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 ## M. Makeup: lipsticks
 
 Only on the preview link, in the test shop **Makeup Studio** (`/c/makeup/`). Not on tryon.primzee.com. None of it has been on a real phone yet.
-First M1, M2, M6, M9, M11, M16, M18, M24, M29 and M54 to M61, on your own iPhone.
+First M1, M2, M6, M9, M11, M16, M18, M24, M29 and M54 to M64, on your own iPhone.
 
 | # | Do this | You should see | Ready |
 |---|---|---|---|
@@ -218,6 +218,9 @@ First M1, M2, M6, M9, M11, M16, M18, M24, M29 and M54 to M61, on your own iPhone
 | M59 | A moustache that hangs over the upper lip | The colour ends under the hair, softly, with no line of it on the hair and no pale line between the two | Preview |
 | M60 | A dim room with one warm lamp, a red shade, close up | A dark, brownish red with the light and dark of your own lips, darker to the corners; its edge is as soft as the rest of the picture | Preview |
 | M61 | Wipe a fingertip over the camera's lens, so that the picture is hazy, and look at a red shade; then wipe it clean | The red is as pale and as hazy as the rest of your face, and full again on a clean lens | Preview |
+| M62 | Stand beside a window, so that one side of your face is bright and the other in shade; a red shade, then a nude one | The whole of both lips has the colour, their dark side too, and it is darker there | Preview |
+| M63 | Take a photo of yourself with a wide smile, and one with your lips folded in, and open each with **Use a photo** | On the smile the colour lies on the lips at once and goes to their corners; folded in, there is none | Preview |
+| M64 | Turn round once with a red shade on, in a room with a busy wall behind you, in a shirt with a collar | No holes or patches in the colour as wall or collar come near the face | Preview |
 
 ## W. Choosing and switching
 
