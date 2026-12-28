@@ -1,11 +1,11 @@
 # Adding the virtual try-on to your website or app
 
-Shoppers can try your frames on with their phone or laptop camera. All face processing happens on the shopper's device: no camera image or face data is sent anywhere, including to us. Your page only receives the frame and lens the shopper chose ("Add to cart") and simple events: its state, and a message when something fails. (An Android app also gets the picture its shopper saves, to put it in their photos: "Save picture", below.)
+Shoppers can try your glasses, coloured lenses, lashes and lipsticks on with their phone or laptop camera. All face processing happens on the shopper's device: no camera image or face data is sent anywhere, including to us. Your page only receives the product the shopper chose, glasses with their lens colour ("Add to cart") and simple events: its state, and a message when something fails. (An Android app also gets the picture its shopper saves, to put it in their photos: "Save picture", below.)
 
 You will need:
 - your **client id** and the try-on address, both from us (below: `your-id` and `https://vto.example.com`);
 - the **website addresses** (origins) that will show the try-on, sent to us so we can allow them, for example `https://www.yourshop.com`;
-- your **SKUs** with 3D models. Buttons for SKUs without a model stay hidden automatically.
+- the **SKUs** of the products that you sent us. Buttons for any other SKU stay hidden automatically.
 
 What each side does, in order, and ready pieces for **Shopify** and **WooCommerce**: [new-shop.md](new-shop.md).
 
@@ -16,18 +16,18 @@ What each side does, in order, and ready pieces for **Shopify** and **WooCommerc
    <script src="https://vto.example.com/v1/sdk.js" data-client="your-id" async></script>
    ```
    If a speed plugin puts your scripts together, or into the page, leave this one out of it: it has to run from this tag.
-2. Put `data-vto-sku` on any button, with `hidden`. The script shows the button only if that SKU has a 3D model:
+2. Put `data-vto-sku` on any button, with `hidden`. The script shows the button only if the try-on has that SKU, glasses, lens, lashes or lipstick:
    ```html
    <button data-vto-sku="SKU123" hidden>Try on</button>
    ```
-   Capital or small letters make no difference. A button given another SKU (a colour picked on the same page) is checked again by itself.
+   Capital or small letters make no difference. A button given another SKU (a colour or a shade picked on the same page) is checked again by itself.
    Tapping the button opens the try-on full-screen over your page. On a filtered product list, put the list's SKUs
    on an element around its buttons, and the try-on shows only those (apps: add `&only=SKU123,SKU456` to the address):
    ```html
    <div data-vto-only="SKU123 SKU456">…your product cards…</div>
    ```
    Inside a web component (shadow DOM) the script can't show or hide a button: leave out `hidden` there, and put it only
-   on products you have a model of. A tap on it opens the try-on as anywhere else.
+   on products that the try-on has. A tap on it opens the try-on as anywhere else.
    If your own styles show the button before the script has checked it (a `display` on your button class does), add
    `[data-vto-sku][hidden] { display: none !important }`.
 3. Listen for add-to-cart:
@@ -54,13 +54,13 @@ Agree / Maybe Later buttons). The first language is at your try-on address; each
 
 In Arabic, everything after the start screen is in Arabic too, for a screen reader as well: tabs, buttons, tints, the
 fit, hints and errors. Your products show the Arabic names we hold for them, taken from your shop. If you send us your
-product list, each product can carry its own, which comes first (`group`: a lens's collection):
+product list, each product can carry its own, which comes first (`group`: a lens's collection or a lipstick's range; `best`: on whom a lipstick suits, your own words):
 ```json
 { "sku": "LENS-1", "name": "Blue & Aqua Sky Blue", "group": "Blue & Aqua", "names": { "ar": { "name": "أزرق سماوي", "group": "أزرق ومائي" } } }
 ```
-A product with neither shows its English name. The events you receive are the same in every language.
+What has neither is shown in English. The events you receive are the same in every language.
 
-**Compare.** Your shoppers can see 2 to 4 pairs of glasses, coloured lenses or lash styles on themselves at once. Nothing changes for your page: "Add to cart" sends the one they marked, as always, a pair with its lens colour. What your page sends goes the same way: `vto:setFrame` with a product of the kind they compare, and `vto:setLens`, go on the marked one (another kind ends Compare); `vto:setRx` and `vto:setPd` are for all of them.
+**Compare.** Your shoppers can see 2 to 4 pairs of glasses, coloured lenses, lash styles or lipsticks on themselves at once. Nothing changes for your page: "Add to cart" sends the one they marked, as always, a pair with its lens colour. What your page sends goes the same way: `vto:setFrame` with a product of the kind they compare, and `vto:setLens`, go on the marked one (another kind ends Compare); `vto:setRx` and `vto:setPd` are for all of them.
 
 Other events on `window`:
 - `vto:ready`: the try-on loaded.
@@ -97,7 +97,7 @@ addEventListener('vto:close', () => opened && count('tryon_close', { seconds: Ma
 
 Optional API:
 - `VTO.open('SKU123')` opens the try-on; `VTO.open('SKU123', 'SKU123 SKU456')` opens it showing only those.
-- `VTO.setFrame('SKU456')` switches the frame while it's open.
+- `VTO.setFrame('SKU456')` puts another product on while it's open: glasses, and as well a lens, lashes or a lipstick.
 - `VTO.setRx(-2.5)` previews the shopper's prescription (dioptres, −8 to +6) (call it any time after `VTO.open`, even straight away): strong lenses change how big the eyes look. The shopper can also pick it in the try-on. Apps: add `&rx=-2.5` to the address, or run `vto.receive({ type: 'vto:setRx', sph: -2.5 })`.
 - `VTO.setPd(63)` gives the shopper's PD (pupillary distance, mm, from their prescription) if you have it. Frames are then sized exactly to their face; without it, size is estimated from the eyes, typically within a few percent. Apps: add `&pd=63` to the address, or run `vto.receive({ type: 'vto:setPd', mm: 63 })`.
 - `VTO.close()` closes it.
@@ -126,11 +126,11 @@ Your page must not block the camera for frames. If you send a `Permissions-Polic
 
 ## Apps
 
-Your app opens one URL in a WebView: `https://vto.example.com/c/your-id/?sku=SKU123`. New frames and fixes reach your app without an app update. Each snippet below does five things:
+Your app opens one URL in a WebView: `https://vto.example.com/c/your-id/?sku=SKU123`. New products and fixes reach your app without an app update. Each snippet below does five things:
 1. allows inline camera video;
 2. grants the camera only to the try-on;
 3. keeps the WebView on our address;
-4. receives messages as JSON `{ v: 1, type, ... }`, with the same types as the website events (`vto:addToCart`, `vto:close`, `vto:state`, `vto:ready`, `vto:error`, `vto:unsupported`), plus `vto:privacy` when your start screen has a privacy link (below): show your own privacy page. In `vto:addToCart`, `lens` comes with glasses only, not with coloured lenses or lashes;
+4. receives messages as JSON `{ v: 1, type, ... }`, with the same types as the website events (`vto:addToCart`, `vto:close`, `vto:state`, `vto:ready`, `vto:error`, `vto:unsupported`), plus `vto:privacy` when your start screen has a privacy link (below): show your own privacy page. In `vto:addToCart`, `lens` comes with glasses only, not with coloured lenses, lashes or lipsticks;
 5. on Android, makes "Use a photo" and "Save picture" work, which a WebView can't do by itself: the app opens the photo picker, and saves the picture that `vto:savePicture` brings (`picture`: a JPEG as a `data:` address). It comes only when the shopper taps "Save picture": keep it on their phone. On iPhones the page's own share sheet saves it.
 
 On `vto:close`, close the screen the WebView is in, as the snippets do: the page behind the X is black. An app that keeps
@@ -186,7 +186,7 @@ class TryOnActivity : AppCompatActivity() {
                 val m = JSONObject(json)
                 runOnUiThread {
                     when (m.getString("type")) {
-                        "vto:addToCart" -> addToCart(m.getString("sku"), m.optString("lens")) // "" for lenses and lashes
+                        "vto:addToCart" -> addToCart(m.getString("sku"), m.optString("lens")) // lens: "" but for glasses
                         "vto:savePicture" -> savePicture(m.getString("picture"))
                         "vto:privacy" -> openPrivacyPage() // your own, as addToCart
                         "vto:close" -> finish()
@@ -323,13 +323,18 @@ To switch frames: `web.current.injectJavaScript("vto.receive({type:'vto:setFrame
 - **Slow phones:** quality lowers automatically, and the shopper is offered photo mode if needed.
 
 ## Your privacy policy
-You can describe it like this. Have your lawyer confirm the wording for your countries:
+You can describe it like this, naming what you sell (glasses, coloured lenses, lashes, makeup). Have your lawyer confirm the wording for your countries:
 
 > The virtual try-on uses your camera to place glasses on your face. Your camera image and face measurements are processed only on your device, are not recorded or sent to us or our provider, and are discarded when you close the try-on.
 
 The try-on shows its own consent screen before the camera starts.
 
 The shopper's browser remembers which products they tried on (the SKUs, nothing about the face) until your page's tab is closed, so that the try-on opened again has them beside the product. Neither you nor we get that list.
+
+## Lipsticks
+A lipstick needs no pictures: its SKU, its name, its colour (the maker's `#rrggbb`, or a photo of a swatch) and its finish. What to send, and how to photograph a swatch: [upload-guide.md](upload-guide.md#lipsticks).
+
+A screen can't promise a shade: the camera, the light in the room and the screen each change it a little. In your own words to shoppers, say "See how it may look, and compare shades side by side", never "your exact shade".
 
 ## Adding frames
 For each frame, send us its SKU, printed size (for example 52-18-140), lens options and a 3D model: your supplier's CAD files, a GLB made to our model rules, or product photos for us to model from. The full checklist and the model rules are in [Supplying frames](frame-models.md).

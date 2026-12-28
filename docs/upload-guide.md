@@ -1,6 +1,6 @@
-# Adding glasses, lenses and lashes to the try-on, for the best result
+# Adding glasses, lenses, lashes and lipsticks to the try-on, for the best result
 
-Every product in the try-on is built from a photo. The try-on can only look as good as that photo, so most of this guide is about the photo.
+Every product in the try-on is built from a photo, but for lipsticks, which need only their colour ([below](#lipsticks)). The try-on can only look as good as that photo, so most of this guide is about the photo.
 
 **File type:** PNG at full resolution, with a transparent background where the product is cut out. JPG only if there is no other option, at the highest quality: JPG compression blurs exactly what the importer traces, thin rims, single lash hairs and the printed dots on a lens.
 
@@ -147,6 +147,55 @@ Open `check.png` before deploying: the red band line must run the whole length o
 
 ---
 
+## Lipsticks
+
+The try-on paints the shopper's own lips in the shade's colour, in the light of their room, with the shine of its finish. It needs no product photo: only each shade's colour.
+
+### The colour (one per shade)
+
+**Best: the maker's own colour value**, written `#rrggbb`, for example `#861019`. Ask the manufacturer for the colour of the dried product, not of the packaging or of the bullet in the tube.
+
+**Otherwise: a photo of a swatch.**
+
+- **On plain white paper**, with white paper showing at all four corners of the picture. The try-on takes that paper as white, and so corrects the light.
+- **In daylight**, near a window and out of the sun. No lamp, no flash, no filter.
+- **Thick and even:** two or three coats, until no paper shows through, and dry if it is a matte or a liquid one.
+- **In the middle of the picture, and at least a third of it wide.** The colour is read from the middle.
+- **No shine, streaks, shadow or writing on it.** A swatch whose middle isn't one even colour is refused.
+- **One shade per picture.** Not on an arm, and not on lips: skin changes the colour.
+
+A plain tile of the colour from your web shop does as well, if it is the maker's.
+
+### Details for each shade
+
+| Column | Example | Notes |
+| --- | --- | --- |
+| sku | `LIP-04` | Letters, digits and dashes only. One SKU per shade. |
+| name | `Deep Red` | As shoppers should read it. |
+| color | `#861019` or `swatches/lip-04.jpg` | As above: the value, a file or a link. |
+| finish | `satin` | One of `satin`, `matte`, `gloss`, `stain`, `balm`, `metal`, `glitter`. |
+| strength | `0.9` | Optional, above 0 and up to 1: how much one coat covers. Without it, what is usual for that finish. |
+| sheen | `#f0b08a` | Optional, for metal and glitter: the colour of the glint or the flakes. |
+| group | `Velvet Lipstick` | Optional: its range. With more than one range, shoppers can pick one. Give it to every shade, or to none. |
+| best | `Best on medium to dark skin` | Optional: your own words on whom it suits. Short: shown beside the name where there is room for all of it. |
+
+Arabic names: send them in the same sheet, under any heading. The developer puts them in.
+
+### What the developer runs
+
+```sh
+node tools/import-makeup.mjs <shop> makeup.csv --sheet check.html
+npm run deploy
+```
+
+Rows with a mistake are listed with their number and what to do. Open `check.html` before deploying: each shade beside its picture.
+
+### What to tell shoppers
+
+"See how it may look, and compare shades side by side." Never "your exact shade": the camera, the light in the room and the screen each change a colour a little. What shoppers can go by is the difference between two shades side by side; for the last word there is a tester.
+
+---
+
 ## After publishing: a two-minute check
 
 Open the product on the shop. Try it on with the camera, or a photo, both straight on and turned a little to the side.
@@ -157,5 +206,6 @@ Open the product on the shop. Try it on with the camera, or a photo, both straig
 | The frame's colour and shape match the product photo, with nothing sticking out. | A new photo following the rules above, or the maker's 3D file. |
 | The lens colour looks like the product photo.                                    | Change the **Colour strength**, or send a sharper lens photo.  |
 | The lashes follow the lash line, and the style is the right length.              | Check `lengthMm`, or send a sharper strip photo.               |
+| Your lipsticks side by side in Compare differ as they do on paper.               | Send the maker's `#rrggbb`, or a new swatch in daylight.       |
 
 **Something looks wrong on the live site?** Turn off that product's **Try on button** and press **Publish to try-on**. The button disappears from the shop within a minute or two, while the photo or model is fixed.

@@ -2,8 +2,8 @@
 // Virtual try-on for client websites. Add once per page:
 //   <script src="https://vto.example.com/v1/sdk.js" data-client="your-id" async>, and its closing tag (not written here: put into
 //   a page as it is, by a speed plugin, this script ended at that word)
-// Put data-vto-sku="SKU" (and the `hidden` attribute) on any button: the SDK shows it only when that SKU
-// has a 3D model, and opens the try-on full-screen when it's tapped. Inside an element with data-vto-only="SKU1 SKU2"
+// Put data-vto-sku="SKU" (and the `hidden` attribute) on any button: the SDK shows it only when the try-on
+// has that SKU (glasses, a coloured lens, lashes, a lipstick), and opens full-screen when it's tapped. Inside an element with data-vto-only="SKU1 SKU2"
 // (a filtered product list), the try-on shows only those.
 // A link to any page with this script opens the try-on there: ?tryon=SKU.
 // Events on window: vto:addtocart {sku, lens} · vto:close · vto:state {state} · vto:ready · vto:error {message}
