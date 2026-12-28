@@ -97,6 +97,13 @@ function calmTint(t: RGB, sure: number): RGB {
   const y = lum(q);
   return q.map((v) => v / y) as RGB;
 }
+/** Skin throws back at least .45 as much green as red, and .3 as much blue, the palest and the darkest alike: a light in which that under
+ * the eyes would be redder than any skin is a warmer one than was read (half of a warm lamp believed, and a red came out plum). */
+function bySkin(t: RGB, under: RGB[]): RGB {
+  if (!under.length) return t;
+  const s = mean(under), [g, b] = [[1, 0.45], [2, 0.3]].map(([k, least]) => Math.min(t[k] / t[0], Math.max(s[k], 1e-4) / Math.max(s[0], 1e-4) / least)), y = lum([1, g, b]);
+  return [1 / y, g / y, b / y];
+}
 /** The light, ln, and its tint (mean brightness 1); undefined when the last one is the better: the head turned far, eyes shut. */
 export function readLight(c: Cues, p: ArrayLike<number>[]): { ln: number; tint: RGB } | undefined {
   const far = (a: number, b: number) => Math.hypot(p[a][0] - p[b][0], p[a][1] - p[b][1]), l = far(168, 234), r = far(168, 454);
@@ -112,7 +119,7 @@ export function readLight(c: Cues, p: ArrayLike<number>[]): { ln: number; tint: 
   const red = hold(-0.18 + 0.55 * w[0] + 0.4 * g[0]), blue = hold(0.18 + 0.55 * w[1] + 0.6 * g[1]); // (an eye's white reads warm by itself, shaded by its lid)
   return {
     ln: K.one + K.white * Math.log(Math.max(lum(e.white), 1e-3) / 0.58) + K.p90 * Math.log(c.pic.p90 + 1e-3) + K.p99 * Math.log(c.pic.p99 + 1e-3) + K.open * 4 * (e.open - 0.25),
-    tint: calmTint([red, (1 - 0.2126 * red - 0.0722 * blue) / 0.7152, blue], both),
+    tint: bySkin(calmTint([red, (1 - 0.2126 * red - 0.0722 * blue) / 0.7152, blue], both), c.eyes.flatMap((e) => (e.under ? [e.under] : []))),
   };
 }
 
