@@ -1,30 +1,49 @@
+import { mkdirSync, readFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
 
 // Lipstick on a real face (the test customer, data/clients/makeup.json), in photo mode: on the lips and on nothing else, beside
 // glasses and lashes, taken off, compared, added to the cart; and what a shop without makeup, or one whose networks are lost, sees of it.
-test.use({ viewport: { width: 390, height: 844 } });
+test.use({
+  viewport: { width: 390, height: 844 },
+  launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--enable-unsafe-swiftshader', '--disable-features=LocalNetworkAccessChecks'] }, // (embed.spec.ts)
+});
 
 type View = { eyesDrawn: number[][]; render(): void; makeup?: { idle(): Promise<void> } };
 type Page_ = { vtoView: View; snaps?: Record<string, ImageData>; sent: { type: string; sku?: string }[] };
 
-async function openPhoto(page: Page, query: string, client = 'makeup') {
+async function openPhoto(page: Page, query: string, client = 'makeup', photo = 'portrait.jpg') {
   await page.goto(`/c/${client}/?stats&delegate=CPU${query}`);
-  await page.locator('#photo-input').setInputFiles('tests/fixtures/portrait.jpg');
-  await page.getByRole('button', { name: 'Back to camera' }).waitFor();
+  await page.locator('#photo-input').setInputFiles(`tests/fixtures/${photo}`);
+  await page.locator('#live').waitFor(); // "Back to camera"
   await page.locator('#prompt').waitFor({ state: 'hidden', timeout: 30_000 }); // "Finding your face…" done: drawn
 }
-const wearing = (page: Page, what: string) => expect(page.locator('#canvas')).toHaveAttribute('aria-label', what === 'nothing' ? 'Camera view, wearing nothing' : `Camera view, wearing ${what}`, { timeout: 30_000 });
+/** The page says so, and the makeup part, which comes last, is there to draw it (on GitHub some seconds later). */
+async function wearing(page: Page, what: string | RegExp) {
+  await expect(page.locator('#canvas')).toHaveAttribute('aria-label', typeof what === 'string' ? `Camera view, wearing ${what}` : what, { timeout: 30_000 });
+  await page.waitForFunction(() => (window as unknown as Page_).vtoView.makeup, undefined, { timeout: 60_000 });
+}
 
 /** The picture as drawn once the networks have spoken, kept in the page under a name. */
 const snap = (page: Page, name: string) =>
   page.evaluate(async (name) => {
     const w = window as unknown as Page_, c = document.querySelector('canvas')!;
     await w.vtoView.makeup?.idle();
+    const { random } = Math;
+    Math.random = () => 0.5; // (the grain on glasses, another in each picture)
     w.vtoView.render();
+    Math.random = random;
     const x = Object.assign(document.createElement('canvas'), { width: c.width, height: c.height }).getContext('2d')!;
     x.drawImage(c, 0, 0);
     (w.snaps ??= {})[name] = x.getImageData(0, 0, c.width, c.height);
   }, name);
+
+/** What the shop's file says, changed on its way to the page. */
+const shopWith = (page: Page, change: (c: Shop) => object) =>
+  page.route('**/c/makeup/catalog.json', async (r) => {
+    const c = await (await r.fetch()).json();
+    await r.fulfill({ json: { ...c, ...change(c) } });
+  });
+type Shop = { makeup: { sku: string; name: string; group?: string }[] };
 
 /** Where a differs from b (bare): dots about the mouth (in eye spans under the eyes) and anywhere else; the mean colour it has there, and
  * the share of the teeth's dots (bright and without colour in b) that are painted. */
@@ -96,9 +115,33 @@ test('worn beside glasses, a lens and lashes; each group has its shades; the car
   await page.locator('#cart').click();
   expect(await page.evaluate(() => (window as unknown as Page_).sent.filter((m) => m.type === 'vto:addToCart').map((m) => m.sku))).toEqual(['MU-LIP-11']);
   // Last tried first: opened again, the shade now worn is beside "No lipstick".
-  await page.waitForTimeout(3200);
+  await expect.poll(() => page.evaluate(() => Object.values(sessionStorage).join()), { timeout: 30_000 }).toContain('MU-LIP-11'); // (worn for 3 s)
   await page.reload();
   await expect(page.locator('#makeup button').nth(1)).toHaveAttribute('aria-label', 'Pink');
+});
+
+test('on another face, with lashes and glasses, then a lens: only the lips change, and nothing that is worn beside them', async ({ page }) => {
+  await openPhoto(page, '&sku=MU-RECT', 'makeup', 'head-shot.jpg');
+  await page.getByRole('button', { name: 'Lashes', exact: true }).click();
+  await expect(page.locator('#canvas')).toHaveAttribute('aria-label', /^Camera view, wearing Rect.* lashes$/, { timeout: 30_000 });
+  for (const beside of [/^Camera view, wearing Rect.* lashes and Matte Lipstick · Classic Red$/, /^Camera view, wearing Hazel and .* lashes and Matte Lipstick · Classic Red$/]) {
+    if (`${beside}`.includes('Hazel')) {
+      await page.getByRole('button', { name: 'No lipstick' }).click();
+      await page.getByRole('button', { name: 'Contacts', exact: true }).click();
+      await expect(page.locator('#canvas')).toHaveAttribute('aria-label', /^Camera view, wearing Hazel and .* lashes$/, { timeout: 30_000 });
+    }
+    await page.waitForTimeout(1000); // (their picture and light are in)
+    await snap(page, 'without');
+    await page.getByRole('button', { name: 'Makeup', exact: true }).click();
+    await page.locator('#groups').getByRole('button', { name: 'Matte Lipstick' }).click();
+    await page.locator('#makeup').getByRole('button', { name: 'Classic Red' }).locator('visible=true').click();
+    await wearing(page, beside);
+    await snap(page, 'with');
+    const d = await changed(page, 'with', 'without');
+    expect(d.mouth).toBeGreaterThan(0.05);
+    expect(d.color[0] / Math.max(d.color[1], d.color[2])).toBeGreaterThan(2);
+    expect(d.elsewhere).toBe(0);
+  }
 });
 
 test('Compare: each section its own shade, on the same mouth', async ({ page }) => {
@@ -123,6 +166,144 @@ test('Compare: each section its own shade, on the same mouth', async ({ page }) 
   expect(red[0]).toBeGreaterThan(2 * red[1]);
   expect(red[0]).toBeGreaterThan(wine[0] + 20);
   expect(wine[2]).toBeGreaterThan(red[2] * 0.9);
+});
+
+test('Compare with 4: a red in two ranges says which is which, each section has its own, and 1 keeps the marked one', async ({ page }) => {
+  await openPhoto(page, '&sku=MU-LIP-01');
+  await wearing(page, 'Satin Lipstick · Deep Red');
+  await page.locator('#split').click();
+  await expect(page.locator('#views button').nth(3)).toBeEnabled();
+  const section = (i: number) => page.locator('#sections button').nth(i), range = (name: string) => page.locator('#groups').getByRole('button', { name }).click();
+  const names = () => page.locator('#sections button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')));
+  await section(1).click();
+  await range('Matte Lipstick');
+  await expect.poll(names).toEqual(['1: Deep Red · Satin Lipstick', '2: Deep Red · Matte Lipstick']);
+  await page.locator('#views button').nth(2).click(); // (the new one is marked by itself)
+  await range('Lip Gloss');
+  await page.locator('#views button').nth(3).click();
+  await expect.poll(names).toEqual(['1: Deep Red · Satin Lipstick', '2: Deep Red · Matte Lipstick', '3: Pink', '4: No lipstick']);
+  await snap(page, 'four');
+  const [satin, matte, pink, bare] = await page.evaluate(() => {
+    const p = (window as unknown as Page_).snaps!.four, all = document.getElementById('canvas')!.getBoundingClientRect();
+    return [...document.querySelectorAll('#sections button')].map((b) => { // each section's reddest dots, their mean
+      const r = b.getBoundingClientRect(), dots: number[][] = [];
+      const [x0, x1, y0, y1] = [(r.left - all.left) / all.width * p.width, (r.right - all.left) / all.width * p.width, (r.top - all.top) / all.height * p.height, (r.bottom - all.top) / all.height * p.height].map(Math.round);
+      for (let y = y0; y < y1; y += 2) for (let x = x0; x < x1; x += 2) dots.push([...p.data.slice((y * p.width + x) * 4, (y * p.width + x) * 4 + 3)]);
+      const chroma = (c: number[]) => c[0] - Math.max(c[1], c[2]), top = dots.sort((a, b) => chroma(b) - chroma(a)).slice(0, dots.length >> 6);
+      return [0, 1, 2].map((k) => Math.round(top.reduce((sum, c) => sum + c[k], 0) / top.length));
+    });
+  });
+  const red = (c: number[]) => (2 * c[0]) / (c[1] + c[2]), all = JSON.stringify({ satin, matte, pink, bare });
+  for (const c of [satin, matte]) expect(red(c), all).toBeGreaterThan(1.5 * red(pink));
+  expect(bare[1] - pink[1], all).toBeGreaterThan(10);
+  await section(1).click();
+  await page.locator('#views button').first().click();
+  await wearing(page, 'Matte Lipstick · Deep Red');
+});
+
+test('Save picture holds the lipstick, and its name', async ({ page }) => {
+  await openPhoto(page, '&sku=MU-LIP-08');
+  await wearing(page, 'Matte Lipstick · Classic Red');
+  await snap(page, 'on'); // (its networks have spoken)
+  const save = async (file: string) => {
+    const download = page.waitForEvent('download');
+    await page.locator('#save').click();
+    mkdirSync('test-results', { recursive: true });
+    await (await download).saveAs(`test-results/${file}`);
+    await page.waitForTimeout(500); // the flash
+    return [(await download).suggestedFilename(), readFileSync(`test-results/${file}`, 'base64')];
+  };
+  const [name, on] = await save('saved-lips.jpg');
+  expect(name).toBe('Matte Lipstick · Classic Red.jpg');
+  await page.getByRole('button', { name: 'No lipstick' }).click();
+  await wearing(page, 'nothing');
+  const [, off] = await save('saved-no-lips.jpg');
+  const reds = await page.evaluate((files) => Promise.all(files.map(async (s) => { // dots of a clear red, of a thousand of the picture (its foot, in the shop's colour, left out)
+    const i = await createImageBitmap(new Blob([Uint8Array.from(atob(s), (c) => c.charCodeAt(0))])), h = Math.round(i.height * 0.85);
+    const x = Object.assign(document.createElement('canvas'), { width: i.width, height: h }).getContext('2d')!;
+    x.drawImage(i, 0, 0);
+    const { data } = x.getImageData(0, 0, i.width, h);
+    let n = 0;
+    for (let k = 0; k < data.length; k += 4) n += Number(data[k] > 90 && data[k] > 2.5 * Math.max(data[k + 1], data[k + 2]));
+    return (1000 * n) / (i.width * h);
+  })), [on, off]);
+  expect(reds[0] - reds[1], `${reds}`).toBeGreaterThan(4); // (a red wall is behind the face)
+});
+
+test('in Arabic: the tab, the shade, its range and whom it suits', async ({ page }) => {
+  await openPhoto(page, '&sku=MU-LIP-04', 'makeup/ar');
+  await expect(page.locator('#kinds [aria-pressed="true"]')).toHaveText('مكياج');
+  await expect(page.locator('#name')).toHaveText('كستنائي');
+  await expect(page.locator('#best')).toHaveText('الأنسب للبشرة المتوسطة إلى الداكنة');
+  await expect(page.locator('#groups button:visible').first()).toHaveText('أحمر شفاه ساتان');
+  await expect(page.locator('#canvas')).toHaveAttribute('aria-label', /أحمر شفاه ساتان · كستنائي$/, { timeout: 30_000 });
+  for (const width of [320, 390]) { // whom it suits: whole beside the name, or not in sight
+    await page.setViewportSize({ width, height: 844 });
+    const [row, best] = await Promise.all(['#info', '#best'].map(async (id) => (await page.locator(id).boundingBox())!));
+    const whole = best.x >= row.x - 1 && best.x + best.width <= row.x + row.width + 1 && best.y < row.y + row.height, away = best.y >= row.y + row.height - 1;
+    expect(whole || away, `${width}: ${JSON.stringify([row, best])}`).toBe(true);
+  }
+});
+
+test("a photo's lips are clear of the rows, on a laptop and on a small phone", async ({ page }) => {
+  await openPhoto(page, '&sku=MU-LIP-08', 'makeup', 'head-shot.jpg');
+  for (const [width, height] of [[1366, 657], [390, 844], [375, 667], [320, 568]]) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(() => page.evaluate(() => { // from the lower lip (1.35 eye spans under the eyes) to the first row, px
+      const c = document.getElementById('canvas')!.getBoundingClientRect(), [l, r] = (window as unknown as Page_).vtoView.eyesDrawn.map(([x, y]) => [x * c.width, y * c.height]);
+      return document.getElementById('dock')!.getBoundingClientRect().top - (c.top + (l[1] + r[1]) / 2 + 1.35 * Math.hypot(r[0] - l[0], r[1] - l[1]));
+    }), { message: `${width} x ${height}` }).toBeGreaterThanOrEqual(-2);
+  }
+});
+
+test('a shop with one lipstick and nothing else, asked for a SKU it does not have; one whose makeup is taken away', async ({ page }) => {
+  const errors: string[] = [], asked: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('request', (r) => asked.push(new URL(r.url()).pathname));
+  await shopWith(page, (c) => ({ frames: [], contacts: [], lashes: [], makeup: c.makeup.slice(7, 8) }));
+  await openPhoto(page, '&sku=NOT-THERE');
+  await wearing(page, 'Matte Lipstick · Classic Red');
+  await expect(page.locator('#kinds')).toBeHidden();
+  await expect(page.locator('#groups')).toBeHidden();
+  await expect(page.locator('#makeup button:visible')).toHaveCount(2); // "No lipstick" and it
+  expect(asked.filter((u) => /^\/(frames|contacts|lashes)\//.test(u))).toEqual([]);
+  await page.unroute('**/c/makeup/catalog.json');
+  await shopWith(page, () => ({ makeup: [] }));
+  asked.length = 0;
+  await openPhoto(page, '&sku=MU-LIP-08');
+  await page.waitForTimeout(2000);
+  await expect(page.locator('#kinds button:visible')).toHaveText(['Glasses', 'Contacts', 'Lashes']);
+  expect(asked.filter((u) => /^\/makeup\/|\/assets\/(makeup|parts)/.test(u))).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("in a shop's page: a button for a lipstick's SKU, a link with ?tryon=, and the cart", async ({ page }) => {
+  const VTO = process.env.BASE_URL ?? 'http://localhost:8787';
+  await page.route('http://localhost:4321/**', (r) => r.fulfill({ contentType: 'text/html', body: // (a developer's own computer needs no place on the shop's list)
+    `<button data-vto-sku="mu-lip-02" data-vto-only="MU-LIP-02 MU-LIP-08" hidden>Try on</button><button data-vto-sku="MU-LIP-99" hidden>Not there</button>
+    <script src="${VTO}/v1/sdk.js" data-client="makeup" async></script><script>addEventListener('vto:addtocart', (e) => (window.got = e.detail))</script>` }));
+  await page.goto('http://localhost:4321/');
+  await expect(page.getByText('Try on')).toBeVisible();
+  await expect(page.getByText('Not there')).toBeHidden();
+  await page.goto('http://localhost:4321/?tryon=MU-LIP-08');
+  const vto = page.frameLocator('iframe[title="Virtual try-on"]');
+  await expect(vto.locator('#name')).toHaveText('Classic Red', { timeout: 60_000 });
+  await expect(vto.locator('#makeup button')).toHaveCount(3); // "No lipstick" and the two of data-vto-only
+  await vto.locator('#photo-input').setInputFiles('tests/fixtures/portrait.jpg');
+  await vto.locator('#cart').click({ timeout: 60_000 });
+  await expect.poll(() => page.evaluate(() => (window as unknown as { got?: object }).got)).toEqual({ sku: 'MU-LIP-08' });
+});
+
+test("the makeup part lost on the line: the glasses go on, and a tap once it is back puts the shade on", async ({ page }) => {
+  await page.route('**/assets/makeup-*.js', (r) => r.abort());
+  await openPhoto(page, '&sku=MU-ROUND');
+  await page.getByRole('button', { name: 'Makeup', exact: true }).click();
+  await expect(page.locator('#prompt')).toHaveText("This product couldn't be loaded. Check your connection, then tap it again.", { timeout: 30_000 });
+  await expect(page.locator('#canvas')).toHaveAttribute('aria-label', /^Camera view, wearing [^·]*round[^·]*$/i);
+  await page.unroute('**/assets/makeup-*.js');
+  await page.locator('#makeup button:visible').nth(2).click();
+  await expect(page.locator('#canvas')).toHaveAttribute('aria-label', /round.* and Satin Lipstick · Classic Red$/i, { timeout: 30_000 });
+  await expect(page.locator('#prompt')).toBeHidden();
 });
 
 test('without its networks the try-on goes on, says so, and never paints half a mouth', async ({ page }) => {

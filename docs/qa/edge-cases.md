@@ -10,6 +10,7 @@ Started 22 Dec 2026. New cases are added here as the work turns them up.
 |---|---|
 | Live | Live now |
 | Next | In the next release, not live yet |
+| Preview | On the preview link only, in our test shop: add `/c/makeup/` to its address. Not in any shop's try-on |
 
 "Not tried yet" means there is no record of anyone testing that case, so look at it closely.
 
@@ -148,6 +149,67 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 | L24 | Zoom in on the line where the strip meets the eye | One smooth black line, no steps like a stair, no pale dots | Live |
 | L25 | Wear Wet Look, Doll Eye and Wispy | Wet Look: long separate spikes all along. Doll Eye: longer over the middle of the eye. Wispy: spikes between short hairs, with no thin hook out of the corner | Live |
 | L26 | Wear lashes behind your own glasses, near a lamp or window | Black hairs, not speckled | Live |
+
+## M. Makeup: lipsticks
+
+Only on the preview link, in the test shop **Makeup Studio** (`/c/makeup/`). Not on tryon.primzee.com. None of it has been on a real phone yet.
+First M1, M2, M6, M9, M11, M16, M18, M24 and M29, on your own iPhone.
+
+| # | Do this | You should see | Ready |
+|---|---|---|---|
+| M1 | Open the preview link, start the camera and tap **Makeup** | The first lipstick is on your lips within a second or two (a few more on a first visit). The picture sits a little higher than on the other tabs, so your lips are clear of the buttons | Preview |
+| M2 | Go through the 20 shades, in daylight | Each is the colour of its disc, on both lips, to the edge and into the corners, and not beyond. You can tell any two apart that lie side by side | Preview |
+| M3 | The five pills: **Satin**, **Matte**, **Gloss**, **Stain**, **Metal**. Wear one shade of each and turn a little under a lamp | Matte has no shine; satin a soft one; gloss a wet one that moves as you move; a stain lets your own lip show through; a metal glints. The lines of your lips can be seen through all of them | Preview |
+| M4 | **No lipstick**, and holding the round button on top (half white) | Your own lips, with no trace of colour; let go, and the lipstick is back | Preview |
+| M5 | Talk, count aloud, sing | The colour goes with the lips and never lags behind, trembles or flickers | Preview |
+| M6 | Smile with your teeth, laugh, yawn, put out your tongue | No colour on teeth, tongue or gums, and none missing at the inner edge of the lips | Preview |
+| M7 | Press your lips together; pout; pull a corner to one side; chew | The colour stays on what can be seen of the lips, and stays closed where they touch | Preview |
+| M8 | Hold still for 10 seconds, near and at arm's length | The edge stands still: no trembling, no swimming | Preview |
+| M9 | Turn your head slowly to 45° and back, both ways; look up, look down | The colour stays on the lips to the far corner, and none lies on the cheek or the background | Preview |
+| M10 | Turn on, to a full profile | The colour goes softly as the mouth goes out of sight; it is back at once as you turn back | Preview |
+| M11 | Pass a hand over your mouth, rest your chin on your fist, touch your lips with a finger | No colour on the hand. The part of the lips that you see keeps it, or it goes for as long as the hand is there | Preview |
+| M12 | Drink from a glass, hold a phone, a straw or a brush at your lips | As M11: no colour on what is before the mouth | Preview |
+| M13 | A mask, a scarf or a veil over the mouth; then take it off | No colour on the cloth. On the lips again within a second or two of taking it off | Preview |
+| M14 | A beard and a moustache, short and full | Colour on the lips only, no line of it on the hair. Hair that hangs over the lip stays hair | Preview |
+| M15 | Full lips and thin lips; lips darker at the edge than inside; a scar, a cold sore, a lip ring | The whole lip in one even colour, to its own edge | Preview |
+| M16 | Dark, medium and light skin, the same shade | The shade is the same lipstick on each: Deep Red is red on dark lips too, not brown | Preview |
+| M17 | Wear a real lipstick or a gloss already | The new shade lies over it. A very bright one of your own can shine through a sheer shade; the page never asks you to wipe it off | Preview |
+| M18 | A dim room; then a warm yellow bulb; then the light of a screen alone | The lipstick is as dark and as warm as your face: it never glows. In a very dim room its edge may be softer | Preview |
+| M19 | A window at one side; the sun on half your face; a window behind you | The bright side of the lips is bright, the other in shade, as the skin beside them | Preview |
+| M20 | Switch a lamp off and on | The lipstick gets darker and lighter with your face, in one go, with no pulsing | Preview |
+| M21 | Two people in the picture; then the one with the lipstick leaves | It is on one face and doesn't jump from one to the other; then it goes to the one who is left | Preview |
+| M22 | Hand the phone to somebody else | On their lips as well as on yours, within a second or two | Preview |
+| M23 | Wear glasses, then lashes, then a lipstick; then a lens | All three stay on together, and the name says what you wear. A lens takes the place of the glasses, as ever; the lashes and the lipstick stay | Preview |
+| M24 | With all of them on, look at the glasses, the lens and the lashes, still, nodding and turning | Exactly as without the lipstick: the same place, look and steadiness | Preview |
+| M25 | Take off each of them on its own tab, the lipstick last | Only that one goes | Preview |
+| M26 | **Use a photo**: a face close up, one to the waist, a group, one from the side, one laughing | The lipstick is on the lips of the face it shows, which lie clear of the buttons, on a phone and on a laptop | Preview |
+| M27 | **180° view** with a lipstick, then drag slowly through it | It is on the lips in every picture, with none bare and none late | Preview |
+| M28 | **Save picture**, live, on a photo, zoomed in, in the 180° view and in Compare | The lipstick is in the picture as you see it, with its name and range below | Preview |
+| M29 | Wear a shade, tap **Compare**, then 2, 3 and 4, and give each its own | Your mouth, nose tip to chin, in each picture, all the same size and at the same moment. Each says its shade. Only the ringed one changes, and it is the one that goes in the cart. Glasses are off meanwhile; with **1** they are back | Preview |
+| M30 | In Compare: talk, laugh, turn, leave the picture and come back | Every picture shows the same moment, and no shade gets into another's picture | Preview |
+| M31 | In Compare, two shades of one name from two ranges (Deep Red, satin and matte) | The names say which is which: "Deep Red · Satin Lipstick" | Preview |
+| M32 | Compare glasses, a lens or lashes with a lipstick on | The same lipstick in each picture that shows the mouth | Preview |
+| M33 | Zoom in on the Makeup tab, and move | The picture grows around your mouth and then stays still. The edge of the colour is smooth close up | Preview |
+| M34 | The same in Arabic (`/c/makeup/ar/`) | The tab says مكياج; the shades, their ranges and whom they suit are in Arabic; the row runs right to left; nothing is cut | Preview |
+| M35 | A shade with words on whom it suits (Chestnut, Cool Brown), on a small phone and on its side | The words are there whole, or not at all: never cut in the middle | Preview |
+| M36 | A small phone (iPhone SE) and a large one, upright and on their side; a laptop; the phone's letters set large | The lips are in sight on all of them, clear of the discs, the pills and the name | Preview |
+| M37 | Turn the phone while you wear a lipstick | It is on the lips again as the picture is | Preview |
+| M38 | Tap through ten shades as fast as you can; then swipe over the picture | The last one tapped is on. A swipe gives the next shade | Preview |
+| M39 | A pill with one shade, a shop with one shade, a shop with 400 | One disc beside **No lipstick**; no pills where there is one range; 400 scroll smoothly, and the chosen one is in sight | Preview |
+| M40 | A shop that sells only makeup | No tabs, no glasses, no size note and no "take off your glasses": the lipsticks alone | Preview |
+| M41 | The address with a SKU: `?sku=MU-LIP-08`; then with one that isn't there | It opens on Classic Red, on the Makeup tab; a wrong one opens on the shop's first product, with no error | Preview |
+| M42 | From a shop's page: **Try on** beside a lipstick, a link with `?tryon=` and its SKU, **Add to cart** | The try-on opens with that shade; the shop gets that shade's SKU | Preview |
+| M43 | Slow internet, first visit, straight to a lipstick | The live picture is there first, and the discs; the colour comes by itself a little later, with a word that it is loading if it takes long | Preview |
+| M44 | Flight mode just before you tap **Makeup** for the first time | "This product couldn't be loaded. Check your connection, then tap it again." Everything else goes on. With the internet back, tap a shade: it comes, and the message goes | Preview |
+| M45 | Take a call or go to another app for a minute, lock the phone, then come back | The lipstick is on again with the picture | Preview |
+| M46 | Stop the camera (the phone's own switch, or another program takes it) and start it again | The same lipstick is on | Preview |
+| M47 | If you see "The display was reset", tap it | The try-on is back with everything you wore, the lipstick too | Preview |
+| M48 | Close the try-on and open it again | The start screen; the shades you wore are the first in the row | Preview |
+| M49 | 10 minutes with a lipstick on a phone, with `?stats` on | It stays smooth and gets no hotter than with a lens (**not yet on a real phone**) | Preview |
+| M50 | An iPhone on iOS 16.4 to 16.7, and one on 17 | 16: the message of M44 on the Makeup tab, everything else as usual. 17: the lipstick is there, its edge a little less exact | Preview |
+| M51 | With the keys only, and with VoiceOver or TalkBack, go along the discs | Each says the name of its shade and whether it is worn; the arrows go along the row, Enter puts one on | Preview |
+| M52 | In the phone's settings turn on "Reduce Motion" | Nothing slides or grows; the lipstick changes at once | Preview |
+| M53 | Then open PRIMZEE's try-on and our demo page | No Makeup tab, and nothing about them has changed | Preview |
 
 ## W. Choosing and switching
 
@@ -470,6 +532,15 @@ These are known, so they don't need a report unless they look worse than describ
 - In a photo of a head turned 45° or more, or turned and seen from well below, the far eye's last hairs can show faintly
   on the background: the tracker puts that eye past the face. Live, for a moment only (up to half a second), as it finds the
   face again. Seen from well below, a few lashes can lie on a big nose that stands before that eye.
+
+**Lips**
+- A screen can't promise the exact shade: the camera, the light and the screen each change it a little. Compare two shades side by side.
+- On a wide-open mouth, on lips in bright light and on lips that are painted already, a thin line of the mouth's own pink can stay along the
+  inside of the lower lip, and at the far corner of a turned face.
+- In strong light Deep Red can look a little brighter than its disc.
+- A letter of the four tabs is cut on a screen 280 px wide (they scroll), and on a very small phone on its side a photo's lips lie close to the pills.
+- An iPhone before iOS 18 finds the lips' edge a little less exactly; before iOS 17 it can't show lipsticks.
+- Where the phone's letters are very large, the words on whom a shade suits are left out.
 
 **Other**
 - Zoomed in, the picture doesn't follow you: move your head away and you leave it, until you move the zoom again.

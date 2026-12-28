@@ -11,6 +11,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
+import { csv } from './csv.mjs';
 import { photo } from './photo.mjs';
 
 /**
@@ -143,9 +144,7 @@ if (!client || !csvFile || !existsSync(configFile)) {
   console.error('usage: node tools/import-lenses.mjs <client-id> <lenses.csv>   (data/clients/<client-id>.json must exist)');
   process.exit(1);
 }
-const rows = readFileSync(csvFile, 'utf8').trim().split(/\r?\n/).map((l) => l.split(',').map((c) => c.trim()));
-const header = rows.shift().map((h) => h.toLowerCase());
-const col = (row, name) => row[header.indexOf(name)] ?? '';
+const { rows, col } = csv(csvFile);
 
 const browser = await chromium.launch({ channel: 'chrome' });
 const page = await browser.newPage();

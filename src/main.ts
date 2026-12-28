@@ -96,7 +96,7 @@ let measured: (Size & { m: number[]; frontal: boolean }) | undefined;
 let frames: Frame[] = []; // the shop's…
 const notes = new Map<string, FitBand>(); // …and what the size note says of each, by SKU (none of an assumed size)
 let fitsOnly = false; // "Fits me" is on: the strip has only the frames that do
-let photoFace: { x: number; y: number; span: number; w: number; h: number } | undefined; // photo px: between the outer eye corners
+let photoFace: { x: number; y: number; lips: number; span: number; w: number; h: number } | undefined; // photo px: between the outer eye corners; the lower lip's edge
 // Quality, the dearest and least seen given up first: 0 full · 1 the canvas at the camera's own pixels, no contact
 // shadow · 2 no hair or person masks · 3 a half-size picture · 4 suggest a photo
 let level = params.get('res') === '480' ? 3 : 0;
@@ -915,6 +915,7 @@ function showTab(kind: Kind) {
     const suits = kind === 'makeup' ? lips?.best : undefined;
     $('best').textContent = suits ?? '';
     document.body.toggleAttribute('data-makeup', kind === 'makeup'); // (style.css: the picture a little higher)
+    if (kind === 'makeup') fitView();
     $('intensity').hidden = !contact || kind !== 'contact';
     $('rx').hidden = !onHead() || kind !== 'frame';
     showFit();
@@ -1089,17 +1090,20 @@ video.addEventListener('resize', fitView); // the stream's size is known (or cha
 const asSelfie = (w: number, h: number, span: number) => Math.min(0.4 * w, 0.2 * h) / span;
 function framePhoto() {
   if (!photoFace) return;
-  const { x, y, span, w, h } = photoFace, H = innerHeight;
+  const { x, y, lips, span, w, h } = photoFace, H = innerHeight;
   const W = $('controls').getBoundingClientRect().left || innerWidth; // beside them on a phone on its side: half the face was under them
   const s = Math.max(Math.min(innerWidth / w, H / h), asSelfie(W, H, span)); // screen px per photo px
   // Eyes at the middle across and 38% down (the controls cover the bottom third), the photo kept on screen.
   const edge = (size: number, screen: number, want: number) => Math.min(Math.max(want, Math.min(0, screen - size)), Math.max(0, screen - size));
+  const top = edge(h * s, H, 0.38 * H - y * s);
+  // On makeup's tab as much higher as the rows would hide of the lips, and of a little of the chin (style.css).
+  canvas.style.setProperty('--lift', `${W < innerWidth ? 0 : Math.max(0, top + (lips + 0.15 * span) * s - $('dock').getBoundingClientRect().top)}px`);
   Object.assign(canvas.style, {
     position: 'absolute',
     width: `${w * s}px`,
     height: `${h * s}px`,
     left: `${edge(w * s, W, W / 2 - x * s)}px`,
-    top: `${edge(h * s, H, 0.38 * H - y * s)}px`,
+    top: `${top}px`,
   });
 }
 
@@ -1869,7 +1873,7 @@ async function usePhoto(file: File | ImageBitmap): Promise<void> {
     canvas.classList.remove('mirror'); // photos are shown as taken…
     canvas.classList.add('whole'); // …in a box of the photo's own shape, around the face (framePhoto)
     canvas.classList.remove('boxed');
-    photoFace = { x: (px[33].x + px[263].x) / 2, y: (px[33].y + px[263].y) / 2, span, w: image.width, h: image.height };
+    photoFace = { x: (px[33].x + px[263].x) / 2, y: (px[33].y + px[263].y) / 2, lips: px[17].y, span, w: image.width, h: image.height };
     framePhoto();
     [eyes, temples, mouth] = [[points[33], points[263]], [points[127], points[356]], atMouth(points)];
     setZoom(1); // whole, as framed: the face enlarged before it was elsewhere
@@ -2110,10 +2114,14 @@ function mark(i: number) {
     b.setAttribute('aria-pressed', String(j === i));
   });
 }
-/** A section's name, in its corner. Of glasses their lens colour too, where it isn't clear: the same pair may be in two sections. */
+/** A section's name, in its corner. Of glasses their lens colour too, where it isn't clear: the same pair may be in two sections. Of
+ * a lipstick its range too, where another section has that name: one red comes in satin and in matte. */
 function called({ product, tint }: Section) {
   if (!product) return t(NONE[tab]);
-  if (!('glb' in product)) return shadeOf(product);
+  if (!('glb' in product)) {
+    const name = shadeOf(product), twin = 'finish' in product && product.group && parts.some(({ product: p }) => p && p !== product && 'finish' in p && shadeOf(p) === name);
+    return twin ? `${name} · ${product.group}` : name;
+  }
   return product.name + (product.lenses.length > 1 && tint !== 'clear' ? ` · ${$('tints').querySelector(`[data-tint="${tint}"]`)!.textContent}` : '');
 }
 /** A lens, lashes, a lipstick or glasses, or none, on one section: the others' downloads go on. Not loaded, the section stays as it was. */

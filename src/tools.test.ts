@@ -8,7 +8,7 @@ import { dirname, join, resolve } from 'node:path';
 import { expect, test } from 'vitest';
 
 /** A folder with these files in it. */
-const folder = (files: Record<string, string>) => {
+const folder = (files: Record<string, string | Buffer>) => {
   const dir = mkdtempSync(join(tmpdir(), 'vto-'));
   for (const [file, text] of Object.entries(files)) {
     mkdirSync(join(dir, dirname(file)), { recursive: true });
@@ -22,18 +22,23 @@ const run = (dir: string, args: string[], env: Record<string, string> = {}) =>
     execFile('node', [resolve(args[0]), ...args.slice(1)], { cwd: dir, env: { ...process.env, VTO_DEPLOY: '', VTO_PUBLISH_CLIENT: '', ...env } }, (failed, out, said) => done({ stopped: Boolean(failed), said: out + said })),
   );
 
+/** What the build finds in dist/ before it writes the clients' pages. */
+const dist = {
+  'dist/index.html': '<head><meta charset="utf-8" /><script src="/assets/index-1.js"></script><link rel="preload" href="/mediapipe/1/vision.wasm" /></head>about 8 MB<li id="tip-glasses">',
+  ...Object.fromEntries(['vision.wasm', 'face_landmarker.task', 'vision_wasm_internal.js', 'hair_segmenter.tflite', 'selfie_segmenter.tflite'].map((f) => [`dist/mediapipe/1/${f}`, ''])),
+  'dist/assets/index-1.js': '',
+  'dist/_headers': '',
+};
+
 // Review, Dec 2026: the second shop to publish its own list would have stopped every release and the first shop's Publish:
 // it had no list, and its live one, asked for in its place, wasn't there. Only "not there" is new; a list that can't be
 // read still stops everything, or one bad minute of the live site would empty a shop.
 test('a shop that has not published yet goes live empty; a live list that cannot be read stops the build', async () => {
   const lash = { sku: 'L1', name: 'Natural', texture: '/lashes/new/natural/v1.webp', ratio: 0.3 };
   const dir = folder({
-    'dist/index.html': '<head><meta charset="utf-8" /><script src="/assets/index-1.js"></script><link rel="preload" href="/mediapipe/1/vision.wasm" /></head>about 8 MB<li id="tip-glasses">',
-    ...Object.fromEntries(['vision.wasm', 'face_landmarker.task', 'vision_wasm_internal.js', 'hair_segmenter.tflite', 'selfie_segmenter.tflite'].map((f) => [`dist/mediapipe/1/${f}`, ''])),
-    'dist/assets/index-1.js': '',
+    ...dist,
     'dist/lashes/new/natural/v1.webp': '',
     ...Object.fromEntries(['.glb', '.png', '-poster.webp', '-thumb.webp'].map((f) => [`dist/frames/new/g1/v2${f}`, ''])),
-    'dist/_headers': '',
     'data/clients/new.json': JSON.stringify({ name: 'New shop', origins: ['https://new.example'], brandColor: '#5A2D4E', contactsFrom: 'its admin', frames: [], lashStrips: [lash], frameModels: [{ sku: 'G1', withdrawn: true, glb: '/frames/new/g1/v2.glb', poster: '/frames/new/g1/v2-poster.webp', thumb: '/frames/new/g1/v2-thumb.webp' }] }),
   });
   let answer: (path: string) => [number, unknown];
@@ -87,3 +92,73 @@ test('a product photo behind a broken link is named with its address, not read a
     server.close();
   }
 });
+
+const shade = { sku: 'LIP-1', name: 'Deep Red', kind: 'lips', color: '#861019', finish: 'satin' };
+
+test("makeup from a shop's own admin goes into its catalogue; a list in our file wins, and an empty one takes it off; a wrong shade stops the build", async () => {
+  const dir = folder({ ...dist, 'data/clients/shop.json': '' }), sent = [{ ...shade, group: 'Velvet', names: { ar: { name: 'أحمر غامق' } } }];
+  const publish = (makeup: object[] | undefined, file = {}) => {
+    writeFileSync(join(dir, 'data/clients/shop.json'), JSON.stringify({ name: 'Shop', origins: ['https://shop.example'], brandColor: '#5A2D4E', contactsFrom: 'its admin', frames: [], ...file }));
+    return run(dir, ['tools/build-clients.mjs'], { VTO_DEPLOY: '1', VTO_PUBLISH_CLIENT: 'shop', VTO_PUBLISH_VERSION: '2', VTO_PUBLISH_CONTACTS: '[]', VTO_PUBLISH_MAKEUP: makeup ? JSON.stringify(makeup) : '' });
+  };
+  const listed = () => JSON.parse(readFileSync(join(dir, 'dist/c/shop/catalog.json'), 'utf8')).makeup;
+  expect(await publish(sent)).toMatchObject({ stopped: false });
+  expect(listed()).toEqual(sent);
+  await publish(sent, { makeup: [shade] });
+  expect(listed()).toEqual([shade]);
+  expect((await publish(sent, { makeup: [] })).said).toContain('at least one frame, contact lens, lash or shade of makeup'); // (its only products)
+  expect((await publish([])).stopped).toBe(true); // the same: nothing at all
+  const { stopped, said } = await publish([shade, shade, { ...shade, sku: 'LIP-2', color: 'red', finish: 'velvet', strength: 90 }]);
+  expect(stopped).toBe(true);
+  for (const why of ['makeup LIP-1: sku duplicated', 'makeup LIP-2: color must look like #861019', 'makeup LIP-2: finish must be one of satin, matte, gloss', 'makeup LIP-2: strength must be above 0 and up to 1']) expect(said).toContain(why);
+}, 30_000);
+
+// A swatch photographed by a warm window: 60, 52 and 40% of the light, less at the right. Its paper says how much.
+test('lipsticks from a spreadsheet: a colour, or a swatch read in the light its paper has; each mistake with its row and what to do', async () => {
+  const srgb = (v: number) => 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+  const lit = (part: number, x: number, k: number) => srgb(part * (1.1 - 0.2 * x) * [0.6, 0.52, 0.4][k]), wine = [0.238, 0.0052, 0.0097]; // #861019's share of the light
+  const { png } = await import(resolve('tools/png.mjs'));
+  const picture = (color: (x: number, y: number) => number[]) => png(300, 400, 3, color);
+  const round = (x: number, y: number) => Math.hypot(x - 0.5, y - 0.5) < 0.3;
+  const dir = folder({
+    'data/clients/shop.json': JSON.stringify({ frames: [{ sku: 'F-1' }], makeup: [{ ...shade, strength: 0.5, best: 'All skins', names: { ar: { name: 'أحمر' } } }, { ...shade, sku: 'OLD' }] }),
+    'swatch.png': picture((x, y) => [0, 1, 2].map((k) => lit(round(x, y) ? wine[k] : 1, x, k))),
+    'two.png': picture((x) => (x < 0.5 ? [134, 16, 25] : [90, 40, 120])),
+    'beside.png': picture((x) => (x < 0.2 ? [134, 16, 25] : [240, 238, 232])),
+    'text.png': 'not a picture',
+    'm.csv': `\ufeffSKU,Name,Color,Finish,Strength,Group,Price
+lip-1,"Deep Red, new",#861019,Satin,,Velvet,5
+LIP-2,Wine,swatch.png,matte,0.9,Velvet,
+LIP-3,Two,two.png,matte,,Velvet,
+
+LIP-4,Beside,beside.png,matte,,Velvet,
+LIP-5,Text,text.png,matte,,Velvet,
+LIP-6,Lost,lost.png,matte,,Velvet,
+LIP-7,,#86101,velvet,,Velvet,
+LIP-8,Strong,#861019,gloss,90,Velvet,
+LIP-2,Again,#861019,gloss,,Velvet,
+F-1,Frame's,#861019,gloss,,Velvet,
+`,
+  });
+  const { stopped, said } = await run(dir, ['tools/import-makeup.mjs', 'shop', 'm.csv', '--sheet', 'check.html']);
+  expect(stopped, said).toBe(false);
+  const { frames, makeup } = JSON.parse(readFileSync(join(dir, 'data/clients/shop.json'), 'utf8'));
+  expect(frames).toEqual([{ sku: 'F-1' }]);
+  expect(makeup.map((m) => m.sku)).toEqual(['lip-1', 'OLD', 'LIP-2']);
+  expect(makeup[0]).toEqual({ ...shade, sku: 'lip-1', name: 'Deep Red, new', group: 'Velvet', best: 'All skins', names: { ar: { name: 'أحمر' } } }); // no strength in its cell; no column for best
+  expect(makeup[2]).toMatchObject({ kind: 'lips', finish: 'matte', strength: 0.9 });
+  [134, 16, 25].forEach((v, k) => expect(Math.abs(parseInt(makeup[2].color.slice(1 + 2 * k, 3 + 2 * k), 16) - v)).toBeLessThan(4));
+  for (const why of [
+    'column "price" is not read',
+    "row 4 (LIP-3): two.png: its middle isn't one even colour",
+    'row 6 (LIP-4): beside.png: its middle is as pale as paper',
+    'row 7 (LIP-5): color "text.png": can\'t be read as a picture',
+    'row 8 (LIP-6): color "lost.png": neither a colour like #861019 nor a picture that is there',
+    'row 9 (LIP-7): color "#86101": a # and six digits',
+    'row 10 (LIP-8): strength must be above 0 and up to 1',
+    'row 11 (LIP-2): the same sku as in row 3',
+    'row 12 (F-1): this sku is already a frame',
+    '1 of 3 shades have no group',
+  ]) expect(said).toContain(why);
+  expect(readFileSync(join(dir, 'check.html'), 'utf8').match(/<img /g)).toHaveLength(1);
+}, 30_000);

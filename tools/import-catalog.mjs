@@ -10,6 +10,7 @@
 // /frames/<client-id>/: its admin gives each frame colour one of them, and Publish sends the list (tools/build-clients.mjs).
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { csv } from './csv.mjs';
 import { folder as modelOf } from './frame-library.mjs';
 
 /** Version numbers (vN.*) ever committed under a folder, deleted files included. */
@@ -28,22 +29,7 @@ if (!client || !csvFile || !existsSync(configFile)) {
   process.exit(1);
 }
 
-// CSV with quoted fields ("Round, gold" stays one cell).
-const rows = readFileSync(csvFile, 'utf8').trim().split(/\r?\n/).map((line) => {
-  const cells = [];
-  let cell = '', quoted = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (ch === '"' && line[i + 1] === '"' && quoted) (cell += '"'), i++;
-    else if (ch === '"') quoted = !quoted;
-    else if (ch === ',' && !quoted) cells.push(cell.trim()), (cell = '');
-    else cell += ch;
-  }
-  return [...cells, cell.trim()];
-});
-const header = rows.shift().map((h) => h.toLowerCase());
-const col = (row, name) => row[header.indexOf(name)] ?? '';
-
+const { rows, col } = csv(csvFile);
 const config = JSON.parse(readFileSync(configFile, 'utf8'));
 const list = config.contactsFrom ? 'frameModels' : 'frames';
 const folder = config.contactsFrom ? `public/frames/${client}` : 'public/frames';

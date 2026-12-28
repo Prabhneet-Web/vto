@@ -8,8 +8,8 @@
 //                              their shop's admin
 //   dist/c/<id>/library.json   the same as a catalogue, for /c/<id>/?library: the shop's staff see each on a face before
 //                              they publish it (src/catalog.ts)
-// A shop that manages its own lenses ("contactsFrom" in its file, e.g. PRIMZEE Admin) sends {version, contacts}:
-//   - a Publish run (publish.yml) carries the list in its request (VTO_PUBLISH_CLIENT/_VERSION/_CONTACTS);
+// A shop that manages its own lenses ("contactsFrom" in its file, e.g. PRIMZEE Admin) sends {version, contacts, lashes?, frames?, makeup?}:
+//   - a Publish run (publish.yml) carries the list in its request (VTO_PUBLISH_CLIENT/_VERSION/_CONTACTS/…);
 //   - or the shop serves it at `contactsUrl`, read at every build (needs a public address);
 //   - otherwise a deploy (VTO_DEPLOY=1) keeps the lenses the live try-on serves now, and other builds (CI, tests)
 //     leave them out. A Publish run whose list is unusable fails, and the live try-on stays as it was. A new shop that has
@@ -28,9 +28,9 @@ import { getBounds, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { folder, onModel, onNewest, own as listed, unnamed } from './frame-library.mjs';
+import { wrong } from './makeup-list.mjs';
 
 const TINTS = ['clear', 'grey', 'brown', 'green', 'mirror'];
-const FINISHES = ['satin', 'matte', 'gloss', 'stain', 'balm', 'metal', 'glitter']; // src/makeup/mouth.ts
 const CSP = (ancestors, style = '') =>
   `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'${style && ` 'sha256-${createHash('sha256').update(style).digest('base64')}'`}; img-src 'self' blob: data:; ` +
   `media-src 'self' blob:; connect-src 'self' blob: data:; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; ` +
@@ -199,16 +199,18 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
           contacts: JSON.parse(process.env.VTO_PUBLISH_CONTACTS ?? 'null'),
           lashes: JSON.parse(process.env.VTO_PUBLISH_LASHES || '[]'),
           frames: JSON.parse(process.env.VTO_PUBLISH_FRAMES || '[]'),
+          makeup: JSON.parse(process.env.VTO_PUBLISH_MAKEUP || '[]'),
         };
       else if (!contactsUrl) throw new Error('no list sent (a Publish run carries one)');
       else if (!shopUrl(contactsUrl)) throw new Error(`contactsUrl ${contactsUrl} must be an https:// address`);
       else body = await lensList(contactsUrl);
       const listOf = (items) => Array.isArray(items) && items.every((l) => l && typeof l === 'object');
-      const shaped = Number.isInteger(body?.version) && listOf(body.contacts) && listOf(body.lashes ?? []) && listOf(body.frames ?? []);
-      if (!shaped) throw new Error('expected {version, contacts: [{sku, name, texture, opacity, group?}, …], lashes?: [{sku, name, texture}, …], frames?: [{sku, name, texture}, …]}, each with names?: {ar: {name, group?}}');
+      const shaped = Number.isInteger(body?.version) && listOf(body.contacts) && listOf(body.lashes ?? []) && listOf(body.frames ?? []) && listOf(body.makeup ?? []);
+      if (!shaped) throw new Error('expected {version, contacts: [{sku, name, texture, opacity, group?}, …], lashes?: [{sku, name, texture}, …], frames?: [{sku, name, texture}, …], makeup?: [{sku, name, kind, color, finish, …}, …]}, each with names?: {ar: {name, group?}}');
       c.contacts = body.contacts.map((l) => onNewest(lenses, l));
       c.lashes = (body.lashes ?? []).map(onStrip);
       c.frames = (body.frames ?? []).map((f) => onLibrary(f, f.texture)).filter(Boolean); // texture: the frame's model
+      if (body.makeup?.length) c.makeup ??= body.makeup; // (a list in our own file wins: "makeup": [] there takes it off)
       c.contactsVersion = body.version; // the shop's admin compares it with what it published, to say "live"
     } catch (e) {
       const why = `${at}: lenses from ${contactsFrom ?? contactsUrl}: ${e.message}`;
@@ -224,6 +226,7 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
           c.contacts = Array.isArray(live.contacts) ? live.contacts.map((l) => onNewest(lenses, l)) : [];
           c.lashes = Array.isArray(live.lashes) ? live.lashes.map(onStrip) : [];
           c.frames = Array.isArray(live.frames) ? live.frames.map((f) => onLibrary(f, f.glb)).filter(Boolean) : [];
+          c.makeup ??= live.makeup;
           if (Number.isInteger(live.contactsVersion)) c.contactsVersion = live.contactsVersion;
           console.warn(`${why}. ${unpublished ? 'Nothing published yet: its page goes live without products' : `Keeping the ${c.contacts.length} lenses live at ${LIVE}`}.`);
         } catch (e2) {
@@ -298,16 +301,10 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
     }
   }
   for (const m of c.makeup ?? []) {
-    const where = `${at} makeup ${m.sku}`, colour = (v) => /^#[0-9a-f]{6}$/i.test(v ?? '');
-    check(/^[A-Za-z0-9-]{1,64}$/.test(m.sku) && !skus.has(m.sku), `${where}: sku missing, duplicated, or not letters, digits and dashes`);
+    const where = `${at} makeup ${m.sku}`;
+    check(!skus.has(m.sku), `${where}: sku duplicated`);
     skus.add(m.sku);
-    check(typeof m.name === 'string' && m.name && m.name.length <= 120, `${where}: name must be text, up to 120 characters`);
-    check(m.kind === 'lips', `${where}: kind must be lips`);
-    check(colour(m.color), `${where}: color must look like #861019`);
-    check(FINISHES.includes(m.finish), `${where}: finish must be from ${FINISHES}`);
-    check(m.strength === undefined || (m.strength > 0 && m.strength <= 1), `${where}: strength must be in (0, 1]`);
-    check(m.sheen === undefined || colour(m.sheen), `${where}: sheen must look like #f0b08a`);
-    for (const k of ['group', 'best']) check(m[k] === undefined || (typeof m[k] === 'string' && m[k] && m[k].length <= 120), `${where}: ${k} must be text, up to 120 characters`);
+    for (const why of wrong(m)) check(false, `${where}: ${why}`);
   }
   for (const s of lashStrips) {
     const where = `${at} lashStrips ${s.sku}`;

@@ -78,7 +78,10 @@ svg {
 }
 
 /* Makeup is looked at on the mouth, and upright on a phone that lay on the edge of the pills: the picture goes up, by less than what the
-   black bar under the products hides of it. */
+   black bar under the products hides of it; a photo by what they hide of the lips (main.ts framePhoto). */
+body[data-makeup]:not([data-compare]) #canvas {
+  margin-top: calc(-1 * var(--lift, 0px));
+}
 @media (orientation: portrait) {
   body[data-mode='live'][data-makeup]:not([data-compare], [data-scan]) #canvas:not(.boxed) {
     margin-top: -5rem;
@@ -718,18 +721,22 @@ select:focus-visible {
   font-size: 13px;
   opacity: 0.9;
 }
-/* Whom a shade suits, in the shop's words: what room the name leaves. */
+/* Whom a shade suits, in the shop's words: beside the name where there is room for all of it. If not, it goes to a second line, out of
+   sight: a few letters of it cost the name some of its own. */
 #best {
-  min-width: 0;
-  flex-shrink: 9;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 13px;
   opacity: 0.8;
 }
 #best:empty {
   display: none;
+}
+#info:has(#best:not(:empty)) {
+  flex-wrap: wrap;
+  align-content: start;
+  height: 48px;
+  overflow: hidden;
+  line-height: 48px;
 }
 /* A coloured lens's strength, beside its name: off the picture, where the zoom is. */
 #intensity {
