@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createHeld, lum, type Picture, readCues, readLight, type RGB, roomLight, soft } from './facelight';
 
 // The one light that all makeup is drawn in (facelight.ts), read on the processor: every picture in the first second and for half
-// a second after a jump, else five times a second. Held (createHeld); paint fades in over 0.4 s after the first reading.
+// a second after a lamp has changed, else five times a second. Held (createHeld); paint fades in over 0.4 s after the first reading.
 export const lightGlsl = /* glsl */ `
   uniform vec4 uLit; // linear, soft above 1, half tinted; 1 = a white card is shown as white. a: how far paint has faded in`;
 
@@ -45,11 +45,11 @@ export function createLight() {
     const r = eye ?? (!live || t - Math.max(of.eyed, of.since) > wait ? { ln: room + of.part, tint: of.tint } : undefined);
     if (!r) return;
     const dt = Number.isNaN(of.last) ? 0 : Math.min(1, (t - of.last) / 1000);
-    if (Math.abs(r.ln - now) > JUMP) burst = t + BURST;
     // Two witnesses of a lamp, each beside its own mean (so only a change counts): the room, and the skin under the eyes.
     const u = cues.eyes.flatMap((e) => (e.under ? [Math.log(lum(e.under) + 1e-3)] : []));
     const both = [room, u.length ? u.reduce((a, b) => a + b, 0) / u.length : of.was[1]];
     const lamp = Math.abs(both[0] - of.was[0]) > 0.1 || Math.abs(both[1] - of.was[1]) > 0.3 || t - of.met < 1000;
+    if (lamp && Math.abs(r.ln - now) > JUMP) burst = t + BURST; // (an eye alone that reads otherwise than the held mean, a talking face's all the time, needs no haste: 3 ms a picture)
     of.was = both.map((v, i) => (Number.isNaN(of.was[i]) ? v : of.was[i] + (v - of.was[i]) * (1 - Math.exp(-dt / 2))));
     now = of.held[0](dt, r.ln, lamp);
     const [red, blue] = [Math.exp(of.held[1](dt, 3 * Math.log(r.tint[0])) / 3), Math.exp(of.held[2](dt, 3 * Math.log(r.tint[2])) / 3)], E = soft(Math.exp(now)); // (× 3: the tint's dead band is a third)
