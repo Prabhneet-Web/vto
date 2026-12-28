@@ -82,6 +82,30 @@ test('WebKit: lashes on a photo, no errors', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+// A lipstick as on an iPhone: its networks run in a worker of their own, on a copy of the runtime the page shares or its own.
+test('WebKit: a lipstick on a photo, no errors', async ({ page }) => {
+  test.skip(process.platform !== 'darwin', 'WebKit gives a worker no WebGL on Linux (below)');
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && !/^(INFO|I\d{4}|W\d{4})/.test(m.text()) && errors.push(m.text()));
+  await page.goto('/c/makeup/?stats&sku=MU-LIP-02');
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/portrait.jpg');
+  await expect(page.locator('#canvas')).toHaveAttribute('aria-label', 'Camera view, wearing Satin Lipstick · Classic Red', { timeout: 60_000 });
+  const red = () => page.evaluate(() => { // dots of a red that no lip has by itself
+    const c = document.querySelector('canvas')!, x = Object.assign(document.createElement('canvas'), { width: c.width, height: c.height }).getContext('2d')!;
+    (window as unknown as { vtoView: { render(): void } }).vtoView.render();
+    x.drawImage(c, 0, 0);
+    const { data } = x.getImageData(c.width * 0.3, c.height * 0.1, c.width * 0.4, c.height * 0.4);
+    let n = 0;
+    for (let i = 0; i < data.length; i += 4) n += Number(data[i] > 110 && data[i + 1] < 0.3 * data[i] && data[i + 2] < 0.35 * data[i]);
+    return n / (c.width * c.height);
+  });
+  await expect.poll(red, { timeout: 30_000 }).toBeGreaterThan(0.0008);
+  await page.getByRole('button', { name: 'No lipstick' }).click();
+  await expect.poll(red).toBeLessThan(0.0001);
+  expect(errors).toEqual([]);
+});
+
 // The live camera as on an iPhone. In place of the fake camera WebKit lacks, the page's camera request is answered
 // with a canvas playing still.mjpeg (a still head with sensor noise), so the picture handed to the worker and back,
 // MediaPipe on the worker's own GPU context, the picture's own move and the drawing all run in Safari's engine.
