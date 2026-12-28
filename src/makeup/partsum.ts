@@ -332,8 +332,9 @@ const smooth = (x: number, a: number, b: number) => {
 /** A plane blurred by a dot either way, `times` over. */
 export function blurred(v: Float32Array, n: number, times: number) {
   for (let k = 0; k < 2 * times; k++) {
-    const by = k % 2 ? n : 1, from = v;
-    v = from.map((c, i) => 0.25 * ((from[i - by] ?? c) + 2 * c + (from[i + by] ?? c)));
+    const by = k % 2 ? n : 1, to = new Float32Array(v.length); // (a plain loop: ten times as fast as map, and the page's own thread runs it too)
+    for (let i = 0; i < v.length; i++) to[i] = 0.25 * (v[i < by ? i : i - by] + 2 * v[i] + v[i + by < v.length ? i + by : i]);
+    v = to;
   }
   return v;
 }
