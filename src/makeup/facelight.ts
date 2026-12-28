@@ -79,7 +79,8 @@ const EYE_WHITE: RGB = [0.608, 0.579, 0.538]; // what the white of an eye throws
 /** The light as the whole picture tells it, ln: K without the eye. */
 export const roomLight = ({ p90, p99 }: Cues['pic']) => K.one + K.p90 * Math.log(p90 + 1e-3) + K.p99 * Math.log(p99 + 1e-3);
 // In a dim room these sums read too much, and red glowed: no more light on a face than MOST times the picture's brightest hundredth,
-// and below full light it falls a little faster than read.
+// and below full light it falls a little faster than read. (The skin beside the mouth is not asked: on dark
+// skin it is darker than the cheeks in the very same light, and lipstick would go dull there.)
 const MOST = 1.9, DIM = 1.2;
 export const dimmed = (ln: number, { p99 }: Cues['pic']) => {
   const v = Math.min(ln, Math.log(MOST * p99 + 1e-3));

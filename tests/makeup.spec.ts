@@ -126,7 +126,7 @@ test('Compare: each section its own shade, on the same mouth', async ({ page }) 
 });
 
 test('without its networks the try-on goes on, says so, and never paints half a mouth', async ({ page }) => {
-  await page.route(/\/makeup\/1\//, (r) => r.abort());
+  await page.route(/\/makeup\/\d+\//, (r) => r.abort());
   await openPhoto(page, '&sku=MU-ROUND');
   await snap(page, 'before');
   await page.locator('#kinds').getByRole('button', { name: 'Makeup' }).click();

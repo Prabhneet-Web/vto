@@ -105,9 +105,10 @@ export function softmax(planes: Float32Array[], C: number) {
 }
 
 /** steps: per line and place [step from the points' line to the network's edge, mm; how sure]. share: lip against what is surely
- * not lip, dot by dot (a hint of a tooth counts eightfold); say: how much the network has to say there at all (where it sees neither, in a blurred picture, what was
- * drawn stays). bare, sayBare: the same without `thing` (a hand, a spoon): it is taken for one too often on dark, pursed or
- * wide-open lips, so the face's network has the last word (mouth.ts). odd: how much of the lips may lie under a thing. side: as it was asked with. */
+ * not lip, dot by dot (a hint of a tooth counts eightfold); say: how much the network has to say there at all (where it sees
+ * neither, in a blurred picture, what was drawn stays). bare, sayBare: the same without `thing` (a hand, a spoon): it is taken for
+ * one too often on dark, pursed or wide-open lips, so the face's network has the last word (mouth.ts). odd: how much of the lips
+ * may lie under a thing. side: as it was asked with. */
 export type MouthRead = { steps: Float32Array; share: Float32Array; say: Float32Array; bare: Float32Array; sayBare: Float32Array; odd: number; side: number };
 const FROM = -4, BY = 0.4, ACROSS = 21; // mm: where each line's edge is looked for
 const NEAR = Array.from({ length: 7 }, (_, j) => Math.exp(-0.5 * ((j - 3) / 1.2) ** 2)), ALL = NEAR.reduce((a, b) => a + b);
