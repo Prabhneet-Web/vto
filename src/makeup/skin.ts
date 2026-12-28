@@ -219,14 +219,14 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
       // less than all, or paint would glow on the dark side of the face.
       vec3 lit = uLit.rgb * vLamp * pow(clamp(Y9 / max(0.5 * vWhole, 1e-4), 0.0, 1.0), 2.0);
       // concealer: towards the colour of the skin beside it, and as bright, but a real shadow stays one
-      if (under > 0.0) o = mix(o, around / Y9 * Y1 * clamp(Y9 / max(Y1, 1e-4), 1.0, 1.5) * uLift * pow(relief, 0.8), 0.6 * under * (1.0 - smoothstep(1.8, 3.5, Y9 / max(Y1, 1e-4))));
+      if (under > 0.0) o = mix(o, around / Y9 * Y1 * clamp(Y9 / max(Y1, 1e-4), 1.0, 1.5) * uLift * pow(relief, 0.8), 0.8 * under * (1.0 - smoothstep(1.8, 3.5, Y9 / max(Y1, 1e-4))));
       if (uFinish != 0.0) {
         vec2 e = 0.6 / vec2(${FRAME.w}.0, ${FRAME.h}.0);
         vec4 n = texture2D(uNear, f + e) + texture2D(uNear, f - e) + texture2D(uNear, f + vec2(e.x, -e.y)) + texture2D(uNear, f + vec2(-e.x, e.y));
-        float shine = max(min(n.g / max(n.a, 1e-4), own * 1.2) - 1.04 * Y9, 0.0), Y = max(own, 1e-4); // what is brighter than its neighbourhood
+        float Y = max(n.g / max(n.a, 1e-4), 1e-4), shine = max(Y - 1.04 * Y9, 0.0) * smoothstep(0.55, 0.85, own / Y); // what is brighter than its neighbourhood; not the dark dots in it
         vec3 hue = around / Y9;
         if (uFinish > 0.0) o += uFinish * all * shine * mix(vec3(1.0), hue, 0.5);
-        else o *= max(1.0 + uFinish * all * shine / Y, 0.35) * mix(vec3(1.0), hue * Y / max(c, vec3(1e-3)), all * clamp(1.5 * shine / Y, 0.0, 1.0)); // less of it, and what stays takes the colour of the skin round it (a burnt-out patch was left yellow)
+        else o = max(1.0 + uFinish * all * shine / Y, 0.35) * mix(o, hue * luma(o), all * min(1.5 * shine / Y, 0.5)); // less of it, and what stays takes the colour of the skin round it (a burnt-out patch was left yellow)
       }
       for (int i = 0; i < 3; i++) {
         if (w[i] < 0.002) continue;
