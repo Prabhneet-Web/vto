@@ -10,6 +10,7 @@ import type { Answer, Ask, Net } from './parts.worker';
 // neither trails nor trembles. Never draw a network's edge as it comes.
 
 const FILES = '/makeup/3/'; // (kept for a year: a new network goes into a folder of its own)
+const gapOf = ({ p, mm }: { p: XY[]; mm: number }) => Math.hypot(p[13][0] - p[14][0], p[13][1] - p[14][1]) / mm;
 const EAGER = 15; // a face's first pictures: asked about as often as the worker can
 const SHARE = 0.25; // of a processor: how often the mouth's is asked goes by what it takes. (Not less than every fifth picture: on a phone where it takes over 40 ms it is more)
 const LEARN = 0.7; // of the learnt steps is kept from one picture (at 30 a second) to the next
@@ -20,7 +21,7 @@ export function createParts() {
   const cuts = { mouth: new OffscreenCanvas(MOUTH_PX, MOUTH_PX), face: new OffscreenCanvas(FACE_PX, FACE_PX) };
   const steps = new Float32Array(STEPS * PLACES);
   let worker: Worker | undefined, up = false, alone = false, id = 0; // alone: the mouth's (start); id: of the face asked about, for an answer about the last one is dropped
-  let hold = holdPoints(), last = 0, no = 0, from = 0, due = 0, takes = 0;
+  let hold = holdPoints(), last = 0, no = 0, from = 0, due = 0, takes = 0, gap = 0; // gap: between the lips, mm, in the picture last asked about
   let shown: { image: CanvasImageSource; p: XY[]; mm: number; live: boolean; side: number } | undefined; // the picture as it is now
   const out: Partial<Record<Net, { box: Box; no: number; p: XY[] }>> = {}; // asked, and not answered yet
   let mouth: Said<MouthRead & { skin: number }> | undefined, was: Float32Array | undefined, face: Said<FaceRead> | undefined, asked = 0;
@@ -37,7 +38,7 @@ export function createParts() {
     x.imageSmoothingQuality = 'medium';
     x.drawImage(image, 0, 0);
     out[net] = { box, no, p };
-    if (net === 'mouth') [asked, due] = [no, Math.min(5, Math.max(1, Math.ceil(takes / (33 * SHARE))))];
+    if (net === 'mouth') [asked, due, gap] = [no, Math.min(5, Math.max(1, Math.ceil(takes / (33 * SHARE)))), gapOf(shown!)];
     const crop = c.transferToImageBitmap(), points = Float32Array.from(p.flat());
     worker!.postMessage({ type: net, id, image: crop, box, mm, p: points, side } satisfies Ask, [crop, points.buffer]);
   }
@@ -121,8 +122,8 @@ export function createParts() {
       }
       if (!held) return void ([hold, shown] = [holdPoints(), undefined]);
       no++;
-      due--;
       shown = { image: video.image as CanvasImageSource, p: held.p, mm: held.mm, live, side: Math.min(1, Math.max(0, (Math.abs(turn) - 44) / 8)) };
+      due -= Math.abs(gapOf(shown) - gap) > 0.5 ? 2 : 1; // (twice as often while the mouth opens or shuts: paint laid by an old answer left a bare strip)
       if (up && !out.mouth && (!live || due <= 0 || no - from <= EAGER)) ask('mouth');
       if (mouth && live) {
         const go = 1 - LEARN ** (Math.min(0.2, Math.max(0.001, (t - last) / 1000)) * 30);
