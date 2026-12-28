@@ -189,7 +189,7 @@ First M1, M2, M6, M9, M11, M16, M18, M24 and M29, on your own iPhone.
 | M30 | In Compare: talk, laugh, turn, leave the picture and come back | Every picture shows the same moment, and no shade gets into another's picture | Preview |
 | M31 | In Compare, two shades of one name from two ranges (Deep Red, satin and matte) | The names say which is which: "Deep Red · Satin Lipstick" | Preview |
 | M32 | Compare glasses, a lens or lashes with a lipstick on | The same lipstick in each picture that shows the mouth | Preview |
-| M33 | Zoom in on the Makeup tab, and move | The picture grows around your mouth and then stays still. The edge of the colour is smooth close up | Preview |
+| M33 | Zoom in on the Makeup tab, and move | The picture grows around your mouth and then stays still. The edge of the colour is smooth close up. Another tab shows the whole picture again | Preview |
 | M34 | The same in Arabic (`/c/makeup/ar/`) | The tab says مكياج; the shades, their ranges and whom they suit are in Arabic; the row runs right to left; nothing is cut | Preview |
 | M35 | A shade with words on whom it suits (Chestnut, Cool Brown), on a small phone and on its side | The words are there whole, or not at all: never cut in the middle | Preview |
 | M36 | A small phone (iPhone SE) and a large one, upright and on their side; a laptop; the phone's letters set large | The lips are in sight on all of them, clear of the discs, the pills and the name | Preview |

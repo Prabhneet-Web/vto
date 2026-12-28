@@ -109,8 +109,10 @@ test('worn beside glasses, a lens and lashes; each group has its shades; the car
   await page.locator('#groups').getByRole('button', { name: 'Lip Gloss' }).click();
   await expect(page.locator('#name')).toHaveText('Pink');
   await expect(page.locator('#makeup button:visible')).toHaveCount(5); // "No lipstick" and its four
+  await page.locator('#zoom-slider').fill('2'); // about the mouth: whole again where the eyes are looked at
   await kind('Contacts'); // (a lens takes the glasses' place, as ever; the rest stays)
   await expect(page.locator('#canvas')).toHaveAttribute('aria-label', /^Camera view, wearing Hazel and .*lashes and Lip Gloss · Pink$/);
+  await expect(page.locator('#zoom-slider')).toHaveValue('1');
   await kind('Makeup');
   await page.locator('#cart').click();
   expect(await page.evaluate(() => (window as unknown as Page_).sent.filter((m) => m.type === 'vto:addToCart').map((m) => m.sku))).toEqual(['MU-LIP-11']);

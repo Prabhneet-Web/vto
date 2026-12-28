@@ -869,6 +869,7 @@ const shadeOf = (l: Contact | Lash | Makeup) =>
 
 /** The rows, name and buttons for one kind of product (Glasses, Contacts, Lashes, Makeup), and what is worn now. */
 function showTab(kind: Kind) {
+  if ((kind === 'makeup') !== (tab === 'makeup')) setZoom(1); // enlarged about the mouth, the glasses lay under the tabs
   tab = kind;
   // The start screen's picture: the first product shown, at once (it waited for its 3D model: a blank circle for 5–8 s).
   const image = kind === 'makeup' ? undefined : kind === 'lash' ? lash?.thumb : frame?.poster ?? contact?.texture;
