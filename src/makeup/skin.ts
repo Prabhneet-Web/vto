@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { type createLight, lightGlsl } from './eyelight';
 import { picture, turnOf } from './mouth';
 import type { createParts } from './parts';
-import { FACE_PX, faceBox, type XY } from './partsum';
+import { blurred, FACE_PX, faceBox, type XY } from './partsum';
 import { linear } from './shade';
 
 // Cheeks and skin: concealer, a matte or dewy finish, contour, blush, highlighter, in this order, in one drawing of the face's own
@@ -46,7 +46,7 @@ const STILL = 0.65; // mm: smaller moves than this are the tracker's own trembli
 const SNAP = 5; // times that: it goes there at once
 const TURN = [58, 70]; // degrees of the head's turn over which cheek paint goes
 const DOTS = FACE_PX / 2; // the network's answer, a side
-const GONE = 0.05, BACK = 0.2, CLEAR = 0.35, BORN = 0.25; // s: how quickly paint goes from what is no skin; comes back, once nothing has lain there for CLEAR; comes at first
+const GONE = 0.05, BACK = 0.1, CLEAR = 0.35, BORN = 0.25; // s: how quickly paint goes from what is no skin; comes back (where a hand lay, once it has been away for CLEAR: a quick one made it blink); comes at first
 const FRAME = { w: 180, h: 225, chin: 120 }; // mm: the small pictures' piece of the picture, upright on the face; chin: how much of it lies under the face's middle
 const NEAR = [256, 320], SOFT = [128, 160], WIDE = [72, 90]; // dots
 const BLUR = { soft: 1.7, wide: 8.8 }; // mm
@@ -235,8 +235,8 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
         if (i == 2) { // tiny mirrors: bright where the face is turned half way to the lamp, and the skin's own shine stronger
           float turned = pow(max(dot(normalize(vOut), vMirror), 0.0), 3.0) * pow(clamp(Y1 / Y9, 0.5, 1.7), 3.0) * min(relief, 1.15);
           vec3 glint = a * uG[i] * (turned * (0.05 * lit + 0.25 * Y9 * vLamp) + 0.6 * max(Y1 - 1.02 * Y9, 0.0) * vLamp);
-          // no more than a good half of what is there, little on what is burnt out already, none on a rim that nobody has seen
-          o += glint * min(1.0, 0.6 * Y9 / max(luma(glint), 1e-5)) * clamp(2.0 - 2.0 * own, 0.0, 1.0) * (1.0 - smoothstep(1.2, 1.6, relief));
+          // no more than half of what is there, little on what is burnt out already, none on a rim that nobody has seen
+          o += glint * min(1.0, 0.5 * Y9 / max(luma(glint), 1e-5)) * clamp(2.0 - 2.0 * own, 0.0, 1.0) * (1.0 - smoothstep(1.2, 1.6, relief));
         }
       }
       gl_FragColor = vec4(sRGBTransferOETF(vec4(clamp(o, 0.0, 1.0), 1.0)).rgb, 1.0);
@@ -277,20 +277,24 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
   /** What is skin, eased picture by picture. */
   function ease(dt: number, once: boolean) {
     const said = parts.skin, to = skin.image.data as Uint8Array;
-    if (said && !heard) shown.set(said), (born = 0);
+    if (said && !heard) shown.set(said.map((v) => Math.max(v, 0))), clear.fill(CLEAR), (born = 0);
     heard = Boolean(said);
     if (said) {
       born = once ? 1 : Math.min(1, born + dt / BORN);
       const gone = once ? 1 : 1 - Math.exp(-dt / GONE), back = once ? 1 : 1 - Math.exp(-dt / BACK);
+      let hand = false; // on the face, or gone a moment ago
       for (let i = 0; i < shown.length; i++) {
-        const v = said[i], d = v - shown[i];
-        clear[i] = v < 0.5 ? 0 : clear[i] + dt;
+        const v = Math.max(said[i], 0), d = v - shown[i];
+        clear[i] = said[i] < 0 ? 0 : clear[i] + dt;
+        hand ||= clear[i] < CLEAR;
         // (A small change where the network is in two minds is grain.)
         const much = Math.abs(d) - 0.12 * (1 - Math.abs(2 * v - 1));
         if (once) shown[i] = v;
-        else if (much > 0 && (d < 0 || clear[i] > CLEAR)) shown[i] += (d < 0 ? -gone : back) * much;
-        to[i] = shown[i] * born * 255 + 0.5;
+        else if (much > 0 && (d < 0 || clear[i] >= CLEAR)) shown[i] += (d < 0 ? -gone : back) * much;
       }
+      // Beside a hand paint thins out over some 8 mm: the network draws a hand's edge now here, now there, and a cheek half painted showed it.
+      const soft = hand ? blurred(shown, DOTS, 2) : undefined;
+      for (let i = 0; i < shown.length; i++) to[i] = Math.min(shown[i], soft ? Math.max(0, 2 * soft[i] - 1) : 1) * born * 255 + 0.5;
     } else to.fill(parts.blind ? 255 : 0);
     skin.needsUpdate = true;
   }

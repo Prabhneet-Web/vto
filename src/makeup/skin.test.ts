@@ -47,8 +47,9 @@ test('where cheek paint may lie: not on a hand nor right beside it, on a shaded 
   const read = (a: Float32Array, who: Person, dt = 0, glasses = none, rims = none) => readFace(a, glasses, rims, n, B, mm, p, who, dt);
 
   const held = read(said(hand, [10, 20, 10, 20]), {});
-  expect(at(held, 15, 15)).toBe(0);
+  expect(at(held, 15, 15)).toBe(-1); // (known from hair, 0: where a hand lay paint waits before it comes back, where hair did it does not, or it trails a turning head)
   expect(at(held, 9, 15)).toBeLessThan(0.4);
+  expect(at(read(said(7, [10, 20, 10, 20]), {}), 15, 15)).toBe(0);
   expect([at(held, 5, 15), at(held, 30, 30)]).toEqual([1, 1]);
   expect(held.hand).toBeCloseTo(1600, 0);
 

@@ -330,7 +330,7 @@ const smooth = (x: number, a: number, b: number) => {
   return t * t * (3 - 2 * t);
 };
 /** A plane blurred by a dot either way, `times` over. */
-function blurred(v: Float32Array, n: number, times: number) {
+export function blurred(v: Float32Array, n: number, times: number) {
   for (let k = 0; k < 2 * times; k++) {
     const by = k % 2 ? n : 1, from = v;
     v = from.map((c, i) => 0.25 * ((from[i - by] ?? c) + 2 * c + (from[i + by] ?? c)));
@@ -355,7 +355,7 @@ export function readFace(a: Float32Array, glasses: Float32Array, rims: Float32Ar
   const hands = blurred(Float32Array.from({ length: n * n }, (_, i) => a[i * 11 + 9]), n, 2);
   for (let i = 0; i < n * n; i++) {
     const z = i * 11, yes = a[z + 1] + a[z + 10] + (1 - bearded) * a[z + 6], no = a[z] + a[z + 5] + bearded * a[z + 6] + a[z + 7] + a[z + 8] + Math.max(a[z + 9], 4 * hands[i]);
-    skin[i] = smooth(yes / Math.max(yes + no, 0.1), 0.35, 0.65) * (1 - wears * smooth(rims[i], 0.3, 0.6));
+    skin[i] = hands[i] > 0.125 ? -1 : smooth(yes / Math.max(yes + no, 0.1), 0.35, 0.65) * (1 - wears * smooth(rims[i], 0.3, 0.6));
   }
   const front = new Float32Array(n * n), hand = (x: number, y: number) => a[(clamp(Math.round((B[3] * x + B[4] * y + B[5]) * n - 0.5), 0, n - 1) * n + clamp(Math.round((B[0] * x + B[1] * y + B[2]) * n - 0.5), 0, n - 1)) * 11 + 9];
   for (let i = 0; i < n * n; i++) front[i] = a[i * 11 + 7] + a[i * 11 + 8] + a[i * 11 + 9];
