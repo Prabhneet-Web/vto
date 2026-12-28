@@ -146,6 +146,9 @@ const way = /* glsl */ `
     return vec4(W, -dot(W, b.xyz));
   }`;
 
+/** The head's turn to a side, degrees. */
+export const turnOf = (head: ArrayLike<number>) => Math.atan2(head[8], head[10]) * 57.3;
+
 export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: ReturnType<typeof createLight>, parts: ReturnType<typeof createParts>) {
   const small = (w: number, h: number) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   const own = [small(1, 1), small(1, 1)], body = small(N, 1), known = [small(6, 1), small(6, 1)], like = small(N, 2 * REACH), edges = [small(N, 2), small(N, 2)], flat = new THREE.Camera();
@@ -452,17 +455,20 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
     let news = 0;
     for (let i = 0; i < N; i++) {
       const [ox, oy, ex, ey, thick] = laid.subarray(5 * i, 5 * i + 5);
-      for (let k = 0; k < SHEET; k++) {
+      let within = 0; // lip seen further in, on the same lip: what lies before it (a glint, a wet spot) is no tooth
+      for (let k = SHEET - 1; k >= 0; k--) {
         const d = Math.max(0, ((k + 0.5) / SHEET) * (thick + 2 * BEYOND) - BEYOND), x = ox + d * ex, y = oy + d * ey, t = k * N + i; // (beyond the outer line: as at the line, the paint's own soft edge ends it)
         const of = (map: Float32Array) => between(map, n, r.box, x, y);
         // How far a thing counts here: only where the face's network, too, sees something there, or a hand on the skin round the mouth
         // (the mouth's alone took a dark pursed mouth for a hand).
         const w = face ? Math.max(smoothstep(face.round, 0.08, 0.18), smoothstep(between(face.front, m, face.box, x, y), 0.3, 0.5)) : 1;
-        said[t] = w * of(r.share) + (1 - w) * of(r.bare);
+        const lip = of(r.bare);
+        if (d < thick && !r.side) within = Math.max(within, lip);
+        said[t] = w * of(r.share) + (1 - w) * Math.max(lip, within);
         sure[t] = w * of(r.say) + (1 - w) * of(r.sayBare);
-        if (first) shown[t] = 1 - sure[t] * (1 - said[t]);
-        news += sure[t] * Math.abs(said[t] - shown[t]);
       }
+      if (first) for (let t = i; t < said.length; t += N) shown[t] = 1 - sure[t] * (1 - said[t]);
+      for (let t = i; t < said.length; t += N) news += sure[t] * Math.abs(said[t] - shown[t]);
     }
     if (first) born = 0;
     if (news > 0.05 * N * SHEET) parts.hurry();
@@ -552,19 +558,20 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
       u.uVideoPx.value.set(w, h);
       const { outer, inner, mm, jumped } = hold(points, w, h, live), last_ = PLACES - 1;
       u.uMm.value = mm;
-      // The upper lip's inner line takes half of the mouth network's step; the lower one goes up where the network is sure of lip (a
-      // smile, where the points lie too low).
-      for (const [f, step, share] of [[0, parts.steps('upperIn'), 0.5], [PLACES, parts.steps('more'), 1]] as const) {
+      // The inner lines go on into the mouth where the network is sure of lip (a smile, where the points lie too far out); and the upper
+      // one goes back by half of its step.
+      const back = parts.steps('upperIn').map((v) => 0.5 * Math.min(0, v)), more = [parts.more(false), parts.more(true)];
+      for (const [f, step] of [[0, back.map((v, i) => v + more[0][i])], [PLACES, more[1]]] as const) {
         const way = [0];
         for (let i = 1; i < PLACES; i++) way.push(way[i - 1] + Math.hypot(inner[f + i][0] - inner[f + i - 1][0], inner[f + i][1] - inner[f + i - 1][1]));
         for (let i = 1; i < last_; i++) {
           const s = (way[i] / (way[last_] || 1)) * last_, k = Math.min(last_ - 1, Math.floor(s)), [o, n] = [outer[f + i], inner[f + i]], d = [n[0] - o[0], n[1] - o[1]], l = Math.hypot(d[0], d[1]) || 1;
-          const go = share * Math.min(1, i / 2, (last_ - i) / 2) * (step[k] + (s - k) * (step[k + 1] - step[k])) * mm;
+          const go = Math.min(1, i / 2, (last_ - i) / 2) * (step[k] + (s - k) * (step[k + 1] - step[k])) * mm;
           inner[f + i] = [n[0] + (d[0] / l) * go, n[1] + (d[1] / l) * go];
         }
       }
       u.uCol.value.forEach((c, i) => c.set(outer[i][0], outer[i][1], inner[i][0], inner[i][1]));
-      const now = performance.now(), dt = Math.min(200, now - last), free = ease(dt / 1000, !live), more = parts.steps('more');
+      const now = performance.now(), dt = Math.min(200, now - last), free = ease(dt / 1000, !live);
       last = now;
       const soft = Math.max(0.65 * mm, 1.3), rim = Math.max(RIM * mm, 1); // the inner edge is sharp, or teeth get paint
       for (let i = 0; i < N; i++) {
@@ -576,7 +583,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         const shut = Math.max(1 - gap / soft, 1 - smoothstep(gap / mm, 1.2, 2.2), closed[j] * (1 - smoothstep(gap / mm, 6, 8)));
         const edge = Math.min(soft, 0.6 * thick) * (1 - shut), beyond = 0.35 * mm * (1 - wide) * (1 - shut), over = (0.5 * edge + beyond) * (1 - shut) + shut * (0.5 * gap + 0.4 * mm);
         const calm = Math.min(1, thick / (2.5 * mm), Math.min(j, last_ - j) / 2) * mm; // at the very corners the points alone: there both lips share one
-        const learnt = low ? calm * wide * Math.max(0, 1 - more[j]) : 0; // (where the network took the line up, the picture is not asked: a wet lip looks unlike a lip)
+        const learnt = low ? calm * wide * Math.max(0, 1 - more[1][j]) : 0; // (where the network took the line up, the picture is not asked: a wet lip looks unlike a lip)
         const rimIn = Math.min(rim, 0.55 * thick);
         [
           { from: o, way: out, go: rim, mm: -rim, with: [1, 0] },
@@ -603,8 +610,8 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
       u.uGo.value = !live ? 1 : Math.max(1 - (1 - LEARN) ** (dt / 33.3), seenFor < 7 ? 0.35 : 0);
       if (jumped || !live) fresh = true;
       seenFor++;
-      const turn = Math.atan2(head[8], head[10]) * 57.3, nod = -Math.asin(Math.max(-1, Math.min(1, head[9]))) * 57.3;
-      u.uTurn.value = 1 - smoothstep(Math.abs(turn), 48, 58); // beyond, the points no longer know the far half of the mouth
+      const turn = turnOf(head), nod = -Math.asin(Math.max(-1, Math.min(1, head[9]))) * 57.3;
+      u.uTurn.value = 1 - smoothstep(Math.abs(turn), 72, 80); // beyond, the points are lost (before that the network alone tells the far half: parts.ts)
       [turn, nod].forEach((v, i) => { // (the flakes are still on a still head)
         const was = u.uGlitter.value.getComponent(i + 1), d = v - was;
         if (Math.abs(d) > 0.4) u.uGlitter.value.setComponent(i + 1, Math.abs(d) > 8 ? v : v - Math.sign(d) * 0.4);

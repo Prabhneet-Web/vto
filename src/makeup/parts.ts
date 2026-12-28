@@ -20,14 +20,14 @@ export function createParts() {
   const steps = new Float32Array(STEPS * PLACES);
   let worker: Worker | undefined, up = false, alone = false, id = 0; // alone: the mouth's (start); id: of the face asked about, for an answer about the last one is dropped
   let hold = holdPoints(), last = 0, no = 0, from = 0, due = 0, takes = 0;
-  let shown: { image: CanvasImageSource; p: XY[]; mm: number; live: boolean } | undefined; // the picture as it is now
+  let shown: { image: CanvasImageSource; p: XY[]; mm: number; live: boolean; side: number } | undefined; // the picture as it is now
   const out: Partial<Record<Net, { box: Box; no: number; p: XY[] }>> = {}; // asked, and not answered yet
   let mouth: Said<MouthRead> | undefined, face: Said<FaceRead> | undefined, asked = 0;
   let idle: (() => void)[] = [];
 
   /** The picture shown now to a network, cut and turned level. */
   function ask(net: Net) {
-    const { image, p, mm } = shown!, box = net === 'mouth' ? mouthBox(p) : faceBox(p), c = cuts[net], n = c.width, x = c.getContext('2d', { alpha: false })!;
+    const { image, p, mm, side } = shown!, box = net === 'mouth' ? mouthBox(p) : faceBox(p), c = cuts[net], n = c.width, x = c.getContext('2d', { alpha: false })!;
     x.setTransform(1, 0, 0, 1, 0, 0);
     x.fillStyle = '#7f7f7f'; // past the picture's edge
     x.fillRect(0, 0, n, n);
@@ -37,7 +37,7 @@ export function createParts() {
     out[net] = { box, no, p };
     if (net === 'mouth') [asked, due] = [no, Math.min(5, Math.max(1, Math.ceil(takes / (33 * SHARE))))];
     const crop = c.transferToImageBitmap(), points = Float32Array.from(p.flat());
-    worker!.postMessage({ type: net, id, image: crop, box, mm, p: points } satisfies Ask, [crop, points.buffer]);
+    worker!.postMessage({ type: net, id, image: crop, box, mm, p: points, side } satisfies Ask, [crop, points.buffer]);
   }
   /** Something on the mouth? The face's network is asked too: of the picture shown now, which is the same or a newer one. */
   const askFace = () => !alone && mouth && mouth.odd > ODD && !out.face && shown && (!face || face.no < mouth.no) && ask('face');
@@ -100,8 +100,8 @@ export function createParts() {
         w.postMessage({ type: 'init', mp, wasm, nets } satisfies Ask, Object.values(nets));
       });
     },
-    /** Every camera picture, with its points (normalised; none: no face). */
-    update(points: { x: number; y: number }[] | undefined, video: THREE.Texture, w: number, h: number, live: boolean) {
+    /** Every camera picture, with its points (normalised; none: no face). turn: the head's, degrees. */
+    update(points: { x: number; y: number }[] | undefined, turn: number, video: THREE.Texture, w: number, h: number, live: boolean) {
       const t = performance.now(), held = points && hold(points.map((p): XY => [p.x * w, p.y * h]));
       if (!held || held.fresh) { // nobody, or somebody else
         [mouth, face, from, due] = [undefined, undefined, no, 0];
@@ -111,7 +111,7 @@ export function createParts() {
       if (!held) return void ([hold, shown] = [holdPoints(), undefined]);
       no++;
       due--;
-      shown = { image: video.image as CanvasImageSource, p: held.p, mm: held.mm, live };
+      shown = { image: video.image as CanvasImageSource, p: held.p, mm: held.mm, live, side: Math.min(1, Math.max(0, (Math.abs(turn) - 36) / 10)) };
       if (up && !out.mouth && (!live || due <= 0 || no - from <= EAGER)) ask('mouth');
       if (mouth && live) {
         const go = 1 - LEARN ** (Math.min(0.2, Math.max(0.001, (t - last) / 1000)) * 30);
@@ -119,8 +119,9 @@ export function createParts() {
       }
       last = t;
     },
-    /** The learnt steps from the points' lines to the network's, mm, PLACES of them; more: how far the lower lip goes on (partsum.ts). */
-    steps: (line: (typeof LINES)[number] | 'more') => steps.subarray(PLACES * (line === 'more' ? LINES.length : LINES.indexOf(line)), PLACES * (line === 'more' ? STEPS : LINES.indexOf(line) + 1)),
+    /** The learnt steps from the points' lines to the network's, mm, PLACES of them; more: how far a lip goes on (partsum.ts). */
+    steps: (line: (typeof LINES)[number]) => steps.subarray(PLACES * LINES.indexOf(line), PLACES * (LINES.indexOf(line) + 1)),
+    more: (lower: boolean) => steps.subarray(PLACES * (LINES.length + Number(lower)), PLACES * (LINES.length + Number(lower) + 1)),
     /** The mouth network's last answer; and the face's, if it was asked as well and has spoken since. */
     get mouth() {
       return mouth;

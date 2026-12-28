@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import type { Runtime } from '../runtime';
 import { createLight } from './eyelight';
-import { createMouth, type Lipstick } from './mouth';
+import { createMouth, type Lipstick, turnOf } from './mouth';
 import { createParts } from './parts';
 
 // Makeup, drawn on the camera's picture. Loaded by scene.ts for a shop that sells it, and for no other. One light (eyelight.ts), one
@@ -21,7 +21,7 @@ export function createMakeup(scene: THREE.Scene, place: THREE.IUniform) {
     followed = picture;
     const { points, head, video, w, h, live } = picture;
     light.update(points, video, w, h, live);
-    parts.update(points, video, w, h, live);
+    parts.update(points, turnOf(head), video, w, h, live);
     mouth.update(points, head, video, w, h, live);
   };
   /** Nobody there, or nothing worn: whoever comes next is read afresh. */
@@ -29,7 +29,7 @@ export function createMakeup(scene: THREE.Scene, place: THREE.IUniform) {
     if (!followed) return;
     const { head, video, w, h, live } = followed;
     followed = undefined;
-    parts.update(undefined, video, w, h, live);
+    parts.update(undefined, 0, video, w, h, live);
     mouth.update(undefined, head, video, w, h, live);
   };
   const api = {

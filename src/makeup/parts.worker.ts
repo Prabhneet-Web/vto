@@ -8,7 +8,7 @@ import { type Box, FACE_PX, type FaceRead, MOUTH_PX, type MouthRead, readFace, r
 // track.worker.ts and for the same reasons.
 export type Ask =
   | { type: 'init'; mp: string; wasm: Runtime; nets: Partial<Record<Net, ArrayBuffer>> } // wasm: main.ts getRuntime
-  | { type: Net; id: number; image: ImageBitmap; box: Box; mm: number; p: Float32Array }; // p: the points, px of the picture
+  | { type: Net; id: number; image: ImageBitmap; box: Box; mm: number; p: Float32Array; side: number }; // p: the points, px of the picture; side: partsum.ts readMouth
 export type Answer = { type: 'ready' } | { type: 'error'; error: string } | ({ type: 'mouth'; id: number; ms: number } & MouthRead) | ({ type: 'face'; id: number; ms: number } & FaceRead);
 export type Net = 'mouth' | 'face';
 
@@ -65,7 +65,7 @@ async function answer(m: Ask): Promise<[Answer, Transferable[]]> {
   const t = performance.now(), { planes, n } = run(m.type, m.image), shares = softmax(planes, SHARES[m.type]);
   const p = Array.from({ length: m.p.length / 2 }, (_, i): XY => [m.p[2 * i], m.p[2 * i + 1]]);
   if (m.type === 'mouth') {
-    const r = readMouth(shares, n, m.box, m.mm, p);
+    const r = readMouth(shares, n, m.box, m.mm, p, m.side);
     return [{ type: 'mouth', id: m.id, ...r, ms: performance.now() - t }, [r.steps, r.share, r.say, r.bare, r.sayBare].map((v) => v.buffer)];
   }
   const r = readFace(shares, n, m.box, p);
