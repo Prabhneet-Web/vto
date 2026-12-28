@@ -12,7 +12,7 @@ export type Look = { lips?: Lipstick };
 type Picture = { points: { x: number; y: number; z?: number }[]; head: ArrayLike<number>; video: THREE.Texture; w: number; h: number; live: boolean };
 
 export function createMakeup(scene: THREE.Scene, place: THREE.IUniform) {
-  const light = createLight(), parts = createParts(), mouth = createMouth(scene, place, light, parts);
+  const parts = createParts(), light = createLight(parts), mouth = createMouth(scene, place, light, parts);
   let picture: Picture | undefined, followed: Picture | undefined; // the last with a face in it; the last that was read
   let wanted = false; // some makeup is on, in the usual view or in any section of Compare
   /** All that is read of a camera picture, once for each, whoever wears what. */

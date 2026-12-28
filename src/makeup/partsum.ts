@@ -106,6 +106,61 @@ export function softmax(planes: Float32Array[], C: number) {
   return out;
 }
 
+const soft = (x: number, a: number, b: number) => ((x = clamp((x - a) / (b - a), 0, 1)), x * x * (3 - 2 * x));
+/** How far the points say the mouth is open, mm, near its widest. */
+const opening = ({ upperIn, lowerIn }: ReturnType<typeof lines>, mm: number) =>
+  upperIn.c.map((c, x) => len(sub(lowerIn.c[x], c)) / mm).sort((a, b) => a - b)[Math.round(0.8 * PLACES)];
+
+const FAR = 12, GRAIN = [0.08, 0.08, 0.2]; // how unlike a dot can be at most; what always is let pass: two colour ratios, lightness
+/** The mouth network's answer `a`, weighed once more, in place, by what each dot looks like beside this mouth's own sure lip (the part
+ * near by), teeth and inside: a wet, pale or shaded lip was taken for them. Not in an open mouth: there they are to be expected, and in a
+ * soft picture they look much like lip. px: the crop as it was asked with, as small as the answer. */
+export function weigh(a: Float32Array, n: number, mm: number, p: XY[], px: ArrayLike<number>) {
+  const much = 0.4 * (1 - soft(opening(lines(p), mm), 3, 7));
+  if (!much) return;
+  const mine: number[] = [], look = new Float32Array(n * n * 3), odds = new Float32Array(n * n * 4);
+  for (let i = 0, z = 0; i < n * n; i++, z += C) {
+    if (a[z + 1] + a[z + 2] + a[z + 3] + a[z + 4] < 0.02) continue;
+    const r = Math.log(px[4 * i] / 255 + 0.03), g = Math.log(px[4 * i + 1] / 255 + 0.03), b = Math.log(px[4 * i + 2] / 255 + 0.03);
+    [look[3 * i], look[3 * i + 1], look[3 * i + 2]] = [r - g, b - g, 0.5 * g + 0.4 * r + 0.1 * b];
+    mine.push(i);
+  }
+  for (let k = 0; k < 4; k++) { // upper lip, lower lip, inside, teeth
+    const sum = new Float64Array(n * 4), all = [0, 0, 0, 0], square = [0, 0, 0]; // by column (the crop lies level, along the mouth), and of all: the sure dots' looks, and how many
+    for (const i of mine) {
+      if (a[i * C + 1 + k] <= 0.8) continue;
+      for (let j = 0; j < 4; j++) {
+        const v = j < 3 ? look[3 * i + j] : 1;
+        sum[4 * (i % n) + j] += v;
+        all[j] += v;
+        if (j < 3) square[j] += v * v;
+      }
+    }
+    const few = all[3] < 8, mean = new Float64Array(n * 3), wide = GRAIN.map((g, j) => 1 / (Math.sqrt(Math.max(0, square[j] / all[3] - (all[j] / all[3]) ** 2)) + g));
+    for (let x = 0; x < n && !few; x++) {
+      const m = [0, 1, 2].map((j) => all[j] / all[3]);
+      let d = 1;
+      if (k < 2) for (let u = Math.max(0, x - 18); u < Math.min(n, x + 19); u++) {
+        const g = sum[4 * u + 3] && Math.exp(-0.5 * ((u - x) / 6) ** 2);
+        d += g * sum[4 * u + 3];
+        for (let j = 0; j < 3; j++) m[j] += g * sum[4 * u + j];
+      }
+      for (let j = 0; j < 3; j++) mean[3 * x + j] = m[j] / d;
+    }
+    for (const i of mine) {
+      let far = few ? FAR / 2 : 0;
+      if (!few) for (let j = 0; j < 3; j++) far += ((look[3 * i + j] - mean[3 * (i % n) + j]) * wide[j]) ** 2;
+      odds[4 * i + k] = Math.exp(-much * Math.min(FAR, far));
+    }
+  }
+  for (const i of mine) {
+    const z = i * C + 1, was = a[z] + a[z + 1] + a[z + 2] + a[z + 3];
+    for (let k = 0; k < 4; k++) a[z + k] *= odds[4 * i + k];
+    const now = was / Math.max(1e-9, a[z] + a[z + 1] + a[z + 2] + a[z + 3]);
+    for (let k = 0; k < 4; k++) a[z + k] *= now;
+  }
+}
+
 /** The dots that are no lip (by `lip`, n × n) but lie wholly within one lip: a glint or a wet spot, taken for a tooth. (A mouth's opening
  * borders on both, and what lies in front comes from outside.) */
 function holes(lip: Float32Array, a: Float32Array, n: number) {
@@ -131,7 +186,7 @@ function holes(lip: Float32Array, a: Float32Array, n: number) {
 }
 
 /** steps: per row (STEPS) and place [mm; how sure]: from the points' line to the network's edge; how far a lip goes on. share: lip against what is surely
- * not lip, dot by dot (a hint of a tooth counts eightfold); say: how much the network has to say there at all (where it sees
+ * not lip, dot by dot (a hint of a tooth counts ninefold, where one can be); say: how much the network has to say there at all (where it sees
  * neither, in a blurred picture, what was drawn stays). bare, sayBare: the same without `thing` (a hand, a spoon): it is taken for
  * one too often on dark, pursed or wide-open lips, so the face's network has the last word (mouth.ts). odd: how much of the lips
  * may lie under a thing. side: as it was asked with. */
@@ -144,6 +199,15 @@ const C = 7; // its shares: skin, upper lip, lower lip, inside, teeth, hair, thi
  * far; there the points run past the far edge of the face, and only what is seen as lip counts as lip. */
 export function readMouth(a: Float32Array, n: number, B: Box, mm: number, p: XY[], side = 0): MouthRead {
   const of = lines(p), steps = new Float32Array(STEPS * PLACES * 2);
+  // Teeth are seen in the points' opening and round it, the further the wider it is. Beyond, what looks like one is shine on a wet lip:
+  // a hint of it counts no more than anything else, and further out nothing.
+  const inner = [...of.upperIn.c, ...of.lowerIn.c], room = 1.2 * Math.max(0, opening(of, mm) - 0.8);
+  const tooth = (x: number, y: number) => {
+    let d = 1e9;
+    for (const c of inner) d = Math.min(d, (x - c[0]) ** 2 + (y - c[1]) ** 2);
+    d = Math.sqrt(d) / mm - room;
+    return (9 - 8 * soft(d, 0, 0.7)) * (1 - soft(d, 2, 4));
+  };
   const dot = (x: number, y: number) => clamp(Math.round((B[3] * x + B[4] * y + B[5]) * n - 0.5), 0, n - 1) * n + clamp(Math.round((B[0] * x + B[1] * y + B[2]) * n - 0.5), 0, n - 1);
   /** Between the dots: one share; or all lip, and all of the mouth. */
   const near = (x: number, y: number) => {
@@ -198,7 +262,7 @@ export function readMouth(a: Float32Array, n: number, B: Box, mm: number, p: XY[
     for (let x = 0; x < PLACES; x++) {
       const c = of[line].c[x], out = of[line].n[x], gap = Math.min(6, (0.85 * len(sub(of[other].c[x], c))) / mm);
       const share = (d: number, k: number) => between(c[0] + out[0] * d * mm, c[1] + out[1] * d * mm, k);
-      let end = 0, tooth = 0, was = share(-0.4, lip);
+      let end = 0, near = 0, was = share(-0.4, lip);
       for (let d = 0; was >= SURE; d += 0.4) {
         const now = share(d, lip);
         end = now >= SURE ? d : d - 0.4 * (SURE - now) / Math.max(was - now, 1e-3);
@@ -206,8 +270,8 @@ export function readMouth(a: Float32Array, n: number, B: Box, mm: number, p: XY[
         was = now;
       }
       end = Math.min(end, gap);
-      for (let d = end; d < end + 1.6; d += 0.4) tooth = Math.max(tooth, share(d, 4));
-      more[x] = Math.max(0, end - TOOTH[row] * Math.min(1, tooth / 0.4));
+      for (let d = end; d < end + 1.6; d += 0.4) near = Math.max(near, (share(d, 4) * tooth(c[0] + out[0] * d * mm, c[1] + out[1] * d * mm)) / 9);
+      more[x] = Math.max(0, end - TOOTH[row] * Math.min(1, near / 0.4));
     }
     for (let x = 0; x < PLACES; x++) {
       let v = 0;
@@ -216,8 +280,11 @@ export function readMouth(a: Float32Array, n: number, B: Box, mm: number, p: XY[
     }
   });
   const [share, say, bare, sayBare] = Array.from({ length: 4 }, () => new Float32Array(n * n));
+  const big = B[0] ** 2 + B[1] ** 2; // (the way back from the crop to the picture)
   for (let i = 0; i < n * n; i++) {
-    const z = i * C, lip = a[z + 1] + a[z + 2], no = a[z + 3] + 8 * a[z + 4] + 0.25 * a[z + 5] + side * (a[z] + 0.75 * a[z + 5] + a[z + 6]), thing = 0.7 * (1 - side) * a[z + 6];
+    const z = i * C, u = (((i % n) + 0.5) / n - B[2]) / big, v = ((((i / n) | 0) + 0.5) / n - B[5]) / big;
+    const teeth = a[z + 4] < 0.01 ? 9 : tooth(B[0] * u + B[3] * v, B[1] * u + B[4] * v);
+    const lip = a[z + 1] + a[z + 2], no = a[z + 3] + teeth * a[z + 4] + 0.25 * a[z + 5] + side * (a[z] + 0.75 * a[z + 5] + a[z + 6]), thing = 0.7 * (1 - side) * a[z + 6];
     share[i] = lip / Math.max(lip + no + thing, 0.02);
     say[i] = Math.min(1, (lip + no + thing) / 0.35) ** 2;
     bare[i] = lip / Math.max(lip + no, 0.02);
