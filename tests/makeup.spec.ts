@@ -21,6 +21,13 @@ async function openPhoto(page: Page, query: string, client = 'makeup', photo = '
 async function wearing(page: Page, what: string | RegExp) {
   await expect(page.locator('#canvas')).toHaveAttribute('aria-label', typeof what === 'string' ? `Camera view, wearing ${what}` : what, { timeout: 30_000 });
   await page.waitForFunction(() => (window as unknown as Page_).vtoView.makeup, undefined, { timeout: 60_000 });
+  await arrived(page);
+}
+/** Nothing worn is still downloading: its name is on the page at once, "Loading…" from a quarter of a second on (over the net a lens, and the
+ * makeup's networks, came after the picture was taken: Dec 2026). */
+async function arrived(page: Page) {
+  await page.waitForTimeout(400);
+  await expect(page.locator('#prompt')).not.toHaveText('Loading…', { timeout: 60_000 });
 }
 
 /** The picture as drawn once the networks have spoken, kept in the page under a name. */
@@ -132,6 +139,7 @@ test('on another face, with lashes and glasses, then a lens: only the lips chang
       await page.getByRole('button', { name: 'Contacts', exact: true }).click();
       await expect(page.locator('#canvas')).toHaveAttribute('aria-label', /^Camera view, wearing Hazel and .* lashes$/, { timeout: 30_000 });
     }
+    await arrived(page);
     await page.waitForTimeout(1000); // (their picture and light are in)
     await snap(page, 'without');
     await page.getByRole('button', { name: 'Makeup', exact: true }).click();
