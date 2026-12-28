@@ -89,20 +89,20 @@ test('WebKit: a lipstick on a photo, no errors', async ({ page }) => {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && !/^(INFO|I\d{4}|W\d{4})/.test(m.text()) && errors.push(m.text()));
   await page.goto('/c/makeup/?stats&sku=MU-LIP-02');
-  await page.locator('#photo-input').setInputFiles('tests/fixtures/portrait.jpg');
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
   await expect(page.locator('#canvas')).toHaveAttribute('aria-label', 'Camera view, wearing Satin Lipstick · Classic Red', { timeout: 60_000 });
   const red = () => page.evaluate(() => { // dots of a red that no lip has by itself
     const c = document.querySelector('canvas')!, x = Object.assign(document.createElement('canvas'), { width: c.width, height: c.height }).getContext('2d')!;
     (window as unknown as { vtoView: { render(): void } }).vtoView.render();
     x.drawImage(c, 0, 0);
-    const { data } = x.getImageData(c.width * 0.3, c.height * 0.1, c.width * 0.4, c.height * 0.4);
+    const { data } = x.getImageData(c.width * 0.4, c.height * 0.55, c.width * 0.25, c.height * 0.25);
     let n = 0;
-    for (let i = 0; i < data.length; i += 4) n += Number(data[i] > 110 && data[i + 1] < 0.3 * data[i] && data[i + 2] < 0.35 * data[i]);
+    for (let i = 0; i < data.length; i += 4) n += Number(data[i] > 110 && data[i + 1] < 0.35 * data[i] && data[i + 2] < 0.38 * data[i]);
     return n / (c.width * c.height);
   });
-  await expect.poll(red, { timeout: 30_000 }).toBeGreaterThan(0.0004); // (0.0007 in Chrome and here; bare lips 0.000002)
+  await expect.poll(red, { timeout: 30_000 }).toBeGreaterThan(0.002); // (0.0045; bare lips 0.00015)
   await page.getByRole('button', { name: 'No lipstick' }).click();
-  await expect.poll(red).toBeLessThan(0.0001);
+  await expect.poll(red).toBeLessThan(0.0005);
   expect(errors).toEqual([]);
 });
 

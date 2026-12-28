@@ -392,21 +392,21 @@
       "sku": "MU-CT-01",
       "name": "Light",
       "kind": "contour",
-      "color": "#8c6a5a",
+      "color": "#86593a",
       "best": "Best on light skin"
     },
     {
       "sku": "MU-CT-02",
       "name": "Medium",
       "kind": "contour",
-      "color": "#6a4a42",
+      "color": "#7a5038",
       "best": "Best on medium skin"
     },
     {
       "sku": "MU-CT-03",
       "name": "Deep",
       "kind": "contour",
-      "color": "#3d2a25",
+      "color": "#4f3022",
       "best": "Best on dark and deep skin"
     },
     {

@@ -12,9 +12,9 @@ test.use({
 type View = { eyesDrawn: number[][]; render(): void; makeup?: { idle(): Promise<void> } };
 type Page_ = { vtoView: View; snaps?: Record<string, ImageData>; sent: { type: string; sku?: string }[] };
 
-async function openPhoto(page: Page, query: string, client = 'makeup', photo = 'portrait.jpg') {
+async function openPhoto(page: Page, query: string, client = 'makeup', photo?: Buffer) {
   await page.goto(`/c/${client}/?stats&delegate=CPU${query}`);
-  await page.locator('#photo-input').setInputFiles(`tests/fixtures/${photo}`);
+  await page.locator('#photo-input').setInputFiles(photo ? { name: 'photo.png', mimeType: 'image/png', buffer: photo } : 'tests/fixtures/head-shot.jpg');
   await page.locator('#live').waitFor(); // "Back to camera"
   await page.locator('#prompt').waitFor({ state: 'hidden', timeout: 30_000 }); // "Finding your face…" done: drawn
 }
@@ -64,7 +64,7 @@ const changed = (page: Page, a: string, b: string) =>
     for (let y = 0; y < p.height; y++)
       for (let x = 0; x < p.width; x++) {
         const i = (y * p.width + x) * 4, near = Math.abs(x - at[0]) < 0.75 * span && Math.abs(y - at[1]) < 0.45 * span, d = Math.max(...[0, 1, 2].map((k) => Math.abs(p.data[i + k] - q.data[i + k])));
-        const white = near && Math.abs(y - at[1]) < 0.3 * span && Math.min(q.data[i], q.data[i + 1], q.data[i + 2]) > 175;
+        const [least, most] = [Math.min, Math.max].map((f) => f(q.data[i], q.data[i + 1], q.data[i + 2])), white = near && Math.abs(y - at[1]) < 0.3 * span && least > 130 && most - least < 35;
         if (white) teeth++, d > 25 && bitten++;
         if (!near) elsewhere += Number(d > 0);
         else if (d > 25) mouth++, [0, 1, 2].forEach((k) => (sum[k] += p.data[i + k]));
@@ -72,10 +72,30 @@ const changed = (page: Page, a: string, b: string) =>
     return { mouth: mouth / span ** 2, elsewhere, color: sum.map((v) => v / mouth), teeth, bitten: bitten / teeth };
   }, [a, b]);
 
+/** head-shot.jpg three times as large, its mouth opened by a row of teeth and the dark under it. */
+async function smiling(page: Page) {
+  const png = await page.evaluate(async (jpg) => {
+    const i = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${jpg}`)).blob()), c = Object.assign(document.createElement('canvas'), { width: 1620, height: 1080 }), g = c.getContext('2d')!;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(i, 0, 0, 1620, 1080);
+    const was = await createImageBitmap(c), chin = 860;
+    for (let x = 756; x < 934; x++) {
+      const far = ((x - 845) / 89) ** 2, seam = 716 - 8 * far, open = 36 * (1 - far), teeth = 0.72 * open, tooth = Math.abs(((x - 845 + 700) % 14) - 7) > 6 ? 0.8 : 1;
+      g.drawImage(was, x, seam, 1, chin - seam, x, seam + open, 1, chin - seam - open);
+      g.fillStyle = '#4a1c1a';
+      g.fillRect(x, seam, 1, open);
+      g.fillStyle = `rgb(${[226, 217, 204].map((v) => v * tooth * (1 - 0.35 * far))})`;
+      g.fillRect(x, seam, 1, teeth);
+    }
+    return c.toDataURL().split(',')[1];
+  }, readFileSync('tests/fixtures/head-shot.jpg').toString('base64'));
+  return Buffer.from(png, 'base64');
+}
+
 test('a lipstick by its SKU: red on both lips, no tooth and nothing else touched; "No lipstick" takes it off, dot for dot', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await openPhoto(page, '&sku=MU-LIP-08');
+  await openPhoto(page, '&sku=MU-LIP-08', 'makeup', await smiling(page));
   await expect(page.locator('#kinds [aria-pressed="true"]')).toHaveText('Makeup');
   await wearing(page, 'Matte Lipstick · Classic Red');
   await snap(page, 'on');
@@ -88,7 +108,7 @@ test('a lipstick by its SKU: red on both lips, no tooth and nothing else touched
   expect(d.elsewhere).toBe(0);
   expect(d.color[0] / Math.max(d.color[1], d.color[2])).toBeGreaterThan(2);
   expect(d.teeth).toBeGreaterThan(200);
-  expect(d.bitten).toBeLessThan(0.08);
+  expect(d.bitten).toBeLessThan(0.03);
   // Held to compare: the bare face, and the lipstick again.
   await page.getByRole('button', { name: 'Classic Red' }).click();
   await wearing(page, 'Matte Lipstick · Classic Red');
@@ -131,7 +151,7 @@ test('worn beside glasses, a lens and lashes; each group has its shades; the car
 });
 
 test('on another face, with lashes and glasses, then a lens: only the lips change, and nothing that is worn beside them', async ({ page }) => {
-  await openPhoto(page, '&sku=MU-RECT', 'makeup', 'head-shot.jpg');
+  await openPhoto(page, '&sku=MU-RECT');
   await page.getByRole('button', { name: 'Lashes', exact: true }).click();
   await expect(page.locator('#canvas')).toHaveAttribute('aria-label', /^Camera view, wearing Rect.* lashes$/, { timeout: 30_000 });
   for (const beside of [/^Camera view, wearing Rect.* lashes and Matte Lipstick · Classic Red$/, /^Camera view, wearing Hazel and .* lashes and Matte Lipstick · Classic Red$/]) {
@@ -205,8 +225,8 @@ test('Compare with 4: a red in two ranges says which is which, each section has 
     });
   });
   const red = (c: number[]) => (2 * c[0]) / (c[1] + c[2]), all = JSON.stringify({ satin, matte, pink, bare });
-  for (const c of [satin, matte]) expect(red(c), all).toBeGreaterThan(1.5 * red(pink));
-  expect(bare[1] - pink[1], all).toBeGreaterThan(10);
+  for (const c of [satin, matte]) expect(red(c), all).toBeGreaterThan(1.25 * red(pink));
+  expect(pink[2] - bare[2], all).toBeGreaterThan(10); // (the lips' own red is a warmer one)
   await section(1).click();
   await page.locator('#views button').first().click();
   await wearing(page, 'Matte Lipstick · Deep Red');
@@ -238,7 +258,7 @@ test('Save picture holds the lipstick, and its name', async ({ page }) => {
     for (let k = 0; k < data.length; k += 4) n += Number(data[k] > 90 && data[k] > 2.5 * Math.max(data[k + 1], data[k + 2]));
     return (1000 * n) / (i.width * h);
   })), [on, off]);
-  expect(reds[0] - reds[1], `${reds}`).toBeGreaterThan(4); // (a red wall is behind the face)
+  expect(reds[0] - reds[1], `${reds}`).toBeGreaterThan(4); // (the lips' own red is left out of it)
 });
 
 test('in Arabic: the tab, the shade, its range and whom it suits', async ({ page }) => {
@@ -263,7 +283,7 @@ test('in Arabic: the tab, the shade, its range and whom it suits', async ({ page
 });
 
 test("a photo's lips are clear of the rows, on a laptop and on a small phone", async ({ page }) => {
-  await openPhoto(page, '&sku=MU-LIP-08', 'makeup', 'head-shot.jpg');
+  await openPhoto(page, '&sku=MU-LIP-08');
   for (const [width, height] of [[1366, 657], [390, 844], [375, 667], [320, 568]]) {
     await page.setViewportSize({ width, height });
     await expect.poll(() => page.evaluate(() => { // from the lower lip (1.35 eye spans under the eyes) to the first row, px
@@ -306,7 +326,7 @@ test("in a shop's page: a button for a lipstick's SKU, a link with ?tryon=, and 
   const vto = page.frameLocator('iframe[title="Virtual try-on"]');
   await expect(vto.locator('#name')).toHaveText('Classic Red', { timeout: 60_000 });
   await expect(vto.locator('#makeup button')).toHaveCount(3); // "No lipstick" and the two of data-vto-only
-  await vto.locator('#photo-input').setInputFiles('tests/fixtures/portrait.jpg');
+  await vto.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
   await vto.locator('#cart').click({ timeout: 60_000 });
   await expect.poll(() => page.evaluate(() => (window as unknown as { got?: object }).got)).toEqual({ sku: 'MU-LIP-08' });
 });
@@ -381,14 +401,14 @@ test('a shop without makeup sees no tab of it and loads nothing of it; one with 
   await expect(page.locator('#start')).toBeEnabled();
   await page.waitForTimeout(2000);
   expect(ours()).toEqual([]);
-  await page.locator('#photo-input').setInputFiles('tests/fixtures/portrait.jpg');
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
   await expect.poll(() => ours().length, { timeout: 30_000 }).toBeGreaterThanOrEqual(4);
   expect(ours().map((u) => u.replace(/-[\w-]{8}\.js$/, '')).sort()).toEqual(['/assets/makeup', '/assets/parts.worker', '/makeup/3/face.tflite', '/makeup/3/mouth.tflite']);
 });
 
 // ---------- all kinds of makeup ----------
 
-const PORTRAIT = [820, 1024]; // portrait.jpg, px
+const PHOTO = [540, 360]; // head-shot.jpg, px
 const PILLS = ['Satin Lipstick', 'Matte Lipstick', 'Lip Gloss', 'Stain and Balm', 'Metal and Glitter', 'Blush', 'Highlighter', 'Contour', 'Concealer', 'Skin finish'];
 const KINDS = [['Blush', 'No blush', 'Rose', 'BL-01'], ['Highlighter', 'No highlighter', 'Champagne', 'HI-01'], ['Contour', 'No contour', 'Light', 'CT-01'], ['Concealer', 'No concealer', 'Light', 'CO-01'], ['Skin finish', 'Natural skin', 'Matte Powder', 'FI-01']];
 const pill = (page: Page, name: string) => page.locator('#groups button', { hasText: name });
@@ -479,7 +499,7 @@ test("opened on a shade of any kind; the last tried first in each kind's row; th
   const blushes = () => page.locator('#makeup [style*="--shade"]').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')).slice(20, 22)); // (after the 20 lipsticks)
   await expect.poll(blushes).toEqual(['Plum', 'Rose']);
   await page.goto('/c/makeup/?stats&delegate=CPU&only=MU-LIP-02,mu-bl-02,MU-BL-04,MU-FI-01&sku=MU-BL-04');
-  await page.locator('#photo-input').setInputFiles('tests/fixtures/portrait.jpg');
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
   await wearing(page, 'Blush · Berry');
   await expect(page.locator('#groups button')).toHaveText(['Satin Lipstick', 'Blush', 'Skin finish']);
   await expect(page.locator('#makeup button:visible')).toHaveCount(3);
@@ -536,7 +556,7 @@ test('Compare goes by the kind in view: its shades in the sections, both cheeks 
       const { sections: { cut: [x, y, wide, high], parts } } = window as unknown as { sections: { cut: number[]; parts: { makeup?: Record<string, { sku: string } | undefined> }[] } };
       const [l, r] = (window as unknown as Page_).vtoView.eyesDrawn.map((p) => [p[0] * w, p[1] * h]), e = Math.hypot(r[0] - l[0], r[1] - l[1]), at = [(l[0] + r[0]) / 2, (l[1] + r[1]) / 2];
       return { looks: parts.map((p) => [p.makeup?.lips?.sku, p.makeup?.blush?.sku]), sides: Math.min(at[0] - x, x + wide - at[0]) / e, up: (at[1] - y) / e, down: (y + high - at[1]) / e };
-    }, PORTRAIT);
+    }, PHOTO);
     expect(looks).toEqual(reds);
     for (const [what, room, least] of [['sides', sides, 0.95], ['up', up, 0.2], ['down', down, 1]] as const) expect(room, `${width} x ${height}: ${what}`).toBeGreaterThan(least); // (63 mm: a cheek ends 65 to 70 to the side, the mouth is 65 below)
   }
@@ -684,10 +704,9 @@ const places = (page: Page, a: string, b: string) =>
 
 test.describe('the paint of the new kinds', () => {
   test.skip(!engine, 'waits for the skin engine (src/makeup/skin.ts)');
-  for (const photo of ['portrait.jpg', 'head-shot.jpg'])
-    test(`on ${photo}: each kind where it goes, none in the eyes, on the lips or beyond the face, off dot for dot`, async ({ page }) => {
+  test('each kind where it goes, none in the eyes, on the lips or beyond the face, off dot for dot', async ({ page }) => {
       test.slow();
-      await openPhoto(page, '&sku=MU-BL-01', 'makeup', photo);
+      await openPhoto(page, '&sku=MU-BL-01');
       await wearing(page, 'Blush · Rose');
       await page.getByRole('button', { name: 'No blush' }).click();
       await wearing(page, 'nothing');

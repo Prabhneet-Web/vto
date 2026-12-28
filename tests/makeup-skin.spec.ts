@@ -24,7 +24,7 @@ const drawn = (page: Page, name: string, than = name) =>
 
 test('all of it on a photo: gone while comparing, dot for dot, and the same again after the graphics were taken and given back', async ({ page }) => {
   await page.goto('/c/makeup/?stats&delegate=CPU&sku=MU-LIP-08');
-  await page.locator('#photo-input').setInputFiles('tests/fixtures/portrait.jpg');
+  await page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
   await page.locator('#prompt').waitFor({ state: 'hidden', timeout: 30_000 }); // (the face is found and drawn)
   await page.waitForFunction(() => (window as unknown as Page_).vtoView?.makeup, undefined, { timeout: 60_000 });
   await expect(page.locator('#canvas')).toHaveAttribute('aria-label', /Classic Red/, { timeout: 30_000 });
