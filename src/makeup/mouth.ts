@@ -9,7 +9,7 @@ import { linear, LIT_SHARE, type Shade, shadeOf, wearGlsl } from './shade';
 // Lipstick. Every dot: the picture × T + the light × S (shade.ts), in the one held light (eyelight.ts); the folds and the shine come
 // from the picture itself. What is lip and what is teeth, a tongue, a hand or a moustache is for the networks to say (parts.ts).
 const MOUTH_LIGHT = 0.62; // the mouth's light beside the cheeks'. A calibration knob: set it with real tubes
-const DARKEST = 0.07; // no skin throws back less of the light: where that beside the lips shows less, the mouth lies in shade
+const DARKEST = 0.1; // about what a very dark skin throws back of the light: where that beside the lips shows less, the mouth lies in shade, or the light was read too bright (0.07: a red glowed in a weak light)
 const RIM = [0.9, 2.6]; // the outer edge's softness, mm, half of it to either side of the line: in a sharp picture, and at most, in a soft one
 export type Finish = keyof typeof FINISH;
 /** As the shop's list has it. strength 0–1: how much of a black and white card a layer hides, by its finish if not said; sheen: a
@@ -488,20 +488,25 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         for (int i = 0; i < 8; i++) { float a = 0.7854 * float(i) + 0.39; around += 0.125 * luma(seen(at + vec2(cos(a), sin(a)) * 2.4 * uMm)); }
         float peak = smoothstep(0.95, 1.5, l / max(around, 1e-3)); // a glint stands out of what lies 2.4 mm away, a pale patch of a two-coloured lip, or one in the sun, does not: that is half taken for its body
         float body = k - gleam * mix(0.5, 1.0, peak);
-        float low = 0.04 * m + 0.002 + 0.003 * dim, lie = (body * here + low) / (m + low), relief = pow(lie < 1.0 ? lie : 1.7 - 0.7 * exp((1.0 - lie) / 0.7), uFinish.w);
-        // A rounded lip in a light from above, as worn lipstick shows it (ln, beside the mouth's mean): the upper one turned down and darker to
-        // the seam, the lower one lit on its round middle, both darker to the corners. A phone smooths most of that away: as much of it as
-        // the picture lacks is put back.
+        // How the light lies: here, beside the whole mouth (a lower lip far brighter than the upper one would glow, so a little of
+        // that only; but what is darker stays so: a light from a side), and in this dot, beside what is about it.
+        float low = 0.04 * m + 0.002 + 0.003 * dim, part = (here + low) / (m + low), lie = (body * here + low) / (here + low);
+        float relief = pow(pow(part, part < 1.0 ? 1.0 : 0.15) * (lie < 1.0 ? lie : 1.7 - 0.7 * exp((1.0 - lie) / 0.7)), uFinish.w);
+        // A rounded lip in a light from above, as worn lipstick shows it (ln): the lower lip lighter than the upper one, both darker to the
+        // corners (form, beside the mouth's mean); and across each (turn, beside its own): the upper one turned down and darker to the seam,
+        // the lower one dark at its foot and lightest a little under the seam. A phone smooths most of that away: what the picture lacks of
+        // it is put back.
         float x = 2.0 * vOn.x - 1.0, from = lower ? ${PLACES}.0 : 0.0;
-        float form = 1.3 * ((lower ? 0.1 + 0.45 * smoothstep(0.0, 0.5, way) - 0.8 * smoothstep(0.6, 1.1, way) : 0.15 - 0.9 * pow(way, 1.2)) - pow(abs(x), 2.5));
+        float form = 1.3 * ((lower ? 0.25 : -0.2) - pow(abs(x), 2.5)), turn = lower ? -0.4 + 0.8 * smoothstep(0.1, 0.7, way) - 0.6 * smoothstep(0.75, 1.05, way) : 0.6 - 1.2 * way;
         float had = 0.0, sd = 0.0;
         for (int j = -2; j < 3; j++) { float o = clamp(vCol + 0.9 * float(j), from, from + ${PLACES - 1}.0), e = log(luma(seen(at + lipAt(o, way) - lipAt(vCol, way))) + 0.06 * m + 0.002); had += 0.2 * e; sd += 0.2 * e * e; }
         sd = sqrt(max(sd - had * had, 0.0));
         // The folds across the lip part its shine into strokes: the picture's own, and where a phone has smoothed them away, some that are fixed to the lip.
-        float made = 0.6 * grain(vec2(vOn.x * 34.0, way * 0.7 + from)) + 0.4 * grain(vec2(vOn.x * 75.0, way * 1.1 + from + 40.0)) - 0.5;
+        float made = 0.6 * grain(vec2(vOn.x * 34.0, way * 1.4 + from)) + 0.4 * grain(vec2(vOn.x * 75.0, way * 2.6 + from + 40.0)) - 0.5;
         float own = clamp(1.5 * (log(l + 0.06 * m + 0.002) - had), -0.5, 0.5), fold = 0.5 + own + made * smoothstep(1.2, 3.0, uMm) * (1.0 - smoothstep(0.06, 0.22, sd)) * (1.0 - 0.8 * smoothstep(0.35, 0.8, mouth.z));
-        had = uFinish.w * (had - log(1.06 * m + 0.002));
-        relief *= exp(clamp(form - had, min(form, 0.0), max(form, 0.0)) + 0.3 * (fold - own - 0.5));
+        float whole = uFinish.w * log((here + 0.06 * m + 0.002) / (1.06 * m + 0.002));
+        had = uFinish.w * (had - log(1.06 * m + 0.002)) - whole;
+        relief *= exp(clamp(form - whole, min(form, 0.0), max(form, 0.0)) + clamp(0.85 * mix(turn - had, clamp(turn - had, min(turn, 0.0), max(turn, 0.0)), 0.7), -0.5, 0.5) + mix(0.9, 0.45, uTight) * (fold - own - 0.5));
         float fine = clamp((luma(c) + 0.004) / (l + 0.004), 0.5, 2.0); // the finest lines, and the camera's own grain (0.004: in the dark it is as strong as the lip, and paint would boil)
         // The light that lies on the layer, never coloured by it: a little everywhere, more where a lip is round (the lower one's middle,
         // the upper one's bow), broken by its folds; and the lips' own shine.

@@ -42,5 +42,6 @@ export const wearGlsl = /* glsl */ `
 /** For a shader, and for the test: the share of the cheeks' light that gets to the mouth, by what is seen of all three (linear). Nose and
  * moustache shade a mouth, and then everything there is darker than the cheeks: the skin round it, where there is any without hair, and
  * the lips. One of the two as bright as it should be is enough to say there is no shade: so dark lips in good light are not taken for
- * lips in shade, and a deep skin is as deep on the cheeks. Lips throw back about half of what skin does (0.5: a knob, set on bare lips). */
+ * lips in shade, and a deep skin is as deep on the cheeks. Lips throw back about half of what skin does (0.5: a knob, set on bare lips).
+ * Where the skin beside the mouth is darker than a very dark one would be in that light, mouth.ts takes more off, so in all it can be less than 0.4. */
 export const LIT_SHARE = 'clamp(max(skin, lips / 0.5) / cheek, 0.4, 1.0)';
