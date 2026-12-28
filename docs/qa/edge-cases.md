@@ -166,7 +166,7 @@ First M1, M2, M6, M9, M11, M16, M18, M24 and M29, on your own iPhone.
 | M7 | Press your lips together; pout; pull a corner to one side; chew | The colour stays on what can be seen of the lips, and stays closed where they touch | Preview |
 | M8 | Hold still for 10 seconds, near and at arm's length | The edge stands still: no trembling, no swimming | Preview |
 | M9 | Turn your head slowly to 45° and back, both ways; look up, look down | The colour stays on the lips to the far corner, and none lies on the cheek or the background | Preview |
-| M10 | Turn on, to a full profile | The colour goes softly as the mouth goes out of sight; it is back at once as you turn back | Preview |
+| M10 | Turn on, to a full profile | The side of the lips you still see keeps its colour; near a full profile it goes softly, and it is back at once as you turn back | Preview |
 | M11 | Pass a hand over your mouth, rest your chin on your fist, touch your lips with a finger | No colour on the hand. The part of the lips that you see keeps it, or it goes for as long as the hand is there | Preview |
 | M12 | Drink from a glass, hold a phone, a straw or a brush at your lips | As M11: no colour on what is before the mouth | Preview |
 | M13 | A mask, a scarf or a veil over the mouth; then take it off | No colour on the cloth. On the lips again within a second or two of taking it off | Preview |
@@ -535,9 +535,10 @@ These are known, so they don't need a report unless they look worse than describ
 
 **Lips**
 - A screen can't promise the exact shade: the camera, the light and the screen each change it a little. Compare two shades side by side.
-- On a wide-open mouth, on lips in bright light and on lips that are painted already, a thin line of the mouth's own pink can stay along the
-  inside of the lower lip, and at the far corner of a turned face.
-- In strong light Deep Red can look a little brighter than its disc.
+- On a wide-open mouth, on lips in bright light, on soft and wrinkled lips lit from one side and on lips that are painted already, a thin line
+  of the mouth's own pink can stay along the inside of the lower lip, and at the far corner of a turned face.
+- A tooth can get a thin edge of colour where the lip lies on it, and a tongue that rests on the lip a little.
+- In strong light Deep Red can look a little brighter than its disc; so can any shade on a mouth in deep shade under a lit face, or under a red lamp.
 - A letter of the four tabs is cut on a screen 280 px wide (they scroll), and on a very small phone on its side a photo's lips lie close to the pills.
 - An iPhone before iOS 18 finds the lips' edge a little less exactly; before iOS 17 it can't show lipsticks.
 - Where the phone's letters are very large, the words on whom a shade suits are left out.
