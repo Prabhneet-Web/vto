@@ -100,7 +100,7 @@ test('WebKit: a lipstick on a photo, no errors', async ({ page }) => {
     for (let i = 0; i < data.length; i += 4) n += Number(data[i] > 110 && data[i + 1] < 0.3 * data[i] && data[i + 2] < 0.35 * data[i]);
     return n / (c.width * c.height);
   });
-  await expect.poll(red, { timeout: 30_000 }).toBeGreaterThan(0.0008);
+  await expect.poll(red, { timeout: 30_000 }).toBeGreaterThan(0.0004); // (0.0007 in Chrome and here; bare lips 0.000002)
   await page.getByRole('button', { name: 'No lipstick' }).click();
   await expect.poll(red).toBeLessThan(0.0001);
   expect(errors).toEqual([]);
