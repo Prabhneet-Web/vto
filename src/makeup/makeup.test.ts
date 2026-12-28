@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { createLight } from './eyelight';
 import { createHeld, type Cues, dimmed, readLight, type RGB } from './facelight';
 import { holdCalm } from './mouth';
-import { MOUTH_PX, mouthBox, PLACES, readMouth, skinBeside, weigh, type XY } from './partsum';
+import { CORNER, LEAN, MOUTH_PX, mouthBox, PLACES, readMouth, skinBeside, TEETH as TOOTH, weigh, widen, type XY } from './partsum';
 import { linear, shadeOf } from './shade';
 
 test('a shade is its own colour and its cover: thick it hides the lip, thin it lets it through, and never adds more light than falls on it', () => {
@@ -86,7 +86,7 @@ describe('what the mouth network says of a mouth 50 mm wide, 4 px a mm', () => {
       a[(j * n + i) * 7 + kind(((i + 0.5) / n - 0.5) * side / mm, (((j + 0.5) / n - 0.5) * side + (p[0][1] + p[17][1]) / 4 - 200) / mm)] = 1;
     return [a, n, box, mm, p] as const;
   };
-  const [SKIN, UP, LOW, INSIDE, TEETH, THING] = [0, 1, 2, 3, 4, 6];
+  const [SKIN, UP, LOW, INSIDE, TEETH, HAIR, THING] = [0, 1, 2, 3, 4, 5, 6];
 
   test("an upper lip that ends before the points' line is measured in mm, and a hand over the mouth is told as odd", () => {
     const p = pointsOf(4), clean = readMouth(...answer(p, (_, y) => (y < -5.5 ? UP : y < 4 ? INSIDE : LOW)));
@@ -154,16 +154,84 @@ describe('what the mouth network says of a mouth 50 mm wide, 4 px a mm', () => {
     expect(a[(middle - 9) * 7 + TEETH]).toBeGreaterThan(0.99);
   });
 
-  test('on a head turned far, the skin that its points run on to gets no paint', () => {
-    const p = pointsOf(1), half = answer(p, (x) => (x < 5 ? LOW : SKIN)), dot = (r: ReturnType<typeof readMouth>, x: number) => {
-      const i = Math.round((n * n) / 2 + n / 2 + x * mm * n * Math.hypot(half[2][0], half[2][1]));
-      return [r.share[i], r.say[i]];
+  /** The outer steps in the middle of the mouth, mm, upper lip and lower; and lip or not, and how surely, y mm from its middle. */
+  const read = (p: XY[], kind: (x: number, y: number) => number, side = 0) => {
+    const said = answer(p, kind), r = readMouth(...said, side);
+    return {
+      outer: [3, 4].map((row) => r.steps[2 * (row * PLACES + middle)]), sure: [3, 4].map((row) => r.steps[2 * (row * PLACES + middle) + 1]),
+      at: (y: number, x = 0) => {
+        const [i, j] = [x, y + (200 - (p[0][1] + p[17][1]) / 4) / mm].map((v) => Math.round(n / 2 - 0.5 + v * mm * n * Math.hypot(said[2][0], said[2][1])));
+        return [r.share[j * n + i], r.say[j * n + i]];
+      },
     };
-    const [front, side] = [readMouth(...half), readMouth(...half, 1)];
-    expect(dot(front, 10)[1]).toBeLessThan(0.1); // from the front its word on skin does not count: the points know the lip's outer line better
-    expect(dot(side, 10)[0]).toBeLessThan(0.1);
-    expect(dot(side, 10)[1]).toBe(1);
-    expect(dot(side, 0)[0]).toBe(1);
+  };
+
+  test("the lips' outer edge is the network's: further out where the points fall short, further in where they lie on skin or beard", () => {
+    const p = pointsOf(1), out = (up: number, low: number, beyond: number) => read(p, (x, y) => (Math.abs(y) > (y < 0 ? up : low) * (1 - (x / 25) ** 2) ? beyond : y < 0 ? UP : LOW)); // (the points: 9 mm above, 11 below)
+    for (const beyond of [SKIN, HAIR]) {
+      const [short, far] = [out(10.5, 12.5, beyond), out(7, 8, beyond)];
+      [1.5, 1.5].forEach((v, i) => expect(Math.abs(short.outer[i] + i * LEAN - v)).toBeLessThan(0.5));
+      [-2, -3].forEach((v, i) => expect(Math.abs(far.outer[i] + i * LEAN - v)).toBeLessThan(0.5));
+      for (const v of [...short.sure, ...far.sure]) expect(v).toBeGreaterThan(0.8);
+    }
+    expect(Math.max(...out(5, 6, THING).sure)).toBeLessThan(0.1); // a hand's edge is not the lip's
+    const glare = read(p, (x, y) => (Math.abs(y) > (y < 0 ? 9 : 11) * (1 - (x / 25) ** 2) || (y < -5 && Math.abs(x) < 4) ? SKIN : y < 0 ? UP : LOW)); // 8 mm of the upper lip's edge
+    expect(glare.outer[0]).toBeGreaterThan(-1);
+  });
+
+  test('lips folded in are skin, and lose their paint; one can go without the other', () => {
+    const p = pointsOf(0.5), away = read(p, (_, y) => (Math.abs(y) < 0.6 ? INSIDE : SKIN)), low = read(p, (_, y) => (y < 0 ? UP : SKIN));
+    for (const y of [-6, -3, 3, 7]) expect(away.at(y)).toEqual([0, 1]);
+    away.outer.forEach((v, i) => expect(v).toBeLessThan([-7, -9][i]));
+    expect(low.at(-5)).toEqual([1, 1]);
+    expect(low.at(5)).toEqual([0, 1]);
+    expect(Math.abs(low.outer[0])).toBeLessThan(1);
+    expect(low.outer[1]).toBeLessThan(-9);
+  });
+
+  test('a dark lip half taken for skin is a lip still, and its edge stays', () => {
+    const p = pointsOf(1), said = answer(p, (_, y) => (y < -9 || y > 11 ? SKIN : y < 0 ? UP : LOW)), a = said[0];
+    for (let i = 0; i < n * n; i++) if (a[i * 7 + LOW]) a.set([0.5, 0, 0.5, 0, 0, 0, 0], i * 7);
+    const { share, steps } = readMouth(...said), low = n * Math.round(n / 2 + 5 * mm * n * Math.hypot(said[2][0], said[2][1])) + n / 2;
+    expect(share[low]).toBeGreaterThan(0.6);
+    expect(steps[2 * (3 * PLACES + middle)]).toBeGreaterThan(-1);
+    expect(steps[2 * (4 * PLACES + middle)]).toBeGreaterThan(-1);
+  });
+
+  test('lips drawn wide are followed to their corners, those of a mouth at rest stay where the points have them', () => {
+    const p = pointsOf(0), corners = (half: number) => [...readMouth(...answer(p, (x, y) => (Math.abs(x) < half && Math.abs(y) < 6 ? (y < 0 ? UP : LOW) : SKIN))).steps.slice(2 * CORNER)].filter((_, i) => i % 2 === 0);
+    expect(corners(25).every((v) => Math.abs(v) < 0.5)).toBe(true);
+    corners(30).forEach((v, i) => i % 2 === 0 && expect(Math.abs(v - 5)).toBeLessThan(0.7)); // 5 mm further out on either side
+    corners(21).forEach((v, i) => i % 2 === 0 && expect(Math.abs(v + 4)).toBeLessThan(0.7)); // under a moustache they end sooner
+    const [a, b, far] = widen([p[61], p[291], [400, 400]], p[61], p[291], [4, 0, 4, 0], mm);
+    expect([a[0], b[0], far[0]].map(Math.round)).toEqual([400 - 29 * mm, 400 + 29 * mm, 400]);
+  });
+
+  test('a tooth that shows between lips all but shut is told, a dark gap is not', () => {
+    const teeth = (gap: number) => readMouth(...answer(pointsOf(0.4), (_, y) => (Math.abs(y) < 0.8 ? gap : y < 0 ? UP : LOW))).steps[2 * (TOOTH + middle)];
+    expect(teeth(TEETH)).toBeGreaterThan(0.6);
+    expect(teeth(INSIDE)).toBe(0);
+  });
+
+  test('half taken for lip, skin over lips folded in and beard are what they look like, and so is a lip', () => {
+    const p = pointsOf(1), kind = (x: number, y: number) => (y > 14 ? HAIR : x < 0 && y < 0 && y > -8 ? UP : SKIN), said = answer(p, kind), a = said[0], px: number[] = [];
+    for (let i = 0; i < n * n; i++) px.push(...(a[i * 7 + UP] ? [150, 70, 70, 255] : a[i * 7 + HAIR] ? [30, 25, 22, 255] : [190, 140, 115, 255]));
+    const dot = n * (n / 2 + 8) + n / 2, looks = [[190, 140, 115], [30, 25, 22], [150, 70, 70], [150, 70, 70]];
+    looks.forEach((color, k) => {
+      a.set(k === 3 ? [0.8, 0.2, 0, 0, 0, 0, 0] : [k === 1 ? 0 : 0.4, 0.6, 0, 0, 0, k === 1 ? 0.4 : 0, 0], (dot + 4 * k) * 7);
+      px.splice(4 * (dot + 4 * k), 3, ...color);
+    });
+    weigh(a, n, mm, p, px);
+    const lip = looks.map((_, k) => a[(dot + 4 * k) * 7 + UP]);
+    expect(Math.max(lip[0], lip[1])).toBeLessThan(0.2);
+    expect(lip[2]).toBeGreaterThan(0.59);
+    expect(lip[3]).toBeLessThan(0.21); // rosy skin beside a lip stays skin
+  });
+
+  test('on a head turned far, what lies past the edge of the face gets no paint', () => {
+    const p = pointsOf(1), kind = (x: number) => (x < 5 ? LOW : THING), dot = (side: number, x: number) => read(p, kind, side).at(0, x);
+    expect(dot(1, 10)).toEqual([0, 1]);
+    expect(dot(1, 0)[0]).toBe(1);
   });
 });
 
