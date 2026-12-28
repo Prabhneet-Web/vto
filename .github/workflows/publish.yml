@@ -1,4 +1,4 @@
-# A client's shop pressed Publish (PRIMZEE Admin → Try-on). The request carries the shop's lens, lash and frame lists, so the shop needs
+# A client's shop pressed Publish (PRIMZEE Admin → Try-on). The request carries the shop's lens, lash, frame and makeup lists, so the shop needs
 # no public address. Rebuilds every client from the release that is live with that list, checks every lens, and deploys. Code
 # changes still deploy with `npm run deploy` (full tests). Any bad lens stops the build; the live try-on then stays as it was.
 # Secrets: CLOUDFLARE_API_TOKEN (Workers Scripts: Edit), CLOUDFLARE_ACCOUNT_ID.
@@ -24,6 +24,10 @@ on:
         description: The frame colours as JSON, [{sku, name, texture}], each on one of the client's frameModels (texture = its .glb)
         required: false
         default: '[]'
+      makeup:
+        description: The makeup shades as JSON, [{sku, name, kind, color, finish}] (docs/operations.md)
+        required: false
+        default: '[]'
 permissions:
   contents: read
 concurrency:
@@ -41,6 +45,7 @@ jobs:
       VTO_PUBLISH_CONTACTS: ${{ inputs.contacts }}
       VTO_PUBLISH_LASHES: ${{ inputs.lashes }}
       VTO_PUBLISH_FRAMES: ${{ inputs.frames }}
+      VTO_PUBLISH_MAKEUP: ${{ inputs.makeup }}
     steps:
       # By commit, not by a tag that can be moved to other code: this job holds the key to the live site.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
