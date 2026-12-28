@@ -4,7 +4,7 @@ import { type createLight, lightGlsl } from './eyelight';
 import { createHeld, lum } from './facelight';
 import type { createParts } from './parts';
 import { LOWER, LOWER_IN, PLACES, UPPER, UPPER_IN, widen } from './partsum';
-import { linear, type Shade, shadeOf, wearGlsl } from './shade';
+import { linear, LIT_SHARE, type Shade, shadeOf, wearGlsl } from './shade';
 
 // Lipstick. Every dot: the picture × T + the light × S (shade.ts), in the one held light (eyelight.ts); the folds and the shine come
 // from the picture itself. What is lip and what is teeth, a tongue, a hand or a moustache is for the networks to say (parts.ts).
@@ -15,16 +15,16 @@ export type Finish = keyof typeof FINISH;
 /** As the shop's list has it. strength 0–1: how much of a black and white card a layer hides, by its finish if not said; sheen: a
  * metal's glint, a glitter's flakes. */
 export type Lipstick = { color: string; finish: Finish; strength?: number; sheen?: string };
-// strength: what is usual; film: the pale light that lies on the whole layer, and glow: on its round places (shares of a white card's);
+// strength: what is usual; film: the pale light that lies on the whole layer, and glow: on its round places (shares of a white card's), tight: how narrow and broken by the folds that is, as on what is wet;
 // keep: how much of the lips' own shine stays; relief: how far the folds show.
 const FINISH = {
-  satin: { strength: 0.82, film: 0.022, glow: 0.045, keep: 0.8, relief: 1.35, metal: 0, glitter: 0 },
-  matte: { strength: 0.9, film: 0.022, glow: 0.01, keep: 0.3, relief: 1.3, metal: 0, glitter: 0 },
-  gloss: { strength: 0.5, film: 0.02, glow: 0.12, keep: 1.15, relief: 1.35, metal: 0, glitter: 0 },
-  stain: { strength: 0.35, film: 0, glow: 0, keep: 0.9, relief: 1.1, metal: 0, glitter: 0 },
-  balm: { strength: 0.18, film: 0, glow: 0.05, keep: 1.05, relief: 1, metal: 0, glitter: 0 },
-  metal: { strength: 0.88, film: 0.02, glow: 0.03, keep: 0.6, relief: 1.2, metal: 1, glitter: 0 },
-  glitter: { strength: 0.86, film: 0.03, glow: 0.04, keep: 0.6, relief: 1.3, metal: 0, glitter: 0.55 },
+  satin: { strength: 0.82, film: 0.022, glow: 0.12, tight: 0.3, keep: 0.85, relief: 1.35, metal: 0, glitter: 0 },
+  matte: { strength: 0.9, film: 0.022, glow: 0.015, tight: 0, keep: 0.3, relief: 1.3, metal: 0, glitter: 0 },
+  gloss: { strength: 0.5, film: 0.02, glow: 0.4, tight: 1, keep: 1.15, relief: 1.35, metal: 0, glitter: 0 },
+  stain: { strength: 0.35, film: 0, glow: 0, tight: 0, keep: 0.9, relief: 1.1, metal: 0, glitter: 0 },
+  balm: { strength: 0.18, film: 0, glow: 0.12, tight: 0.6, keep: 1.05, relief: 1, metal: 0, glitter: 0 },
+  metal: { strength: 0.88, film: 0.02, glow: 0.05, tight: 0.3, keep: 0.6, relief: 1.2, metal: 1, glitter: 0 },
+  glitter: { strength: 0.86, film: 0.03, glow: 0.05, tight: 0.3, keep: 0.6, relief: 1.3, metal: 0, glitter: 0.55 },
 };
 type P = { x: number; y: number };
 
@@ -172,7 +172,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
     uVideo: { value: null as THREE.Texture | null }, uRaw: { value: false }, uVideoPx: { value: new THREE.Vector2(1, 1) }, uPlace: place, uLit: light.uLit, uShade: { value: 1 }, // shade: how much of that light gets to the mouth
     uCol: { value: Array.from({ length: N }, () => new THREE.Vector4()) }, uMm: { value: 1 },
     uT: { value: new THREE.Vector3() }, uS: { value: new THREE.Vector3() }, uSheen: { value: new THREE.Vector3() },
-    uFinish: { value: new THREE.Vector4() }, uMetal: { value: 0 }, uGlitter: { value: new THREE.Vector3() }, // film, glow, keep, relief; glitter: how much, and the head's turn and nod, degrees
+    uFinish: { value: new THREE.Vector4() }, uMetal: { value: 0 }, uTight: { value: 0 }, uGlitter: { value: new THREE.Vector3() }, // film, glow, keep, relief; glitter: how much, and the head's turn and nod, degrees
     uSheet: { value: sheet }, uFree: { value: new THREE.Vector2() }, uTurn: { value: 1 }, uHand: { value: 0 }, // free: how much of each lip is in view; hand: one is near the mouth
     uOwn: texture(own[0]), uOwnWas: texture(own[1]), uSince: { value: 0 }, uBody: texture(body),
     uKnown: texture(known[0]), uLearn: { value: 1 }, uLike: texture(like), uEdges: texture(edges[0]), uGo: { value: 0 }, uFresh: { value: true }, uEdge: { value: 1 }, uMoved: { value: new Float32Array(N) }, // moved: the outer line by the network's step since the last picture, mm
@@ -187,7 +187,23 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
   const ownPass = pass(/* glsl */ `
     #include <colorspace_pars_fragment>
     ${picture}
-    uniform vec4 uCol[${N}]; uniform sampler2D uOwnWas; uniform float uSince; uniform bool uFresh; varying float vOwn;
+    uniform vec4 uCol[${N}]; uniform sampler2D uOwnWas; uniform float uSince, uMm; uniform bool uFresh; varying vec2 vOwn;
+    float reach(float lips) { // the share of the cheeks' light that gets to the mouth: see LIT_SHARE
+      vec2 a = uCol[0].xy, b = uCol[${PLACES - 1}].xy, along = normalize(b - a), up = normalize(uCol[${PLACES >> 1}].xy - uCol[${PLACES + (PLACES >> 1)}].xy);
+      float cheek = 1e9, skin = 0.0, y[17];
+      for (int k = 0; k < 2; k++) {
+        float c = 0.0;
+        for (int i = 0; i < 9; i++) c += log(luma(seen((k == 0 ? a - along * 16.0 * uMm : b + along * 16.0 * uMm) + (up * (21.0 + 5.0 * float(i / 3)) + along * 5.0 * float(i % 3 - 1)) * uMm)) + 0.002) / 9.0;
+        cheek = min(cheek, exp(c)); // (the darker one: light from a side, and a turned head, where the other lies on the wall behind)
+      }
+      for (int i = 0; i < 17; i++) { vec4 c = uCol[3 * i]; y[i] = luma(seen(c.xy + normalize(c.xy - c.zw + 1e-3) * 5.0 * uMm)); }
+      for (int i = 0; i < 17; i++) { // the brightest third has at least this much: neither hair nor a finger
+        int over = 0;
+        for (int j = 0; j < 17; j++) over += int(y[j] > y[i]);
+        if (over > 4) skin = max(skin, y[i]);
+      }
+      return ${LIT_SHARE};
+    }
     void main() {
       float l[${2 * N}], m = 0.0;
       for (int i = 0; i < ${2 * N}; i++) { vec4 c = uCol[i / 2]; l[i] = log(luma(seen(mix(c.xy, c.zw, i % 2 == 0 ? 0.35 : 0.65))) + 0.002); m += l[i] / ${2 * N}.0; }
@@ -196,12 +212,13 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         for (int i = 0; i < ${2 * N}; i++) { float e = (l[i] - m) / 0.5, g = exp(-e * e); s += g * l[i]; n += g; }
         m = s / n;
       }
-      vOwn = exp(m) - 0.002;
-      float was = texelFetch(uOwnWas, ivec2(0), 0).r; // held: the camera's grain in these hundred dots would shift the whole lip's colour
-      if (!uFresh && was > 0.0) vOwn = mix(was, vOwn, max(1.0 - exp(-uSince / 0.4), smoothstep(0.1, 0.4, abs(log(max(vOwn, 1e-4) / was)))));
+      vOwn.x = exp(m) - 0.002;
+      vOwn.y = reach(vOwn.x);
+      vec2 was = texelFetch(uOwnWas, ivec2(0), 0).rg; // held: the camera's grain in these hundred dots would shift the whole lip's colour
+      if (!uFresh && was.x > 0.0) vOwn = mix(was, vOwn, vec2(max(1.0 - exp(-uSince / 0.4), smoothstep(0.1, 0.4, abs(log(max(vOwn.x, 1e-4) / was.x)))), 1.0 - exp(-uSince / 0.8)));
       gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
       gl_PointSize = 1.0;
-    }`, 'varying float vOwn; void main() { gl_FragColor = vec4(vOwn); }', at3([0, 0, 0]), true);
+    }`, 'varying vec2 vOwn; void main() { gl_FragColor = vec4(vOwn, 0.0, 1.0); }', at3([0, 0, 0]), true);
   // …and along the lips, a third of a lip at a time: what stands out from that is shine or a fold, not the light falling off to one side.
   const bodyPass = pass(FLAT, /* glsl */ `
     ${picture}
@@ -396,7 +413,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
       }`,
     fragmentShader: /* glsl */ `
       ${picture} ${lightGlsl} ${wearGlsl}
-      uniform sampler2D uOwn, uBody, uSheet, uKnown; uniform float uMm, uTurn, uMetal, uShade; uniform vec3 uT, uS, uSheen, uGlitter; uniform vec4 uFinish;
+      uniform sampler2D uOwn, uBody, uSheet, uKnown; uniform vec4 uCol[${N}]; uniform float uMm, uTurn, uMetal, uShade, uTight; uniform vec3 uT, uS, uSheen, uGlitter; uniform vec4 uFinish;
       varying vec2 vPx, vSheet; varying float vCover, vCol; varying vec3 vOn;
       float rough(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       float grain(vec2 p) {
@@ -421,9 +438,11 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         }
         return s;
       }
+      vec2 lipAt(float col, float way) { int i = int(col); vec4 c = mix(uCol[i], uCol[min(i + 1, ${N - 1})], fract(col)); return mix(c.xy, c.zw, way); }
       void main() {
-        vec3 c = seen(vPx), lit = uLit.rgb * uShade * ${MOUTH_LIGHT.toFixed(3)};
-        float bright = luma(lit), dim = 1.0 - smoothstep(0.03, 0.2, bright), m = texelFetch(uOwn, ivec2(0), 0).r;
+        vec2 mouth = texelFetch(uOwn, ivec2(0), 0).rg; // the lips' own brightness, and their share of the light
+        vec3 c = seen(vPx), lit = uLit.rgb * uShade * mouth.y * ${MOUTH_LIGHT.toFixed(3)};
+        float bright = luma(lit), dim = 1.0 - smoothstep(0.03, 0.2, bright), m = mouth.x;
         // the dot's own brightness without the camera's grain: nine readings, wider apart in the dark
         vec3 even = 2.0 * c;
         float r0 = mix(0.35, 0.8, dim) * uMm;
@@ -443,16 +462,30 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         float peak = smoothstep(0.95, 1.5, l / max(around, 1e-3)); // a glint stands out of what lies 2.4 mm away, a pale patch of a two-coloured lip, or one in the sun, does not: that is half taken for its body
         float body = k - gleam * mix(0.5, 1.0, peak);
         float low = 0.06 * m + 0.002 + 0.01 * dim, lie = (body * here + low) / (m + low), relief = pow(lie < 1.0 ? lie : 1.7 - 0.7 * exp((1.0 - lie) / 0.7), uFinish.w);
+        // A rounded lip in a light from above, as worn lipstick shows it (ln, beside the mouth's mean): the upper one turned down and darker to
+        // the seam, the lower one lit on its round middle, both darker to the corners. A phone smooths most of that away: as much of it as
+        // the picture lacks is put back.
+        bool lower = vCol > ${PLACES - 1}.5;
+        float way = clamp(vOn.y / max(vOn.y - vOn.z, 0.1), 0.0, 1.0), x = 2.0 * vOn.x - 1.0, from = lower ? ${PLACES}.0 : 0.0;
+        float form = (lower ? 0.6 - 2.2 * (way - 0.6) * (way - 0.6) - 0.5 * smoothstep(0.8, 1.1, way) : 0.3 - 0.95 * pow(way, 1.4)) - 0.75 * pow(abs(x), 3.0);
+        float had = 0.0, sd = 0.0;
+        for (int j = -2; j < 3; j++) { float o = clamp(vCol + 0.9 * float(j), from, from + ${PLACES - 1}.0), e = log(luma(seen(vPx + lipAt(o, way) - lipAt(vCol, way))) + 0.06 * m + 0.002); had += 0.2 * e; sd += 0.2 * e * e; }
+        sd = sqrt(max(sd - had * had, 0.0));
+        // The folds across the lip part its shine into strokes: the picture's own, and where a phone has smoothed them away, some that are fixed to the lip.
+        float made = 0.6 * grain(vec2(vOn.x * 34.0, way * 0.7 + from)) + 0.4 * grain(vec2(vOn.x * 75.0, way * 1.1 + from + 40.0)) - 0.5;
+        float own = clamp(1.5 * (log(l + 0.06 * m + 0.002) - had), -0.5, 0.5), fold = 0.5 + own + made * smoothstep(1.2, 3.0, uMm) * (1.0 - smoothstep(0.06, 0.22, sd));
+        had = uFinish.w * (had - log(1.06 * m + 0.002));
+        relief *= exp(clamp(form - had, min(form, 0.0), max(form, 0.0)) + 0.3 * (fold - own - 0.5));
         float fine = clamp((luma(c) + 0.004) / (l + 0.004), 0.5, 2.0); // the finest lines, and the camera's own grain (0.004: in the dark it is as strong as the lip, and paint would boil)
-        vec3 worn = wear(c * (body / max(k, 1e-4)), lit * relief, uT, uS, 1.0);
-        // metal: the folds' light and dark drawn apart, in the glint's colour, with a soft grain that lies on the lip
-        if (uMetal > 0.0) worn = mix(worn, lit * uSheen * (0.08 + 0.75 * pow(min(k, 2.2) / 1.6, 2.0)) * (0.88 + 0.24 * grain(vec2(vOn.x * 60.0, vOn.y) / 0.8)), 0.6 * uMetal * mix(0.4, 1.0, 1.0 - dim));
         // The light that lies on the layer, never coloured by it: a little everywhere, more where a lip is round (the lower one's middle,
         // the upper one's bow), broken by its folds; and the lips' own shine.
-        float way = clamp(vOn.y / max(vOn.y - vOn.z, 0.1), 0.0, 1.0), x = vOn.x - 0.5;
-        vec2 far = vCol > ${PLACES - 1}.5 ? vec2(x / 0.24, (way - 0.52) / 0.24) : vec2((abs(x) - 0.09) / 0.12, (way - 0.38) / 0.24);
-        float glow = exp(-dot(far, far)) * (vCol > ${PLACES - 1}.5 ? 1.0 : 0.45) * smoothstep(0.5, 1.4, k * fine * fine);
-        float shine = gleam * here * rim * mix(0.2, 1.0, peak) * uFinish.z + bright * min(1.0, 5.0 * m / bright) * (uFinish.x * relief + uFinish.y * glow); // (a mouth in shade gets less of it)
+        float off = lower ? (way - 0.66 - 0.16 * (grain(vec2(vOn.x * 14.0, 7.0)) - 0.5)) / mix(0.2, 0.1, uTight) : (way - 0.12) / 0.12;
+        float glow = exp(-off * off) * (1.0 - smoothstep(0.2, 0.85, abs(x))) * min(relief, 1.3) * (lower ? mix(1.0, 1.5 * smoothstep(0.2, 0.8, fold), 0.4 + 0.35 * uTight) : 0.25);
+        vec3 worn = wear(c * (body / max(k, 1e-4)), lit * relief, uT, uS, 1.0);
+        // metal: the folds' light and dark drawn apart, in the glint's colour, with a soft grain that lies on the lip
+        if (uMetal > 0.0) worn = mix(worn, lit * (min(relief, 1.6) + 2.0 * glow) * uSheen * (0.08 + 0.75 * pow(min(k, 2.2) / 1.6, 2.0)) * (0.88 + 0.24 * grain(vec2(vOn.x * 60.0, vOn.y) / 0.8)), 0.6 * uMetal * mix(0.4, 1.0, 1.0 - dim));
+        float on = min(bright, 5.0 * m); // (a mouth in shade gets less of it)
+        float shine = max(gleam * here * rim * mix(0.2, 1.0, peak) * uFinish.z, on * uFinish.y * glow) + on * uFinish.x * relief;
         worn = worn * pow(fine, mix(uFinish.w, 0.8, dim)) + lit * (1.0 - exp(-shine / bright));
         if (uGlitter.x > 0.0) worn += uGlitter.x * lit * relief * smoothstep(0.3, 1.0, vOn.y) * smoothstep(0.0, 0.6, -vOn.z) * flakes(vec2(vOn.x * 52.0, 8.0 * vOn.y / max(vOn.y - vOn.z, 1.0) + (vCol > ${PLACES - 1}.5 ? 100.0 : 0.0)));
         gl_FragColor = vec4(sRGBTransferOETF(vec4(clamp(worn, 0.0, 1.0), 1.0)).rgb, smoothstep(0.0, 1.0, vCover) * isLip * uTurn * uLit.a);
@@ -566,7 +599,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         u.uS.value.fromArray(shade.S);
         u.uSheen.value.fromArray(linear(l.sheen ?? l.color));
         u.uFinish.value.set(f.film, f.glow, f.keep, f.relief);
-        [u.uMetal.value, u.uGlitter.value.x] = [f.metal, f.glitter];
+        [u.uTight.value, u.uMetal.value, u.uGlitter.value.x] = [f.tight, f.metal, f.glitter];
       }
       show();
     },
