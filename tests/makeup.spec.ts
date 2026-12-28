@@ -727,7 +727,7 @@ test.describe('the paint of the new kinds', () => {
     await pill(page, 'Blush').click();
     await page.locator('#split').click();
     await page.locator('#sections button').nth(1).click();
-    await page.getByRole('button', { name: 'No blush' }).click();
+    await page.locator('#makeup').getByRole('button', { name: 'No blush' }).click();
     await expect(page.locator('#sections button').nth(1)).toHaveText(/No blush/);
     await snap(page, 'two');
     const redder = await page.evaluate(() => { // the first section less the second, on the same dots
