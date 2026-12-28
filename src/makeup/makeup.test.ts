@@ -228,6 +228,16 @@ describe('what the mouth network says of a mouth 50 mm wide, 4 px a mm', () => {
     expect(lip[3]).toBeLessThan(0.21); // rosy skin beside a lip stays skin
   });
 
+  test('half taken for a finger, the corner of lips drawn wide is lip by its look, the finger is not', () => {
+    const p = pointsOf(1), said = answer(p, (x, y) => (Math.abs(x) > 28 ? THING : Math.abs(y) < 8 ? (y < 0 ? UP : LOW) : SKIN)), a = said[0], px: number[] = [];
+    for (let i = 0; i < n * n; i++) px.push(...(a[i * 7 + UP] + a[i * 7 + LOW] ? [150, 70, 70, 255] : a[i * 7 + THING] ? [215, 165, 140, 255] : [190, 140, 115, 255]));
+    const dots = [n * (n / 2 - 2) + n / 2 + 8, n * (n / 2 - 2) + n / 2 + 10];
+    dots.forEach((dot, k) => (a.set([0, 0.4, 0, 0, 0, 0, 0.6], dot * 7), px.splice(4 * dot, 3, ...[[150, 70, 70], [215, 165, 140]][k])));
+    weigh(a, n, mm, p, px);
+    expect(a[dots[0] * 7 + UP]).toBeGreaterThan(0.8);
+    expect(a[dots[1] * 7 + UP]).toBeLessThan(0.1);
+  });
+
   test('on a head turned far, what lies past the edge of the face gets no paint', () => {
     const p = pointsOf(1), kind = (x: number) => (x < 5 ? LOW : THING), dot = (side: number, x: number) => read(p, kind, side).at(0, x);
     expect(dot(1, 10)).toEqual([0, 1]);

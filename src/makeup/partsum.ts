@@ -128,7 +128,7 @@ const OVER = 6; // so much likelier hair than lip is what is darker than the upp
  * skin and beard (the parts near by), teeth and inside. First lip against teeth and inside: a wet, pale or shaded lip was taken for
  * them. Then against skin: where lips are folded in, some of the skin over them still passed for lip. Not so in an open mouth: there
  * teeth are to be expected, and in a soft picture they look much like lip, and no lip is folded in, but many a one has two colours.
- * Last, against hair. px: the crop as it was asked with, as small as the answer. */
+ * Last, against hair, and against a thing: lips drawn wide between two fingers passed for one. px: the crop as it was asked with, as small as the answer. */
 export function weigh(a: Float32Array, n: number, mm: number, p: XY[], px: ArrayLike<number>) {
   const look = new Float32Array(n * n * 3);
   for (let i = 0; i < n * n; i++) {
@@ -151,7 +151,7 @@ export function weigh(a: Float32Array, n: number, mm: number, p: XY[], px: Array
         }
       }
       const few = all[3] < 8, mean = new Float64Array(n * 3), wide = GRAIN.map((g, j) => 1 / (Math.sqrt(Math.max(0, square[j] / all[3] - (all[j] / all[3]) ** 2)) + g));
-      const often = parts[2] !== 5 || few ? 1 : (wide[0] * wide[1] * wide[2]) / 150; // (a beard has many looks: each of them says the less)
+      const often = parts[2] < 5 || few ? 1 : (wide[0] * wide[1] * wide[2]) / 150; // (a beard has many looks: each of them says the less)
       for (let x = 0; x < n && !few; x++) {
         const m = [0, 1, 2].map((j) => all[j] / all[3]);
         let d = 1;
@@ -178,6 +178,9 @@ export function weigh(a: Float32Array, n: number, mm: number, p: XY[], px: Array
   const shut = 1 - soft(opening(lines(p), mm), 3, 7);
   if (shut) for (const parts of [[1, 2, 3, 4], [1, 2, 0]]) among(parts, 0.4 * shut);
   among([1, 2, 5], 1);
+  let hand = 0;
+  for (let i = 0; i < n * n; i++) if (a[i * C + 6] > 0.8) hand++;
+  if (hand >= 8) among([1, 2, 6], 1); // (what folds in at a corner is a little like one)
 }
 
 /** The dots that are no lip (by `lip`, n × n) but lie wholly within one lip: a glint or a wet spot, taken for a tooth. (A mouth's opening
