@@ -22,7 +22,7 @@ export type SkinLook = { blush?: Powder; highlighter?: Powder; contour?: Powder;
 const POWDERS = ['contour', 'blush', 'highlighter'] as const; // as they are laid
 type Kind = (typeof POWDERS)[number];
 const OPENS = { blush: 0.6, contour: 0.8, highlighter: 0.8 };
-const FULL = { contour: 0.6, blush: 1.1, highlighter: 1.5 }; // the amount at the strongest place
+const FULL = { contour: 0.6, blush: 1.1, highlighter: 1.7 }; // the amount at the strongest place
 // film: how much of the powder lies on the skin, and how much of its colour the light takes from it going through
 const FILM = { blush: [0.065, 0.16], highlighter: [0.03, 0.03], contour: [0, 1] };
 const BARE = linear('#b08c70'); // contour's colour is its shade on this skin
@@ -206,7 +206,7 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
       d -= k * up;
       w[1] = exp(-pow(abs(k / 2.9), 2.2) - pow(dot(d, d) / 3.6, 1.1)) * (1.0 - smoothstep(0.7, 2.3, p.y)) * smoothstep(1.2, 3.2, p.x);
       // highlighter: along the cheekbone, down the nose, over the lip's bow
-      w[2] = min(1.0, 0.9 * along(p, vec3(6.3, 1.2, 1.9), vec3(4.6, 0.5, 3.6), 0.85) + 0.45 * along(p, vec3(0.0, 3.0, 5.4), vec3(0.0, 0.9, 6.9), 0.36) + 0.35 * bell(p, vec3(0.0, -2.85, 6.0), 0.42));
+      w[2] = min(1.0, 0.9 * along(p, vec3(6.4, 0.9, 1.7), vec3(4.6, 0.1, 3.6), 0.9) + 0.45 * along(p, vec3(0.0, 3.0, 5.4), vec3(0.0, 0.9, 6.9), 0.36) + 0.35 * bell(p, vec3(0.0, -2.85, 6.0), 0.42));
       float off = smoothstep(0.0, 0.35, vMarks.y), all = smoothstep(0.0, 1.0, vMarks.x) * smoothstep(0.1, 1.0, vMarks.y) * free, under = smoothstep(0.0, 1.0, vMarks.z) * off * free * uConceal, most = max(under, all * abs(uFinish));
       for (int i = 0; i < 3; i++) { w[i] *= uOn[i] * free * uTurned * off; most = max(most, w[i]); }
       if (most < 0.004) discard; // the camera's own dot is there already
@@ -233,8 +233,8 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
         float a = w[i], thin = uFilm[i] * a;
         o = o * pow(uT[i], vec3(a)) * (1.0 - thin) + thin * relief * lit * uC[i];
         if (i == 2) { // tiny mirrors: bright where the face is turned half way to the lamp, and the skin's own shine stronger
-          float turned = pow(max(dot(normalize(vOut), vMirror), 0.0), 5.0) * pow(clamp(Y1 / Y9, 0.5, 1.7), 3.0) * min(relief, 1.15);
-          vec3 glint = a * uG[i] * (turned * (0.05 * lit + 0.28 * Y9 * vLamp) + 0.6 * max(Y1 - 1.02 * Y9, 0.0) * vLamp);
+          float turned = pow(max(dot(normalize(vOut), vMirror), 0.0), 3.0) * pow(clamp(Y1 / Y9, 0.5, 1.7), 3.0) * min(relief, 1.15);
+          vec3 glint = a * uG[i] * (turned * (0.05 * lit + 0.25 * Y9 * vLamp) + 0.6 * max(Y1 - 1.02 * Y9, 0.0) * vLamp);
           // no more than a good half of what is there, little on what is burnt out already, none on a rim that nobody has seen
           o += glint * min(1.0, 0.6 * Y9 / max(luma(glint), 1e-5)) * clamp(2.0 - 2.0 * own, 0.0, 1.0) * (1.0 - smoothstep(1.2, 1.6, relief));
         }
