@@ -28,7 +28,7 @@ import { getBounds, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { folder, onModel, onNewest, own as listed, unnamed } from './frame-library.mjs';
-import { wrong } from './makeup-list.mjs';
+import { known, wrong } from './makeup-list.mjs';
 
 const TINTS = ['clear', 'grey', 'brown', 'green', 'mirror'];
 const CSP = (ancestors, style = '') =>
@@ -210,7 +210,10 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
       c.contacts = body.contacts.map((l) => onNewest(lenses, l));
       c.lashes = (body.lashes ?? []).map(onStrip);
       c.frames = (body.frames ?? []).map((f) => onLibrary(f, f.texture)).filter(Boolean); // texture: the frame's model
-      if (body.makeup?.length) c.makeup ??= body.makeup; // (a list in our own file wins: "makeup": [] there takes it off)
+      if (body.makeup?.length) {
+        if (c.makeup) notes.push(`${at}: the makeup the shop sent is not used: this file has a list of its own`); // (it wins: "makeup": [] there takes it off)
+        c.makeup ??= body.makeup.map(known);
+      }
       c.contactsVersion = body.version; // the shop's admin compares it with what it published, to say "live"
     } catch (e) {
       const why = `${at}: lenses from ${contactsFrom ?? contactsUrl}: ${e.message}`;
@@ -245,18 +248,22 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
   check([undefined, 0, 2, 4].includes(c.compare), `${at}: compare (how many pairs of glasses, lenses or lash styles at once at most) must be 0, 2 or 4; without it, 0`);
   // The page and sdk.js read it as a list: a missing one stops the try-on starting (a lenses-only client has []).
   check(Array.isArray(c.frames), `${at}: frames is required ([] for a client with lenses only)`);
-  const skus = new Set();
+  const skus = new Set(); // in small letters: the page finds a product in either case (main.ts sameSku), so of twins only the first
+  const taken = (sku) => {
+    const s = String(sku).toLowerCase(), was = skus.has(s);
+    skus.add(s);
+    return was;
+  };
   for (const f of c.frames ?? []) {
     const where = `${at} frame ${f.sku}`;
-    check(f.sku && !skus.has(f.sku), `${where}: sku missing or duplicated`);
-    skus.add(f.sku);
+    check(f.sku && !taken(f.sku), `${where}: sku missing or duplicated`);
     check(existsSync(`dist${f.glb}`) && /\/v\d+\.glb$/.test(f.glb), `${where}: glb must exist and be versioned (…/v1.glb)`);
     for (const k of ['poster', 'thumb']) check(!f[k] || existsSync(`dist${f[k]}`), `${where}: ${k} file not found`);
     check(['lens', 'bridge', 'temple', 'total'].every((k) => Number.isFinite(f.size?.[k])), `${where}: size needs lens, bridge, temple, total (mm)`);
     check(f.lenses?.length && f.lenses.every((l) => TINTS.includes(l)), `${where}: lenses must be from ${TINTS}`);
     check(f.fit?.offsetCm?.length === 3 && Number.isFinite(f.fit?.tiltDeg), `${where}: fit needs offsetCm [x,y,z] and tiltDeg`);
     if (fetched) {
-      check(/^[A-Za-z0-9-]{1,64}$/.test(f.sku), `${where}: sku must be letters, digits and dashes`);
+      check(typeof f.sku === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(f.sku), `${where}: sku must be text: letters, digits and dashes`);
       check(typeof f.name === 'string' && f.name && f.name.length <= 120, `${where}: name must be text, up to 120 characters`);
       // Only this client's own imported frames: a shop can't show another client's glasses.
       check(frameModels.some((m) => m.glb === f.glb), `${where}: texture must be one of ${id}'s frameModels (tools/import-catalog.mjs)`);
@@ -270,13 +277,12 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
   }
   for (const l of c.contacts ?? []) {
     const where = `${at} contact ${l.sku}`;
-    check(l.sku && !skus.has(l.sku), `${where}: sku missing or duplicated`);
-    skus.add(l.sku);
+    check(l.sku && !taken(l.sku), `${where}: sku missing or duplicated`);
     check(existsSync(`dist${l.texture}`) && /\/v\d+\.(png|webp)$/.test(l.texture), `${where}: texture must exist and be versioned (…/v1.png)`);
     check(l.opacity > 0 && l.opacity <= 1, `${where}: opacity must be in (0, 1]`);
     check(l.group === undefined || (typeof l.group === 'string' && l.group && l.group.length <= 120), `${where}: group must be text, up to 120 characters`);
     if (fetched) {
-      check(/^[A-Za-z0-9-]{1,64}$/.test(l.sku), `${where}: sku must be letters, digits and dashes`);
+      check(typeof l.sku === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(l.sku), `${where}: sku must be text: letters, digits and dashes`);
       check(typeof l.name === 'string' && l.name.length <= 120, `${where}: name must be text, up to 120 characters`);
       // Only this client's own textures: a shop can't show another client's lenses.
       check(new RegExp(`^/contacts/${id}/[a-z0-9-]+/v\\d+\\.(png|webp)$`).test(l.texture), `${where}: texture must be one of /contacts/${id}/…`);
@@ -284,8 +290,7 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
   }
   for (const l of c.lashes ?? []) {
     const where = `${at} lash ${l.sku}`;
-    check(l.sku && !skus.has(l.sku), `${where}: sku missing or duplicated`);
-    skus.add(l.sku);
+    check(l.sku && !taken(l.sku), `${where}: sku missing or duplicated`);
     check(typeof l.name === 'string' && l.name, `${where}: name is required`);
     check(existsSync(`dist${l.texture}`) && /^\/lashes\/.+\/v\d+\.(png|webp)$/.test(l.texture), `${where}: texture must exist under /lashes/ and be versioned (…/v1.webp)`);
     check(!l.thumb || existsSync(`dist${l.thumb}`), `${where}: thumb file not found`);
@@ -294,7 +299,7 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
     check(l.worn === undefined || (Array.isArray(l.worn) && l.worn.length > 1 && l.worn.every((v) => v >= 0.1 && v <= 1)), `${where}: worn must be two or more numbers, 0.1 to 1`);
     check(l.curl === undefined || ['J', 'C', 'D'].includes(l.curl), `${where}: curl must be J, C or D`);
     if (fetched) {
-      check(/^[A-Za-z0-9-]{1,64}$/.test(l.sku), `${where}: sku must be letters, digits and dashes`);
+      check(typeof l.sku === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(l.sku), `${where}: sku must be text: letters, digits and dashes`);
       check(typeof l.name === 'string' && l.name.length <= 120, `${where}: name must be text, up to 120 characters`);
       // Only this client's own imported strips: a shop can't show another client's lashes.
       check(lashStrips.some((s) => s.texture === l.texture), `${where}: texture must be one of ${id}'s lashStrips (tools/import-lashes.mjs)`);
@@ -302,8 +307,7 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
   }
   for (const m of c.makeup ?? []) {
     const where = `${at} makeup ${m.sku}`;
-    check(!skus.has(m.sku), `${where}: sku duplicated`);
-    skus.add(m.sku);
+    check(!taken(m.sku), `${where}: sku duplicated`);
     for (const why of wrong(m)) check(false, `${where}: ${why}`);
   }
   for (const s of lashStrips) {

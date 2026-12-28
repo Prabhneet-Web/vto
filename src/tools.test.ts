@@ -104,13 +104,15 @@ test("makeup from a shop's own admin goes into its catalogue; a list in our file
   const listed = () => JSON.parse(readFileSync(join(dir, 'dist/c/shop/catalog.json'), 'utf8')).makeup;
   expect(await publish(sent)).toMatchObject({ stopped: false });
   expect(listed()).toEqual(sent);
-  await publish(sent, { makeup: [shade] });
+  expect((await publish([{ ...shade, best: '', group: null, strength: null, cost_price: 3 }])).stopped).toBe(false); // fields left empty, and one of the shop's own
+  expect(listed()).toEqual([shade]);
+  expect((await publish(sent, { makeup: [shade] })).said).toContain('the makeup the shop sent is not used');
   expect(listed()).toEqual([shade]);
   expect((await publish(sent, { makeup: [] })).said).toContain('at least one frame, contact lens, lash or shade of makeup'); // (its only products)
   expect((await publish([])).stopped).toBe(true); // the same: nothing at all
-  const { stopped, said } = await publish([shade, shade, { ...shade, sku: 'LIP-2', color: 'red', finish: 'velvet', strength: 90 }]);
+  const { stopped, said } = await publish([shade, { ...shade, sku: 'lip-1' }, { ...shade, sku: 'LIP-2', color: 'red', finish: 'velvet', strength: 90 }, { ...shade, sku: 12345, color: ['#861019'], strength: '0.9' }]);
   expect(stopped).toBe(true);
-  for (const why of ['makeup LIP-1: sku duplicated', 'makeup LIP-2: color must look like #861019', 'makeup LIP-2: finish must be one of satin, matte, gloss', 'makeup LIP-2: strength must be above 0 and up to 1']) expect(said).toContain(why);
+  for (const why of ['makeup lip-1: sku duplicated', 'makeup 12345: sku must be text', 'makeup 12345: color must', 'makeup 12345: strength must', 'makeup LIP-2: color must look like #861019', 'makeup LIP-2: finish must be one of satin, matte, gloss', 'makeup LIP-2: strength must be above 0 and up to 1']) expect(said).toContain(why);
 }, 30_000);
 
 // A swatch photographed by a warm window: 60, 52 and 40% of the light, less at the right. Its paper says how much.

@@ -45,9 +45,12 @@ async function answer(m: Ask): Promise<[Answer, Transferable[]]> {
     const [wasm, found] = await Promise.all([compiled(m.wasm), FilesetResolver.forVisionTasks(m.mp)]), files = { ...found, ...at(wasm) };
     await onRuntime(wasm, () =>
       Promise.all(Object.entries(m.nets).map(async ([net, model]) => {
+        const canvas = new OffscreenCanvas(1, 1); // (its own choice in Safari is one of the page's, which a worker has not)
+        // The browser took the graphics back: MediaPipe goes on answering, from black pictures. Another worker is started (parts.ts).
+        canvas.addEventListener('webglcontextlost', () => postMessage({ type: 'error', error: 'graphics lost' } satisfies Answer));
         nets[net as Net] = await ImageSegmenter.createFromOptions(files, {
           baseOptions: { modelAssetBuffer: new Uint8Array(model), delegate: 'CPU' },
-          canvas: new OffscreenCanvas(1, 1), // (its own choice in Safari is one of the page's, which a worker has not)
+          canvas,
           runningMode: 'IMAGE',
           outputConfidenceMasks: true,
           outputCategoryMask: false,

@@ -38,6 +38,8 @@ export function createMakeup(scene: THREE.Scene, place: THREE.IUniform) {
     async start(renderer: THREE.WebGLRenderer, mp: string, wasm: Runtime, lost: () => void) {
       if (!['EXT_color_buffer_float', 'EXT_color_buffer_half_float'].some((e) => renderer.extensions.has(e))) throw new Error('no float targets');
       await Promise.all([parts.start(mp, wasm, lost), mouth.warm(renderer)]);
+      followed = undefined; // after a crash: the new worker knows nothing of the photo in view, and no other picture comes
+      follow();
     },
     /** On for the next drawing, or nothing. any: some section of this picture has something on. */
     put(look: Look | undefined, any = Boolean(look)) {

@@ -842,7 +842,7 @@ async function wearMakeup(m: Makeup | undefined) {
 // chosen or the first picture is up (makeupAhead), and after the tracker, whose compiled runtime its worker shares.
 let sellsMakeup = false;
 let makeupPromise: Promise<void> | undefined;
-let makeupLost = 0; // times its worker has crashed
+let makeupLost: number[] = []; // when its worker crashed, or lost its graphics
 const getMakeup = () =>
   (makeupPromise ??= getTracker()
     .then(getRuntime)
@@ -851,10 +851,12 @@ const getMakeup = () =>
       makeupPromise = undefined; // the next tap asks again
       throw e;
     }));
-/** A crash: started again, twice; then the lips stay bare until a shade is tapped. */
+/** A crash: started again, twice in a minute; then the lips stay bare until a shade is tapped. */
 function lostMakeup() {
   makeupPromise = undefined;
-  if (++makeupLost < 3) return void getMakeup().catch(() => {});
+  const now = performance.now();
+  makeupLost = [...makeupLost.filter((t) => now - t < 60_000), now];
+  if (makeupLost.length < 3) return void getMakeup().catch(() => {});
   loadError = NOT_LOADED;
   if (mode !== 'off' && !underway) say(loadError);
 }
@@ -1742,7 +1744,7 @@ function showTurn() {
   view.setSource(f.image);
   view.setHead(f.m, scale);
   view.setEyes(f.points);
-  eyes = [f.points[33], f.points[263]]; // (for the zoom)
+  [eyes, mouth] = [[f.points[33], f.points[263]], atMouth(f.points)]; // (for the zoom)
   view.render();
 }
 

@@ -249,6 +249,10 @@ button:disabled {
   button {
     border: 1px solid; /* Windows' contrast themes take the background away: nothing said it is a button */
   }
+  .swatch[style],
+  #hero.makeup i {
+    forced-color-adjust: none; /* a shade is its colour */
+  }
 }
 /* The start screen's buttons before the app's script is here (index.html): lit, as a tap on them counts, and once
    tapped a bar runs along the foot until it is done. */
