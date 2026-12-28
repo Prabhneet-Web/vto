@@ -8,7 +8,7 @@
   "consent": {
     "en": {
       "title": "Find Your Shade",
-      "lead": "Try lipsticks, glasses, lenses and lashes on your own face.",
+      "lead": "Try makeup, glasses, lenses and lashes on your own face.",
       "terms": "By continuing, you allow us to use your camera for the try-on: your {Privacy} is kept, as the picture never leaves this device.",
       "privacy": "https://github.com/Prabhneet-Web/vto/blob/main/docs/integration.md#your-privacy-policy",
       "agree": "Start camera",
@@ -16,7 +16,7 @@
     },
     "ar": {
       "title": "اختاري لونك",
-      "lead": "جرّبي أحمر الشفاه والنظارات والعدسات والرموش على وجهك.",
+      "lead": "جرّبي المكياج والنظارات والعدسات والرموش على وجهك.",
       "terms": "بالمتابعة، أنتِ تسمحين باستخدام الكاميرا للتجربة: {الخصوصية} محفوظة، فالصورة لا تغادر هذا الجهاز.",
       "privacy": "https://github.com/Prabhneet-Web/vto/blob/main/docs/integration.md#your-privacy-policy",
       "agree": "تشغيل الكاميرا",
@@ -330,6 +330,125 @@
       "finish": "glitter",
       "sheen": "#ffe2c4",
       "group": "Metal and Glitter"
+    },
+    {
+      "sku": "MU-BL-01",
+      "name": "Rose",
+      "kind": "blush",
+      "color": "#c65366"
+    },
+    {
+      "sku": "MU-BL-02",
+      "name": "Coral",
+      "kind": "blush",
+      "color": "#d9694c"
+    },
+    {
+      "sku": "MU-BL-03",
+      "name": "Peach",
+      "kind": "blush",
+      "color": "#e08d6d",
+      "best": "Best on light to medium skin"
+    },
+    {
+      "sku": "MU-BL-04",
+      "name": "Berry",
+      "kind": "blush",
+      "color": "#a0304c"
+    },
+    {
+      "sku": "MU-BL-05",
+      "name": "Brick",
+      "kind": "blush",
+      "color": "#a8452f",
+      "best": "Best on medium to dark skin"
+    },
+    {
+      "sku": "MU-BL-06",
+      "name": "Plum",
+      "kind": "blush",
+      "color": "#74304a",
+      "best": "Best on medium to dark skin"
+    },
+    {
+      "sku": "MU-HI-01",
+      "name": "Champagne",
+      "kind": "highlighter",
+      "color": "#f6dcc0",
+      "best": "Best on light to medium skin"
+    },
+    {
+      "sku": "MU-HI-02",
+      "name": "Gold",
+      "kind": "highlighter",
+      "color": "#e0b070",
+      "best": "Best on medium skin"
+    },
+    {
+      "sku": "MU-HI-03",
+      "name": "Bronze",
+      "kind": "highlighter",
+      "color": "#b87a4c",
+      "best": "Best on dark and deep skin"
+    },
+    {
+      "sku": "MU-CT-01",
+      "name": "Light",
+      "kind": "contour",
+      "color": "#8c6a5a",
+      "best": "Best on light skin"
+    },
+    {
+      "sku": "MU-CT-02",
+      "name": "Medium",
+      "kind": "contour",
+      "color": "#6a4a42",
+      "best": "Best on medium skin"
+    },
+    {
+      "sku": "MU-CT-03",
+      "name": "Deep",
+      "kind": "contour",
+      "color": "#3d2a25",
+      "best": "Best on dark and deep skin"
+    },
+    {
+      "sku": "MU-CO-01",
+      "name": "Light",
+      "kind": "concealer",
+      "color": "#c1a08d",
+      "lighter": 1,
+      "best": "Best on light skin"
+    },
+    {
+      "sku": "MU-CO-02",
+      "name": "Medium",
+      "kind": "concealer",
+      "color": "#967059",
+      "lighter": 1,
+      "best": "Best on medium skin"
+    },
+    {
+      "sku": "MU-CO-03",
+      "name": "Deep",
+      "kind": "concealer",
+      "color": "#674d41",
+      "lighter": 1,
+      "best": "Best on dark and deep skin"
+    },
+    {
+      "sku": "MU-FI-01",
+      "name": "Matte Powder",
+      "kind": "finish",
+      "color": "#e6d3c5",
+      "finish": "matte"
+    },
+    {
+      "sku": "MU-FI-02",
+      "name": "Dewy Glow",
+      "kind": "finish",
+      "color": "#f3e0cf",
+      "finish": "dewy"
     }
   ]
 }

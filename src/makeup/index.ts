@@ -7,8 +7,13 @@ import { createParts } from './parts';
 // Makeup, drawn on the camera's picture. Loaded by scene.ts for a shop that sells it, and for no other. One light (eyelight.ts), one
 // answer to what is lip and what is not (parts.ts), and a drawing for each place that can be made up.
 
-/** What is worn, by its place: one of each. */
-export type Look = { lips?: Lipstick };
+/** What is worn, by its place: one of each. strength: 0-1 of the kind's full amount; none: as the kind opens. lighter: shade steps lighter than
+ * the skin beside the eye, in the shop's word. */
+export type Place = 'lips' | 'blush' | 'highlighter' | 'contour' | 'concealer' | 'finish';
+export type Powder = { color: string; strength?: number };
+export type Concealer = { color: string; lighter?: 0 | 1 | 2; strength?: number };
+export type Finishing = { finish: 'matte' | 'dewy'; strength?: number };
+export type Look = { lips?: Lipstick; blush?: Powder; highlighter?: Powder; contour?: Powder; concealer?: Concealer; finish?: Finishing };
 type Picture = { points: { x: number; y: number; z?: number }[]; head: ArrayLike<number>; video: THREE.Texture; w: number; h: number; live: boolean };
 
 export function createMakeup(scene: THREE.Scene, place: THREE.IUniform) {

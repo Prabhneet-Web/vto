@@ -1,17 +1,19 @@
-// A client's lipsticks from a spreadsheet, one row per shade:
+// A client's makeup from a spreadsheet, one row per shade:
 //   node tools/import-makeup.mjs <client-id> <makeup.csv> [--sheet check.html]
-//   sku,name,color,finish[,strength][,sheen][,group][,best]
-//   LIP-01,Deep Red,#861019,satin,,,Velvet Lipstick,Best on medium to dark skin
-//   LIP-02,Wine,swatches/wine.jpg,matte,0.9,,Velvet Lipstick,
+//   sku,name,color,finish[,kind][,strength][,sheen][,lighter][,group][,best]
+//   LIP-01,Deep Red,#861019,satin,lips,,,,Velvet Lipstick,Best on medium to dark skin
+//   LIP-02,Wine,swatches/wine.jpg,matte,lips,0.9,,,Velvet Lipstick,
+//   BLUSH-01,Rose,#c65366,,blush,,,,,
+// kind: lips (also where the sheet has no such column, or the cell is empty), blush, highlighter, contour, concealer or finish.
 // color: the maker's own #rrggbb, or a picture of a swatch (a file or a link): an evenly coloured patch over its middle, on white paper
-// in daylight, whose white is then taken as white; a plain tile of the colour does as well. finish, strength, sheen: docs/operations.md.
+// in daylight, whose white is then taken as white; a plain tile of the colour does as well. finish, strength, sheen, lighter: docs/operations.md.
 // Merged into data/clients/<client-id>.json by sku: a column the sheet doesn't have stays as it was, an empty cell takes it away. All other
 // products stay as they are. A row with a mistake is named with its line in the sheet and left out. --sheet: a page with every shade
 // beside its picture, to check by eye.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import sharp from 'sharp';
 import { csv } from './csv.mjs';
-import { wrong } from './makeup-list.mjs';
+import { known, strays, wrong } from './makeup-list.mjs';
 import { photo } from './photo.mjs';
 
 const hex = (c) => `#${c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
@@ -49,7 +51,8 @@ if (!client || !csvFile || !existsSync(configFile)) {
   console.error('usage: node tools/import-makeup.mjs <client-id> <makeup.csv> [--sheet check.html]   (data/clients/<client-id>.json must exist)');
   process.exit(1);
 }
-const COLUMNS = ['sku', 'name', 'color', 'finish', 'strength', 'sheen', 'group', 'best'];
+const COLUMNS = ['sku', 'name', 'kind', 'color', 'finish', 'strength', 'sheen', 'lighter', 'group', 'best'];
+const BUTTON = { matte: '#e6d3c5', dewy: '#f3e0cf' }; // a skin finish has no colour of its own
 const { rows, header, col } = csv(csvFile);
 for (const h of header) if (h && !COLUMNS.includes(h)) console.log(`column "${h}" is not read (those that are: ${COLUMNS.join(', ')})`);
 if (!header.includes('sku')) {
@@ -69,21 +72,23 @@ for (const [i, row] of rows.entries()) {
     if (done.has(sku.toLowerCase())) throw new Error(`the same sku as in row ${done.get(sku.toLowerCase())}: give each shade its own`);
     if (others.some((p) => same(p.sku, sku))) throw new Error('this sku is already a frame, a lens or a lash style of this client');
     const old = makeup.findIndex((m) => same(m.sku, sku)), was = makeup[old] ?? {}, cell = (k) => (header.includes(k) ? col(row, k) || undefined : was[k]);
-    let color = cell('color'), from = '';
+    const kind = (cell('kind') ?? 'lips').toLowerCase(), finish = cell('finish')?.toLowerCase();
+    let color = cell('color') ?? (kind === 'finish' ? BUTTON[finish] ?? BUTTON.matte : undefined), from = '';
     if (!color) throw new Error('color is empty: the maker\'s #rrggbb, or a picture of a swatch');
     if (/^#?[0-9a-f]{6}$/i.test(color)) color = `#${color.replace('#', '')}`.toLowerCase();
     else if (color.startsWith('#')) throw new Error(`color "${color}": a # and six digits or letters a to f, like #861019`);
     else ({ color, from } = await swatch(color));
-    const strength = cell('strength');
-    // In this order in the file; what a cell leaves empty is not written.
-    const entry = JSON.parse(JSON.stringify({ sku, name: cell('name'), kind: 'lips', color, finish: cell('finish')?.toLowerCase(), strength: strength && Number(strength), sheen: cell('sheen')?.toLowerCase(), group: cell('group'), best: cell('best'), names: was.names }));
+    const number = (k) => cell(k) && Number(cell(k));
+    // In this order in the file; what a cell leaves empty, or its kind has no use for, is not written.
+    const all = { sku, name: cell('name'), kind, color, finish, strength: number('strength'), sheen: cell('sheen')?.toLowerCase(), lighter: number('lighter'), group: cell('group'), best: cell('best'), names: was.names }, entry = known(all);
+    for (const k of strays(all)) console.log(`row ${line} (${sku}): ${k} is not read for ${kind}`);
     const mistakes = wrong(entry);
     if (mistakes.length) throw new Error(mistakes.join('; '));
     if (old >= 0) makeup[old] = entry;
     else makeup.push(entry);
     done.set(sku.toLowerCase(), line);
     shown.push([entry, from && col(row, 'color')]);
-    console.log(`✓ ${sku} ${entry.name}: ${color}, ${entry.finish}${from && ` (${from})`}`);
+    console.log(`✓ ${sku} ${entry.name}: ${kind}, ${color}${entry.finish ? `, ${entry.finish}` : ''}${from && ` (${from})`}`);
   } catch (e) {
     failed.push(`row ${line} (${sku || 'no sku'}): ${e.message}`);
   }
@@ -92,10 +97,12 @@ if (done.size) writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`)
 if (sheet) {
   const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};`);
   const picture = async (src) => `<img src="data:image/jpeg;base64,${(await sharp(await photo(src)).rotate().resize(240).jpeg().toBuffer()).toString('base64')}">`;
-  const items = await Promise.all(shown.map(async ([m, src]) => `<figure><i style="background:${m.color}"></i>${src ? await picture(src) : ''}<figcaption>${esc(m.sku)}<br><b>${esc(m.name)}</b><br>${m.color} ${m.finish}</figcaption></figure>`));
+  const items = await Promise.all(shown.map(async ([m, src]) => `<figure><i style="background:${m.color}"></i>${src ? await picture(src) : ''}<figcaption>${esc(m.sku)}<br><b>${esc(m.name)}</b><br>${m.kind} ${m.color} ${m.finish ?? ''}</figcaption></figure>`));
   writeFileSync(sheet, `<!doctype html><meta charset="utf-8"><title>${esc(client)}: makeup</title><style>body{font:14px system-ui;display:flex;flex-wrap:wrap;gap:16px}figure{margin:0;width:240px}i{display:block;height:80px}img{display:block;width:240px}</style>${items.join('\n')}\n`);
 }
 if (failed.length) console.log(`\n${failed.length} not imported:\n  ${failed.join('\n  ')}`);
-const bare = makeup.filter((m) => !m.group).length;
-if (bare && bare < makeup.length) console.log(`\n${bare} of ${makeup.length} shades have no group: the try-on shows its groups once every shade has one.`);
+for (const kind of new Set(makeup.map((m) => m.kind))) {
+  const own = makeup.filter((m) => m.kind === kind), bare = own.filter((m) => !m.group).length;
+  if (bare && bare < own.length) console.log(`\n${bare} of ${own.length} shades of ${kind} have no group: the try-on shows a kind's groups once every shade of it has one.`);
+}
 console.log(`\n${done.size} shade(s) in ${configFile}. Next: look at them on a face, npm run build && npx wrangler dev, then /c/${client}/.`);
