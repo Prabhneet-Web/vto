@@ -223,8 +223,9 @@ export const LEAN = 0.4; // mm: so far out the network sees the lower lip's edge
 const told = (share: number) => soft(Math.abs(share - 0.5), 0.03, 0.2); // one half: torn
 const C = 7; // its shares: skin, upper lip, lower lip, inside, teeth, hair, thing
 /** The mouth network's answer `a` (n × n × C), read at the points p of the picture it was asked about. side (0–1): the head is turned
- * far; there the points run past the far edge of the face, and a thing is nothing but not lip. */
-export function readMouth(a: Float32Array, n: number, B: Box, mm: number, p: XY[], side = 0): MouthRead {
+ * far; there the points run past the far edge of the face, and a thing is nothing but not lip. hint: the teeth's share before `weigh`:
+ * where that took them for lip after all, a doubt is left, and the dot's own look settles it (mouth.ts `doubt`). */
+export function readMouth(a: Float32Array, n: number, B: Box, mm: number, p: XY[], side = 0, hint?: Float32Array): MouthRead {
   const dot = (x: number, y: number) => clamp(Math.round((B[3] * x + B[4] * y + B[5]) * n - 0.5), 0, n - 1) * n + clamp(Math.round((B[0] * x + B[1] * y + B[2]) * n - 0.5), 0, n - 1);
   /** Between the dots: one share; or all lip, and all of the mouth. */
   const near = (x: number, y: number) => {
@@ -383,7 +384,7 @@ export function readMouth(a: Float32Array, n: number, B: Box, mm: number, p: XY[
   for (let i = 0; i < n * n; i++) {
     const z = i * C, u = (((i % n) + 0.5) / n - B[2]) / big, v = ((((i / n) | 0) + 0.5) / n - B[5]) / big;
     const teeth = a[z + 4] < 0.01 ? 9 : tooth(B[0] * u + B[3] * v, B[1] * u + B[4] * v);
-    const lip = a[z + 1] + a[z + 2], no = folds[Number(((i / n) | 0) > level * n)] * a[z] + a[z + 3] + teeth * a[z + 4] + a[z + 5] + side * a[z + 6], thing = 0.7 * (1 - side) * a[z + 6];
+    const lip = a[z + 1] + a[z + 2], no = folds[Number(((i / n) | 0) > level * n)] * a[z] + a[z + 3] + Math.max(teeth * a[z + 4], hint ? 0.22 * teeth * Math.min(0.25, hint[i]) : 0) + a[z + 5] + side * a[z + 6], thing = 0.7 * (1 - side) * a[z + 6];
     share[i] = lip / Math.max(lip + no + thing, 0.02);
     say[i] = told(share[i]) * Math.min(1, (lip + no + thing) / 0.35);
     bare[i] = lip / Math.max(lip + no, 0.02);

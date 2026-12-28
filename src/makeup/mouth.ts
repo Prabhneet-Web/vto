@@ -8,9 +8,9 @@ import { linear, LIT_SHARE, type Shade, shadeOf, wearGlsl } from './shade';
 
 // Lipstick. Every dot: the picture × T + the light × S (shade.ts), in the one held light (eyelight.ts); the folds and the shine come
 // from the picture itself. What is lip and what is teeth, a tongue, a hand or a moustache is for the networks to say (parts.ts).
-const MOUTH_LIGHT = 0.68; // the mouth's light beside the cheeks'. A calibration knob: set it with real tubes
+const MOUTH_LIGHT = 0.62; // the mouth's light beside the cheeks'. A calibration knob: set it with real tubes
 const DARKEST = 0.07; // no skin throws back less of the light: where that beside the lips shows less, the mouth lies in shade
-const RIM = 0.9; // the outer edge's softness, mm, half of it to either side of the line
+const RIM = [0.9, 2.6]; // the outer edge's softness, mm, half of it to either side of the line: in a sharp picture, and at most, in a soft one
 export type Finish = keyof typeof FINISH;
 /** As the shop's list has it. strength 0–1: how much of a black and white card a layer hides, by its finish if not said; sheen: a
  * metal's glint, a glitter's flakes. */
@@ -18,8 +18,8 @@ export type Lipstick = { color: string; finish: Finish; strength?: number; sheen
 // strength: what is usual; film: the pale light that lies on the whole layer, and glow: on its round places (shares of a white card's), tight: how narrow and broken by the folds that is, as on what is wet;
 // keep: how much of the lips' own shine stays; relief: how far the folds show.
 const FINISH = {
-  satin: { strength: 0.82, film: 0.022, glow: 0.12, tight: 0.3, keep: 0.85, relief: 1.35, metal: 0, glitter: 0 },
-  matte: { strength: 0.9, film: 0.022, glow: 0.015, tight: 0, keep: 0.3, relief: 1.3, metal: 0, glitter: 0 },
+  satin: { strength: 0.82, film: 0.026, glow: 0.12, tight: 0.3, keep: 0.85, relief: 1.35, metal: 0, glitter: 0 },
+  matte: { strength: 0.9, film: 0.028, glow: 0.015, tight: 0, keep: 0.3, relief: 1.3, metal: 0, glitter: 0 },
   gloss: { strength: 0.5, film: 0.02, glow: 0.4, tight: 1, keep: 1.15, relief: 1.35, metal: 0, glitter: 0 },
   stain: { strength: 0.35, film: 0, glow: 0, tight: 0, keep: 0.9, relief: 1.1, metal: 0, glitter: 0 },
   balm: { strength: 0.18, film: 0, glow: 0.12, tight: 0.6, keep: 1.05, relief: 1, metal: 0, glitter: 0 },
@@ -187,7 +187,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
   const ownPass = pass(/* glsl */ `
     #include <colorspace_pars_fragment>
     ${picture}
-    uniform vec4 uCol[${N}]; uniform sampler2D uOwnWas; uniform float uSince, uMm; uniform bool uFresh; varying vec2 vOwn;
+    uniform vec4 uCol[${N}]; uniform sampler2D uOwnWas; uniform float uSince, uMm; uniform bool uFresh; varying vec3 vOwn;
     float reach(float lips) { // the share of the cheeks' light that gets to the mouth: see LIT_SHARE
       vec2 a = uCol[0].xy, b = uCol[${PLACES - 1}].xy, along = normalize(b - a), up = normalize(uCol[${PLACES >> 1}].xy - uCol[${PLACES + (PLACES >> 1)}].xy);
       float cheek = 1e9, skin = 0.0, y[17];
@@ -204,6 +204,21 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
       }
       return ${LIT_SHARE};
     }
+    float seenAt(vec2 px) { return log(luma(seen(px)) + 0.01); }
+    float blur() { // how soft the picture is here, mm: its steps from light to dark over half a mm beside the same over two, the steepest most
+      vec2 along = normalize(uCol[${PLACES - 1}].xy - uCol[0].xy), up = vec2(along.y, -along.x) * uMm;
+      float s = 0.0, n = 1e-6;
+      for (int i = 4; i < 21; i++) {
+        vec2 a = uCol[i].xy + 6.0 * up, b = uCol[${PLACES} + i].xy - 6.0 * up;
+        for (int j = 0; j < 14; j++) {
+          vec2 p = mix(a, b, float(j) / 13.0);
+          float near = abs(seenAt(p + 0.25 * up) - seenAt(p - 0.25 * up)), far = abs(seenAt(p + up) - seenAt(p - up));
+          s += near * near * near;
+          n += near * near * max(near, far);
+        }
+      }
+      return clamp(0.07 + 0.085 / max(s / n - 0.2, 0.01), 0.2, 1.5); // (as a step blurred by so many mm would show it)
+    }
     void main() {
       float l[${2 * N}], m = 0.0;
       for (int i = 0; i < ${2 * N}; i++) { vec4 c = uCol[i / 2]; l[i] = log(luma(seen(mix(c.xy, c.zw, i % 2 == 0 ? 0.35 : 0.65))) + 0.002); m += l[i] / ${2 * N}.0; }
@@ -213,12 +228,12 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         m = s / n;
       }
       vOwn.x = exp(m) - 0.002;
-      vOwn.y = reach(vOwn.x);
-      vec2 was = texelFetch(uOwnWas, ivec2(0), 0).rg; // held: the camera's grain in these hundred dots would shift the whole lip's colour
-      if (!uFresh && was.x > 0.0) vOwn = mix(was, vOwn, vec2(max(1.0 - exp(-uSince / 0.4), smoothstep(0.1, 0.4, abs(log(max(vOwn.x, 1e-4) / was.x)))), 1.0 - exp(-uSince / 0.8)));
+      vOwn.yz = vec2(reach(vOwn.x), blur());
+      vec3 was = texelFetch(uOwnWas, ivec2(0), 0).rgb; // held: the camera's grain in these hundred dots would shift the whole lip's colour
+      if (!uFresh && was.x > 0.0) vOwn = mix(was, vOwn, vec3(max(1.0 - exp(-uSince / 0.4), smoothstep(0.1, 0.4, abs(log(max(vOwn.x, 1e-4) / was.x)))), vec2(1.0 - exp(-uSince / 0.8))));
       gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
       gl_PointSize = 1.0;
-    }`, 'varying vec2 vOwn; void main() { gl_FragColor = vec4(vOwn, 0.0, 1.0); }', at3([0, 0, 0]), true);
+    }`, 'varying vec3 vOwn; void main() { gl_FragColor = vec4(vOwn, 1.0); }', at3([0, 0, 0]), true);
   // …and along the lips, a third of a lip at a time: what stands out from that is shine or a fold, not the light falling off to one side.
   const bodyPass = pass(FLAT, /* glsl */ `
     ${picture}
@@ -373,7 +388,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
   };
   attribute('position', 3); // (three wants one)
   attribute('col', 1, (i) => Math.floor(i / ROWS));
-  const at = attribute('px', 2), cover = attribute('cover', 1, (i) => [0, 1, 1, 1, 0][i % ROWS]);
+  const at = attribute('px', 2), cover = attribute('cover', 1);
   const bare = attribute('bare', 1); // how much of a tooth shows between the lips there
   const side = attribute('side', 4); // the way out of the lip there and the way into the mouth, one mm long each, times how far this row goes with the learnt edges
   const on = attribute('on', 3); // along the lip 0–1, mm in from its line, mm beyond its inner line
@@ -440,55 +455,67 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
       }
       vec2 lipAt(float col, float way) { int i = int(col); vec4 c = mix(uCol[i], uCol[min(i + 1, ${N - 1})], fract(col)); return mix(c.xy, c.zw, way); }
       void main() {
-        vec2 mouth = texelFetch(uOwn, ivec2(0), 0).rg; // the lips' own brightness, and their share of the light
-        vec3 c = seen(vPx), lit = uLit.rgb * uShade * mouth.y * ${MOUTH_LIGHT.toFixed(3)};
-        float bright = luma(lit), dim = 1.0 - smoothstep(0.03, 0.2, bright), m = mouth.x;
+        bool lower = vCol > ${PLACES - 1}.5;
+        vec3 mouth = texelFetch(uOwn, ivec2(0), 0).rgb; // the lips' own brightness, their share of the light, and how soft the picture is
+        float thick = max(vOn.y - vOn.z, 0.1), way = clamp(vOn.y / thick, 0.0, 1.0), edge = max(clamp(2.6 * mouth.z, ${RIM[0]}, ${RIM[1].toFixed(1)}), 2.2 / uMm);
+        // At its line a lip is as bright as just within it: beyond lies skin, or hair, and the paint would end in a pale or a dark outline.
+        vec2 at = vPx + normalize(lipAt(vCol, 1.0) - lipAt(vCol, 0.0) + 1e-3) * max(0.0, min(0.5 * edge + 0.3, 0.5 * thick) - vOn.y) * uMm;
+        vec3 c = seen(at), lit = uLit.rgb * uShade * mouth.y * ${MOUTH_LIGHT.toFixed(3)};
+        float bright = luma(lit), dim = 1.0 - smoothstep(0.03, 0.2, bright), haze = 1.0 - smoothstep(0.1, 0.5, bright), m = mouth.x; // haze: in a weak light a camera shows nothing pure, not even a deep red
         // the dot's own brightness without the camera's grain: nine readings, wider apart in the dark
         vec3 even = 2.0 * c;
         float r0 = mix(0.35, 0.8, dim) * uMm;
-        for (int i = 0; i < 8; i++) { float a = 0.7854 * float(i); even += seen(vPx + vec2(cos(a), sin(a)) * r0 * (i % 2 == 0 ? 1.0 : 0.6)); }
+        for (int i = 0; i < 8; i++) { float a = 0.7854 * float(i); even += seen(at + vec2(cos(a), sin(a)) * r0 * (i % 2 == 0 ? 1.0 : 0.6)); }
         even *= 0.1;
         float l = luma(even);
-        // lip or not: the network's share, and where that is in doubt the dot itself: brighter and far less red than this lip is a tooth
-        vec3 it = told(sRGBTransferOETF(vec4(even, 1.0)).rgb), lip = texelFetch(uKnown, ivec2(vCol > ${PLACES - 1}.5 ? 3 : 0, 0), 0).xyz;
-        float tooth = smoothstep(0.35, 0.65, 1.0 - it.x / max(lip.x, 0.12)) * smoothstep(0.08, 0.25, lip.x - it.x) * smoothstep(0.1, 0.4, it.z - lip.z) * smoothstep(0.4, 0.7, vOn.y / max(vOn.y - vOn.z, 0.1)) * 0.4;
-        float isLip = smoothstep(0.16 + tooth, 0.62 + tooth, textureLod(uSheet, vSheet, 0.0).r);
+        // What the network said, over a cross as wide as the line is soft: no sharper than that. (Never out of this lip into the other.)
+        vec2 wide = 0.3 * edge * vec2(${PLACES - 1}.0 * uMm / distance(uCol[0].xy, uCol[${PLACES - 1}].xy) / ${N}.0, 1.0 / (thick + ${(2 * BEYOND).toFixed(1)})), ends = lower ? vec2(${((PLACES + 0.5) / N).toFixed(4)}, 1.0) : vec2(0.0, ${((PLACES - 0.5) / N).toFixed(4)});
+        float said = 0.2 * textureLod(uSheet, vSheet, 0.0).r;
+        for (int i = 0; i < 4; i++) { float o = float(i % 2 * 2 - 1); said += 0.2 * textureLod(uSheet, i < 2 ? vec2(clamp(vSheet.x + wide.x * o, ends.x, ends.y), vSheet.y) : vSheet + vec2(0.0, wide.y * o), 0.0).r; }
+        // Is it lip: the network's share, and where that is in doubt the dot itself: brighter and less red than this lip is a tooth.
+        vec3 it = told(sRGBTransferOETF(vec4(even, 1.0)).rgb), lip = texelFetch(uKnown, ivec2(lower ? 3 : 0, 0), 0).xyz;
+        float doubt = 1.0 - smoothstep(0.65, 0.95, said), red = mix(lip.x, max(lip.x, texelFetch(uKnown, ivec2(lower ? 0 : 3, 0), 0).x), doubt);
+        float tooth = smoothstep(mix(0.35, 0.18, doubt), mix(0.65, 0.32, doubt), 1.0 - it.x / max(red, 0.12)) * smoothstep(0.08, mix(0.25, 0.16, doubt), red - it.x) * smoothstep(0.1, mix(0.4, 0.22, doubt), it.z - lip.z) * smoothstep(0.4, 0.7, way) * mix(0.4, 0.6, doubt);
+        float isLip = smoothstep(0.16 + tooth, 0.62 + tooth, said);
+        vec2 along = uCol[${PLACES - 1}].xy - uCol[0].xy;
+        float across = length(along) / uMm, from0 = dot(vPx - uCol[0].xy, along) / (across * uMm * uMm);
+        isLip *= smoothstep(-0.5, 3.0, min(from0, across - from0)); // nobody paints into the very corners
         int col = int(vCol);
         float here = mix(texelFetch(uBody, ivec2(col, 0), 0).r, texelFetch(uBody, ivec2(col + 1, 0), 0).r, fract(vCol)); // the lip's own brightness hereabouts
         // What stands out of the lip's body there is shine: parted from it softly, or it ends in white patches.
         float k = l / max(here, 1e-4), over = max(0.0, k - 1.0), gleam = over * over / (over + mix(0.5, 1.5, dim));
         float rim = smoothstep(0.2, 1.8, vOn.y), around = 0.0; // rim: at the lip's edge what is brighter is skin
-        for (int i = 0; i < 8; i++) { float a = 0.7854 * float(i) + 0.39; around += 0.125 * luma(seen(vPx + vec2(cos(a), sin(a)) * 2.4 * uMm)); }
+        for (int i = 0; i < 8; i++) { float a = 0.7854 * float(i) + 0.39; around += 0.125 * luma(seen(at + vec2(cos(a), sin(a)) * 2.4 * uMm)); }
         float peak = smoothstep(0.95, 1.5, l / max(around, 1e-3)); // a glint stands out of what lies 2.4 mm away, a pale patch of a two-coloured lip, or one in the sun, does not: that is half taken for its body
         float body = k - gleam * mix(0.5, 1.0, peak);
-        float low = 0.06 * m + 0.002 + 0.01 * dim, lie = (body * here + low) / (m + low), relief = pow(lie < 1.0 ? lie : 1.7 - 0.7 * exp((1.0 - lie) / 0.7), uFinish.w);
+        float low = 0.04 * m + 0.002 + 0.003 * dim, lie = (body * here + low) / (m + low), relief = pow(lie < 1.0 ? lie : 1.7 - 0.7 * exp((1.0 - lie) / 0.7), uFinish.w);
         // A rounded lip in a light from above, as worn lipstick shows it (ln, beside the mouth's mean): the upper one turned down and darker to
         // the seam, the lower one lit on its round middle, both darker to the corners. A phone smooths most of that away: as much of it as
         // the picture lacks is put back.
-        bool lower = vCol > ${PLACES - 1}.5;
-        float way = clamp(vOn.y / max(vOn.y - vOn.z, 0.1), 0.0, 1.0), x = 2.0 * vOn.x - 1.0, from = lower ? ${PLACES}.0 : 0.0;
-        float form = (lower ? 0.6 - 2.2 * (way - 0.6) * (way - 0.6) - 0.5 * smoothstep(0.8, 1.1, way) : 0.3 - 0.95 * pow(way, 1.4)) - 0.75 * pow(abs(x), 3.0);
+        float x = 2.0 * vOn.x - 1.0, from = lower ? ${PLACES}.0 : 0.0;
+        float form = (lower ? 0.1 + 0.45 * smoothstep(0.0, 0.5, way) - 0.8 * smoothstep(0.6, 1.1, way) : 0.15 - 0.9 * pow(way, 1.2)) - pow(abs(x), 2.5);
         float had = 0.0, sd = 0.0;
-        for (int j = -2; j < 3; j++) { float o = clamp(vCol + 0.9 * float(j), from, from + ${PLACES - 1}.0), e = log(luma(seen(vPx + lipAt(o, way) - lipAt(vCol, way))) + 0.06 * m + 0.002); had += 0.2 * e; sd += 0.2 * e * e; }
+        for (int j = -2; j < 3; j++) { float o = clamp(vCol + 0.9 * float(j), from, from + ${PLACES - 1}.0), e = log(luma(seen(at + lipAt(o, way) - lipAt(vCol, way))) + 0.06 * m + 0.002); had += 0.2 * e; sd += 0.2 * e * e; }
         sd = sqrt(max(sd - had * had, 0.0));
         // The folds across the lip part its shine into strokes: the picture's own, and where a phone has smoothed them away, some that are fixed to the lip.
         float made = 0.6 * grain(vec2(vOn.x * 34.0, way * 0.7 + from)) + 0.4 * grain(vec2(vOn.x * 75.0, way * 1.1 + from + 40.0)) - 0.5;
-        float own = clamp(1.5 * (log(l + 0.06 * m + 0.002) - had), -0.5, 0.5), fold = 0.5 + own + made * smoothstep(1.2, 3.0, uMm) * (1.0 - smoothstep(0.06, 0.22, sd));
+        float own = clamp(1.5 * (log(l + 0.06 * m + 0.002) - had), -0.5, 0.5), fold = 0.5 + own + made * smoothstep(1.2, 3.0, uMm) * (1.0 - smoothstep(0.06, 0.22, sd)) * (1.0 - 0.8 * smoothstep(0.35, 0.8, mouth.z));
         had = uFinish.w * (had - log(1.06 * m + 0.002));
         relief *= exp(clamp(form - had, min(form, 0.0), max(form, 0.0)) + 0.3 * (fold - own - 0.5));
         float fine = clamp((luma(c) + 0.004) / (l + 0.004), 0.5, 2.0); // the finest lines, and the camera's own grain (0.004: in the dark it is as strong as the lip, and paint would boil)
         // The light that lies on the layer, never coloured by it: a little everywhere, more where a lip is round (the lower one's middle,
         // the upper one's bow), broken by its folds; and the lips' own shine.
-        float off = lower ? (way - 0.66 - 0.16 * (grain(vec2(vOn.x * 14.0, 7.0)) - 0.5)) / mix(0.2, 0.1, uTight) : (way - 0.12) / 0.12;
-        float glow = exp(-off * off) * (1.0 - smoothstep(0.2, 0.85, abs(x))) * min(relief, 1.3) * (lower ? mix(1.0, 1.5 * smoothstep(0.2, 0.8, fold), 0.4 + 0.35 * uTight) : 0.25);
+        float tight = lower ? mix(0.2, 0.1, uTight) : 0.12, spread = length(vec2(tight, mouth.z / thick)); // (no sharper than the picture)
+        float off = (lower ? way - 0.52 - 0.16 * (grain(vec2(vOn.x * 14.0, 7.0)) - 0.5) : way - 0.12) / spread;
+        float glow = tight / spread * exp(-off * off) * (1.0 - smoothstep(0.2, 0.85, abs(x))) * min(relief, 1.3) * (lower ? mix(1.0, 1.5 * smoothstep(0.2, 0.8, fold), 0.4 + 0.35 * uTight) : 0.25);
         vec3 worn = wear(c * (body / max(k, 1e-4)), lit * relief, uT, uS, 1.0);
         // metal: the folds' light and dark drawn apart, in the glint's colour, with a soft grain that lies on the lip
         if (uMetal > 0.0) worn = mix(worn, lit * (min(relief, 1.6) + 2.0 * glow) * uSheen * (0.08 + 0.75 * pow(min(k, 2.2) / 1.6, 2.0)) * (0.88 + 0.24 * grain(vec2(vOn.x * 60.0, vOn.y) / 0.8)), 0.6 * uMetal * mix(0.4, 1.0, 1.0 - dim));
-        float on = min(bright, 5.0 * m); // (a mouth in shade gets less of it)
-        float shine = max(gleam * here * rim * mix(0.2, 1.0, peak) * uFinish.z, on * uFinish.y * glow) + on * uFinish.x * relief;
+        float on = min(bright, 6.0 * m); // (a mouth in shade gets less of it)
+        float shine = max(gleam * here * rim * mix(0.2, 1.0, peak) * uFinish.z, on * uFinish.y * glow) + on * uFinish.x * (1.0 + 0.8 * haze) * relief;
         worn = worn * pow(fine, mix(uFinish.w, 0.8, dim)) + lit * (1.0 - exp(-shine / bright));
         if (uGlitter.x > 0.0) worn += uGlitter.x * lit * relief * smoothstep(0.3, 1.0, vOn.y) * smoothstep(0.0, 0.6, -vOn.z) * flakes(vec2(vOn.x * 52.0, 8.0 * vOn.y / max(vOn.y - vOn.z, 1.0) + (vCol > ${PLACES - 1}.5 ? 100.0 : 0.0)));
-        gl_FragColor = vec4(sRGBTransferOETF(vec4(clamp(worn, 0.0, 1.0), 1.0)).rgb, smoothstep(0.0, 1.0, vCover) * isLip * uTurn * uLit.a);
+        gl_FragColor = vec4(sRGBTransferOETF(vec4(clamp(worn, 0.0, 1.0), 1.0)).rgb, smoothstep(-0.5 * edge, 0.5 * edge, vOn.y) * smoothstep(0.0, 1.0, vCover) * isLip * uTurn * uLit.a);
       }`,
   }));
   lips.frustumCulled = lips.visible = false;
@@ -644,13 +671,13 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
       u.uCol.value.forEach((c, i) => c.set(outer[i][0], outer[i][1], inner[i][0], inner[i][1]));
       const now = performance.now(), dt = Math.min(200, now - last), free = ease(dt / 1000, !live);
       last = now;
-      const soft = Math.max(0.65 * mm, 1.3), rim = Math.max(RIM * mm, 2.2); // the inner edge is sharp, or teeth get paint; the outer one as sharp as a picture shows it
+      const soft = Math.max(0.65 * mm, 1.3), rim = Math.max(RIM[1] * mm, 2.2); // the inner edge is sharp, or teeth get paint; the outer one as soft as the picture is (in the shader), so wide at most
       // Shut, or so nearly that the points cannot tell: there the two lips meet on one line, half way between theirs. Evened out along the
       // mouth, or its opening ends in steps.
       const tooth = along(inner.slice(PLACES), parts.teeth).map((v) => smoothstep(v, 0.35, 0.6)); // …but not over a tooth that shows there
       const shuts = Array.from(closed, (c, j) => {
         const gap = Math.hypot(inner[PLACES + j][0] - inner[j][0], inner[PLACES + j][1] - inner[j][1]);
-        return Math.max(1 - gap / soft, 1 - smoothstep(gap / mm, 1.2, 2.2), c * (1 - smoothstep(gap / mm, 6, 8))) * (1 - tooth[j]);
+        return Math.max(1 - gap / soft, 1 - smoothstep(gap / mm, 1.2, j % last_ < 2 || j > last_ - 2 ? 4 : 2.2), c * (1 - smoothstep(gap / mm, 6, 8))) * (1 - tooth[j]);
       }).map((v, j, l) => v / 2 + (l[Math.max(0, j - 1)] + l[Math.min(last_, j + 1)]) / 4);
       for (let i = 0; i < N; i++) {
         const [o, n] = [outer[i], inner[i]], low = i >= PLACES, from = low ? PLACES : 0, j = i - from, [a, b] = [outer[from + Math.max(0, j - 1)], outer[from + Math.min(last_, j + 1)]];
@@ -676,9 +703,8 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
           side.setXYZW(k, out[0] * row.with[0] * calm, out[1] * row.with[0] * calm, e[0] * row.with[1] * learnt, e[1] * row.with[1] * learnt);
           on.setXYZ(k, j / last_, row.mm / mm, (r < 3 ? row.mm - thick : r < 4 ? row.go : Math.hypot(...over)) / mm);
         });
-        const thin = [0.4, 0.8][Math.min(j, last_ - j)] ?? 1; // nobody paints into the very corners
-        const whole = thin * smoothstep(free[Number(low)], 0.08, 0.25) * smoothstep(thick / mm, 0.3, 0.9); // a lip that is all but gone: no scraps of it
-        [0, whole, whole, whole, shut * whole].forEach((v, r) => cover.setX(i * ROWS + r, v));
+        const whole = smoothstep(free[Number(low)], 0.08, 0.25) * smoothstep(thick / mm, 0.3, 0.9); // a lip that is all but gone: no scraps of it
+        [whole, whole, whole, whole, shut * whole].forEach((v, r) => cover.setX(i * ROWS + r, v));
       }
       at.needsUpdate = bare.needsUpdate = cover.needsUpdate = side.needsUpdate = on.needsUpdate = news = true;
       if (jumped || !live) waiting = live;
