@@ -18,8 +18,8 @@ export type Lipstick = { color: string; finish: Finish; strength?: number; sheen
 // strength: what is usual; film: the pale light that lies on the whole layer, and glow: on its round places (shares of a white card's), tight: how narrow and broken by the folds that is, as on what is wet;
 // keep: how much of the lips' own shine stays; relief: how far the folds show.
 const FINISH = {
-  satin: { strength: 0.82, film: 0.026, glow: 0.12, tight: 0.3, keep: 0.85, relief: 1.35, metal: 0, glitter: 0 },
-  matte: { strength: 0.9, film: 0.028, glow: 0.015, tight: 0, keep: 0.3, relief: 1.3, metal: 0, glitter: 0 },
+  satin: { strength: 0.82, film: 0.026, glow: 0.12, tight: 0.3, keep: 0.85, relief: 1.45, metal: 0, glitter: 0 },
+  matte: { strength: 0.9, film: 0.028, glow: 0.015, tight: 0, keep: 0.3, relief: 1.45, metal: 0, glitter: 0 },
   gloss: { strength: 0.5, film: 0.02, glow: 0.4, tight: 1, keep: 1.15, relief: 1.35, metal: 0, glitter: 0 },
   stain: { strength: 0.35, film: 0, glow: 0, tight: 0, keep: 0.9, relief: 1.1, metal: 0, glitter: 0 },
   balm: { strength: 0.18, film: 0, glow: 0.12, tight: 0.6, keep: 1.05, relief: 1, metal: 0, glitter: 0 },
@@ -493,7 +493,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         // the seam, the lower one lit on its round middle, both darker to the corners. A phone smooths most of that away: as much of it as
         // the picture lacks is put back.
         float x = 2.0 * vOn.x - 1.0, from = lower ? ${PLACES}.0 : 0.0;
-        float form = (lower ? 0.1 + 0.45 * smoothstep(0.0, 0.5, way) - 0.8 * smoothstep(0.6, 1.1, way) : 0.15 - 0.9 * pow(way, 1.2)) - pow(abs(x), 2.5);
+        float form = 1.3 * ((lower ? 0.1 + 0.45 * smoothstep(0.0, 0.5, way) - 0.8 * smoothstep(0.6, 1.1, way) : 0.15 - 0.9 * pow(way, 1.2)) - pow(abs(x), 2.5));
         float had = 0.0, sd = 0.0;
         for (int j = -2; j < 3; j++) { float o = clamp(vCol + 0.9 * float(j), from, from + ${PLACES - 1}.0), e = log(luma(seen(at + lipAt(o, way) - lipAt(vCol, way))) + 0.06 * m + 0.002); had += 0.2 * e; sd += 0.2 * e * e; }
         sd = sqrt(max(sd - had * had, 0.0));
