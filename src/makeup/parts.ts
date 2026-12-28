@@ -8,7 +8,7 @@ import type { Answer, Ask, Net } from './parts.worker';
 // they said is kept in their crop's own dots, and laid on the lip as it lay in the picture they were asked about (mouth.ts), so it
 // neither trails nor trembles. Never draw a network's edge as it comes.
 
-const FILES = '/makeup/2/'; // (kept for a year: a new network goes into a folder of its own)
+const FILES = '/makeup/3/'; // (kept for a year: a new network goes into a folder of its own)
 const EAGER = 15; // a face's first pictures: asked about as often as the worker can
 const SHARE = 0.25; // of a processor: how often the mouth's is asked goes by what it takes. (Not less than every fifth picture: on a phone where it takes over 40 ms it is more)
 const LEARN = 0.85; // of the learnt steps is kept from one picture (at 30 a second) to the next

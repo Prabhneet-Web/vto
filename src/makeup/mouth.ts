@@ -621,7 +621,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
       if (jumped || !live) fresh = true;
       seenFor++;
       const turn = turnOf(head), nod = -Math.asin(Math.max(-1, Math.min(1, head[9]))) * 57.3;
-      u.uTurn.value = (1 - smoothstep(Math.abs(turn), 72, 80)) * smoothstep(Math.max(...free), 0.1, 0.3); // beyond, the points are lost (before that the network alone tells the far half: parts.ts); and no scraps on a hand that hides both lips
+      u.uTurn.value = (1 - smoothstep(Math.abs(turn), 72, 80)) * smoothstep(Math.max(...free), 0.2, 0.5); // beyond, the points are lost (before that the network alone tells the far half: parts.ts); and no scraps on a hand that hides both lips
       [turn, nod].forEach((v, i) => { // (the flakes are still on a still head)
         const was = u.uGlitter.value.getComponent(i + 1), d = v - was;
         if (Math.abs(d) > 0.4) u.uGlitter.value.setComponent(i + 1, Math.abs(d) > 8 ? v : v - Math.sign(d) * 0.4);

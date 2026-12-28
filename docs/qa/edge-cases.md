@@ -203,7 +203,7 @@ First M1, M2, M6, M9, M11, M16, M18, M24 and M29, on your own iPhone.
 | M44 | Flight mode just before you tap **Makeup** for the first time | "This product couldn't be loaded. Check your connection, then tap it again." Everything else goes on. With the internet back, tap a shade: it comes, and the message goes | Preview |
 | M45 | Take a call or go to another app for a minute, lock the phone, then come back | The lipstick is on again with the picture | Preview |
 | M46 | Stop the camera (the phone's own switch, or another program takes it) and start it again | The same lipstick is on | Preview |
-| M47 | If you see "The display was reset", tap it | The try-on is back with everything you wore, the lipstick too | Preview |
+| M47 | If you see "The display was reset", live or on a photo, tap it | The try-on is back with everything you wore, the lipstick too | Preview |
 | M48 | Close the try-on and open it again | The start screen; the shades you wore are the first in the row | Preview |
 | M49 | 10 minutes with a lipstick on a phone, with `?stats` on | It stays smooth and gets no hotter than with a lens (**not yet on a real phone**) | Preview |
 | M50 | An iPhone on iOS 16.4 to 16.7, and one on 17 | 16: the message of M44 on the Makeup tab, everything else as usual. 17: the lipstick is there, its edge a little less exact | Preview |
@@ -538,7 +538,10 @@ These are known, so they don't need a report unless they look worse than describ
 - On a wide-open mouth, on lips in bright light, on soft and wrinkled lips lit from one side and on lips that are painted already, a thin line
   of the mouth's own pink can stay along the inside of the lower lip, and at the far corner of a turned face.
 - A tooth can get a thin edge of colour where the lip lies on it, and a tongue that rests on the lip a little.
-- In strong light Deep Red can look a little brighter than its disc; so can any shade on a mouth in deep shade under a lit face, or under a red lamp.
+- In strong light Deep Red can look a little brighter than its disc; so can any shade under a red lamp, and, much less, on a mouth in deep shade under
+  a lit face.
+- In a nearly dark or very soft picture the line between lip and teeth is less exact.
+- As a hand leaves the mouth the colour comes back in a moment (about a tenth of a second), one part before the other.
 - A letter of the four tabs is cut on a screen 280 px wide (they scroll), and on a very small phone on its side a photo's lips lie close to the pills.
 - An iPhone before iOS 18 finds the lips' edge a little less exactly; before iOS 17 it can't show lipsticks.
 - Where the phone's letters are very large, the words on whom a shade suits are left out.
