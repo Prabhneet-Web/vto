@@ -249,7 +249,8 @@ button:disabled {
   button {
     border: 1px solid; /* Windows' contrast themes take the background away: nothing said it is a button */
   }
-  .swatch[style],
+  .swatch[style*='--shade'],
+  #groups button::before,
   #hero.makeup i {
     forced-color-adjust: none; /* a shade is its colour */
   }
@@ -344,8 +345,19 @@ select:focus-visible {
   aspect-ratio: 1;
   margin: 8px 0;
   border-radius: 50%;
-  background: radial-gradient(circle at 50% 35%, #fff, #d9d9de);
+  background: rgb(255 255 255 / 0.12); /* its picture is on its way… */
   box-shadow: 0 20px 60px rgb(0 0 0 / 0.5), 0 0 0 6px rgb(255 255 255 / 0.06);
+}
+#hero:not(.in) {
+  animation: waiting 0.8s ease-in-out infinite alternate;
+}
+@keyframes waiting {
+  to {
+    opacity: 0.4;
+  }
+}
+#hero.in {
+  background: radial-gradient(circle at 50% 35%, #fff, #d9d9de); /* …and here */
 }
 #hero img {
   width: min(140px, 83.34%); /* (140 of 168: a smaller picture where the screen is small) */
@@ -896,6 +908,19 @@ body[data-compare] #chips {
 #groups button {
   padding: 0 14px;
 }
+/* What is worn of makeup, on the pill it is under: a dot of its shade (main.ts showTab). */
+#groups button[style*='--shade'] {
+  gap: 7px;
+  padding-inline-start: 11px;
+}
+#groups button[style*='--shade']::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--shade);
+  box-shadow: 0 0 0 1.5px #fff;
+}
 
 /* Glasses / Contacts / Lashes: one switch at the top. In its place, how many to show at once. */
 :is(#kinds, #views) {
@@ -1100,15 +1125,19 @@ body[data-compare] #rail {
   background: #1c110c; /* a dark eye's pupil, in the pattern's clear middle */
 }
 /* A shade of makeup: its colour, as large as a lens is in its own ring. */
-.swatch[style] {
+.swatch[style*='--shade'] {
   background: radial-gradient(circle closest-side, var(--shade) 87.5%, #fff 90%);
 }
-/* "No glasses", "No lenses", "No lashes", "No lipstick": the first of each row, in words. */
+/* "No glasses", "No lenses", "No lashes", "No lipstick": the first of each row, in words. And a skin finish, on a disc of any colour. */
 :is(.card, .swatch):not(:has(img)) {
   font-size: 11px;
   font-weight: 600;
   line-height: 1.1;
   color: #000;
+  text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff;
+}
+.swatch:not(:has(img)) {
+  padding-inline: 3px; /* ("No highlighter" ran over its edge) */
 }
 :is(.card, .swatch) label {
   position: absolute;
@@ -1399,6 +1428,7 @@ body[data-mode='turn'] #actions {
 }
 @media (prefers-reduced-motion: reduce) {
   #flash.on,
+  #hero,
   #scan svg,
   #prompt[data-busy]::after,
   .early :checked + button::after,
