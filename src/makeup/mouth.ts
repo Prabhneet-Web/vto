@@ -107,7 +107,7 @@ const SHEET = 28, BEYOND = 3.5;
 const GONE = 0.018, BACK = 0.04, BORN = 0.1; // s: how quickly paint goes from what is no lip, comes back, and comes at first
 const { smoothstep } = THREE.MathUtils;
 
-const picture = /* glsl */ `
+export const picture = /* glsl */ `
   uniform sampler2D uVideo; uniform bool uRaw; uniform vec2 uVideoPx; uniform vec4 uPlace;
   float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
   vec3 seen(vec2 px) { // linear
