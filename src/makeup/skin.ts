@@ -198,8 +198,8 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
       vec3 p = vec3(abs(vAt.x), vAt.yz);
       float free = smoothstep(0.1, 0.35, vFacing) * smoothstep(0.2, 0.9, skinHere(vPx)) * uLit.a, w[3];
       // contour: under the cheekbone from the ear on, thinner towards the mouth; the nose's sides; the jaw, gone where the mesh ends
-      float jaw = smoothstep(0.0, 0.7, vMarks.x), front = clamp((7.3 - p.x) / 2.7, 0.0, 1.0);
-      w[0] = min(1.0, (1.0 - 0.55 * front) * along(p, vec3(7.3, -0.8, -0.6), vec3(4.6, -2.5, 3.5), 1.45) + 0.25 * along(p, vec3(1.0, 2.8, 4.4), vec3(1.1, 0.6, 5.5), 0.45) + 0.4 * jaw * along(p, vec3(6.6, -5.0, -1.4), vec3(3.4, -8.4, 2.6), 1.2));
+      float jaw = smoothstep(0.0, 1.0, vMarks.x) * smoothstep(0.15, 0.7, vFacing), front = clamp((7.3 - p.x) / 2.7, 0.0, 1.0);
+      w[0] = min(1.0, (1.0 - 0.55 * front) * along(p, vec3(7.3, -0.8, -0.6), vec3(4.6, -2.5, 3.5), 1.45) + 0.25 * along(p, vec3(1.0, 2.8, 4.4), vec3(1.1, 0.6, 5.5), 0.45) + 0.4 * jaw * along(p, vec3(6.2, -4.4, -0.6), vec3(3.1, -7.5, 3.0), 1.3));
       // blush: from the apple of the cheek up towards the temple
       vec3 d = p - vec3(4.95, -0.45, 3.1), up = vec3(0.74, 0.46, -0.49);
       float k = dot(d, up);
@@ -234,7 +234,7 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
         o = o * pow(uT[i], vec3(a)) * (1.0 - thin) + thin * relief * lit * uC[i];
         if (i == 2) { // tiny mirrors: bright where the face is turned half way to the lamp, and the skin's own shine stronger
           float turned = pow(max(dot(normalize(vOut), vMirror), 0.0), 5.0) * pow(clamp(Y1 / Y9, 0.5, 1.7), 3.0) * min(relief, 1.15);
-          vec3 glint = a * uG[i] * (turned * (0.05 * lit + 0.2 * Y9 * vLamp) + 0.75 * max(Y1 - 1.02 * Y9, 0.0) * vLamp);
+          vec3 glint = a * uG[i] * (turned * (0.05 * lit + 0.28 * Y9 * vLamp) + 0.6 * max(Y1 - 1.02 * Y9, 0.0) * vLamp);
           // no more than a good half of what is there, little on what is burnt out already, none on a rim that nobody has seen
           o += glint * min(1.0, 0.6 * Y9 / max(luma(glint), 1e-5)) * clamp(2.0 - 2.0 * own, 0.0, 1.0) * (1.0 - smoothstep(1.2, 1.6, relief));
         }
