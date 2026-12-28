@@ -185,7 +185,7 @@ First M1, M2, M6, M9, M11, M16, M18, M24 and M29, on your own iPhone.
 | M26 | **Use a photo**: a face close up, one to the waist, a group, one from the side, one laughing | The lipstick is on the lips of the face it shows, which lie clear of the buttons, on a phone and on a laptop | Preview |
 | M27 | **180° view** with a lipstick, then drag slowly through it | It is on the lips in every picture, with none bare and none late | Preview |
 | M28 | **Save picture**, live, on a photo, zoomed in, in the 180° view and in Compare | The lipstick is in the picture as you see it, with its name and range below | Preview |
-| M29 | Wear a shade, tap **Compare**, then 2, 3 and 4, and give each its own | Your mouth, nose tip to chin, in each picture, all the same size and at the same moment. Each says its shade. Only the ringed one changes, and it is the one that goes in the cart | Preview |
+| M29 | Wear a shade, tap **Compare**, then 2, 3 and 4, and give each its own | Your mouth, nose tip to chin, in each picture, all the same size and at the same moment. Each says its shade. Only the ringed one changes, and it is the one that goes in the cart. Glasses are off meanwhile; with **1** they are back | Preview |
 | M30 | In Compare: talk, laugh, turn, leave the picture and come back | Every picture shows the same moment, and no shade gets into another's picture | Preview |
 | M31 | In Compare, two shades of one name from two ranges (Deep Red, satin and matte) | The names say which is which: "Deep Red · Satin Lipstick" | Preview |
 | M32 | Compare glasses, a lens or lashes with a lipstick on | The same lipstick in each picture that shows the mouth | Preview |
