@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createHeld, lum, type Picture, readCues, readLight, type RGB, roomLight, soft } from './facelight';
+import { createHeld, dimmed, lum, type Picture, readCues, readLight, type RGB, roomLight, soft } from './facelight';
 
 // The one light that all makeup is drawn in (facelight.ts), read on the processor: every picture in the first second and for half
 // a second after a lamp has changed, else five times a second. Held (createHeld); paint fades in over 0.13 s after the first reading.
@@ -10,9 +10,6 @@ const EVERY = 200, EARLY = 1000, BURST = 500, FADE = 130; // ms
 const JUMP = 0.15; // ln
 // The eye's part (ln) on a face whose eyes were never read (turned, looking down). A middling one made lips glow there.
 const UNREAD = -0.5;
-// In a dim room the plain sum reads too much, and red glowed: no more light on a face than this many times the picture's brightest
-// hundredth, and below full light it falls a little faster than read.
-const MOST = 1.9, DIM = 1.2;
 const EYES = [33, 133, 159, 145, 160, 144, 158, 153, 263, 362, 386, 374, 385, 380, 387, 373, 246, 157, 163, 154, 466, 384, 249, 381, 226, 446, 230, 450]; // round both eyes
 
 export function createLight() {
@@ -50,8 +47,7 @@ export function createLight() {
     const wait = of.eyed > of.since ? 500 : 100;
     const r = eye ?? (!live || t - Math.max(of.eyed, of.since) > wait ? { ln: room + of.part, tint: of.tint } : undefined);
     if (!r) return;
-    r.ln = Math.min(r.ln, Math.log(MOST * cues.pic.p99 + 1e-3));
-    r.ln *= r.ln < 0 ? DIM : 1;
+    r.ln = dimmed(r.ln, cues.pic);
     const dt = Number.isNaN(of.last) ? 0 : Math.min(1, (t - of.last) / 1000);
     // Two witnesses of a lamp, each beside its own mean (so only a change counts): the room, and the skin under the eyes.
     const u = cues.eyes.flatMap((e) => (e.under ? [Math.log(lum(e.under) + 1e-3)] : []));

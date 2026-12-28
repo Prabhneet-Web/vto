@@ -78,6 +78,13 @@ const K = { one: 0.662, white: 0.317, p90: 0.208, p99: 0.12, open: -0.265 }; // 
 const EYE_WHITE: RGB = [0.608, 0.579, 0.538]; // what the white of an eye throws back
 /** The light as the whole picture tells it, ln: K without the eye. */
 export const roomLight = ({ p90, p99 }: Cues['pic']) => K.one + K.p90 * Math.log(p90 + 1e-3) + K.p99 * Math.log(p99 + 1e-3);
+// In a dim room these sums read too much, and red glowed: no more light on a face than MOST times the picture's brightest hundredth,
+// and below full light it falls a little faster than read.
+const MOST = 1.9, DIM = 1.2;
+export const dimmed = (ln: number, { p99 }: Cues['pic']) => {
+  const v = Math.min(ln, Math.log(MOST * p99 + 1e-3));
+  return v < 0 ? v * DIM : v;
+};
 /** Half the tint, never more than 0.15 ln: a pink scarf is no pink light. sure (0–1): the white of the eye and the whole picture
  * both say blue, or both orange: a coloured lamp, and nearly all of it counts (nude and gold lay grey under one). And no lamp of
  * daily life is purple by itself (red and blue over green): that is cloth, or a reading out of the dark. */

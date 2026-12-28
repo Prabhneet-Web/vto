@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { createHeld } from './facelight';
+import { createHeld, dimmed, readLight, type RGB } from './facelight';
 import { holdCalm } from './mouth';
 import { LINES, MOUTH_PX, mouthBox, PLACES, readMouth, type XY } from './partsum';
 import { linear, shadeOf } from './shade';
@@ -43,6 +43,20 @@ test("the held light: an eye that opens moves it slowly, a lamp switched on at o
   expect(Math.abs(rest)).toBeLessThan(0.04);
   expect(lit).toBeGreaterThan(0.45);
   expect(eye).toBeLessThan(0.2);
+});
+
+test('a dim room gives no bright paint, a bright one all of it', () => {
+  const pic = (p99: number) => ({ p90: p99 / 2, p99, g: [p99, p99, p99].map((v) => v / 4) as RGB });
+  expect(Math.exp(dimmed(-0.3, pic(0.06)))).toBeLessThan(0.12);
+  expect(dimmed(0.2, pic(0.9))).toBe(0.2);
+});
+
+test('an eye that shuts hands the light over to the other one without a jump', () => {
+  const p = Array.from({ length: 478 }, () => [0, 0]), white = (v: number) => ({ white: [v, v, v] as RGB });
+  [p[234], p[454]] = [[-10, 0], [10, 0]];
+  const seen = Array.from({ length: 30 }, (_, i) => readLight({ eyes: [{ open: 0.17 - i * 0.002, ...white(0.6) }, { open: 0.3, ...white(0.2) }], pic: { p90: 0.4, p99: 0.8, g: [0.2, 0.2, 0.2] } }, p)!.ln);
+  expect(Math.abs(seen[29] - seen[0])).toBeGreaterThan(0.3);
+  seen.slice(1).forEach((v, i) => expect(Math.abs(v - seen[i])).toBeLessThan(0.1));
 });
 
 describe('what the mouth network says of a mouth 50 mm wide, 4 px a mm', () => {
