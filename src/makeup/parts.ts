@@ -115,7 +115,10 @@ export function createParts() {
       if (up && !out.mouth && (!live || due <= 0 || no - from <= EAGER)) ask('mouth');
       if (mouth && live) {
         const go = 1 - LEARN ** (Math.min(0.2, Math.max(0.001, (t - last) / 1000)) * 30);
-        for (let i = 0; i < steps.length; i++) steps[i] += go * mouth.steps[2 * i + 1] * (mouth.steps[2 * i] - steps[i]);
+        for (let i = 0; i < steps.length; i++) {
+          const d = mouth.steps[2 * i] - steps[i], far = Math.min(1, Math.max(0, Math.abs(d) - 0.5)); // (over 1.5 mm off the mouth has moved: that is not grain)
+          steps[i] += Math.max(go, 0.6 * far) * mouth.steps[2 * i + 1] * d;
+        }
       }
       last = t;
     },

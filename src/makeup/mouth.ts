@@ -104,7 +104,7 @@ const ROWS = 5; // of the drawn band, from outside the lip into the mouth
 // Lip or not, kept on the lip itself (the sheet): N columns, SHEET places from BEYOND mm outside its outer line to BEYOND mm past its
 // inner one. A mouth that shuts carries it along; kept in the picture's dots, the lips came to lie where teeth were a moment ago.
 const SHEET = 28, BEYOND = 3.5;
-const GONE = 0.018, BACK = 0.08, BORN = 0.25; // s: how quickly paint goes from what is no lip, comes back, and comes at first
+const GONE = 0.018, BACK = 0.08, BORN = 0.1; // s: how quickly paint goes from what is no lip, comes back, and comes at first
 const { smoothstep } = THREE.MathUtils;
 
 const picture = /* glsl */ `
@@ -429,7 +429,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         // the lips' own shine back on; a wet finish makes more of it, and of the places that nearly shine
         float wet = uFinish.y * (1.0 - dim) * rim * peak * smoothstep(1.12, 2.0, k);
         shine = shine * uFinish.x + 0.25 * bright * wet * wet;
-        worn = worn * pow(clamp(luma(c) / max(l, 1e-4), 0.5, 2.0), 0.8 * uFinish.z) + lit / bright * shine; // the finest lines, and the camera's own grain
+        worn = worn * pow(clamp((luma(c) + 0.004) / (l + 0.004), 0.5, 2.0), 0.8 * uFinish.z) + lit / bright * shine; // the finest lines, and the camera's own grain (0.004: in the dark it is as strong as the lip, and paint would boil)
         if (uGlitter.x > 0.0) worn += uGlitter.x * lit * relief * smoothstep(0.3, 1.0, vOn.y) * smoothstep(0.0, 0.6, -vOn.z) * flakes(vec2(vOn.x * 52.0, 8.0 * vOn.y / max(vOn.y - vOn.z, 1.0) + (vCol > ${PLACES - 1}.5 ? 100.0 : 0.0)));
         gl_FragColor = vec4(sRGBTransferOETF(vec4(clamp(worn, 0.0, 1.0), 1.0)).rgb, smoothstep(0.0, 1.0, vCover) * isLip * uTurn * uLit.a);
       }`,
@@ -464,7 +464,8 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         const w = face ? Math.max(smoothstep(face.round, 0.08, 0.18), smoothstep(between(face.front, m, face.box, x, y), 0.3, 0.5)) : 1;
         const lip = of(r.bare);
         if (d < thick && !r.side) within = Math.max(within, lip);
-        said[t] = w * of(r.share) + (1 - w) * Math.max(lip, within);
+        const v = w * of(r.share) + (1 - w) * Math.max(lip, within), go = v - said[t];
+        said[t] += first ? go : (0.25 + 0.75 * smoothstep(Math.abs(go), 0.1, 0.4)) * go; // (a small change is the camera's grain: taken in slowly)
         sure[t] = w * of(r.say) + (1 - w) * of(r.sayBare);
       }
       if (first) for (let t = i; t < said.length; t += N) shown[t] = 1 - sure[t] * (1 - said[t]);
