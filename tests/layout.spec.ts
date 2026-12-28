@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-// Every control on the screen and none over another, with all three kinds of product, on the screens that once failed
+// Every control on the screen and none over another, with three kinds of product and with all four, on the screens that once failed
 // in review (Dec 2026): a small iPhone inside Safari's bars (the cart fell off the bottom), narrow phones (the kinds
 // covered the close button), a phone on its side with a notch (the zoom covered "Hold to see yourself without it").
 const SCREENS = [
@@ -14,6 +14,8 @@ const SCREENS = [
 const PAGES = [
   { url: '/c/demo/', kinds: ['Glasses', 'Lashes', 'Contacts'] }, // (lashes while the glasses are still on)
   { url: '/c/primzee/ar/', kinds: ['النظارات', 'الرموش', 'العدسات'] }, // right to left, with a long name beside the fit
+  { url: '/c/makeup/', kinds: ['Glasses', 'Lashes', 'Contacts', 'Makeup'] },
+  { url: '/c/makeup/ar/', kinds: ['النظارات', 'الرموش', 'العدسات', 'مكياج'] },
 ];
 for (const { url, kinds } of PAGES) test(`the controls fit the screen, whatever it is (${url})`, async ({ page, context }) => {
   await page.route(/\/c\/(demo|primzee)\/catalog\.json/, async (route) => {
@@ -38,7 +40,7 @@ for (const { url, kinds } of PAGES) test(`the controls fit the screen, whatever 
       await expect(page.locator('#kinds [aria-pressed="true"]')).toHaveText(kind);
       await expect(page.locator('#fit'), `the glasses' fit, ${name}, ${kind}`).toBeVisible({ visible: kind === kinds[0] });
       const wrong = await page.evaluate(() => {
-        const seen = [...document.querySelectorAll<HTMLElement>('#close, #kinds, #rail > *, #zoom, #chips, #groups, #frames, #contacts, #lashes, #info > *, #actions > button')]
+        const seen = [...document.querySelectorAll<HTMLElement>('#close, #kinds, #rail > *, #zoom, #chips, #groups, #frames, #contacts, #lashes, #makeup, #info > *, #actions > button')]
           .filter((e) => e.offsetParent)
           .map((e) => [e.id, e.getBoundingClientRect()] as const);
         const off = seen.filter(([, r]) => r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1).map(([id]) => `${id} off the screen`);
@@ -53,18 +55,19 @@ for (const { url, kinds } of PAGES) test(`the controls fit the screen, whatever 
         // Up to iOS 18.2 the zoom's slider hung out of its plate, under the products (its row not named; seen on 17.4 to 18.2).
         const [plate, slider] = ['zoom', 'zoom-slider'].map((id) => document.getElementById(id)!.getBoundingClientRect());
         const out = slider.top < plate.top - 1 || slider.bottom > plate.bottom + 1 || slider.left < plate.left - 1 || slider.right > plate.right + 1;
+        const tabs = document.getElementById('kinds')!, cut = !tabs.querySelector('[hidden]') && tabs.scrollWidth > tabs.clientWidth + 1; // the last of four, on a phone's side (Dec 2026)
         const wide = document.documentElement.scrollWidth > innerWidth; // an enlarged photo widened it: the page slid sideways
-        return [...off, ...over, ...(under ? ['the picture under the controls'] : []), ...(out ? ['the zoom out of its plate'] : []), ...(wide ? ['the page wider than the screen'] : [])];
+        return [...off, ...over, ...(under ? ['the picture under the controls'] : []), ...(out ? ['the zoom out of its plate'] : []), ...(cut ? ['a kind cut off'] : []), ...(wide ? ['the page wider than the screen'] : [])];
       });
       expect(wrong, `${name}, ${kind}`).toEqual([]);
     }
   }
-  // A folded phone's outer screen: not everything has room there, but the way out stays free, with two kinds or three.
+  // A folded phone's outer screen: not everything has room there, but the way out stays free, with all the kinds or one fewer.
   await page.setViewportSize({ width: 280, height: 653 });
-  for (const three of [true, false]) {
-    if (!three) await page.locator('#kinds button').last().evaluate((b) => (b.hidden = true));
+  for (const all of [true, false]) {
+    if (!all) await page.locator('#kinds button:not([hidden])').last().evaluate((b) => ((b.hidden = true), (b.id = 'last-kind')));
     const [x, tabs] = await Promise.all(['#close', '#kinds'].map(async (id) => (await page.locator(id).boundingBox())!));
-    expect(Math.min(x.x + x.width, tabs.x + tabs.width) - Math.max(x.x, tabs.x), `the tabs over the X, 280 px wide, three kinds: ${three}`).toBeLessThanOrEqual(0);
+    expect(Math.min(x.x + x.width, tabs.x + tabs.width) - Math.max(x.x, tabs.x), `the tabs over the X, 280 px wide, all kinds: ${all}`).toBeLessThanOrEqual(0);
   }
   await page.setViewportSize({ width: 280, height: 490 }); // a page enlarged on a small phone: nothing squeezed flat, Add to cart whole
   expect((await page.locator('#kinds').boundingBox())!.height).toBeGreaterThanOrEqual(48);
@@ -72,7 +75,7 @@ for (const { url, kinds } of PAGES) test(`the controls fit the screen, whatever 
   // Letters twice as big (a phone's own setting): the way out and Add to cart stay in reach (review, Dec 2026).
   await page.setViewportSize({ width: 390, height: 844 });
   const lost = await page.evaluate(() => {
-    document.querySelectorAll<HTMLElement>('#kinds [hidden]').forEach((b) => (b.hidden = false));
+    document.getElementById('last-kind')!.hidden = false;
     const all = [...document.querySelectorAll<HTMLElement>('#controls *')].map((e) => [e, parseFloat(getComputedStyle(e).fontSize)] as const);
     all.forEach(([e, size]) => (e.style.fontSize = `${2 * size}px`));
     const [x, ...rest] = ['close', 'kinds', 'photo', 'save', 'cart'].map((id) => document.getElementById(id)!.getBoundingClientRect());
