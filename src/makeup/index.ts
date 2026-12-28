@@ -16,7 +16,7 @@ type Picture = { points: { x: number; y: number; z?: number }[]; head: ArrayLike
 
 /** index, at: the face's mesh, its triangles and where each point lies on it (cm). */
 export function createMakeup(scene: THREE.Scene, place: THREE.IUniform, index: ArrayLike<number>, at: ArrayLike<number>) {
-  const light = createLight(), parts = createParts(), mouth = createMouth(scene, place, light, parts), skin = createSkin(scene, place, light, parts, index, at);
+  const parts = createParts(), light = createLight(parts), mouth = createMouth(scene, place, light, parts), skin = createSkin(scene, place, light, parts, index, at);
   let picture: Picture | undefined, followed: Picture | undefined; // the last with a face in it; the last that was read
   const { wants } = parts; // what is on, in the usual view or in any section of Compare
   const off = () => !wants.lips && !wants.skin;
