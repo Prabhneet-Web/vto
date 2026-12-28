@@ -54,6 +54,8 @@ export function createMakeup(scene: THREE.Scene, place: THREE.IUniform) {
     },
     /** Before each drawing. */
     prepare: mouth.prepare,
+    /** The graphics were taken and given back. */
+    restored: mouth.restored,
     /** A photo's makeup comes when the networks have spoken: it is to be drawn again then. */
     onAnswer: undefined as (() => void) | undefined,
     /** All that was asked of them is answered (tests). */

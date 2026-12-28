@@ -223,6 +223,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
     lensGlare.envMap = again.fromScene(softRoom(), 0.04).texture;
     scene.environment = again.fromScene(studio(), 0.04).texture;
     again.dispose();
+    makeup?.restored();
   });
 
   // MediaPipe's own virtual camera (face_geometry_from_landmarks_graph.cc): 63° vertical, 1 to 10,000 cm.

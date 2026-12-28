@@ -618,6 +618,11 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         if (Math.abs(d) > 0.4) u.uGlitter.value.setComponent(i + 1, Math.abs(d) > 8 ? v : v - Math.sign(d) * 0.4);
       });
     },
+    /** The graphics were taken and given back (scene.ts): what was read from the picture went with them, and is read again. */
+    restored() {
+      fresh = news = true;
+      seenFor = 0;
+    },
     /** Before a drawing with lips in it: what is read from the picture, once for each, whatever shades it is drawn with. */
     prepare(renderer: THREE.WebGLRenderer) {
       if (!news || !lips.visible) return;

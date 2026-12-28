@@ -306,6 +306,22 @@ test("the makeup part lost on the line: the glasses go on, and a tap once it is 
   await expect(page.locator('#prompt')).toBeHidden();
 });
 
+test('the graphics taken by the browser and given back: the same lipstick on the photo', async ({ page }) => {
+  await openPhoto(page, '&sku=MU-LIP-08');
+  await wearing(page, 'Matte Lipstick · Classic Red');
+  await snap(page, 'before');
+  const display = (what: 'loseContext' | 'restoreContext') => page.evaluate((what) => {
+    const w = window as unknown as { lost?: WEBGL_lose_context };
+    (w.lost ??= document.querySelector('canvas')!.getContext('webgl2')!.getExtension('WEBGL_lose_context')!)[what]();
+  }, what);
+  await display('loseContext');
+  await page.waitForTimeout(500);
+  await display('restoreContext');
+  await page.waitForTimeout(1500);
+  await snap(page, 'after'); // (what is read from the picture was lost with them: the lips came back flat and dark)
+  expect((await changed(page, 'after', 'before')).mouth).toBe(0);
+});
+
 test('without its networks the try-on goes on, says so, and never paints half a mouth', async ({ page }) => {
   await page.route(/\/makeup\/\d+\//, (r) => r.abort());
   await openPhoto(page, '&sku=MU-ROUND');
