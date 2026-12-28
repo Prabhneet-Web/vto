@@ -111,7 +111,7 @@ export function createParts() {
       if (!held) return void ([hold, shown] = [holdPoints(), undefined]);
       no++;
       due--;
-      shown = { image: video.image as CanvasImageSource, p: held.p, mm: held.mm, live, side: Math.min(1, Math.max(0, (Math.abs(turn) - 36) / 10)) };
+      shown = { image: video.image as CanvasImageSource, p: held.p, mm: held.mm, live, side: Math.min(1, Math.max(0, (Math.abs(turn) - 44) / 8)) };
       if (up && !out.mouth && (!live || due <= 0 || no - from <= EAGER)) ask('mouth');
       if (mouth && live) {
         const go = 1 - LEARN ** (Math.min(0.2, Math.max(0.001, (t - last) / 1000)) * 30);
