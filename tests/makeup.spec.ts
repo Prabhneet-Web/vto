@@ -17,7 +17,11 @@ async function openPhoto(page: Page, query: string, client = 'makeup', photo = '
   await page.locator('#live').waitFor(); // "Back to camera"
   await page.locator('#prompt').waitFor({ state: 'hidden', timeout: 30_000 }); // "Finding your face…" done: drawn
 }
-const wearing = (page: Page, what: string) => expect(page.locator('#canvas')).toHaveAttribute('aria-label', what === 'nothing' ? 'Camera view, wearing nothing' : `Camera view, wearing ${what}`, { timeout: 30_000 });
+/** The page says so, and the makeup part, which comes last, is there to draw it (on GitHub some seconds later). */
+async function wearing(page: Page, what: string | RegExp) {
+  await expect(page.locator('#canvas')).toHaveAttribute('aria-label', typeof what === 'string' ? `Camera view, wearing ${what}` : what, { timeout: 30_000 });
+  await page.waitForFunction(() => (window as unknown as Page_).vtoView.makeup, undefined, { timeout: 60_000 });
+}
 
 /** The picture as drawn once the networks have spoken, kept in the page under a name. */
 const snap = (page: Page, name: string) =>
@@ -111,7 +115,7 @@ test('worn beside glasses, a lens and lashes; each group has its shades; the car
   await page.locator('#cart').click();
   expect(await page.evaluate(() => (window as unknown as Page_).sent.filter((m) => m.type === 'vto:addToCart').map((m) => m.sku))).toEqual(['MU-LIP-11']);
   // Last tried first: opened again, the shade now worn is beside "No lipstick".
-  await page.waitForTimeout(3200);
+  await expect.poll(() => page.evaluate(() => Object.values(sessionStorage).join()), { timeout: 30_000 }).toContain('MU-LIP-11'); // (worn for 3 s)
   await page.reload();
   await expect(page.locator('#makeup button').nth(1)).toHaveAttribute('aria-label', 'Pink');
 });
@@ -131,7 +135,7 @@ test('on another face, with lashes and glasses, then a lens: only the lips chang
     await page.getByRole('button', { name: 'Makeup', exact: true }).click();
     await page.locator('#groups').getByRole('button', { name: 'Matte Lipstick' }).click();
     await page.locator('#makeup').getByRole('button', { name: 'Classic Red' }).locator('visible=true').click();
-    await expect(page.locator('#canvas')).toHaveAttribute('aria-label', beside, { timeout: 30_000 });
+    await wearing(page, beside);
     await snap(page, 'with');
     const d = await changed(page, 'with', 'without');
     expect(d.mouth).toBeGreaterThan(0.05);
