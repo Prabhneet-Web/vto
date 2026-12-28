@@ -245,8 +245,9 @@
       "sku": "MU-LIP-11",
       "name": "Pink",
       "kind": "lips",
-      "color": "#c84a5c",
+      "color": "#c94650",
       "finish": "gloss",
+      "strength": 0.66,
       "group": "Lip Gloss"
     },
     {
@@ -307,8 +308,9 @@
       "sku": "MU-LIP-18",
       "name": "Rose Balm",
       "kind": "lips",
-      "color": "#d9607f",
+      "color": "#d25257",
       "finish": "balm",
+      "strength": 0.24,
       "group": "Stain and Balm"
     },
     {

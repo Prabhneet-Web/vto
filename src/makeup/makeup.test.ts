@@ -1,5 +1,5 @@
-import { expect, test } from 'vitest';
-import { createHeld } from './facelight';
+import { describe, expect, test } from 'vitest';
+import { createHeld, dimmed, readLight, type RGB } from './facelight';
 import { holdCalm } from './mouth';
 import { LINES, MOUTH_PX, mouthBox, PLACES, readMouth, type XY } from './partsum';
 import { linear, shadeOf } from './shade';
@@ -45,32 +45,77 @@ test("the held light: an eye that opens moves it slowly, a lamp switched on at o
   expect(eye).toBeLessThan(0.2);
 });
 
-test("a lip that the network sees past the points' line is measured in mm, and a hand over the mouth is told as odd", () => {
-  // A mouth 50 mm wide at 4 px a mm, its points on two arcs a line; the lips themselves go 1.5 mm further out.
-  const mm = 4, p = Array.from({ length: 478 }, (): XY => [400, 400]), LINE = [
-    [[61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291], -9, 25], [[61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291], 11, 25],
-    [[78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308], -1, 22], [[78, 95, 88, 178, 87, 14, 317, 402, 318, 324, 308], 1, 22]] as const;
-  for (const [points, high, half] of LINE) points.forEach((i, k) => {
-    const x = (k / 5 - 1) * half;
-    p[i] = [400 + x * mm, 400 + high * (1 - (x / half) ** 2) * mm];
-  });
-  [p[10], p[152]] = [[400, 40], [400, 640]];
-  const box = mouthBox(p), n = MOUTH_PX, plane = (hand: boolean) => {
-    const a = new Float32Array(n * n * 7), side = 1 / Math.hypot(box[0], box[1]);
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const x = ((i + 0.5) / n - 0.5) * side / mm, y = (((j + 0.5) / n - 0.5) * side + (p[0][1] + p[17][1]) / 4 - 200) / mm;
-      const lip = y < 0 ? y > -10.5 * (1 - (x / 27) ** 2) : y < 12.5 * (1 - (x / 27) ** 2);
-      a[(j * n + i) * 7 + (hand ? 6 : lip ? (y < 0 ? 1 : 2) : 0)] = 1;
-    }
-    return a;
+test('a dim room gives no bright paint, a bright one all of it', () => {
+  const pic = (p99: number) => ({ p90: p99 / 2, p99, g: [p99, p99, p99].map((v) => v / 4) as RGB });
+  expect(Math.exp(dimmed(-0.3, pic(0.06)))).toBeLessThan(0.12);
+  expect(dimmed(0.2, pic(0.9))).toBe(0.2);
+});
+
+test('an eye that shuts hands the light over to the other one without a jump', () => {
+  const p = Array.from({ length: 478 }, () => [0, 0]), white = (v: number) => ({ white: [v, v, v] as RGB });
+  [p[234], p[454]] = [[-10, 0], [10, 0]];
+  const seen = Array.from({ length: 30 }, (_, i) => readLight({ eyes: [{ open: 0.17 - i * 0.002, ...white(0.6) }, { open: 0.3, ...white(0.2) }], pic: { p90: 0.4, p99: 0.8, g: [0.2, 0.2, 0.2] } }, p)!.ln);
+  expect(Math.abs(seen[29] - seen[0])).toBeGreaterThan(0.3);
+  seen.slice(1).forEach((v, i) => expect(Math.abs(v - seen[i])).toBeLessThan(0.1));
+});
+
+describe('what the mouth network says of a mouth 50 mm wide, 4 px a mm', () => {
+  const mm = 4, n = MOUTH_PX, middle = PLACES >> 1;
+  /** Its points: two arcs a line, the inner ones `open` mm from the middle. */
+  const pointsOf = (open: number) => {
+    const p = Array.from({ length: 478 }, (): XY => [400, 400]), LINE = [
+      [[61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291], -8 - open, 25], [[61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291], 10 + open, 25],
+      [[78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308], -open, 22], [[78, 95, 88, 178, 87, 14, 317, 402, 318, 324, 308], open, 22]] as const;
+    for (const [points, high, half] of LINE) points.forEach((i, k) => {
+      const x = (k / 5 - 1) * half;
+      p[i] = [400 + x * mm, 400 + high * (1 - (x / half) ** 2) * mm];
+    });
+    [p[10], p[152]] = [[400, 40], [400, 640]];
+    return p;
   };
-  const clean = readMouth(plane(false), n, box, mm, p), middle = PLACES >> 1;
-  for (const line of ['upper', 'lower'] as const) {
-    const at = 2 * (LINES.indexOf(line) * PLACES + middle);
-    expect(clean.steps[at], line).toBeGreaterThan(1.1);
-    expect(clean.steps[at], line).toBeLessThan(1.9);
-    expect(clean.steps[at + 1], line).toBeGreaterThan(0.8);
-  }
-  expect(clean.odd).toBe(0);
-  expect(readMouth(plane(true), n, box, mm, p).odd).toBe(1);
+  /** An answer that says of the dot x, y (mm from the middle) that it is all of one kind. */
+  const answer = (p: XY[], kind: (x: number, y: number) => number) => {
+    const box = mouthBox(p), a = new Float32Array(n * n * 7), side = 1 / Math.hypot(box[0], box[1]);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++)
+      a[(j * n + i) * 7 + kind(((i + 0.5) / n - 0.5) * side / mm, (((j + 0.5) / n - 0.5) * side + (p[0][1] + p[17][1]) / 4 - 200) / mm)] = 1;
+    return [a, n, box, mm, p] as const;
+  };
+  const [SKIN, UP, LOW, INSIDE, TEETH, THING] = [0, 1, 2, 3, 4, 6];
+
+  test("a lip that goes on past the points' line is measured in mm, and a hand over the mouth is told as odd", () => {
+    const p = pointsOf(1), arc = (x: number) => 1 - (x / 27) ** 2, clean = readMouth(...answer(p, (x, y) => (y < 0 ? (y > -10.5 * arc(x) ? UP : SKIN) : y < 12.5 * arc(x) ? LOW : SKIN)));
+    for (const line of ['upper', 'lower'] as const) {
+      const at = 2 * (LINES.indexOf(line) * PLACES + middle);
+      expect(clean.steps[at], line).toBeGreaterThan(1.1);
+      expect(clean.steps[at], line).toBeLessThan(1.9);
+      expect(clean.steps[at + 1], line).toBeGreaterThan(0.8);
+    }
+    expect(clean.odd).toBe(0);
+    expect(readMouth(...answer(p, () => THING)).odd).toBe(1);
+  });
+
+  test('a soft lip goes on into the open mouth as far as it is seen, but the upper one never where teeth follow', () => {
+    const p = pointsOf(6), more = (behind: number) => { // both lips begin 2.5 mm further in than their points
+      const { steps } = readMouth(...answer(p, (_, y) => (y > 3.5 ? LOW : y > -3.5 ? behind : UP)));
+      return [0, 1].map((lip) => steps[2 * ((LINES.length + lip) * PLACES + middle)]);
+    };
+    const [dark, teeth] = [more(INSIDE), more(TEETH)];
+    for (const far of [...dark, teeth[1]]) {
+      expect(far).toBeGreaterThan(1.8);
+      expect(far).toBeLessThan(2.9);
+    }
+    expect(teeth[0]).toBe(0);
+  });
+
+  test('on a head turned far, the skin that its points run on to gets no paint', () => {
+    const p = pointsOf(1), half = answer(p, (x) => (x < 5 ? LOW : SKIN)), dot = (r: ReturnType<typeof readMouth>, x: number) => {
+      const i = Math.round((n * n) / 2 + n / 2 + x * mm * n * Math.hypot(half[2][0], half[2][1]));
+      return [r.share[i], r.say[i]];
+    };
+    const [front, side] = [readMouth(...half), readMouth(...half, 1)];
+    expect(dot(front, 10)[1]).toBeLessThan(0.1); // from the front its word on skin does not count: the points know the lip's outer line better
+    expect(dot(side, 10)[0]).toBeLessThan(0.1);
+    expect(dot(side, 10)[1]).toBe(1);
+    expect(dot(side, 0)[0]).toBe(1);
+  });
 });

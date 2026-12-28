@@ -126,7 +126,7 @@ test('Compare: each section its own shade, on the same mouth', async ({ page }) 
 });
 
 test('without its networks the try-on goes on, says so, and never paints half a mouth', async ({ page }) => {
-  await page.route(/\/makeup\/1\//, (r) => r.abort());
+  await page.route(/\/makeup\/\d+\//, (r) => r.abort());
   await openPhoto(page, '&sku=MU-ROUND');
   await snap(page, 'before');
   await page.locator('#kinds').getByRole('button', { name: 'Makeup' }).click();
@@ -151,5 +151,5 @@ test('a shop without makeup sees no tab of it and loads nothing of it; one with 
   expect(ours()).toEqual([]);
   await page.locator('#photo-input').setInputFiles('tests/fixtures/portrait.jpg');
   await expect.poll(() => ours().length, { timeout: 30_000 }).toBeGreaterThanOrEqual(4);
-  expect(ours().map((u) => u.replace(/-[\w-]{8}\.js$/, '')).sort()).toEqual(['/assets/makeup', '/assets/parts.worker', '/makeup/1/face.tflite', '/makeup/1/mouth.tflite']);
+  expect(ours().map((u) => u.replace(/-[\w-]{8}\.js$/, '')).sort()).toEqual(['/assets/makeup', '/assets/parts.worker', '/makeup/2/face.tflite', '/makeup/2/mouth.tflite']);
 });

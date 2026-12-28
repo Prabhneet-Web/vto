@@ -78,6 +78,14 @@ const K = { one: 0.662, white: 0.317, p90: 0.208, p99: 0.12, open: -0.265 }; // 
 const EYE_WHITE: RGB = [0.608, 0.579, 0.538]; // what the white of an eye throws back
 /** The light as the whole picture tells it, ln: K without the eye. */
 export const roomLight = ({ p90, p99 }: Cues['pic']) => K.one + K.p90 * Math.log(p90 + 1e-3) + K.p99 * Math.log(p99 + 1e-3);
+// In a dim room these sums read too much, and red glowed: no more light on a face than MOST times the picture's brightest hundredth,
+// and below full light it falls a little faster than read. (The skin beside the mouth is not asked: on dark
+// skin it is darker than the cheeks in the very same light, and lipstick would go dull there.)
+const MOST = 1.9, DIM = 1.2;
+export const dimmed = (ln: number, { p99 }: Cues['pic']) => {
+  const v = Math.min(ln, Math.log(MOST * p99 + 1e-3));
+  return v < 0 ? v * DIM : v;
+};
 /** Half the tint, never more than 0.15 ln: a pink scarf is no pink light. sure (0–1): the white of the eye and the whole picture
  * both say blue, or both orange: a coloured lamp, and nearly all of it counts (nude and gold lay grey under one). And no lamp of
  * daily life is purple by itself (red and blue over green): that is cloth, or a reading out of the dark. */
@@ -92,15 +100,18 @@ function calmTint(t: RGB, sure: number): RGB {
 /** The light, ln, and its tint (mean brightness 1); undefined when the last one is the better: the head turned far, eyes shut. */
 export function readLight(c: Cues, p: ArrayLike<number>[]): { ln: number; tint: RGB } | undefined {
   const far = (a: number, b: number) => Math.hypot(p[a][0] - p[b][0], p[a][1] - p[b][1]), l = far(168, 234), r = far(168, 454);
-  const e = c.eyes.filter((x) => x.white && x.open > 0.12).sort((a, b) => lum(b.white!) - lum(a.white!))[0];
-  if (!e || Math.min(l, r) < 0.4 * Math.max(l, r)) return undefined;
+  // The better eye; as it closes it hands over to the other one bit by bit (all at once the light jumped to and fro).
+  const [a, b = a] = c.eyes.filter((x) => x.white && x.open > 0.12).sort((a, b) => lum(b.white!) - lum(a.white!));
+  if (!a || Math.min(l, r) < 0.4 * Math.max(l, r)) return undefined;
+  const much = Math.min(1, (a.open - 0.12) / 0.04), mix = (x: number, y: number) => x * much + y * (1 - much);
+  const e = { open: mix(a.open, b.open), white: a.white!.map((v, k) => mix(v, b.white![k])) };
   const chroma = (c: ArrayLike<number>) => [0, 2].map((k) => Math.log(Math.max(c[k], 1e-4) / lum(c)));
-  const w = chroma([0, 1, 2].map((k) => Math.max(e.white![k] / EYE_WHITE[k], 1e-4))), g = chroma(c.pic.g);
+  const w = chroma([0, 1, 2].map((k) => Math.max(e.white[k] / EYE_WHITE[k], 1e-4))), g = chroma(c.pic.g);
   const both = w[1] * g[1] > 0 ? Math.min(1, Math.max(0, (Math.min(Math.abs(w[1]), Math.abs(g[1])) - 0.34) / 0.14)) : 0;
   const hold = (x: number) => Math.exp(Math.min(0.5, Math.max(-0.6, x)));
   const red = hold(-0.18 + 0.55 * w[0] + 0.4 * g[0]), blue = hold(0.18 + 0.55 * w[1] + 0.6 * g[1]); // (an eye's white reads warm by itself, shaded by its lid)
   return {
-    ln: K.one + K.white * Math.log(Math.max(lum(e.white!), 1e-3) / 0.58) + K.p90 * Math.log(c.pic.p90) + K.p99 * Math.log(c.pic.p99) + K.open * 4 * (e.open - 0.25),
+    ln: K.one + K.white * Math.log(Math.max(lum(e.white), 1e-3) / 0.58) + K.p90 * Math.log(c.pic.p90) + K.p99 * Math.log(c.pic.p99) + K.open * 4 * (e.open - 0.25),
     tint: calmTint([red, (1 - 0.2126 * red - 0.0722 * blue) / 0.7152, blue], both),
   };
 }

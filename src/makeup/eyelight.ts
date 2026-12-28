@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { createHeld, lum, type Picture, readCues, readLight, type RGB, roomLight, soft } from './facelight';
+import { createHeld, dimmed, lum, type Picture, readCues, readLight, type RGB, roomLight, soft } from './facelight';
 
 // The one light that all makeup is drawn in (facelight.ts), read on the processor: every picture in the first second and for half
-// a second after a lamp has changed, else five times a second. Held (createHeld); paint fades in over 0.4 s after the first reading.
+// a second after a lamp has changed, else five times a second. Held (createHeld); paint fades in over 0.13 s after the first reading.
 export const lightGlsl = /* glsl */ `
   uniform vec4 uLit; // linear, soft above 1, half tinted; 1 = a white card is shown as white. a: how far paint has faded in`;
 
-const EVERY = 200, EARLY = 1000, BURST = 500, FADE = 400; // ms
+const EVERY = 200, EARLY = 1000, BURST = 500, FADE = 130; // ms
 const JUMP = 0.15; // ln
 // The eye's part (ln) on a face whose eyes were never read (turned, looking down). A middling one made lips glow there.
 const UNREAD = -0.5;
@@ -32,8 +32,11 @@ export function createLight() {
   let of = fresh(0), at: number[] | undefined, seen = NaN, burst = 0, now = NaN;
   function read(from: CanvasImageSource, points: { x: number; y: number; z?: number }[], t: number, live: boolean, w: number, h: number) {
     const X = EYES.map((i) => points[i].x * w), Y = EYES.map((i) => points[i].y * h);
-    const [x0, y0] = [X, Y].map((v) => Math.max(0, Math.floor(Math.min(...v)) - 3)), [x1, y1] = [[X, w] as const, [Y, h] as const].map(([v, end]) => Math.min(end, Math.ceil(Math.max(...v)) + 3));
-    if (x1 - x0 <= 8 || y1 - y0 <= 4) return;
+    // (Eyes off the picture, a phone held close to the lips: a few dots at its edge, and the room alone is read.)
+    const [[x0, x1], [y0, y1]] = [[X, w] as const, [Y, h] as const].map(([v, end]) => {
+      const from = Math.min(end - 9, Math.max(0, Math.floor(Math.min(...v)) - 3));
+      return [from, Math.max(from + 9, Math.min(end, Math.ceil(Math.max(...v)) + 3))];
+    });
     const p = points.map((q) => [q.x * w - x0, q.y * h - y0]);
     const cues = readCues(cut(eyes, from, x0, y0, x1 - x0, y1 - y0, x1 - x0, y1 - y0), cut(small, from, 0, 0, w, h, 48, Math.max(1, Math.round((48 * h) / w))), p);
     // No eye to read (turned far, shut, laughing): for half a second what was read last stays; then the room's two numbers go on
@@ -41,9 +44,10 @@ export function createLight() {
     const room = roomLight(cues.pic), eye = readLight(cues, p);
     if (eye && of.eyed < of.since) of.met = t; // the first word of an eye on this face counts at once, as a lamp does
     if (eye) [of.part, of.tint, of.eyed] = [eye.ln - room, eye.tint, t];
-    const wait = of.eyed > of.since ? 500 : 200;
+    const wait = of.eyed > of.since ? 500 : 100;
     const r = eye ?? (!live || t - Math.max(of.eyed, of.since) > wait ? { ln: room + of.part, tint: of.tint } : undefined);
     if (!r) return;
+    r.ln = dimmed(r.ln, cues.pic);
     const dt = Number.isNaN(of.last) ? 0 : Math.min(1, (t - of.last) / 1000);
     // Two witnesses of a lamp, each beside its own mean (so only a change counts): the room, and the skin under the eyes.
     const u = cues.eyes.flatMap((e) => (e.under ? [Math.log(lum(e.under) + 1e-3)] : []));
