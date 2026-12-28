@@ -13,6 +13,7 @@ const FILES = '/makeup/3/'; // (kept for a year: a new network goes into a folde
 const EAGER = 15; // a face's first pictures: asked about as often as the worker can
 const SHARE = 0.25; // of a processor: how often the mouth's is asked goes by what it takes. (Not less than every fifth picture: on a phone where it takes over 40 ms it is more)
 const OFTEN = { least: 9, most: 3 }; // pictures between two questions to the face's, for paint on the skin, by what it takes: a hand is to lose its paint soon
+const HAND = 300; // mm² of a hand near the face: then the face's network is asked twice as often as that, or it leaves paint on the fingers
 const LEARN = 0.85; // of the learnt steps is kept from one picture (at 30 a second) to the next
 const ODD = 0.04; // of the lips under a thing: more, and the face's network is asked as well
 type Said<T> = T & { box: Box; no: number }; // …of which picture
@@ -61,7 +62,10 @@ export function createParts() {
         const first = !mouth || !shown?.live;
         [was, mouth, takes] = [mouth?.steps, { ...m, box, no: of }, m.ms];
         if (first) steps.forEach((_, i) => (steps[i] = m.steps[2 * i] * m.steps[2 * i + 1]));
-      } else [face, takesFace] = [{ ...m, box, no: of }, m.ms];
+      } else {
+        [face, takesFace] = [{ ...m, box, no: of }, m.ms];
+        if (m.hand > HAND) dueFace = Math.min(dueFace, Math.ceil(m.ms / (66 * SHARE)) - (no - of));
+      }
     }
     askFace();
     // A photo, or a frame of the 180° view, that came while one before it was being looked at: nothing else asks about it.

@@ -44,7 +44,7 @@ export function liftOf({ color, lighter = 0 }: Concealer) {
 
 const STILL = 0.65; // mm: smaller moves than this are the tracker's own trembling; the mesh follows that far behind
 const SNAP = 5; // times that: it goes there at once
-const TURN = [38, 48]; // degrees of the head's turn over which cheek paint goes
+const TURN = [58, 70]; // degrees of the head's turn over which cheek paint goes
 const DOTS = FACE_PX / 2; // the network's answer, a side
 const GONE = 0.05, BACK = 0.2, CLEAR = 0.35, BORN = 0.25; // s: how quickly paint goes from what is no skin; comes back, once nothing has lain there for CLEAR; comes at first
 const FRAME = { w: 180, h: 225, chin: 120 }; // mm: the small pictures' piece of the picture, upright on the face; chin: how much of it lies under the face's middle
@@ -76,7 +76,11 @@ const small = /* glsl */ `
   vec3 opened(vec4 t) { vec3 k = t.rgb / max(t.a, 1e-4); return k.g * vec3(k.r, (1.0 - 0.2126 * k.r - 0.0722 * k.b) / 0.7152, k.b); }
   uniform vec3 uFace[2], uSkinAt[2]; uniform sampler2D uSkin;
   vec2 inFace(vec2 px) { vec3 p = vec3(px, 1.0); return vec2(dot(uFace[0], p), dot(uFace[1], p)); }
-  float skinHere(vec2 px) { vec3 p = vec3(px, 1.0); return textureLod(uSkin, vec2(dot(uSkinAt[0], p), dot(uSkinAt[1], p)), 0.0).r; }`;
+  float skinHere(vec2 px) { // of four places, 0.7 of a dot off: its dots are 3 mm wide, and their steps were seen
+    vec3 p = vec3(px, 1.0);
+    vec2 at = vec2(dot(uSkinAt[0], p), dot(uSkinAt[1], p)), d = vec2(0.7, -0.7) / ${DOTS}.0;
+    return 0.25 * (textureLod(uSkin, at + d.xx, 0.0).r + textureLod(uSkin, at + d.xy, 0.0).r + textureLod(uSkin, at + d.yx, 0.0).r + textureLod(uSkin, at + d.yy, 0.0).r);
+  }`;
 const mesh = (position: string, more = '', lines = '') => /* glsl */ `
   #include <colorspace_pars_fragment>
   ${picture} ${small} ${more}
