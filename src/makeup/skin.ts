@@ -292,10 +292,10 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
         const much = Math.abs(d) - 0.12 * (1 - Math.abs(2 * v - 1));
         if (once) shown[i] = v;
         else if (much > 0 && (d < 0 || clear[i] >= CLEAR)) shown[i] += (d < 0 ? -gone : back) * much;
+        to[i] = shown[i] * born * 255 + 0.5;
       }
       // Beside a hand paint thins out over some 8 mm: the network draws a hand's edge now here, now there, and a cheek half painted showed it.
-      const soft = hand ? blurred(away, DOTS, 2) : undefined;
-      for (let i = 0; i < shown.length; i++) to[i] = Math.min(shown[i], soft ? Math.max(0, 2 * soft[i] - 1) : 1) * born * 255 + 0.5;
+      if (hand) blurred(away, DOTS, 2).forEach((a, i) => (to[i] *= Math.max(0, 2 * a - 1)));
     } else to.fill(parts.blind ? 255 : 0);
     skin.needsUpdate = true;
   }
