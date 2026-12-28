@@ -105,13 +105,13 @@ export function softmax(planes: Float32Array[], C: number) {
 }
 
 /** steps: per line and place [step from the points' line to the network's edge, mm; how sure]. share: lip against what is surely
- * not lip, dot by dot; say: how much the network has to say there at all (where it sees neither, in a blurred picture, what was
+ * not lip, dot by dot (a hint of a tooth counts eightfold); say: how much the network has to say there at all (where it sees neither, in a blurred picture, what was
  * drawn stays). bare, sayBare: the same without `thing` (a hand, a spoon): it is taken for one too often on dark, pursed or
  * wide-open lips, so the face's network has the last word (mouth.ts). odd: how much of the lips may lie under a thing. side: as it was asked with. */
 export type MouthRead = { steps: Float32Array; share: Float32Array; say: Float32Array; bare: Float32Array; sayBare: Float32Array; odd: number; side: number };
 const FROM = -4, BY = 0.4, ACROSS = 21; // mm: where each line's edge is looked for
 const NEAR = Array.from({ length: 7 }, (_, j) => Math.exp(-0.5 * ((j - 3) / 1.2) ** 2)), ALL = NEAR.reduce((a, b) => a + b);
-const SURE = 0.55, TOOTH = 0.6; // `more`: of a lip; mm
+const SURE = 0.55, TOOTH = [4, 0.2]; // `more`: of a lip; mm short of a tooth that follows, upper lip and lower
 const C = 7; // its shares: skin, upper lip, lower lip, inside, teeth, hair, thing
 /** The mouth network's answer `a` (n × n × C), read at the points p of the picture it was asked about. side (0–1): the head is turned
  * far; there the points run past the far edge of the face, and only what is seen as lip counts as lip. */
@@ -165,7 +165,7 @@ export function readMouth(a: Float32Array, n: number, B: Box, mm: number, p: XY[
     }
   });
   // more: how far each lip goes on into the mouth beyond the points' inner line (it lies up to 4 mm short in a smile): as far as the
-  // network is sure of that lip without a break, and a little less where a tooth follows.
+  // network is sure of that lip without a break. Not the upper one where teeth follow: red on a front tooth is worse than a bare line.
   ([['upperIn', 'lowerIn', 1], ['lowerIn', 'upperIn', 2]] as const).forEach(([line, other, lip], row) => {
     const more = new Float32Array(PLACES);
     for (let x = 0; x < PLACES; x++) {
@@ -180,7 +180,7 @@ export function readMouth(a: Float32Array, n: number, B: Box, mm: number, p: XY[
       }
       end = Math.min(end, gap);
       for (let d = end; d < end + 1.6; d += 0.4) tooth = Math.max(tooth, share(d, 4));
-      more[x] = Math.max(0, end - TOOTH * Math.min(1, tooth / 0.4));
+      more[x] = Math.max(0, end - TOOTH[row] * Math.min(1, tooth / 0.4));
     }
     for (let x = 0; x < PLACES; x++) {
       let v = 0;
@@ -190,7 +190,7 @@ export function readMouth(a: Float32Array, n: number, B: Box, mm: number, p: XY[
   });
   const [share, say, bare, sayBare] = Array.from({ length: 4 }, () => new Float32Array(n * n));
   for (let i = 0; i < n * n; i++) {
-    const z = i * C, lip = a[z + 1] + a[z + 2], no = a[z + 3] + a[z + 4] + 0.25 * a[z + 5] + side * (a[z] + 0.75 * a[z + 5] + a[z + 6]), thing = 0.7 * (1 - side) * a[z + 6];
+    const z = i * C, lip = a[z + 1] + a[z + 2], no = a[z + 3] + 8 * a[z + 4] + 0.25 * a[z + 5] + side * (a[z] + 0.75 * a[z + 5] + a[z + 6]), thing = 0.7 * (1 - side) * a[z + 6];
     share[i] = lip / Math.max(lip + no + thing, 0.02);
     say[i] = Math.min(1, (lip + no + thing) / 0.35) ** 2;
     bare[i] = lip / Math.max(lip + no, 0.02);

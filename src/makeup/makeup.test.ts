@@ -80,7 +80,7 @@ describe('what the mouth network says of a mouth 50 mm wide, 4 px a mm', () => {
       a[(j * n + i) * 7 + kind(((i + 0.5) / n - 0.5) * side / mm, (((j + 0.5) / n - 0.5) * side + (p[0][1] + p[17][1]) / 4 - 200) / mm)] = 1;
     return [a, n, box, mm, p] as const;
   };
-  const [SKIN, UP, LOW, TEETH, THING] = [0, 1, 2, 4, 6];
+  const [SKIN, UP, LOW, INSIDE, TEETH, THING] = [0, 1, 2, 3, 4, 6];
 
   test("a lip that goes on past the points' line is measured in mm, and a hand over the mouth is told as odd", () => {
     const p = pointsOf(1), arc = (x: number) => 1 - (x / 27) ** 2, clean = readMouth(...answer(p, (x, y) => (y < 0 ? (y > -10.5 * arc(x) ? UP : SKIN) : y < 12.5 * arc(x) ? LOW : SKIN)));
@@ -94,17 +94,17 @@ describe('what the mouth network says of a mouth 50 mm wide, 4 px a mm', () => {
     expect(readMouth(...answer(p, () => THING)).odd).toBe(1);
   });
 
-  test("a soft lower lip goes on into the open mouth as far as it is seen, and stops short of a tooth", () => {
-    const p = pointsOf(6), more = (tooth: number) => { // the lower lip begins 2.5 mm further in than its points
-      const { steps } = readMouth(...answer(p, (_, y) => (y > 3.5 ? LOW : y > -6 ? tooth : UP)));
+  test('a soft lip goes on into the open mouth as far as it is seen, but the upper one never where teeth follow', () => {
+    const p = pointsOf(6), more = (behind: number) => { // both lips begin 2.5 mm further in than their points
+      const { steps } = readMouth(...answer(p, (_, y) => (y > 3.5 ? LOW : y > -3.5 ? behind : UP)));
       return [0, 1].map((lip) => steps[2 * ((LINES.length + lip) * PLACES + middle)]);
     };
-    const [[up, dark], [, teeth]] = [more(3), more(TEETH)];
-    expect(up).toBeLessThan(0.4);
-    expect(dark).toBeGreaterThan(1.8);
-    expect(dark).toBeLessThan(2.9);
-    expect(teeth).toBeGreaterThan(1);
-    expect(teeth).toBeLessThan(dark - 0.3);
+    const [dark, teeth] = [more(INSIDE), more(TEETH)];
+    for (const far of [...dark, teeth[1]]) {
+      expect(far).toBeGreaterThan(1.8);
+      expect(far).toBeLessThan(2.9);
+    }
+    expect(teeth[0]).toBe(0);
   });
 
   test('on a head turned far, the skin that its points run on to gets no paint', () => {
