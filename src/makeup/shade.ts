@@ -38,3 +38,9 @@ export function shadeOf(color: string, cover: number): Shade {
 /** For a shader. own: the picture's dot, linear; light: the light on it; a 0–1: how much of the shade lies here. */
 export const wearGlsl = /* glsl */ `
   vec3 wear(vec3 own, vec3 light, vec3 T, vec3 S, float a) { return own * mix(vec3(1.0), T, a) + light * S * a; }`;
+
+/** For a shader, and for the test: the share of the cheeks' light that gets to the mouth, by what is seen of all three (linear). Nose and
+ * moustache shade a mouth, and then everything there is darker than the cheeks: the skin round it, where there is any without hair, and
+ * the lips. One of the two as bright as it should be is enough to say there is no shade: so dark lips in good light are not taken for
+ * lips in shade, and a deep skin is as deep on the cheeks. Lips throw back about half of what skin does (0.5: a knob, set on bare lips). */
+export const LIT_SHARE = 'clamp(pow(max(skin, lips / 0.5) / cheek, 0.8), 0.4, 1.0)';
