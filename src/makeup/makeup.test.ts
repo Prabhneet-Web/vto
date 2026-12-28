@@ -19,15 +19,14 @@ test('a shade is its own colour and its cover: thick it hides the lip, thin it l
 });
 
 test("the light at the mouth: less of it under a moustache, all of it on dark lips in good light and on a deep skin, and never none", () => {
-  const { min, max, pow } = Math;
-  const reach = new Function('skin', 'lips', 'cheek', 'clamp', 'pow', 'max', `return ${LIT_SHARE}`);
-  const at = (skin: number, lips: number, cheek: number) => reach(skin, lips, cheek, (v: number, a: number, b: number) => min(b, max(a, v)), pow, max) as number;
+  const reach = new Function('skin', 'lips', 'cheek', 'clamp', 'max', `return ${LIT_SHARE}`);
+  const at = (skin: number, lips: number, cheek: number) => reach(skin, lips, cheek, (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)), Math.max) as number;
   expect(at(0.38, 0.05, 0.4)).toBeGreaterThan(0.93); // dark lips, or painted ones, on a light skin
   expect(at(0.07, 0.035, 0.075)).toBeGreaterThan(0.93); // a deep skin
   expect(at(0.02, 0.2, 0.4)).toBe(1); // a beard in good light: the lips say so
   expect(at(0.03, 0.05, 0.3)).toBeLessThan(0.5); // the same beard, the lips in its shade
   expect(at(0.001, 0.001, 0.4)).toBe(0.4);
-  for (let l = 0.02; l < 0.2; l *= 1.05) expect(at(0.02, l * 1.05, 0.4) - at(0.02, l, 0.4)).toBeLessThan(0.05); // and no step between
+  for (let l = 0.02; l < 0.2; l *= 1.05) expect(at(0.02, l * 1.05, 0.4) - at(0.02, l, 0.4)).toBeLessThan(0.06); // and no step between
 });
 
 test('lips that only tremble are held, and ones that move are followed', () => {

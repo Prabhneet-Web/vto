@@ -43,4 +43,4 @@ export const wearGlsl = /* glsl */ `
  * moustache shade a mouth, and then everything there is darker than the cheeks: the skin round it, where there is any without hair, and
  * the lips. One of the two as bright as it should be is enough to say there is no shade: so dark lips in good light are not taken for
  * lips in shade, and a deep skin is as deep on the cheeks. Lips throw back about half of what skin does (0.5: a knob, set on bare lips). */
-export const LIT_SHARE = 'clamp(pow(max(skin, lips / 0.5) / cheek, 0.8), 0.4, 1.0)';
+export const LIT_SHARE = 'clamp(max(skin, lips / 0.5) / cheek, 0.4, 1.0)';

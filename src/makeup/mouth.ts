@@ -459,13 +459,13 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         had = uFinish.w * (had - log(1.06 * m + 0.002));
         relief *= exp(clamp(form - had, min(form, 0.0), max(form, 0.0)) + 0.3 * (fold - own - 0.5));
         float fine = clamp((luma(c) + 0.004) / (l + 0.004), 0.5, 2.0); // the finest lines, and the camera's own grain (0.004: in the dark it is as strong as the lip, and paint would boil)
-        vec3 worn = wear(c * (body / max(k, 1e-4)), lit * relief, uT, uS, 1.0);
-        // metal: the folds' light and dark drawn apart, in the glint's colour, with a soft grain that lies on the lip
-        if (uMetal > 0.0) worn = mix(worn, lit * min(relief, 1.6) * uSheen * (0.08 + 0.75 * pow(min(k, 2.2) / 1.6, 2.0)) * (0.88 + 0.24 * grain(vec2(vOn.x * 60.0, vOn.y) / 0.8)), 0.6 * uMetal * mix(0.4, 1.0, 1.0 - dim));
         // The light that lies on the layer, never coloured by it: a little everywhere, more where a lip is round (the lower one's middle,
         // the upper one's bow), broken by its folds; and the lips' own shine.
         float off = lower ? (way - 0.66 - 0.16 * (grain(vec2(vOn.x * 14.0, 7.0)) - 0.5)) / mix(0.2, 0.1, uTight) : (way - 0.12) / 0.12;
         float glow = exp(-off * off) * (1.0 - smoothstep(0.2, 0.85, abs(x))) * min(relief, 1.3) * (lower ? mix(1.0, 1.5 * smoothstep(0.2, 0.8, fold), 0.4 + 0.35 * uTight) : 0.25);
+        vec3 worn = wear(c * (body / max(k, 1e-4)), lit * relief, uT, uS, 1.0);
+        // metal: the folds' light and dark drawn apart, in the glint's colour, with a soft grain that lies on the lip
+        if (uMetal > 0.0) worn = mix(worn, lit * (min(relief, 1.6) + 2.0 * glow) * uSheen * (0.08 + 0.75 * pow(min(k, 2.2) / 1.6, 2.0)) * (0.88 + 0.24 * grain(vec2(vOn.x * 60.0, vOn.y) / 0.8)), 0.6 * uMetal * mix(0.4, 1.0, 1.0 - dim));
         float on = min(bright, 5.0 * m); // (a mouth in shade gets less of it)
         float shine = max(gleam * here * rim * mix(0.2, 1.0, peak) * uFinish.z, on * uFinish.y * glow) + on * uFinish.x * relief;
         worn = worn * pow(fine, mix(uFinish.w, 0.8, dim)) + lit * (1.0 - exp(-shine / bright));
