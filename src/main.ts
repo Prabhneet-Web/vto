@@ -913,6 +913,7 @@ function showTab(kind: Kind) {
     $('kinds').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === kind)));
     $('name').textContent = { lash: lash?.name ?? t('No lashes'), contact: contact ? shadeOf(contact) : t('No lenses'), frame: frame?.name ?? t('No glasses'), makeup: lips ? shadeOf(lips) : t('No lipstick') }[kind];
     $('best').textContent = (kind === 'makeup' && lips?.best) || '';
+    document.body.toggleAttribute('data-makeup', kind === 'makeup'); // (style.css: the picture a little higher)
     $('intensity').hidden = !contact || kind !== 'contact';
     $('rx').hidden = !onHead() || kind !== 'frame';
     showFit();

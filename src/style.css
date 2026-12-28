@@ -77,6 +77,14 @@ svg {
   transform: scaleX(-1) scale(var(--zoom, 1)); /* selfie view; the maths stays unmirrored */
 }
 
+/* Makeup is looked at on the mouth, and upright on a phone that lay on the edge of the pills: the picture goes up, by less than what the
+   black bar under the products hides of it. */
+@media (orientation: portrait) {
+  body[data-mode='live'][data-makeup]:not([data-compare], [data-scan]) #canvas:not(.boxed) {
+    margin-top: -5rem;
+  }
+}
+
 /* Compare (main.ts cutSections): the canvas is drawn in 2 to 4 sections, and each has a button over it, with its product's name.
    The marked one is ringed. What is only for one picture goes away meanwhile. */
 body[data-compare] :is(#kinds, #zoom, #compare, #split, #turn-start),
@@ -931,19 +939,22 @@ body[data-compare] #chips {
     padding: 0 8px;
   }
 }
-/* All four: the same on any phone, and closer together again on a narrow one. */
+/* All four on a phone: at the far end whatever its width, and they share out what room there is. */
 @media (max-width: 479px) {
   #controls > #kinds:not(:has([hidden])) {
     justify-self: end;
+    width: 19rem;
     margin-inline-end: 12px;
   }
+}
+@media (max-width: 479px), (orientation: landscape) and (max-height: 520px) {
   #controls > #kinds:not(:has([hidden])) button {
-    padding: 0 8px;
+    flex: auto;
+    padding: 0 3px;
   }
 }
-@media (min-width: 320px) and (max-width: 374px) {
+@media (min-width: 320px) and (max-width: 374px), (orientation: landscape) and (max-height: 520px) {
   #controls > #kinds:not(:has([hidden])) button {
-    padding: 0 5px;
     font-size: 13px;
   }
 }
@@ -1365,6 +1376,9 @@ body[data-mode='turn'] #actions {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
+  #canvas {
+    transition: margin-top 0.25s; /* (only makeup's tab has one) */
+  }
   button {
     transition: transform 0.12s, box-shadow 0.2s;
   }
