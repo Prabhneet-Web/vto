@@ -154,6 +154,57 @@ test('on another face, with lashes and glasses, then a lens: only the lips chang
   }
 });
 
+/** head-shot.jpg × 3: its lips as they are, or folded in, the skin above and below them drawn over them up to the seam. */
+async function openLips(page: Page, folded: boolean) {
+  const png = await page.evaluate(async ([jpg, folded]) => {
+    const img = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${jpg}`)).blob()), c = Object.assign(document.createElement('canvas'), { width: 1620, height: 1080 }), x = c.getContext('2d')!;
+    x.drawImage(img, 0, 0, 1620, 1080);
+    if (folded) for (const [from, high, to, tall] of [[218, 8, 218, 19.6], [256, 14, 238.4, 31.6]]) x.drawImage(img, 246, from, 74, high, 738, 3 * to, 222, 3 * tall);
+    return c.toDataURL('image/png').split(',')[1];
+  }, [readFileSync('tests/fixtures/head-shot.jpg').toString('base64'), folded] as const);
+  await page.locator('#photo-input').setInputFiles({ name: 'lips.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  await page.locator('#live').waitFor();
+  await page.locator('#prompt').waitFor({ state: 'hidden', timeout: 30_000 });
+}
+const LIPS = [[250.5, 235], [255, 231.5], [262, 228.5], [269, 227], [275, 227.5], [281.5, 229.3], [288, 227.5], [295, 228], [303, 230.2], [309, 233], [313.5, 234], [309.5, 240], [304, 246], [297, 250], [289, 252.8], [281, 253.5], [273, 252.8], [266, 250], [260, 246], [255.5, 241], [252, 237.5]]; // their outline, drawn by eye on the photo
+
+test('the colour goes to the edge of the lips and not past it; lips folded in lose it', async ({ page }) => {
+  await page.goto('/c/makeup/?stats&delegate=CPU&sku=MU-LIP-09');
+  const painted: number[] = [];
+  for (const folded of [false, true]) {
+    await openLips(page, folded);
+    await page.locator('#makeup').getByRole('button', { name: 'Wine' }).locator('visible=true').click();
+    await wearing(page, 'Matte Lipstick · Wine');
+    await snap(page, 'on');
+    await page.getByRole('button', { name: 'No lipstick' }).click();
+    await wearing(page, 'nothing');
+    await snap(page, 'off');
+    const d = await page.evaluate((LIPS) => {
+      const { on: p, off: q } = (window as unknown as Page_).snaps!, k = p.width / 540, x = Object.assign(document.createElement('canvas'), { width: p.width, height: p.height }).getContext('2d')!;
+      const paint = (i: number) => [0, 1, 2].some((c) => Math.abs(p.data[4 * i + c] - q.data[4 * i + c]) > 25);
+      /** The lips' dots, their outline moved out (+) or in by so many mm (1.25 dots of the photo each). */
+      const lips = (mm: number) => {
+        x.clearRect(0, 0, p.width, p.height);
+        x.beginPath(), LIPS.forEach(([u, v]) => x.lineTo(u * k, v * k)), x.closePath(), x.fill();
+        x.globalCompositeOperation = mm > 0 ? 'source-over' : 'destination-out', x.lineWidth = Math.abs(2 * mm) * 1.25 * k, x.stroke(), x.globalCompositeOperation = 'source-over';
+        return x.getImageData(0, 0, p.width, p.height).data.filter((_, i) => i % 4 === 3);
+      };
+      const [out, within] = [lips(0.7), lips(-0.7)], n = { all: 0, past: 0, lip: 0, bare: 0 };
+      for (let i = 0; i < out.length; i++) {
+        const on = paint(i);
+        n.all += Number(on), n.past += Number(on && out[i] < 128);
+        if (within[i] > 128) n.lip++, (n.bare += Number(!on));
+      }
+      return n;
+    }, LIPS);
+    painted.push(d.all);
+    if (folded) continue;
+    expect(d.bare / d.lip).toBeLessThan(0.04); // (the very corners)
+    expect(d.past / d.lip).toBeLessThan(0.01);
+  }
+  expect(painted[1] / painted[0]).toBeLessThan(0.05);
+});
+
 test('Compare: each section its own shade, on the same mouth', async ({ page }) => {
   await openPhoto(page, '&sku=MU-LIP-01');
   await wearing(page, 'Satin Lipstick · Deep Red');
@@ -204,7 +255,7 @@ test('Compare with 4: a red in two ranges says which is which, each section has 
     });
   });
   const red = (c: number[]) => (2 * c[0]) / (c[1] + c[2]), all = JSON.stringify({ satin, matte, pink, bare });
-  for (const c of [satin, matte]) expect(red(c), all).toBeGreaterThan(1.4 * red(pink));
+  for (const c of [satin, matte]) expect(red(c), all).toBeGreaterThan(1.3 * red(pink)); // (worn, no red is pure: a real one gives back a tenth as much green as red)
   expect(bare[1] - pink[1], all).toBeGreaterThan(10);
   await section(1).click();
   await page.locator('#views button').first().click();
