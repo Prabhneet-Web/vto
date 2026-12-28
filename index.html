@@ -74,6 +74,7 @@
           <button data-kind="frame" aria-pressed="true">Glasses</button>
           <button data-kind="contact" aria-pressed="false">Contacts</button>
           <button data-kind="lash" aria-pressed="false" hidden>Lashes</button>
+          <button data-kind="makeup" aria-pressed="false" hidden>Makeup</button>
         </div>
         <!-- In their place while Compare is open. -->
         <div id="views" role="group" aria-label="How many to show at once"><button>1</button><button>2</button><button>3</button><button>4</button></div>
@@ -111,6 +112,7 @@
           <div id="groups" class="chips" role="group" aria-label="Collection" hidden></div>
           <div id="contacts" class="carousel" role="group" aria-label="Coloured lenses" hidden></div>
           <div id="lashes" class="carousel" role="group" aria-label="Lashes" hidden></div>
+          <div id="makeup" class="carousel" role="group" aria-label="Makeup" hidden></div>
           <div id="turn" hidden>
             <input id="turn-slider" type="range" min="0" value="0" aria-label="Turn the view" />
             <button id="turn-done" class="glass">Back to live</button>
@@ -118,6 +120,7 @@
           <div id="info">
             <p id="name"></p>
             <span id="fit" role="status" hidden></span>
+            <small id="best"></small>
             <label id="intensity" hidden>
               <input id="intensity-slider" type="range" min="20" max="100" step="5" value="100" aria-label="Lens intensity" />
               <output id="intensity-value">100%</output>

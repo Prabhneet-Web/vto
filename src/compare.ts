@@ -1,6 +1,6 @@
 import { IRIS_MM, median } from './fit';
 
-// Compare (main.ts): 2 to 4 sections of the same camera picture at the same moment, each with a lens, lashes or glasses of its own. Here only its
+// Compare (main.ts): 2 to 4 sections of the same camera picture at the same moment, each with a lens, lashes, a lipstick or glasses of its own. Here only its
 // arithmetic: how the sections lie on the screen, and which part of the picture all of them show.
 
 export const GAP = 4; // between the sections, px of the screen (style.css #sections)
@@ -25,6 +25,9 @@ export const LASHES = { ...LENSES, high: 42, up: 16, past: 10, low: 12 };
 // with the phone held low; and the cut stood still for 76% of the time, two on a phone, where with 170 wide it did for 59%.
 // ponytail: one width for all pairs, or the sections would move as one is changed; a wide pair on a small face still loses its ends' last mm.
 export const GLASSES = { ...LENSES, wide: 185, high: 170, up: 40, past: 30, low: 98, least: 119 / 140, across: 2, most: [Infinity, 340], near: 1.08 };
+// Lipstick: the mouth, and enough about it to judge the shade on the skin. The corners it goes by are the eyes' moved down to the mouth (main.ts), so
+// `past` is counted from there: a mouth is 50 mm wide, of their 90.
+export const LIPS = { ...LENSES, wide: 88, high: 62, up: 20, past: -12, low: 24, least: 1.9, across: 2 };
 const LOW = 90, STRIP = 74; // px: a section is so high at least, or its name would lie on the eyes; one of a stack, where the name is beside them
 // mm: side by side, a section shows so much from top to bottom. With 36, four on a laptop had irises of 47 px and only 50 mm to nod in: over six
 // clips the cut went 77 px a second after the eyes, where four in one row had gone 38. With 75 it goes 45 with lenses, 54 with lashes, at 30 px.

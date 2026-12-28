@@ -1,5 +1,6 @@
 import { KIDS_ARM_MM } from './fit';
 import type { Tint } from './scene';
+import type { Lipstick } from './makeup/mouth';
 import { lang, nameOf, type Names } from './words';
 
 export type Frame = {
@@ -18,7 +19,10 @@ export type Contact = { sku: string; name: string; texture: string; opacity: num
 // A strip lash (tools/import-lashes.mjs): its straightened texture, the eye close-up for its button, its longest hair
 // as a share of its band (or in mm, when known) and its curl. Worn on its own or with a lens or glasses.
 export type Lash = { sku: string; name: string; texture: string; thumb?: string; ratio: number; lengthMm?: number; curl?: 'J' | 'C' | 'D'; worn?: number[] };
-export type Catalog = { id: string; name: string; origins: string[]; brandColor: string; frames: Frame[]; contacts?: Contact[]; lashes?: Lash[]; compare?: 0 | 2 | 4 };
+// Makeup, drawn by its colour and finish alone (src/makeup/mouth.ts): no pictures. kind: where it goes, lips for now; one of each is
+// worn, beside anything else. group: its range, as a lens's collection; best: the shop's own words on whom it suits.
+export type Makeup = { sku: string; name: string; kind: 'lips'; group?: string; best?: string } & Lipstick;
+export type Catalog = { id: string; name: string; origins: string[]; brandColor: string; frames: Frame[]; contacts?: Contact[]; lashes?: Lash[]; makeup?: Makeup[]; compare?: 0 | 2 | 4 };
 
 /** The client comes from the path (/c/<id>/); the bare root is the demo client. */
 export const clientId = location.pathname.match(/^\/c\/([a-z0-9-]+)\//)?.[1] ?? 'demo';
@@ -35,7 +39,7 @@ export async function loadCatalog(): Promise<Catalog> {
   // clear lens), then the kids' of each, in the shop's own order (review, Dec 2026).
   const kind = (f: Frame) => 2 * Number(!f.size.assumed && f.size.temple < KIDS_ARM_MM) + Number(!f.lenses.includes('clear'));
   const near = beside(params.get('sku') ?? '');
-  return { ...c, frames: near(c.frames.sort((a, b) => kind(a) - kind(b))), contacts: near(c.contacts), lashes: near(c.lashes) };
+  return { ...c, frames: near(c.frames.sort((a, b) => kind(a) - kind(b))), contacts: near(c.contacts), lashes: near(c.lashes), makeup: near(c.makeup) };
 }
 
 // What was tried on, by SKU, the newest first: closed and opened again from the same product, the try-on had lost it among 44
@@ -61,17 +65,20 @@ const beside = (sku: string) => <T extends { sku: string }>(items: T[] = []) => 
   return [...rest.slice(0, at), ...old, ...rest.slice(at)];
 };
 
-/** Each product and lens collection by its name in the page's language: the one the shop's list sends (`names`), else the
+/** Each product and collection by its name in the page's language: the one the shop's list sends (`names`), else the
  *  one in the page (words.ts), else the English one. A collection takes the name any of its shades has, so a new shade
  *  without one doesn't split it in two. */
 function named(c: Catalog): Catalog {
-  type Item = { sku: string; name: string; group?: string; names?: Record<string, Names | undefined> };
-  const called = (p: Item, what: 'name' | 'group') => p.names?.[lang]?.[what] || nameOf(p.sku)?.[what] || p[what];
+  type Item = { sku: string; name: string; group?: string; best?: string; names?: Record<string, Names | undefined> };
+  const called = (p: Item, what: keyof Names) => p.names?.[lang]?.[what] || nameOf(p.sku)?.[what] || p[what];
   const own = <T extends Item>(items: T[] = []) => items.map((p) => ({ ...p, name: called(p, 'name')! }));
   // "Amber & Golden Amber Gold": where the collection ends and the shade begins can be seen, as in Arabic (review, Dec 2026).
-  const apart = (l: Contact) => (l.group && l.name.startsWith(`${l.group} `) ? { ...l, name: `${l.group} · ${l.name.slice(l.group.length).replace(/^[ ·]+/, '')}` } : l);
-  const groups = new Map((c.contacts ?? []).flatMap((l) => (called(l, 'group') === l.group ? [] : [[l.group, called(l, 'group')]])));
-  return { ...c, frames: own(c.frames), contacts: own(c.contacts).map((l) => apart({ ...l, group: groups.get(l.group) ?? l.group })), lashes: own(c.lashes) };
+  const apart = <T extends Item>(l: T) => (l.group && l.name.startsWith(`${l.group} `) ? { ...l, name: `${l.group} · ${l.name.slice(l.group.length).replace(/^[ ·]+/, '')}` } : l);
+  const collected = <T extends Item>(items: T[] = []) => {
+    const groups = new Map(items.flatMap((l) => (called(l, 'group') === l.group ? [] : [[l.group, called(l, 'group')]])));
+    return own(items).map((l) => apart({ ...l, group: groups.get(l.group) ?? l.group }));
+  };
+  return { ...c, frames: own(c.frames), contacts: collected(c.contacts), lashes: own(c.lashes), makeup: collected(c.makeup).map((m) => ({ ...m, best: called(m, 'best') })) };
 }
 
 /** ?only=A,B,C: the shop's filtered list (sdk.js data-vto-only), so the try-on shows just those, and ?sku. Tabs left
@@ -81,6 +88,6 @@ function only(c: Catalog, params: URLSearchParams): Catalog {
   if (!list) return c;
   const keep = new Set([...list.split(','), params.get('sku') ?? ''].map((s) => s.toLowerCase())); // any case, as main.ts sameSku
   const kept = <T extends { sku: string }>(items: T[] = []) => items.filter((p) => keep.has(p.sku.toLowerCase()));
-  const shown = { ...c, frames: kept(c.frames), contacts: kept(c.contacts), lashes: kept(c.lashes) };
-  return shown.frames.length + shown.contacts.length + shown.lashes.length ? shown : c;
+  const shown = { ...c, frames: kept(c.frames), contacts: kept(c.contacts), lashes: kept(c.lashes), makeup: kept(c.makeup) };
+  return shown.frames.length + shown.contacts.length + shown.lashes.length + shown.makeup.length ? shown : c;
 }

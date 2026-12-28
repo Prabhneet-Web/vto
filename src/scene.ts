@@ -4,7 +4,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { again } from './again';
 import { createContacts } from './contacts';
 import { createLashes, type LashStyle } from './lashes';
+import type { createMakeup, Look } from './makeup';
 import { backlit, fitLight, shadeFresh, shadeLook, SKIN } from './light';
+import type { Runtime } from './runtime';
 import { type Arm, armSeen, cameraElevationDeg, coverEither, coverFresh, coverLook, coverStart, CHEEK, cheekSkin, EAR_OUTLINE, earInPicture, earMoves, glassesEdges, glassesOnFace, HAIR, hairAtTemple, hairSeen, hairShown, hairSlot, noHairSide, sideOn, skinHue, skinTest, tanHalfFov, veilHides, ycc } from './fit';
 
 const OCCLUDER = '/models/face-occluder-v1.glb';
@@ -190,8 +192,8 @@ export type Frame = ReturnType<typeof newPair>;
 /** Compare's: the canvas's size; the part of the picture every section shows (left, top, width, height, px of the picture); and
  * each section's place on the canvas, in whole px, with what it wears of the kind compared. */
 export type Sections = { size: number[]; cut: number[]; parts: ({ x: number; y: number; w: number; h: number } & Worn)[] };
-/** A lens, by its picture; or lashes; or glasses (null: none), with their seating from the catalogue and the lens colour worn. */
-export type Worn = { picture?: THREE.Texture; opacity: number } | { lash?: LashStyle } | Glasses;
+/** A lens, by its picture; or lashes; or makeup; or glasses (null: none), with their seating from the catalogue and the lens colour worn. */
+export type Worn = { picture?: THREE.Texture; opacity: number } | { lash?: LashStyle } | { makeup?: Look } | Glasses;
 type Glasses = { frame: Frame | null; offsetCm: number[]; tiltDeg: number; tint: Tint };
 
 const sizeOf = (s: Source) => (s instanceof HTMLVideoElement ? [s.videoWidth, s.videoHeight] : [s.width, s.height]);
@@ -277,6 +279,7 @@ export function createScene(canvas: HTMLCanvasElement, video: HTMLVideoElement) 
   const WHOLE = [1, 1, 0, 0], place = { value: new THREE.Vector4(...WHOLE) }; // the part of the picture drawn (drawSections)
   const contacts = createContacts(scene, place);
   const lashes = createLashes(scene, place, renderer.capabilities.getMaxAnisotropy());
+  let makeup: ReturnType<typeof createMakeup> | undefined; // once a shop that sells it has asked (startMakeup)
 
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   let faceMesh: THREE.Mesh | undefined;
@@ -1453,7 +1456,8 @@ float templeFade() {
   /** A lens, lashes or glasses for the next drawing; what else is worn stays on. any: some section has one on (contacts.ts, lashes.ts put). */
   const putOn = (p: Worn, any?: boolean) => {
     if ('opacity' in p) return contacts.put(p.picture, p.opacity, any);
-    if (!('frame' in p)) return lashes.put(p.lash, any);
+    if ('makeup' in p) return makeup?.put(p.makeup, any);
+    if (!('frame' in p)) return lashes.put('lash' in p ? p.lash : undefined, any);
     if (p.frame) wear(p.frame), setTint(p.tint);
     glasses.visible = Boolean(p.frame);
   };
@@ -1480,6 +1484,7 @@ float templeFade() {
   /** The drawing itself. With no glasses on, nothing of the head is seen and nothing throws a shadow: it is left out of it. */
   const drawAll = () => {
     const was = head.visible;
+    makeup?.prepare(renderer);
     head.visible = was && glasses.visible && glasses.children.length > 0;
     renderer.shadowMap.autoUpdate = head.visible && skinShadow.visible;
     renderer.render(scene, camera);
@@ -1489,11 +1494,11 @@ float templeFade() {
    * graphics once; a section is one more drawing of the cut. The cut is made in the drawing, to a fraction of a px: by the
    * drawing's place on the canvas, which is in whole px, a slow glide went in steps of 3 px on a phone's screen. */
   const drawSections = ({ cut: [x, y, cw, ch], parts }: Sections, w: number, h: number) => {
-    const bg = scene.background as THREE.Texture, was = head.visible, any = parts.some((p) => ('opacity' in p ? p.picture : 'lash' in p && p.lash));
+    const bg = scene.background as THREE.Texture, was = head.visible, any = parts.some((p) => ('opacity' in p ? p.picture : 'lash' in p ? p.lash : 'makeup' in p && p.makeup));
     bg.repeat.set(cw / w, ch / h);
     bg.offset.set(x / w, 1 - (y + ch) / h);
     place.value.set(w / cw, h / ch, (w - 2 * x) / cw - 1, 1 - (h - 2 * y) / ch);
-    if (!('frame' in parts[0])) { // no glasses beside lenses or lashes
+    if (!('frame' in parts[0])) { // no glasses beside lenses, lashes or makeup
       head.visible = false;
       dress();
     }
@@ -1792,13 +1797,37 @@ float templeFade() {
       return lashes.drawn[0] ? { x: lashes.tip[0][0], y: lashes.tip[0][1] } : undefined;
     },
 
-    /** Eye landmarks for the contacts and lashes (normalised; undefined when no face). The lashes take the head's turn
+    /** The makeup engine (src/makeup): its script, its worker, which starts from the compiled runtime (main.ts getRuntime), and two small
+     * networks. Fails where any of it can't be had, and can be asked again. lost: they ran, and have crashed since. */
+    async startMakeup(mp: string, wasm: Runtime, lost: () => void) {
+      if (!makeup) {
+        makeup = (await import('./makeup')).createMakeup(scene, place);
+        makeup.onAnswer = () => void (source === still && render());
+        if (source === still && eyes) makeup.update(eyes, head.matrix.elements, scene.background as THREE.Texture, ...(sizeOf(source) as [number, number]), false); // (a photo's points come once)
+      }
+      await makeup.start(renderer, mp, wasm, lost);
+    },
+    /** Makeup to wear (or none), beside all else. */
+    setMakeup(look: Look | undefined) {
+      makeup?.put(look);
+    },
+    /** Off while holding to compare. */
+    showMakeup(on: boolean) {
+      makeup?.show(on);
+    },
+    /** (For tests.) */
+    get makeup() {
+      return makeup;
+    },
+
+    /** Eye landmarks for the contacts and lashes, and all of them for the makeup (normalised; undefined when no face). The lashes take the head's turn
      * as last set (live: the frame before; a hair's direction barely moves in a frame). */
     setEyes(points: { x: number; y: number; z?: number }[] | undefined) {
       eyes = points ?? eyes;
       const [w, h] = sizeOf(source);
       contacts.update(points, scene.background as THREE.Texture, w, h, source !== still, head.matrix.elements);
       lashes.update(points, head.matrix.elements, scene.background as THREE.Texture, w, h, source !== still);
+      makeup?.update(points, head.matrix.elements, scene.background as THREE.Texture, w, h, source !== still);
     },
 
     render,

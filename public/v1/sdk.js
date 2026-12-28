@@ -113,11 +113,11 @@
   const old = typeof WebAssembly === 'object' && !WebAssembly.validate(new Uint8Array(simd));
   let listed = old ? undefined : list().catch(() => new Promise((wait) => setTimeout(wait, 3000)).then(list)); // once more: one request lost on the move hid every button until the next page
   (listed ?? Promise.reject(new Error('this browser is too old for it')))
-    .then((/** @type {{origins: string[], frames: {sku: string}[], contacts?: {sku: string}[], lashes?: {sku: string}[], warm?: string[], warmFrames?: string[]}} */ c) => {
+    .then((/** @type {{origins: string[], frames: {sku: string}[], contacts?: {sku: string}[], lashes?: {sku: string}[], makeup?: {sku: string}[], warm?: string[], warmFrames?: string[]}} */ c) => {
       // A site the client hasn't listed can't show the try-on (its page refuses to be framed there): no buttons,
       // rather than a blank overlay. Tells the developer why. (On the developer's own computer it can: src/bridge.ts)
       if (location.origin !== base && !c.origins.includes(location.origin) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(location.origin)) throw new Error(`${location.origin} is not on this client's list of sites`);
-      skus = small([...c.frames, ...(c.contacts ?? []), ...(c.lashes ?? [])]);
+      skus = small([...c.frames, ...(c.contacts ?? []), ...(c.lashes ?? []), ...(c.makeup ?? [])]);
       warm = c.warm ?? [];
       warmFrames = c.warmFrames ?? [];
       frameSkus = small(c.frames);

@@ -340,6 +340,11 @@ select:focus-visible {
   border-radius: 50%;
   background: #1c110c; /* a dark eye's pupil, in the pattern's clear middle */
 }
+#hero.makeup i {
+  width: min(128px, 76.2%);
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
 #hero.lash img {
   width: 100%; /* a square eye photo: fills the circle, cropped round */
   height: 100%;
@@ -705,6 +710,19 @@ select:focus-visible {
   font-size: 13px;
   opacity: 0.9;
 }
+/* Whom a shade suits, in the shop's words: what room the name leaves. */
+#best {
+  min-width: 0;
+  flex-shrink: 9;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  opacity: 0.8;
+}
+#best:empty {
+  display: none;
+}
 /* A coloured lens's strength, beside its name: off the picture, where the zoom is. */
 #intensity {
   flex: none;
@@ -896,21 +914,37 @@ body[data-compare] #chips {
 #views button:disabled {
   opacity: 0.35;
 }
-/* All three kinds on a phone: in the middle of what the close button leaves, so a wider font never puts them over it
+/* Three kinds on a phone (or all four): in the middle of what the close button leaves, so a wider font never puts them over it
    (GitHub's did at 390 px); on a narrow one, at the far end and closer together. */
 @media (max-width: 479px) {
-  #top:has(#close:not([hidden])) ~ #controls > #kinds:not(:has([hidden])) {
+  #top:has(#close:not([hidden])) ~ #controls > #kinds:not(:has([hidden] ~ [hidden])) {
     max-width: calc(100% - 76px);
     margin-inline: 64px 12px;
   }
 }
 @media (max-width: 389px) {
-  #kinds:not(:has([hidden])) {
+  #kinds:not(:has([hidden] ~ [hidden])) {
     justify-self: end;
     margin-inline-end: 12px;
   }
-  #kinds:not(:has([hidden])) button {
+  #kinds:not(:has([hidden] ~ [hidden])) button {
     padding: 0 8px;
+  }
+}
+/* All four: the same on any phone, and closer together again on a narrow one. */
+@media (max-width: 479px) {
+  #controls > #kinds:not(:has([hidden])) {
+    justify-self: end;
+    margin-inline-end: 12px;
+  }
+  #controls > #kinds:not(:has([hidden])) button {
+    padding: 0 8px;
+  }
+}
+@media (min-width: 320px) and (max-width: 374px) {
+  #controls > #kinds:not(:has([hidden])) button {
+    padding: 0 5px;
+    font-size: 13px;
   }
 }
 @media (max-width: 319px) {
@@ -919,7 +953,7 @@ body[data-compare] #chips {
     justify-self: end;
     margin-inline-end: 12px;
   }
-  #kinds:not(:has([hidden])) button {
+  #kinds:not(:has([hidden] ~ [hidden])) button {
     padding: 0 3px;
     font-size: 12px;
   }
@@ -1043,7 +1077,11 @@ body[data-compare] #rail {
   border-radius: 50%;
   background: #1c110c; /* a dark eye's pupil, in the pattern's clear middle */
 }
-/* "No glasses", "No lenses", "No lashes": the first of each row, in words. */
+/* A shade of makeup: its colour, as large as a lens is in its own ring. */
+.swatch[style] {
+  background: radial-gradient(circle closest-side, var(--shade) 87.5%, #fff 90%);
+}
+/* "No glasses", "No lenses", "No lashes", "No lipstick": the first of each row, in words. */
 :is(.card, .swatch):not(:has(img)) {
   font-size: 11px;
   font-weight: 600;
@@ -1285,10 +1323,10 @@ body[data-mode='turn'] #actions {
   #groups {
     padding-block: 4px;
   }
-  #groups:not([hidden]) ~ #contacts {
+  #groups:not([hidden]) ~ :is(#contacts, #makeup) {
     padding-block: 8px;
   }
-  #groups:not([hidden]) ~ #contacts .swatch {
+  #groups:not([hidden]) ~ :is(#contacts, #makeup) .swatch {
     width: 44px;
     height: 44px;
   }
