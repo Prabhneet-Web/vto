@@ -62,9 +62,6 @@ export function createMakeup(scene: THREE.Scene, place: THREE.IUniform) {
     onAnswer: undefined as (() => void) | undefined,
     /** All that was asked of them is answered (tests). */
     idle: parts.idle,
-    get light() {
-      return light.uLit.value.toArray();
-    },
   };
   parts.onAnswer = () => {
     if (!followed || followed.live) return;

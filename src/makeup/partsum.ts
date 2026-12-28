@@ -1,16 +1,18 @@
 // What is lip and what is not: the plain sums on the two networks' answers, in their worker (parts.worker.ts), and the crops they
 // are asked about (parts.ts). The mouth's network tells lip from teeth, tongue, the dark, hair and a thing before it; the face's
 // only whether something really lies in front (a hand, cloth, hair).
+import { decoded, lum } from './facelight';
+
 export type XY = [number, number];
 export type Box = [number, number, number, number, number, number]; // px of the picture (y down) → the crop, 0–1
 
 export const PLACES = 25; // along a lip
 export const MOUTH_PX = 128, FACE_PX = 192; // the crops
-export const LINES = ['upper', 'lower', 'upperIn', 'lowerIn'] as const; // the mouth's four lines: outer, inner
-export const STEPS = LINES.length + 2; // rows of `steps`: those four, and `more` of each lip (readMouth)
+export const STEPS = 3; // rows of `steps`: the upper lip's inner edge, and `more` of each lip (readMouth)
 
-const UPPER = [61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291], LOWER = [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291];
-const UPPER_IN = [78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308], LOWER_IN = [78, 95, 88, 178, 87, 14, 317, 402, 318, 324, 308];
+// The two lips, corner to corner (left in the picture to right): outer line, inner line.
+export const UPPER = [61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291], UPPER_IN = [78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308];
+export const LOWER = [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291], LOWER_IN = [78, 95, 88, 178, 87, 14, 317, 402, 318, 324, 308];
 
 const sub = (a: ArrayLike<number>, b: ArrayLike<number>): XY => [a[0] - b[0], a[1] - b[1]];
 const mid = (a: ArrayLike<number>, b: ArrayLike<number>): XY => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
@@ -104,13 +106,13 @@ export function softmax(planes: Float32Array[], C: number) {
   return out;
 }
 
-/** steps: per line and place [step from the points' line to the network's edge, mm; how sure]. share: lip against what is surely
+/** steps: per row (STEPS) and place [mm; how sure]: from the points' line to the network's edge; how far a lip goes on. share: lip against what is surely
  * not lip, dot by dot (a hint of a tooth counts eightfold); say: how much the network has to say there at all (where it sees
  * neither, in a blurred picture, what was drawn stays). bare, sayBare: the same without `thing` (a hand, a spoon): it is taken for
  * one too often on dark, pursed or wide-open lips, so the face's network has the last word (mouth.ts). odd: how much of the lips
  * may lie under a thing. side: as it was asked with. */
 export type MouthRead = { steps: Float32Array; share: Float32Array; say: Float32Array; bare: Float32Array; sayBare: Float32Array; odd: number; side: number };
-const FROM = -4, BY = 0.4, ACROSS = 21; // mm: where each line's edge is looked for
+const FROM = -4, BY = 0.4, ACROSS = 21; // mm: where the edge is looked for
 const NEAR = Array.from({ length: 7 }, (_, j) => Math.exp(-0.5 * ((j - 3) / 1.2) ** 2)), ALL = NEAR.reduce((a, b) => a + b);
 const SURE = 0.55, TOOTH = [4, 0.2]; // `more`: of a lip; mm short of a tooth that follows, upper lip and lower
 const C = 7; // its shares: skin, upper lip, lower lip, inside, teeth, hair, thing
@@ -135,13 +137,13 @@ export function readMouth(a: Float32Array, n: number, B: Box, mm: number, p: XY[
     }
     return [lip, all];
   };
-  LINES.forEach((k, row) => {
+  {
     const step = new Float32Array(PLACES), sure = new Float32Array(PLACES), f = new Float32Array(ACROSS);
     for (let x = 0; x < PLACES; x++) {
-      const c = of[k].c[x], out = of[k].n[x];
+      const c = of.upperIn.c[x], out = of.upperIn.n[x];
       for (let y = 0; y < ACROSS; y++) {
         const d = (FROM + BY * y) * mm, [lip, all] = at(c[0] + out[0] * d, c[1] + out[1] * d);
-        f[y] = row < 2 ? all : lip / Math.max(all, 0.05);
+        f[y] = lip / Math.max(all, 0.05);
       }
       let best = 9, g = -1; // the edge nearest the line
       for (let y = 0; y < ACROSS - 1; y++) {
@@ -161,10 +163,10 @@ export function readMouth(a: Float32Array, n: number, B: Box, mm: number, p: XY[
         s += NEAR[j + 3] * step[q] * sure[q];
         t += NEAR[j + 3] * sure[q];
       }
-      steps[2 * (row * PLACES + x)] = clamp(s / Math.max(t, 1e-3), -3, 3);
-      steps[2 * (row * PLACES + x) + 1] = clamp(t / ALL, 0, 1);
+      steps[2 * x] = clamp(s / Math.max(t, 1e-3), -3, 3);
+      steps[2 * x + 1] = clamp(t / ALL, 0, 1);
     }
-  });
+  }
   // more: how far each lip goes on into the mouth beyond the points' inner line (it lies up to 4 mm short in a smile): as far as the
   // network is sure of that lip without a break. Not the upper one where teeth follow: red on a front tooth is worse than a bare line.
   ([['upperIn', 'lowerIn', 1], ['lowerIn', 'upperIn', 2]] as const).forEach(([line, other, lip], row) => {
@@ -186,7 +188,7 @@ export function readMouth(a: Float32Array, n: number, B: Box, mm: number, p: XY[
     for (let x = 0; x < PLACES; x++) {
       let v = 0;
       for (let j = -3; j <= 3; j++) v += (NEAR[j + 3] / ALL) * more[clamp(x + j, 0, PLACES - 1)];
-      steps.set([v, 1], 2 * ((LINES.length + row) * PLACES + x));
+      steps.set([v, 1], 2 * ((1 + row) * PLACES + x));
     }
   });
   const [share, say, bare, sayBare] = Array.from({ length: 4 }, () => new Float32Array(n * n));
@@ -206,6 +208,23 @@ export function readMouth(a: Float32Array, n: number, B: Box, mm: number, p: XY[
         if (a[dot(o[0] * (1 - t) + i[0] * t, o[1] * (1 - t) + i[1] * t) * C + 6] > 0.2) odd++;
       }
   return { steps, share, say, bare, sayBare, odd: odd / all, side };
+}
+
+/** How bright the skin right beside the lips is (2.5 to 7 mm out), ln: the mean over the dots the network calls skin; NaN: too few
+ * of them. px: the crop as it was asked with, as small as the answer. */
+export function skinBeside(a: Float32Array, n: number, B: Box, mm: number, p: XY[], px: ArrayLike<number>) {
+  const { upper, lower } = lines(p), edge = [...upper.c, ...lower.c].map(([x, y]) => [(B[0] * x + B[1] * y + B[2]) * n - 0.5, (B[3] * x + B[4] * y + B[5]) * n - 0.5]);
+  const unit = Math.hypot(B[0], B[1]) * n * mm;
+  let s = 0, dots = 0;
+  for (let i = 0; i < n * n; i++) {
+    if (a[i * C] < 0.6) continue;
+    let d = 1e9;
+    for (const [x, y] of edge) d = Math.min(d, (x - (i % n)) ** 2 + (y - ((i / n) | 0)) ** 2);
+    if (d < (2.5 * unit) ** 2 || d > (7 * unit) ** 2) continue;
+    s += Math.log(lum([0, 1, 2].map((k) => decoded(px[4 * i + k]))) + 1e-3);
+    dots++;
+  }
+  return dots < 20 ? NaN : s / dots;
 }
 
 /** front: how much of each dot of the face's crop is hair, cloth or a hand; round: of the skin round the mouth (chin, jaw, cheeks) a

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { createHeld, dimmed, readLight, type RGB } from './facelight';
 import { holdCalm } from './mouth';
-import { LINES, MOUTH_PX, mouthBox, PLACES, readMouth, type XY } from './partsum';
+import { MOUTH_PX, mouthBox, PLACES, readMouth, skinBeside, type XY } from './partsum';
 import { linear, shadeOf } from './shade';
 
 test('a shade is its own colour and its cover: thick it hides the lip, thin it lets it through, and never adds more light than falls on it', () => {
@@ -59,6 +59,11 @@ test('an eye that shuts hands the light over to the other one without a jump', (
   seen.slice(1).forEach((v, i) => expect(Math.abs(v - seen[i])).toBeLessThan(0.1));
 });
 
+test('a face lit in a room gone black still has a light', () => {
+  const p = Array.from({ length: 478 }, () => [0, 0]), light = readLight({ eyes: [{ open: 0.3, white: [0.3, 0.3, 0.3] }], pic: { p90: 0, p99: 0.4, g: [0.003, 0.003, 0.003] } }, Object.assign(p, { 234: [-10, 0], 454: [10, 0] }))!;
+  expect(Math.exp(light.ln)).toBeGreaterThan(0.1);
+});
+
 describe('what the mouth network says of a mouth 50 mm wide, 4 px a mm', () => {
   const mm = 4, n = MOUTH_PX, middle = PLACES >> 1;
   /** Its points: two arcs a line, the inner ones `open` mm from the middle. */
@@ -82,14 +87,11 @@ describe('what the mouth network says of a mouth 50 mm wide, 4 px a mm', () => {
   };
   const [SKIN, UP, LOW, INSIDE, TEETH, THING] = [0, 1, 2, 3, 4, 6];
 
-  test("a lip that goes on past the points' line is measured in mm, and a hand over the mouth is told as odd", () => {
-    const p = pointsOf(1), arc = (x: number) => 1 - (x / 27) ** 2, clean = readMouth(...answer(p, (x, y) => (y < 0 ? (y > -10.5 * arc(x) ? UP : SKIN) : y < 12.5 * arc(x) ? LOW : SKIN)));
-    for (const line of ['upper', 'lower'] as const) {
-      const at = 2 * (LINES.indexOf(line) * PLACES + middle);
-      expect(clean.steps[at], line).toBeGreaterThan(1.1);
-      expect(clean.steps[at], line).toBeLessThan(1.9);
-      expect(clean.steps[at + 1], line).toBeGreaterThan(0.8);
-    }
+  test("an upper lip that ends before the points' line is measured in mm, and a hand over the mouth is told as odd", () => {
+    const p = pointsOf(4), clean = readMouth(...answer(p, (_, y) => (y < -5.5 ? UP : y < 4 ? INSIDE : LOW)));
+    expect(clean.steps[2 * middle]).toBeGreaterThan(-1.9);
+    expect(clean.steps[2 * middle]).toBeLessThan(-1.1);
+    expect(clean.steps[2 * middle + 1]).toBeGreaterThan(0.8);
     expect(clean.odd).toBe(0);
     expect(readMouth(...answer(p, () => THING)).odd).toBe(1);
   });
@@ -97,7 +99,7 @@ describe('what the mouth network says of a mouth 50 mm wide, 4 px a mm', () => {
   test('a soft lip goes on into the open mouth as far as it is seen, but the upper one never where teeth follow', () => {
     const p = pointsOf(6), more = (behind: number) => { // both lips begin 2.5 mm further in than their points
       const { steps } = readMouth(...answer(p, (_, y) => (y > 3.5 ? LOW : y > -3.5 ? behind : UP)));
-      return [0, 1].map((lip) => steps[2 * ((LINES.length + lip) * PLACES + middle)]);
+      return [0, 1].map((lip) => steps[2 * ((1 + lip) * PLACES + middle)]);
     };
     const [dark, teeth] = [more(INSIDE), more(TEETH)];
     for (const far of [...dark, teeth[1]]) {
@@ -105,6 +107,17 @@ describe('what the mouth network says of a mouth 50 mm wide, 4 px a mm', () => {
       expect(far).toBeLessThan(2.9);
     }
     expect(teeth[0]).toBe(0);
+  });
+
+  test('the skin right beside the lips is read, not the lips, a beard or what is further out; too little of it, and nothing is said', () => {
+    const p = pointsOf(1), px: number[] = [], skin = answer(p, (x, y) => { // the skin of a tenth of the light from 1 to 10 mm out, white all round
+      const out = Math.hypot(Math.max(0, Math.abs(x) - 24), Math.max(0, Math.abs(y) - (y < 0 ? 9 : 11) * (1 - (x / 25) ** 2)));
+      px.push(...Array(4).fill(out > 1 && out < 10 ? 90 : 255));
+      return out > 1 ? SKIN : LOW;
+    });
+    const read = Math.exp(skinBeside(...skin, px)); // 0.103, and a dot or two over
+    expect(read > 0.1 && read < 0.12).toBe(true);
+    expect(skinBeside(...answer(p, () => LOW), px)).toBeNaN();
   });
 
   test('on a head turned far, the skin that its points run on to gets no paint', () => {

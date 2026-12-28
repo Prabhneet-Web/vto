@@ -10,7 +10,7 @@
       "title": "Find Your Shade",
       "lead": "Try lipsticks, glasses, lenses and lashes on your own face.",
       "terms": "By continuing, you allow us to use your camera for the try-on: your {Privacy} is kept, as the picture never leaves this device.",
-      "privacy": "https://vto.imailcode.workers.dev/",
+      "privacy": "https://github.com/Prabhneet-Web/vto/blob/main/docs/integration.md#your-privacy-policy",
       "agree": "Start camera",
       "later": "Maybe Later"
     },
@@ -18,7 +18,7 @@
       "title": "اختاري لونك",
       "lead": "جرّبي أحمر الشفاه والنظارات والعدسات والرموش على وجهك.",
       "terms": "بالمتابعة، أنتِ تسمحين باستخدام الكاميرا للتجربة: {الخصوصية} محفوظة، فالصورة لا تغادر هذا الجهاز.",
-      "privacy": "https://vto.imailcode.workers.dev/",
+      "privacy": "https://github.com/Prabhneet-Web/vto/blob/main/docs/integration.md#your-privacy-policy",
       "agree": "تشغيل الكاميرا",
       "later": "ربما لاحقاً"
     }

@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import { holdStill } from '../lashes';
 import { type createLight, lightGlsl } from './eyelight';
+import { createHeld, lum } from './facelight';
 import type { createParts } from './parts';
-import { PLACES } from './partsum';
+import { LOWER, LOWER_IN, PLACES, UPPER, UPPER_IN } from './partsum';
 import { linear, type Shade, shadeOf, wearGlsl } from './shade';
 
 // Lipstick. Every dot: the picture × T + the light × S (shade.ts), in the one held light (eyelight.ts); the folds and the shine come
 // from the picture itself. What is lip and what is teeth, a tongue, a hand or a moustache is for the networks to say (parts.ts).
 const MOUTH_LIGHT = 0.75; // the mouth's light beside the cheeks'. A calibration knob: set it with real tubes
+const DARKEST = 0.07; // no skin throws back less of the light: where that beside the lips shows less, the mouth lies in shade
 const RIM = 2.1; // half of the outer edge's softness, mm
 export type Finish = keyof typeof FINISH;
 /** As the shop's list has it. strength 0–1: how much of a black and white card a layer hides, by its finish if not said; sheen: a
@@ -25,9 +27,6 @@ const FINISH = {
 };
 type P = { x: number; y: number };
 
-// The two lips, corner to corner (left in the picture to right): outer line, inner line.
-const UPPER = [61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291], UPPER_IN = [78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308];
-const LOWER = [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291], LOWER_IN = [78, 95, 88, 178, 87, 14, 317, 402, 318, 324, 308];
 const LIPS = [...new Set([...UPPER, ...UPPER_IN, ...LOWER, ...LOWER_IN])];
 // Points that no mouth moves, and where they lie on MediaPipe's own model face (mm, y down): the head's own frame goes through them.
 const RIGID = [
@@ -157,7 +156,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
   sheet.unpackAlignment = 1;
   const texture = (t: THREE.WebGLRenderTarget) => ({ value: t.texture as THREE.Texture });
   const u = {
-    uVideo: { value: null as THREE.Texture | null }, uRaw: { value: false }, uVideoPx: { value: new THREE.Vector2(1, 1) }, uPlace: place, uLit: light.uLit,
+    uVideo: { value: null as THREE.Texture | null }, uRaw: { value: false }, uVideoPx: { value: new THREE.Vector2(1, 1) }, uPlace: place, uLit: light.uLit, uShade: { value: 1 }, // shade: how much of that light gets to the mouth
     uCol: { value: Array.from({ length: N }, () => new THREE.Vector4()) }, uMm: { value: 1 },
     uT: { value: new THREE.Vector3() }, uS: { value: new THREE.Vector3() }, uSheen: { value: new THREE.Vector3() },
     uFinish: { value: new THREE.Vector3() }, uMetal: { value: 0 }, uGlitter: { value: new THREE.Vector3() }, // keep, wet, relief; glitter: how much, and the head's turn and nod, degrees
@@ -378,7 +377,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
       }`,
     fragmentShader: /* glsl */ `
       ${picture} ${lightGlsl} ${wearGlsl}
-      uniform sampler2D uOwn, uBody, uSheet, uKnown; uniform float uMm, uTurn, uMetal; uniform vec3 uT, uS, uFinish, uSheen, uGlitter;
+      uniform sampler2D uOwn, uBody, uSheet, uKnown; uniform float uMm, uTurn, uMetal, uShade; uniform vec3 uT, uS, uFinish, uSheen, uGlitter;
       varying vec2 vPx, vSheet; varying float vCover, vCol; varying vec3 vOn;
       float rough(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       float grain(vec2 p) {
@@ -404,7 +403,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         return s;
       }
       void main() {
-        vec3 c = seen(vPx), lit = uLit.rgb * ${MOUTH_LIGHT.toFixed(3)};
+        vec3 c = seen(vPx), lit = uLit.rgb * uShade * ${MOUTH_LIGHT.toFixed(3)};
         float bright = luma(lit), dim = 1.0 - smoothstep(0.03, 0.2, bright), m = texelFetch(uOwn, ivec2(0), 0).r;
         // the dot's own brightness without the camera's grain: nine readings, wider apart in the dark
         vec3 even = 2.0 * c;
@@ -525,6 +524,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
   }
 
   let hold = holdMouth(), last = 0, seenFor = 0; // pictures of this face
+  let held = createHeld(), heard = -1; // the mouth's shade, and the last answer it was told from
   let fresh = true, waiting = true; // nothing is known of this lip yet; a hand may lie on it
   let worn = false, off = false, seen = false, news = false; // off: held to compare
   const show = () => (lips.visible = worn && !off && seen);
@@ -557,11 +557,17 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
       u.uVideo.value = video;
       u.uRaw.value = video instanceof THREE.VideoTexture;
       u.uVideoPx.value.set(w, h);
-      const { outer, inner, mm, jumped } = hold(points, w, h, live), last_ = PLACES - 1;
+      const { outer, inner, mm, jumped } = hold(points, w, h, live), last_ = PLACES - 1, said = parts.mouth;
       u.uMm.value = mm;
+      if (jumped || !live) [held, heard] = [createHeld(), -1];
+      if (said && said.no !== heard && !Number.isNaN(said.skin)) {
+        const over = (MOUTH_LIGHT * lum(u.uLit.value.toArray()) * DARKEST) / Math.exp(said.skin);
+        u.uShade.value = Math.exp(held(heard < 0 ? 0 : (said.no - heard) / 30, -Math.log1p(over ** 3) / 3)); // (softly up to the ceiling)
+        heard = said.no;
+      } else if (heard < 0) u.uShade.value = 1;
       // The inner lines go on into the mouth where the network is sure of lip (a smile, where the points lie too far out); and the upper
       // one goes back by half of its step.
-      const back = parts.steps('upperIn').map((v) => 0.5 * Math.min(0, v)), more = [parts.more(false), parts.more(true)];
+      const back = parts.step.map((v) => 0.5 * Math.min(0, v)), more = parts.more;
       for (const [f, step] of [[0, back.map((v, i) => v + more[0][i])], [PLACES, more[1]]] as const) {
         const way = [0];
         for (let i = 1; i < PLACES; i++) way.push(way[i - 1] + Math.hypot(inner[f + i][0] - inner[f + i - 1][0], inner[f + i][1] - inner[f + i - 1][1]));

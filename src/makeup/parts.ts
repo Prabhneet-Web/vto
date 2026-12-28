@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import { again } from '../again';
 import type { Runtime } from '../runtime';
-import { faceBox, FACE_PX, type FaceRead, holdPoints, LINES, MOUTH_PX, mouthBox, type MouthRead, PLACES, STEPS, type XY, type Box } from './partsum';
+import { faceBox, FACE_PX, type FaceRead, holdPoints, MOUTH_PX, mouthBox, type MouthRead, PLACES, STEPS, type XY, type Box } from './partsum';
 import type { Answer, Ask, Net } from './parts.worker';
 
 // The two networks' page side (parts.worker.ts): they run beside the page, a few times a second and a picture or three late. What
@@ -10,7 +10,7 @@ import type { Answer, Ask, Net } from './parts.worker';
 
 const FILES = '/makeup/2/'; // (kept for a year: a new network goes into a folder of its own)
 const EAGER = 15; // a face's first pictures: asked about as often as the worker can
-const SHARE = 0.25; // of a processor, at most: how often the mouth's is asked goes by what it takes
+const SHARE = 0.25; // of a processor: how often the mouth's is asked goes by what it takes. (Not less than every fifth picture: on a phone where it takes over 40 ms it is more)
 const LEARN = 0.85; // of the learnt steps is kept from one picture (at 30 a second) to the next
 const ODD = 0.04; // of the lips under a thing: more, and the face's network is asked as well
 type Said<T> = T & { box: Box; no: number }; // …of which picture
@@ -22,7 +22,7 @@ export function createParts() {
   let hold = holdPoints(), last = 0, no = 0, from = 0, due = 0, takes = 0;
   let shown: { image: CanvasImageSource; p: XY[]; mm: number; live: boolean; side: number } | undefined; // the picture as it is now
   const out: Partial<Record<Net, { box: Box; no: number; p: XY[] }>> = {}; // asked, and not answered yet
-  let mouth: Said<MouthRead> | undefined, was: Float32Array | undefined, face: Said<FaceRead> | undefined, asked = 0;
+  let mouth: Said<MouthRead & { skin: number }> | undefined, was: Float32Array | undefined, face: Said<FaceRead> | undefined, asked = 0;
   let idle: (() => void)[] = [];
 
   /** The picture shown now to a network, cut and turned level. */
@@ -118,16 +118,16 @@ export function createParts() {
         for (let i = 0; i < steps.length; i++) {
           // Over 1.5 mm off the mouth has moved: that is not grain. But further into the mouth only when two answers in a row say
           // so: in a grainy picture one alone may take a tooth for lip, and red came and went on it.
-          const d = mouth.steps[2 * i] - steps[i], off = i < LINES.length * PLACES || d < 0 ? Math.abs(d) : Math.min(d, (was?.[2 * i] ?? 0) - steps[i]);
+          const d = mouth.steps[2 * i] - steps[i], off = i < PLACES || d < 0 ? Math.abs(d) : Math.min(d, (was?.[2 * i] ?? 0) - steps[i]);
           const far = Math.min(1, Math.max(0, off - 0.5));
           steps[i] += Math.max(go, 0.6 * far) * mouth.steps[2 * i + 1] * d;
         }
       }
       last = t;
     },
-    /** The learnt steps from the points' lines to the network's, mm, PLACES of them; more: how far a lip goes on (partsum.ts). */
-    steps: (line: (typeof LINES)[number]) => steps.subarray(PLACES * LINES.indexOf(line), PLACES * (LINES.indexOf(line) + 1)),
-    more: (lower: boolean) => steps.subarray(PLACES * (LINES.length + Number(lower)), PLACES * (LINES.length + Number(lower) + 1)),
+    /** Learnt, mm, PLACES of them: from the points' inner line of the upper lip to the network's; and how far each lip goes on (partsum.ts). */
+    step: steps.subarray(0, PLACES),
+    more: [steps.subarray(PLACES, 2 * PLACES), steps.subarray(2 * PLACES)],
     /** The mouth network's last answer; and the face's, if it was asked as well and has spoken since. */
     get mouth() {
       return mouth;

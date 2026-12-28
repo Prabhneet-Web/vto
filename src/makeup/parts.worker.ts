@@ -1,7 +1,7 @@
 import '../no-statistics'; // first: before any of MediaPipe's code
 import { FilesetResolver, ImageSegmenter } from '@mediapipe/tasks-vision';
 import { at, compiled, onRuntime, type Runtime } from '../runtime';
-import { type Box, FACE_PX, type FaceRead, MOUTH_PX, type MouthRead, readFace, readMouth, softmax, type XY } from './partsum';
+import { type Box, FACE_PX, type FaceRead, MOUTH_PX, type MouthRead, readFace, readMouth, skinBeside, softmax, type XY } from './partsum';
 
 // Two small networks of our own, off the page's thread and on the processor: the mouth's (which dot is lip) and the face's (what
 // lies in front of it). Each crop comes ready cut (parts.ts) and is answered once, in order. A classic worker, as
@@ -9,11 +9,12 @@ import { type Box, FACE_PX, type FaceRead, MOUTH_PX, type MouthRead, readFace, r
 export type Ask =
   | { type: 'init'; mp: string; wasm: Runtime; nets: Partial<Record<Net, ArrayBuffer>> } // wasm: main.ts getRuntime
   | { type: Net; id: number; image: ImageBitmap; box: Box; mm: number; p: Float32Array; side: number }; // p: the points, px of the picture; side: partsum.ts readMouth
-export type Answer = { type: 'ready' } | { type: 'error'; error: string } | ({ type: 'mouth'; id: number; ms: number } & MouthRead) | ({ type: 'face'; id: number; ms: number } & FaceRead);
+export type Answer = { type: 'ready' } | { type: 'error'; error: string } | ({ type: 'mouth'; id: number; ms: number; skin: number } & MouthRead) | ({ type: 'face'; id: number; ms: number } & FaceRead);
 export type Net = 'mouth' | 'face';
 
 const SHARES = { mouth: 7, face: 11 }; // (the face's has two planes more, of glasses, which nothing asks for)
 const nets: Partial<Record<Net, ImageSegmenter>> = {};
+const look = new OffscreenCanvas(MOUTH_PX / 2, MOUTH_PX / 2).getContext('2d', { alpha: false, willReadFrequently: true }); // the crop as small as the answer (skinBeside)
 
 /** The network's planes for this crop: half its size a side. */
 function run(net: Net, image: ImageBitmap) {
@@ -65,11 +66,12 @@ async function answer(m: Ask): Promise<[Answer, Transferable[]]> {
     }
     return [{ type: 'ready' }, []];
   }
+  if (m.type === 'mouth') look?.drawImage(m.image, 0, 0, look.canvas.width, look.canvas.height);
   const t = performance.now(), { planes, n } = run(m.type, m.image), shares = softmax(planes, SHARES[m.type]);
   const p = Array.from({ length: m.p.length / 2 }, (_, i): XY => [m.p[2 * i], m.p[2 * i + 1]]);
   if (m.type === 'mouth') {
-    const r = readMouth(shares, n, m.box, m.mm, p, m.side);
-    return [{ type: 'mouth', id: m.id, ...r, ms: performance.now() - t }, [r.steps, r.share, r.say, r.bare, r.sayBare].map((v) => v.buffer)];
+    const r = readMouth(shares, n, m.box, m.mm, p, m.side), skin = look ? skinBeside(shares, n, m.box, m.mm, p, look.getImageData(0, 0, n, n).data) : NaN;
+    return [{ type: 'mouth', id: m.id, skin, ...r, ms: performance.now() - t }, [r.steps, r.share, r.say, r.bare, r.sayBare].map((v) => v.buffer)];
   }
   const r = readFace(shares, n, m.box, p);
   return [{ type: 'face', id: m.id, ...r, ms: performance.now() - t }, [r.front.buffer]];
