@@ -1,0 +1,84 @@
+import '../no-statistics'; // first: before any of MediaPipe's code
+import { FilesetResolver, ImageSegmenter } from '@mediapipe/tasks-vision';
+import { at, compiled, onRuntime, type Runtime } from '../runtime';
+import { type Box, FACE_PX, type FaceRead, MOUTH_PX, type MouthRead, readFace, readMouth, softmax, type XY } from './partsum';
+
+// Two small networks of our own, off the page's thread and on the processor: the mouth's (which dot is lip) and the face's (what
+// lies in front of it). Each crop comes ready cut (parts.ts) and is answered once, in order. A classic worker, as
+// track.worker.ts and for the same reasons.
+export type Ask =
+  | { type: 'init'; mp: string; wasm: Runtime; nets: Partial<Record<Net, ArrayBuffer>> } // wasm: main.ts getRuntime
+  | { type: Net; id: number; image: ImageBitmap; box: Box; mm: number; p: Float32Array }; // p: the points, px of the picture
+export type Answer = { type: 'ready' } | { type: 'error'; error: string } | ({ type: 'mouth'; id: number; ms: number } & MouthRead) | ({ type: 'face'; id: number; ms: number } & FaceRead);
+export type Net = 'mouth' | 'face';
+
+const SHARES = { mouth: 7, face: 11 }; // (the face's has two planes more, of glasses, which nothing asks for)
+const nets: Partial<Record<Net, ImageSegmenter>> = {};
+
+/** The network's planes for this crop: half its size a side. */
+function run(net: Net, image: ImageBitmap) {
+  let planes: Float32Array[] = [], w = 0;
+  const px = image.width;
+  nets[net]!.segment(image, (r) => {
+    w = r.confidenceMasks![0].width;
+    planes = r.confidenceMasks!.slice(0, SHARES[net]).map((m) => (w === px ? halved(m.getAsFloat32Array(), w) : m.getAsFloat32Array().slice())); // (only valid in here)
+  });
+  image.close();
+  return { planes, n: w === px ? w >> 1 : w };
+}
+/** MediaPipe hands an answer half the crop's size back blown up to it: its own dots again. */
+function halved(m: Float32Array, w: number) {
+  const h = w >> 1, out = new Float32Array(h * h);
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < h; i++) {
+      const z = 2 * j * w + 2 * i;
+      out[j * h + i] = (m[z] + m[z + 1] + m[z + w] + m[z + w + 1]) / 4;
+    }
+  return out;
+}
+
+async function answer(m: Ask): Promise<[Answer, Transferable[]]> {
+  if (m.type === 'init') {
+    // MediaPipe reads every picture through WebGL. Without one in a worker (Safari 16.4 to 16.7) it would start, then fail on each.
+    const canvas = new OffscreenCanvas(1, 1);
+    if (!(canvas.getContext('webgl2') ?? canvas.getContext('webgl'))) throw new Error('no WebGL in a worker');
+    const [wasm, found] = await Promise.all([compiled(m.wasm), FilesetResolver.forVisionTasks(m.mp)]), files = { ...found, ...at(wasm) };
+    await onRuntime(wasm, () =>
+      Promise.all(Object.entries(m.nets).map(async ([net, model]) => {
+        nets[net as Net] = await ImageSegmenter.createFromOptions(files, {
+          baseOptions: { modelAssetBuffer: new Uint8Array(model), delegate: 'CPU' },
+          canvas: new OffscreenCanvas(1, 1), // (its own choice in Safari is one of the page's, which a worker has not)
+          runningMode: 'IMAGE',
+          outputConfidenceMasks: true,
+          outputCategoryMask: false,
+        });
+      })),
+    );
+    // The first run is several times as slow as the next ones: done now, not on the shopper's first picture.
+    for (const [net, px] of [['mouth', MOUTH_PX], ['face', FACE_PX]] as const) {
+      const blank = new OffscreenCanvas(px, px);
+      blank.getContext('2d');
+      if (nets[net]) run(net, blank.transferToImageBitmap());
+    }
+    return [{ type: 'ready' }, []];
+  }
+  const t = performance.now(), { planes, n } = run(m.type, m.image), shares = softmax(planes, SHARES[m.type]);
+  const p = Array.from({ length: m.p.length / 2 }, (_, i): XY => [m.p[2 * i], m.p[2 * i + 1]]);
+  if (m.type === 'mouth') {
+    const r = readMouth(shares, n, m.box, m.mm, p);
+    return [{ type: 'mouth', id: m.id, ...r, ms: performance.now() - t }, [r.steps, r.share, r.say, r.bare, r.sayBare].map((v) => v.buffer)];
+  }
+  const r = readFace(shares, n, m.box, p);
+  return [{ type: 'face', id: m.id, ...r, ms: performance.now() - t }, [r.front.buffer]];
+}
+
+let queue = Promise.resolve(); // one after another
+onmessage = ({ data }: MessageEvent<Ask>) =>
+  (queue = queue.then(async () => {
+    try {
+      const [reply, transfer] = await answer(data);
+      postMessage(reply, { transfer });
+    } catch (e) {
+      postMessage({ type: 'error', error: String((e as Error)?.message ?? e) });
+    }
+  }));

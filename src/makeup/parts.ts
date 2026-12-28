@@ -1,0 +1,143 @@
+import type * as THREE from 'three';
+import { again } from '../again';
+import type { Runtime } from '../runtime';
+import { faceBox, FACE_PX, type FaceRead, holdPoints, LINES, MOUTH_PX, mouthBox, type MouthRead, PLACES, STEPS, type XY, type Box } from './partsum';
+import type { Answer, Ask, Net } from './parts.worker';
+
+// The two networks' page side (parts.worker.ts): they run beside the page, a few times a second and a picture or three late. What
+// they said is kept in their crop's own dots, and laid on the lip as it lay in the picture they were asked about (mouth.ts), so it
+// neither trails nor trembles. Never draw a network's edge as it comes.
+
+const FILES = '/makeup/1/'; // (kept for a year: a new network goes into a folder of its own)
+const EAGER = 15; // a face's first pictures: asked about as often as the worker can
+const SHARE = 0.25; // of a processor, at most: how often the mouth's is asked goes by what it takes
+const LEARN = 0.85; // of the learnt steps is kept from one picture (at 30 a second) to the next
+const ODD = 0.04; // of the lips under a thing: more, and the face's network is asked as well
+type Said<T> = T & { box: Box; no: number }; // …of which picture
+
+export function createParts() {
+  const cuts = { mouth: new OffscreenCanvas(MOUTH_PX, MOUTH_PX), face: new OffscreenCanvas(FACE_PX, FACE_PX) };
+  const steps = new Float32Array(STEPS * PLACES);
+  let worker: Worker | undefined, up = false, alone = false, id = 0; // alone: the mouth's (start); id: of the face asked about, for an answer about the last one is dropped
+  let hold = holdPoints(), last = 0, no = 0, from = 0, due = 0, takes = 0;
+  let shown: { image: CanvasImageSource; p: XY[]; mm: number; live: boolean } | undefined; // the picture as it is now
+  const out: Partial<Record<Net, { box: Box; no: number; p: XY[] }>> = {}; // asked, and not answered yet
+  let mouth: Said<MouthRead> | undefined, face: Said<FaceRead> | undefined, asked = 0;
+  let idle: (() => void)[] = [];
+
+  /** The picture shown now to a network, cut and turned level. */
+  function ask(net: Net) {
+    const { image, p, mm } = shown!, box = net === 'mouth' ? mouthBox(p) : faceBox(p), c = cuts[net], n = c.width, x = c.getContext('2d', { alpha: false })!;
+    x.setTransform(1, 0, 0, 1, 0, 0);
+    x.fillStyle = '#7f7f7f'; // past the picture's edge
+    x.fillRect(0, 0, n, n);
+    x.setTransform(box[0] * n, box[3] * n, box[1] * n, box[4] * n, box[2] * n, box[5] * n);
+    x.imageSmoothingQuality = 'medium';
+    x.drawImage(image, 0, 0);
+    out[net] = { box, no, p };
+    if (net === 'mouth') [asked, due] = [no, Math.min(5, Math.max(1, Math.ceil(takes / (33 * SHARE))))];
+    const crop = c.transferToImageBitmap(), points = Float32Array.from(p.flat());
+    worker!.postMessage({ type: net, id, image: crop, box, mm, p: points } satisfies Ask, [crop, points.buffer]);
+  }
+  /** Something on the mouth? The face's network is asked too: of the picture shown now, which is the same or a newer one. */
+  const askFace = () => !alone && mouth && mouth.odd > ODD && !out.face && shown && (!face || face.no < mouth.no) && ask('face');
+
+  function hear(m: Answer) {
+    if (m.type === 'ready' || m.type === 'error') return;
+    const { box, no: of } = out[m.type]!;
+    out[m.type] = undefined;
+    if (m.id === id) {
+      if (m.type === 'mouth') {
+        const first = !mouth || !shown?.live;
+        [mouth, takes] = [{ ...m, box, no: of }, m.ms];
+        if (first) steps.forEach((_, i) => (steps[i] = m.steps[2 * i] * m.steps[2 * i + 1]));
+      } else face = { ...m, box, no: of };
+    }
+    askFace();
+    // A photo, or a frame of the 180° view, that came while one before it was being looked at: nothing else asks about it.
+    if (shown && !shown.live && !out.mouth && asked !== no) ask('mouth');
+    if (!out.mouth && !out.face) idle.splice(0).forEach((done) => done());
+    api.onAnswer?.();
+  }
+
+  const api = {
+    /** After each answer (a photo is drawn again then). */
+    onAnswer: undefined as (() => void) | undefined,
+    /** The worker and both networks, up; fails where they can't be had, and can be asked again. lost: one that ran has crashed. */
+    async start(mp: string, wasm: Runtime, lost: () => void) {
+      const load = (net: Net) =>
+        again(`${FILES}${net}.tflite`, async (at) => {
+          const r = await fetch(at);
+          if (!r.ok) throw new Error(`${at}: ${r.status}`);
+          return r.arrayBuffer();
+        });
+      // Where the runtime can't be shared (Safari before 18) each network has a copy of it, 140 MB: there the mouth's goes alone,
+      // and is taken at its word about what lies on it.
+      alone = !(wasm instanceof WebAssembly.Module);
+      const [m, f] = await Promise.all([load('mouth'), alone ? undefined : load('face')]);
+      const w = new Worker(new URL('./parts.worker.ts', import.meta.url)); // classic, not a module: see track.worker.ts
+      const stop = () => {
+        w.terminate();
+        w.onmessage = w.onerror = null;
+        if (worker === w) worker = undefined;
+        [up, mouth, face, out.mouth, out.face] = [false, undefined, undefined, undefined, undefined];
+        idle.splice(0).forEach((done) => done());
+      };
+      await new Promise<void>((resolve, reject) => {
+        const failed = (why: string) => {
+          const ran = up;
+          stop();
+          ran ? (console.warn('makeup', why), lost()) : reject(new Error(why));
+        };
+        w.onerror = (e) => failed(e.message);
+        w.onmessage = ({ data }: MessageEvent<Answer>) => {
+          if (data.type === 'error') return failed(data.error);
+          if (data.type !== 'ready') return hear(data);
+          [worker, up] = [w, true];
+          resolve();
+        };
+        const nets = f ? { mouth: m, face: f } : { mouth: m };
+        w.postMessage({ type: 'init', mp, wasm, nets } satisfies Ask, Object.values(nets));
+      });
+    },
+    /** Every camera picture, with its points (normalised; none: no face). */
+    update(points: { x: number; y: number }[] | undefined, video: THREE.Texture, w: number, h: number, live: boolean) {
+      const t = performance.now(), held = points && hold(points.map((p): XY => [p.x * w, p.y * h]));
+      if (!held || held.fresh) { // nobody, or somebody else
+        [mouth, face, from, due] = [undefined, undefined, no, 0];
+        steps.fill(0);
+        id++;
+      }
+      if (!held) return void ([hold, shown] = [holdPoints(), undefined]);
+      no++;
+      due--;
+      shown = { image: video.image as CanvasImageSource, p: held.p, mm: held.mm, live };
+      if (up && !out.mouth && (!live || due <= 0 || no - from <= EAGER)) ask('mouth');
+      if (mouth && live) {
+        const go = 1 - LEARN ** (Math.min(0.2, Math.max(0.001, (t - last) / 1000)) * 30);
+        for (let i = 0; i < steps.length; i++) steps[i] += go * mouth.steps[2 * i + 1] * (mouth.steps[2 * i] - steps[i]);
+      }
+      last = t;
+    },
+    /** The learnt steps from the points' lines to the network's, mm, PLACES of them; more: how far the lower lip goes on (partsum.ts). */
+    steps: (line: (typeof LINES)[number] | 'more') => steps.subarray(PLACES * (line === 'more' ? LINES.length : LINES.indexOf(line)), PLACES * (line === 'more' ? STEPS : LINES.indexOf(line) + 1)),
+    /** The mouth network's last answer; and the face's, if it was asked as well and has spoken since. */
+    get mouth() {
+      return mouth;
+    },
+    get face() {
+      return mouth && mouth.odd > ODD && face && face.no >= mouth.no ? face : undefined;
+    },
+    /** This picture was asked about: its lines are the ones its answer will be laid on. */
+    get askedNow() {
+      return asked === no;
+    },
+    /** Something moves over the lips: ask about the very next picture. */
+    hurry() {
+      due = 0;
+    },
+    /** All that was asked is answered (tests). */
+    idle: () => new Promise<void>((done) => (out.mouth || out.face ? void idle.push(done) : done())),
+  };
+  return api;
+}

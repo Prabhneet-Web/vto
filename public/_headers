@@ -39,6 +39,11 @@
 /lashes/*
   Cache-Control: public, max-age=31536000, immutable
 
+# The makeup's two networks (src/makeup/parts.ts): a new one goes into a new folder. Their type, as below, for Brotli.
+/makeup/*
+  Cache-Control: public, max-age=31536000, immutable
+  Content-Type: application/x-protobuf
+
 # The model is a zip with no standard type, so Cloudflare sent it uncompressed (3.76 MB). Its tflite weights are
 # FlatBuffers, close enough to protobuf for a type Cloudflare Brotli-compresses: 3.15 MB. Only fetch() reads it.
 /mediapipe/1.2.2/face_landmarker.task

@@ -1,0 +1,647 @@
+import * as THREE from 'three';
+import { holdStill } from '../lashes';
+import { type createLight, lightGlsl } from './eyelight';
+import type { createParts } from './parts';
+import { PLACES } from './partsum';
+import { linear, type Shade, shadeOf, wearGlsl } from './shade';
+
+// Lipstick. Every dot: the picture × T + the light × S (shade.ts), in the one held light (eyelight.ts); the folds and the shine come
+// from the picture itself. What is lip and what is teeth, a tongue, a hand or a moustache is for the networks to say (parts.ts).
+const MOUTH_LIGHT = 0.75; // the mouth's light beside the cheeks'. A calibration knob: set it with real tubes
+const RIM = 2.1; // half of the outer edge's softness, mm
+export type Finish = keyof typeof FINISH;
+/** As the shop's list has it. strength 0–1: how much of a black and white card a layer hides, by its finish if not said; sheen: a
+ * metal's glint, a glitter's flakes. */
+export type Lipstick = { color: string; finish: Finish; strength?: number; sheen?: string };
+// strength: what is usual; keep: how much of the lips' own shine stays; wet: shine made stronger; relief: how far the folds show.
+const FINISH = {
+  satin: { strength: 0.84, keep: 0.35, wet: 0, relief: 1.15, metal: 0, glitter: 0 },
+  matte: { strength: 0.93, keep: 0.1, wet: 0, relief: 1.05, metal: 0, glitter: 0 },
+  gloss: { strength: 0.5, keep: 1.1, wet: 1, relief: 1.15, metal: 0, glitter: 0 },
+  stain: { strength: 0.35, keep: 0.6, wet: 0, relief: 0.9, metal: 0, glitter: 0 },
+  balm: { strength: 0.18, keep: 1, wet: 0.45, relief: 0.9, metal: 0, glitter: 0 },
+  metal: { strength: 0.92, keep: 0.5, wet: 0, relief: 1, metal: 1, glitter: 0 },
+  glitter: { strength: 0.9, keep: 0.35, wet: 0, relief: 1.15, metal: 0, glitter: 1 },
+};
+type P = { x: number; y: number };
+
+// The two lips, corner to corner (left in the picture to right): outer line, inner line.
+const UPPER = [61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291], UPPER_IN = [78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308];
+const LOWER = [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291], LOWER_IN = [78, 95, 88, 178, 87, 14, 317, 402, 318, 324, 308];
+const LIPS = [...new Set([...UPPER, ...UPPER_IN, ...LOWER, ...LOWER_IN])];
+// Points that no mouth moves, and where they lie on MediaPipe's own model face (mm, y down): the head's own frame goes through them.
+const RIGID = [
+  [168, 0, -32.7], [6, 0, -24.7], [197, 0, -17.3], [195, 0, -10.6], [5, 0, -3.7], [4, 0, 4.6], [1, 0, 11.3], [2, 0, 20.9], [33, -44.5, -26.6], [133, -18.6, -25.9], [362, 18.6, -25.9], [263, 44.5, -26.6],
+  [127, -77.4, -23.6], [356, 77.4, -23.6], [234, -76.6, -6.7], [454, 76.6, -6.7], [10, 0, -82.6], [151, 0, -65.5], [9, 0, -48.9], [8, 0, -40.2], [67, -35.2, -80.1], [109, -18.9, -82.4], [338, 18.9, -82.4],
+  [297, 35.2, -80.1], [103, -51.3, -74.9], [332, 51.3, -74.9], [54, -62.8, -66.2], [284, 62.8, -66.2], [48, -16.1, 9.4], [278, 16.1, 9.4], [64, -15.9, 12.6], [294, 15.9, 12.6], [98, -14.1, 17.1], [327, 14.1, 17.1],
+];
+const CORNERS = [[-25, 43], [25, 43]]; // about the mouth's, there
+const HOLD = { frame: 0.2, lips: 0.3 }; // mm: smaller moves than this are the tracker's own trembling
+
+const CALM = 2.5; // times the noise (one direction's): 95 of 100 trembles stay inside
+/** holdStill (lashes.ts) for points that tremble more than usual, in a dark or grainy picture. How much is told from themselves:
+ * trembling turns round from one picture to the next, a move goes on, so minus the mean product of two steps on end is the noise's
+ * variance (some 20 pictures' memory; steps over `most` are moves, and not asked). The dead band reaches as far as that noise. */
+export function holdCalm() {
+  const still = holdStill();
+  let was: number[] | undefined, step: number[] | undefined, noise = 0;
+  return (p: number[], dead: number, most: number) => {
+    if (was) {
+      const d = p.map((v, i) => v - was![i]);
+      if (step && Math.hypot(...d) < most && Math.hypot(...step) < most) noise += 0.05 * (-d.reduce((s, v, i) => s + v * step![i], 0) / d.length - noise);
+      step = d;
+    }
+    was = [...p];
+    return still(p, Math.max(dead, CALM * Math.sqrt(Math.max(0, noise) * (p.length / 2))));
+  };
+}
+
+/** x' = a x − b y + c, y' = b x + a y + d: the best through the pairs. */
+function frameOf(from: number[][], to: number[][]) {
+  const mean = (l: number[][], k: number) => l.reduce((s, p) => s + p[k], 0) / l.length, [fx, fy, tx, ty] = [mean(from, 0), mean(from, 1), mean(to, 0), mean(to, 1)];
+  let a = 0, b = 0, q = 0;
+  from.forEach(([x, y], i) => {
+    const [u, v, s, t] = [x - fx, y - fy, to[i][0] - tx, to[i][1] - ty];
+    a += u * s + v * t;
+    b += u * t - v * s;
+    q += u * u + v * v;
+  });
+  [a, b] = [a / q, b / q];
+  return [a, b, tx - a * fx + b * fy, ty - b * fx - a * fy];
+}
+const into = ([a, b, c, d]: number[], [x, y]: number[]) => [a * x - b * y + c, b * x + a * y + d];
+const back = ([a, b, c, d]: number[], [x, y]: number[]) => [(a * (x - c) + b * (y - d)) / (a * a + b * b), (a * (y - d) - b * (x - c)) / (a * a + b * b)];
+/** A smooth line through the points, PLACES evenly between the first and the last. */
+const line = (p: number[][]) =>
+  Array.from({ length: PLACES }, (_, j) => {
+    const s = (j / (PLACES - 1)) * (p.length - 1), i = Math.min(p.length - 2, Math.floor(s)), t = s - i, [a, b, c, d] = [p[i - 1] ?? p[i], p[i], p[i + 1], p[i + 2] ?? p[i + 1]];
+    return [0, 1].map((k) => b[k] + 0.5 * t * (c[k] - a[k] + t * (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k] + t * (3 * (b[k] - c[k]) + d[k] - a[k]))));
+  });
+
+/** The lips' lines held still, px of the picture: the head's own frame first, then each point within it. A face that jumps by 4 cm
+ * starts afresh. */
+function holdMouth() {
+  let ends = CORNERS.map(holdCalm), held = LIPS.map(holdCalm), was: number[][] | undefined;
+  return (points: P[], w: number, h: number, live: boolean) => {
+    const px = (i: number) => [points[i].x * w, points[i].y * h], raw = frameOf(RIGID.map((r) => [r[1], r[2]]), RIGID.map((r) => px(r[0]))), mm = Math.hypot(raw[0], raw[1]);
+    let at = CORNERS.map((p) => into(raw, p));
+    const jumped = !was || Math.hypot(at[0][0] - was[0][0], at[0][1] - was[0][1]) > 40 * mm;
+    was = at;
+    if (jumped) [ends, held] = [CORNERS.map(holdCalm), LIPS.map(holdCalm)];
+    if (live) at = at.map((p, k) => ends[k](p, HOLD.frame * mm, 1.5 * mm));
+    const frame = frameOf(CORNERS, at), of: Record<number, number[]> = {};
+    LIPS.forEach((i, k) => {
+      const p = back(raw, px(i));
+      of[i] = into(frame, live ? held[k](p, HOLD.lips, 1.5) : p);
+    });
+    const [upper, upperIn, lower, lowerIn] = [UPPER, UPPER_IN, LOWER, LOWER_IN].map((l) => line(l.map((i) => of[i])));
+    return { outer: [...upper, ...lower], inner: [...upperIn, ...lowerIn], mm, jumped };
+  };
+}
+
+const N = 2 * PLACES; // columns: the upper lip's, the lower's
+const ROWS = 5; // of the drawn band, from outside the lip into the mouth
+// Lip or not, kept on the lip itself (the sheet): N columns, SHEET places from BEYOND mm outside its outer line to BEYOND mm past its
+// inner one. A mouth that shuts carries it along; kept in the picture's dots, the lips came to lie where teeth were a moment ago.
+const SHEET = 28, BEYOND = 3.5;
+const GONE = 0.018, BACK = 0.08, BORN = 0.25; // s: how quickly paint goes from what is no lip, comes back, and comes at first
+const { smoothstep } = THREE.MathUtils;
+
+const picture = /* glsl */ `
+  uniform sampler2D uVideo; uniform bool uRaw; uniform vec2 uVideoPx; uniform vec4 uPlace;
+  float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+  vec3 seen(vec2 px) { // linear
+    vec4 t = textureLod(uVideo, vec2(px.x / uVideoPx.x, 1.0 - px.y / uVideoPx.y), 0.0);
+    return uRaw ? sRGBTransferEOTF(t).rgb : t.rgb;
+  }
+  vec3 told(vec3 s) { s = log(s + 0.03); return vec3(s.r - s.g, s.b - s.g, 0.5 * s.g + 0.4 * s.r + 0.1 * s.b); } // two colour ratios and lightness, of sRGB
+  vec4 placed(vec2 px) { return vec4(vec2(px.x / uVideoPx.x * 2.0 - 1.0, 1.0 - px.y / uVideoPx.y * 2.0) * uPlace.xy + uPlace.zw, 0.0, 1.0); }`;
+
+// The picture's own lip edge. Outside the points' line, on REACH places from 4 mm within to 4 mm without, each dot is asked how much
+// it looks like this lip against this cheek; the biggest step along a column, seen together with its neighbours and pulled gently to
+// the points, is the edge. It trembles by itself, so it is never drawn: the drawn line goes a part of the way to it with each picture.
+const REACH = 21, LEARN = 0.15;
+const KNOW_S = 1; // s: how slowly this lip's and this cheek's colours are learnt
+const columns = /* glsl */ `
+  const int N = ${N}, HALF = ${PLACES};
+  uniform vec4 uCol[N]; uniform float uMm; // each column's place on the outer line and on the inner one
+  vec3 dotAt(vec2 px) { return told(sRGBTransferOETF(vec4(seen(px), 1.0)).rgb); }
+  vec2 outOf(int i) { // the way out of the lip there
+    int f = i < HALF ? 0 : HALF, j = i - f;
+    vec2 d = uCol[f + min(HALF - 1, j + 1)].xy - uCol[f + max(0, j - 1)].xy;
+    d /= max(length(d), 1e-3);
+    return i < HALF ? vec2(d.y, -d.x) : vec2(-d.y, d.x);
+  }`;
+// From what is known of a lip and its cheek (three texels): which way they differ. t = dot(told, way.xyz) + way.w: 0 cheek, 1 lip;
+// sep: how clearly.
+const way = /* glsl */ `
+  uniform sampler2D uKnown;
+  vec4 wayOf(int lip, out float sep) {
+    vec4 a = texelFetch(uKnown, ivec2(3 * lip, 0), 0), b = texelFetch(uKnown, ivec2(3 * lip + 1, 0), 0), c = texelFetch(uKnown, ivec2(3 * lip + 2, 0), 0);
+    mat3 C = mat3(a.w + 2e-3, c.y, c.z, c.y, b.w + 2e-3, c.w, c.z, c.w, c.x + 12e-3);
+    vec3 d = a.xyz - b.xyz, W = inverse(C) * d;
+    float g = max(dot(W, d), 1e-4);
+    sep = sqrt(g);
+    W /= g;
+    return vec4(W, -dot(W, b.xyz));
+  }`;
+
+export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: ReturnType<typeof createLight>, parts: ReturnType<typeof createParts>) {
+  const small = (w: number, h: number) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  const own = [small(1, 1), small(1, 1)], body = small(N, 1), known = [small(6, 1), small(6, 1)], like = small(N, 2 * REACH), edges = [small(N, 2), small(N, 2)], flat = new THREE.Camera();
+  const sheet = new THREE.DataTexture(new Uint8Array(N * SHEET), N, SHEET, THREE.RedFormat);
+  sheet.minFilter = sheet.magFilter = THREE.LinearFilter;
+  sheet.unpackAlignment = 1;
+  const texture = (t: THREE.WebGLRenderTarget) => ({ value: t.texture as THREE.Texture });
+  const u = {
+    uVideo: { value: null as THREE.Texture | null }, uRaw: { value: false }, uVideoPx: { value: new THREE.Vector2(1, 1) }, uPlace: place, uLit: light.uLit,
+    uCol: { value: Array.from({ length: N }, () => new THREE.Vector4()) }, uMm: { value: 1 },
+    uT: { value: new THREE.Vector3() }, uS: { value: new THREE.Vector3() }, uSheen: { value: new THREE.Vector3() },
+    uFinish: { value: new THREE.Vector3() }, uMetal: { value: 0 }, uGlitter: { value: new THREE.Vector3() }, // keep, wet, relief; glitter: how much, and the head's turn and nod, degrees
+    uSheet: { value: sheet }, uFree: { value: new THREE.Vector2() }, uTurn: { value: 1 }, // free: how much of each lip is in view
+    uOwn: texture(own[0]), uOwnWas: texture(own[1]), uSince: { value: 0 }, uBody: texture(body),
+    uKnown: texture(known[0]), uLearn: { value: 1 }, uLike: texture(like), uEdges: texture(edges[0]), uGo: { value: 0 }, uFresh: { value: true }, uEdge: { value: 1 },
+  };
+  const pass = (vertexShader: string, fragmentShader: string, geometry: THREE.BufferGeometry, points = false) => {
+    const m = new THREE.ShaderMaterial({ uniforms: u, vertexShader, fragmentShader, depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending });
+    return Object.assign(points ? new THREE.Points(geometry, m) : new THREE.Mesh(geometry, m), { frustumCulled: false });
+  };
+  const at3 = (values: ArrayLike<number>) => new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(Float32Array.from(values), 3));
+  const whole = at3([-1, -1, 0, 3, -1, 0, -1, 3, 0]), FLAT = 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }';
+  // How bright these lips are as a whole, now: only to tell their folds and shine from their body (a ratio), never to choose a colour.
+  const ownPass = pass(/* glsl */ `
+    #include <colorspace_pars_fragment>
+    ${picture}
+    uniform vec4 uCol[${N}]; uniform sampler2D uOwnWas; uniform float uSince; uniform bool uFresh; varying float vOwn;
+    void main() {
+      float l[${2 * N}], m = 0.0;
+      for (int i = 0; i < ${2 * N}; i++) { vec4 c = uCol[i / 2]; l[i] = log(luma(seen(mix(c.xy, c.zw, i % 2 == 0 ? 0.35 : 0.65))) + 0.002); m += l[i] / ${2 * N}.0; }
+      for (int r = 0; r < 3; r++) { // a tooth, hair, a glint: left out
+        float s = 0.0, n = 1e-4;
+        for (int i = 0; i < ${2 * N}; i++) { float e = (l[i] - m) / 0.5, g = exp(-e * e); s += g * l[i]; n += g; }
+        m = s / n;
+      }
+      vOwn = exp(m) - 0.002;
+      float was = texelFetch(uOwnWas, ivec2(0), 0).r; // held: the camera's grain in these hundred dots would shift the whole lip's colour
+      if (!uFresh && was > 0.0) vOwn = mix(was, vOwn, max(1.0 - exp(-uSince / 0.4), smoothstep(0.1, 0.4, abs(log(max(vOwn, 1e-4) / was)))));
+      gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
+      gl_PointSize = 1.0;
+    }`, 'varying float vOwn; void main() { gl_FragColor = vec4(vOwn); }', at3([0, 0, 0]), true);
+  // …and along the lips, a third of a lip at a time: what stands out from that is shine or a fold, not the light falling off to one side.
+  const bodyPass = pass(FLAT, /* glsl */ `
+    ${picture}
+    uniform vec4 uCol[${N}];
+    void main() {
+      int x = int(gl_FragCoord.x), f = x < ${PLACES} ? 0 : ${PLACES};
+      float s = 0.0, n = 0.0;
+      for (int j = -4; j <= 4; j++) {
+        vec4 c = uCol[clamp(x + j, f, f + ${PLACES - 1})];
+        float g = exp(-0.12 * float(j * j));
+        for (int k = 1; k < 5; k++) { s += g / (luma(seen(mix(c.xy, c.zw, 0.2 * float(k)))) + 0.004); n += g; }
+      }
+      gl_FragColor = vec4(n / s - 0.004);
+    }`, whole);
+  // What each lip and its cheek look like: their middles and how they scatter, in rounds that leave strangers out (hair, shine, a tooth).
+  const knowPass = pass(/* glsl */ `
+    #include <colorspace_pars_fragment>
+    ${picture} ${columns}
+    uniform sampler2D uKnown; uniform vec2 uFree; uniform float uLearn; varying vec4 vOut;
+    const int A = 21, K = 4; // columns 2 to 22, four places each
+    void main() {
+      int id = int(position.x + 0.5), lip = id / 3, part = id % 3, f = lip * HALF + 2;
+      vec3 q[2 * A * K], m[2], s[2];
+      float w[2 * A * K];
+      for (int i = 0; i < A; i++) {
+        vec4 c = uCol[f + i];
+        vec2 n = outOf(f + i);
+        float thick = length(c.zw - c.xy) / uMm, here = smoothstep(1.0, 2.0, thick);
+        for (int k = 0; k < K; k++) {
+          int a = i * K + k;
+          q[a] = dotAt(mix(c.xy, c.zw, 0.25 + 0.15 * float(k)));
+          w[a] = here + 1e-4;
+          q[A * K + a] = dotAt(c.xy + n * uMm * (3.0 + float(k)));
+          w[A * K + a] = 1.0;
+        }
+      }
+      vec3 x = vec3(0.0), y = vec3(0.0);
+      for (int z = 0; z < 2; z++) {
+        m[z] = vec3(0.0);
+        s[z] = vec3(0.5);
+        for (int r = 0; r < 4; r++) {
+          vec3 sum = vec3(0.0), sq = vec3(0.0);
+          float n = 0.0;
+          for (int a = 0; a < A * K; a++) {
+            vec3 v = q[z * A * K + a], e = (v - m[z]) / s[z];
+            float g = w[z * A * K + a] * (r == 0 ? 1.0 : exp(-0.15 * dot(e, e)));
+            sum += g * v; sq += g * v * v; n += g;
+          }
+          vec3 mean = sum / n;
+          s[z] = sqrt(max(sq / n - mean * mean, 1e-5)) * (r == 0 ? 1.0 : 1.25) + 0.01;
+          m[z] = mean;
+        }
+        vec3 dd = vec3(0.0), od = vec3(0.0);
+        float n = 0.0;
+        for (int a = 0; a < A * K; a++) {
+          vec3 o = q[z * A * K + a] - m[z], e = o / s[z];
+          float g = w[z * A * K + a] * exp(-0.15 * dot(e, e));
+          dd += g * o * o; od += g * vec3(o.x * o.y, o.x * o.z, o.y * o.z); n += g;
+        }
+        x += 1.3 * dd / n;
+        y += 1.3 * od / n;
+      }
+      vec4 now = part == 0 ? vec4(m[0], x.x) : part == 1 ? vec4(m[1], x.y) : vec4(x.z, y), was = texelFetch(uKnown, ivec2(id, 0), 0);
+      vOut = uLearn >= 1.0 ? now : mix(was, now, uLearn * (lip == 0 ? uFree.x : uFree.y)); // under a hand nothing is learnt
+      gl_Position = vec4((float(id) + 0.5) / 3.0 - 1.0, 0.0, 0.0, 1.0);
+      gl_PointSize = 1.0;
+    }`, 'varying vec4 vOut; void main() { gl_FragColor = vOut; }', at3([0, 1, 2, 3, 4, 5].flatMap((i) => [i, 0, 0])), true);
+  // Below: how much each dot about the outer line looks like the lip. Above: the way into the mouth, 3 mm to either side of the inner
+  // line, as it looks.
+  const likePass = pass(/* glsl */ `
+    ${way}
+    varying vec4 vWay[2];
+    void main() { float s; vWay[0] = wayOf(0, s); vWay[1] = wayOf(1, s); gl_Position = vec4(position.xy, 0.0, 1.0); }`, /* glsl */ `
+    ${picture} ${columns}
+    varying vec4 vWay[2];
+    void main() {
+      int i = int(gl_FragCoord.x);
+      float d = (gl_FragCoord.y - 0.5) * 0.4 - 4.0;
+      vec2 n = outOf(i);
+      vec3 s = vec3(0.0);
+      if (gl_FragCoord.y > ${REACH}.0) {
+        d = (gl_FragCoord.y - ${REACH}.5) * 0.3 - 3.0;
+        n = normalize(uCol[i].zw - uCol[i].xy + 1e-3);
+        for (int k = -1; k < 2; k++) s += seen(uCol[i].zw + n * (d + float(k) * 0.1) * uMm);
+        gl_FragColor = vec4(told(sRGBTransferOETF(vec4(s / 3.0, 1.0)).rgb), 1.0);
+        return;
+      }
+      for (int k = -1; k < 2; k++) s += seen(uCol[i].xy + n * (d + float(k) * 0.13) * uMm);
+      vec4 w = vWay[i / HALF];
+      gl_FragColor = vec4(clamp(dot(told(sRGBTransferOETF(vec4(s / 3.0, 1.0)).rgb), w.xyz) + w.w, -0.5, 1.5));
+    }`, whole);
+  // The steps from the points' lines to the picture's edges, mm: row 0 the outer, 1 the inner.
+  const edgePass = pass(/* glsl */ `
+    ${way}
+    varying vec2 vSep;
+    void main() { wayOf(0, vSep.x); wayOf(1, vSep.y); gl_Position = vec4(position.xy, 0.0, 1.0); }`, /* glsl */ `
+    uniform sampler2D uLike, uEdges, uKnown; uniform vec2 uFree; uniform float uGo, uMm; uniform bool uFresh; uniform vec4 uCol[${N}]; varying vec2 vSep;
+    const int HALF = ${PLACES};
+    // The inner edge: up to there it looks like this lip, from there on unlike what came before (teeth, a tongue, the dark). Told
+    // against the lip's own scatter.
+    float inner(int x, int lip, int a, int b) {
+      vec4 A = texelFetch(uKnown, ivec2(3 * lip, 0), 0), B = texelFetch(uKnown, ivec2(3 * lip + 1, 0), 0), C = texelFetch(uKnown, ivec2(3 * lip + 2, 0), 0);
+      vec3 q[${REACH}], wide = sqrt(0.5 * vec3(A.w, B.w, C.x)) + vec3(0.03, 0.03, 0.1);
+      float E[15], best = -9.0, s = 0.0, n = 0.0;
+      for (int y = 0; y < ${REACH}; y++) {
+        q[y] = vec3(0.0);
+        for (int j = -2; j <= 2; j++) q[y] += exp(-0.5 * float(j * j)) / 2.4836 * texelFetch(uLike, ivec2(clamp(x + j, a, b), ${REACH} + y), 0).xyz;
+      }
+      for (int y = 3; y < 18; y++) {
+        float d = float(y) * 0.3 - 3.15 + (lip == 0 ? 0.3 : 0.0);
+        vec3 m = (q[y - 3] + q[y - 2] + q[y - 1]) / 3.0, z = (m - (q[y] + q[y + 1] + q[y + 2]) / 3.0) / wide;
+        m = (m - A.xyz) / wide;
+        E[y - 3] = exp(-0.12 * dot(m, m)) * (1.0 - exp(-0.2 * dot(z, z))) - 0.03 * d * d;
+        best = max(best, E[y - 3]);
+      }
+      for (int y = 3; y < 18; y++) { float g = exp((E[y - 3] - best) / 0.06); n += g; s += g * (float(y) * 0.3 - 3.15); }
+      return clamp(s / n, -1.5, min(1.6, 0.45 * distance(uCol[x].zw, uCol[(x + HALF) % ${N}].zw) / uMm));
+    }
+    float like(int x, int y) { return texelFetch(uLike, ivec2(x, y), 0).r; }
+    void main() {
+      int x = int(gl_FragCoord.x), l = x / HALF, a = l * HALF, b = a + HALF - 1;
+      float go = uGo * (l == 0 ? uFree.x : uFree.y); // under a hand nothing is learnt
+      if (gl_FragCoord.y > 1.0) {
+        float lone = inner(x, l, a, b), was = texelFetch(uEdges, ivec2(x, 1), 0).r;
+        gl_FragColor = vec4(uFresh ? lone : mix(was, lone, go));
+        return;
+      }
+      float trust = clamp((l == 0 ? vSep.x : vSep.y) - 0.5, 0.0, 1.0), E[16], best = -9.0;
+      for (int y = 0; y < 16; y++) {
+        float d = (float(y) + 0.5) * 0.4 - 3.2, e = 0.0, n = 0.0;
+        for (int j = -2; j <= 2; j++) {
+          int c = clamp(x + j, a, b);
+          float g = exp(-0.5 * float(j * j));
+          n += g;
+          e += g * (like(c, y + 2) + like(c, y + 1) + 0.5 * like(c, y) - like(c, y + 3) - like(c, y + 4) - 0.5 * like(c, y + 5));
+        }
+        E[y] = e / n / 2.5 * trust - 0.04 * d * d;
+        best = max(best, E[y]);
+      }
+      float s = 0.0, n = 0.0;
+      for (int y = 0; y < 16; y++) { float q = exp((E[y] - best) / 0.06); n += q; s += q * ((float(y) + 0.5) * 0.4 - 3.2); }
+      float was = uFresh ? 0.0 : texelFetch(uEdges, ivec2(x, 0), 0).r;
+      gl_FragColor = vec4(clamp(mix(was, s / n, go), -2.5, 2.5));
+    }`, whole);
+  const passes = [ownPass, bodyPass, knowPass, likePass, edgePass];
+
+  // The lips themselves: a band for each, ROWS across, its place worked out for each picture (update).
+  const geo = new THREE.BufferGeometry(), attribute = (name: string, size: number, value: (i: number) => number = () => 0) => {
+    const a = new THREE.BufferAttribute(Float32Array.from({ length: N * ROWS * size }, (_, i) => value(i)), size);
+    geo.setAttribute(name, a);
+    return a;
+  };
+  attribute('position', 3); // (three wants one)
+  attribute('col', 1, (i) => Math.floor(i / ROWS));
+  const at = attribute('px', 2), cover = attribute('cover', 1, (i) => [0, 1, 1, 1, 0][i % ROWS]);
+  const side = attribute('side', 4); // the way out of the lip there and the way into the mouth, one mm long each, times how far this row goes with the learnt edges
+  const on = attribute('on', 3); // along the lip 0–1, mm in from its line, mm beyond its inner line
+  geo.setIndex(
+    Array.from({ length: N }, (_, i) => i).filter((i) => i % PLACES < PLACES - 1).flatMap((i) => [1, 2, 3, 4].flatMap((r) => {
+      const a = i * ROWS + r - 1, b = a + ROWS;
+      return [a, b, b + 1, a, b + 1, a + 1];
+    })),
+  );
+  const lips = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+    uniforms: u, transparent: false, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, // (blended, but drawn in order with the opaque pass, as the lashes)
+    blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+    vertexShader: /* glsl */ `
+      #include <colorspace_pars_fragment>
+      ${picture}
+      attribute vec2 px; attribute vec4 side; attribute float cover, col; attribute vec3 on;
+      uniform sampler2D uEdges; uniform float uEdge, uMm; uniform vec4 uCol[${N}];
+      varying vec2 vPx, vSheet; varying float vCover, vCol; varying vec3 vOn;
+      void main() {
+        int i = int(col + 0.5), f = i < ${PLACES} ? 0 : ${PLACES};
+        vec2 s = vec2(0.1, 0.0);
+        for (int j = -2; j <= 2; j++) for (int k = 0; k < 2; k++) s[k] += 0.2 * texelFetch(uEdges, ivec2(clamp(i + j, f, f + ${PLACES - 1}), k), 0).r;
+        vCol = col;
+        vPx = px + (side.xy * s.x + side.zw * s.y) * uEdge;
+        vCover = cover;
+        vOn = on;
+        float thick = distance(uCol[i].xy, uCol[i].zw) / uMm, gap = distance(uCol[i].zw, uCol[(i + ${PLACES}) % ${N}].zw) / uMm;
+        float past = on.z + (length(side.zw) * s.y - length(side.xy) * s.x) * uEdge / uMm;
+        past = mix(past, min(past, -1.0), 1.0 - smoothstep(1.2, 2.6, gap)); // shut: the seam is as covered as the lip beside it (a dark line stays dark under paint)
+        vSheet = vec2((col + 0.5) / ${N}.0, (thick + past + ${BEYOND.toFixed(1)}) / (thick + ${(2 * BEYOND).toFixed(1)}));
+        gl_Position = placed(vPx);
+      }`,
+    fragmentShader: /* glsl */ `
+      ${picture} ${lightGlsl} ${wearGlsl}
+      uniform sampler2D uOwn, uBody, uSheet, uKnown; uniform float uMm, uTurn, uMetal; uniform vec3 uT, uS, uFinish, uSheen, uGlitter;
+      varying vec2 vPx, vSheet; varying float vCover, vCol; varying vec3 vOn;
+      float rough(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      float grain(vec2 p) {
+        vec2 i = floor(p), f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(rough(i), rough(i + vec2(1.0, 0.0)), f.x), mix(rough(i + vec2(0.0, 1.0)), rough(i + 1.0), f.x), f.y);
+      }
+      // Flakes of 0.17 mm fixed to the lip (they stretch with it, they never slide), each a mirror with its own tilt, alight for some 7
+      // degrees when the head brings it round. With more of them alight at once, or whiter, it read as sugar.
+      vec3 flakes(vec2 at) {
+        vec3 s = vec3(0.0);
+        float blur = 0.5 / uMm + 0.05;
+        for (int l = 0; l < 2; l++) {
+          float cell = l == 0 ? 0.75 : 0.465;
+          vec2 p = at / cell + (l == 0 ? 0.0 : 17.3), i = floor(p);
+          for (int a = -1; a < 2; a++) for (int b = -1; b < 2; b++) {
+            vec2 j = i + vec2(a, b);
+            float h1 = rough(j), h2 = rough(j + 3.1), h3 = rough(j + 5.7), h4 = rough(j + 9.2), R = 0.17 * (0.6 + 0.8 * h1) * (l == 0 ? 1.0 : 0.7), big = R * R + blur * blur;
+            vec2 q = (p - j - 0.5 - 0.6 * (vec2(h1, h2) - 0.5)) * cell, w = (vec2(h3, h4) * 2.0 - 1.0) * 60.0 - uGlitter.yz, k = abs(mod(w + 23.0, 46.0) - 23.0);
+            s += mix(uSheen, vec3(1.0), 0.1 + 0.4 * h4) * exp(-1.4 * dot(q, q) / big) * R * R / big * (4.4 * exp(-dot(k, k) / 45.0) + 0.14) * step(h2, 0.68);
+          }
+        }
+        return s;
+      }
+      void main() {
+        vec3 c = seen(vPx), lit = uLit.rgb * ${MOUTH_LIGHT.toFixed(3)};
+        float bright = luma(lit), dim = 1.0 - smoothstep(0.03, 0.2, bright), m = texelFetch(uOwn, ivec2(0), 0).r;
+        // the dot's own brightness without the camera's grain: nine readings, wider apart in the dark
+        vec3 even = 2.0 * c;
+        float r0 = mix(0.35, 0.8, dim) * uMm;
+        for (int i = 0; i < 8; i++) { float a = 0.7854 * float(i); even += seen(vPx + vec2(cos(a), sin(a)) * r0 * (i % 2 == 0 ? 1.0 : 0.6)); }
+        even *= 0.1;
+        float l = luma(even);
+        // lip or not: the network's share, and where that is in doubt the dot itself: brighter and far less red than this lip is a tooth
+        vec3 it = told(sRGBTransferOETF(vec4(even, 1.0)).rgb), lip = texelFetch(uKnown, ivec2(vCol > ${PLACES - 1}.5 ? 3 : 0, 0), 0).xyz;
+        float tooth = smoothstep(0.35, 0.65, 1.0 - it.x / max(lip.x, 0.12)) * smoothstep(0.08, 0.25, lip.x - it.x) * smoothstep(0.1, 0.4, it.z - lip.z) * smoothstep(0.4, 0.7, vOn.y / max(vOn.y - vOn.z, 0.1)) * 0.4;
+        float isLip = smoothstep(0.3 + tooth, 0.54 + tooth, textureLod(uSheet, vSheet, 0.0).r);
+        int col = int(vCol);
+        float here = mix(texelFetch(uBody, ivec2(col, 0), 0).r, texelFetch(uBody, ivec2(col + 1, 0), 0).r, fract(vCol)); // the lip's own brightness hereabouts
+        float k = l / max(here, 1e-4), top = mix(1.35, 2.2, dim), body = k < top ? k : top * pow(k / top, 0.3); // so far above it is shine, not body; in the dark the camera's grain reaches higher
+        float low = 0.06 * m + 0.002 + 0.01 * dim, lie = (body * here + low) / (m + low), relief = pow(lie < 1.0 ? lie : 1.7 - 0.7 * exp((1.0 - lie) / 0.7), uFinish.z);
+        float rim = smoothstep(0.2, 1.8, vOn.y), around = 0.0; // rim: at the lip's edge what is brighter is skin
+        for (int i = 0; i < 8; i++) { float a = 0.7854 * float(i) + 0.39; around += 0.125 * luma(seen(vPx + vec2(cos(a), sin(a)) * 2.4 * uMm)); }
+        float peak = smoothstep(1.0, 1.35, l / max(around, 1e-3)), shine = max(0.0, k - body) * here * rim * mix(0.25, 1.0, peak); // peak: a glint stands out of what lies 2.4 mm away, a pale patch of a two-coloured lip does not
+        vec3 worn = wear(c * min(1.0, body / k), lit * relief, uT, uS, 1.0);
+        // metal: the folds' light and dark drawn apart, in the glint's colour, with a soft grain that lies on the lip
+        if (uMetal > 0.0) worn = mix(worn, lit * uSheen * (0.08 + 0.75 * pow(min(k, 2.2) / 1.6, 2.0)) * (0.88 + 0.24 * grain(vec2(vOn.x * 60.0, vOn.y) / 0.8)), 0.6 * uMetal * mix(0.4, 1.0, 1.0 - dim));
+        // the lips' own shine back on; a wet finish makes more of it, and of the places that nearly shine
+        float wet = uFinish.y * (1.0 - dim) * rim * peak * smoothstep(1.12, 2.0, k);
+        shine = shine * uFinish.x + 0.25 * bright * wet * wet;
+        worn = worn * pow(clamp(luma(c) / max(l, 1e-4), 0.5, 2.0), 0.8 * uFinish.z) + lit / bright * shine; // the finest lines, and the camera's own grain
+        if (uGlitter.x > 0.0) worn += uGlitter.x * lit * relief * smoothstep(0.3, 1.0, vOn.y) * smoothstep(0.0, 0.6, -vOn.z) * flakes(vec2(vOn.x * 52.0, 8.0 * vOn.y / max(vOn.y - vOn.z, 1.0) + (vCol > ${PLACES - 1}.5 ? 100.0 : 0.0)));
+        gl_FragColor = vec4(sRGBTransferOETF(vec4(clamp(worn, 0.0, 1.0), 1.0)).rgb, smoothstep(0.0, 1.0, vCover) * isLip * uTurn * uLit.a);
+      }`,
+  }));
+  lips.frustumCulled = lips.visible = false;
+  lips.renderOrder = -1.8; // after the lens, before the glasses
+  scene.add(lips);
+
+  // The sheet: what was last said of each place (lip or not, how sure) and what is shown, eased picture by picture.
+  const [said, sure, shown] = Array.from({ length: 3 }, () => new Float32Array(N * SHEET));
+  const asked = new Float32Array(N * 5), laid = new Float32Array(N * 5); // each column (its outer place, the way in, how thick) in the picture asked about, and in that of the last answer
+  const closed = new Float32Array(PLACES); // where the mouth is shut, by the networks
+  let read = -1, born = 0, late = false; // the last answer laid, and that the face network's word on it is still to come
+  /** An answer laid on the lip as it lay in the picture that was asked about. */
+  function lay(r: NonNullable<typeof parts.mouth>) {
+    const first = read < 0, n = Math.sqrt(r.share.length), face = parts.face, m = face ? Math.sqrt(face.front.length) : 0;
+    if (r.no !== read) laid.set(asked);
+    [read, late] = [r.no, r.odd > 0.04 && !face];
+    const between = (map: Float32Array, n: number, B: number[], x: number, y: number) => {
+      const a = Math.min(n - 1.001, Math.max(0, (B[0] * x + B[1] * y + B[2]) * n - 0.5)), b = Math.min(n - 1.001, Math.max(0, (B[3] * x + B[4] * y + B[5]) * n - 0.5)), p = a | 0, q = b | 0, f = a - p, g = b - q, z = q * n + p;
+      return (1 - g) * ((1 - f) * map[z] + f * map[z + 1]) + g * ((1 - f) * map[z + n] + f * map[z + n + 1]);
+    };
+    let news = 0;
+    for (let i = 0; i < N; i++) {
+      const [ox, oy, ex, ey, thick] = laid.subarray(5 * i, 5 * i + 5);
+      for (let k = 0; k < SHEET; k++) {
+        const d = Math.max(0, ((k + 0.5) / SHEET) * (thick + 2 * BEYOND) - BEYOND), x = ox + d * ex, y = oy + d * ey, t = k * N + i; // (beyond the outer line: as at the line, the paint's own soft edge ends it)
+        const of = (map: Float32Array) => between(map, n, r.box, x, y);
+        // How far a thing counts here: only where the face's network, too, sees something there, or a hand on the skin round the mouth
+        // (the mouth's alone took a dark pursed mouth for a hand).
+        const w = face ? Math.max(smoothstep(face.round, 0.08, 0.18), smoothstep(between(face.front, m, face.box, x, y), 0.3, 0.5)) : 1;
+        said[t] = w * of(r.share) + (1 - w) * of(r.bare);
+        sure[t] = w * of(r.say) + (1 - w) * of(r.sayBare);
+        if (first) shown[t] = 1 - sure[t] * (1 - said[t]);
+        news += sure[t] * Math.abs(said[t] - shown[t]);
+      }
+    }
+    if (first) born = 0;
+    if (news > 0.05 * N * SHEET) parts.hurry();
+  }
+  const share = (i: number, mm: number, thick: number) => Math.min(SHEET - 1, Math.round(((mm + BEYOND) / (thick + 2 * BEYOND)) * SHEET - 0.5)) * N + i; // the sheet's place, mm in from the outer line
+  const isLip = (v: number) => smoothstep(v, 0.3, 0.54);
+  /** The sheet for this picture (dt seconds after the last; at once: a photo). Gives how much of each lip is in view, 0–1. */
+  function ease(dt: number, once: boolean) {
+    const r = parts.mouth, mm = u.uMm.value, px = sheet.image.data as Uint8Array, col = u.uCol.value;
+    if (r && (r.no !== read || (late && parts.face))) lay(r);
+    if (r) {
+      born = once ? 1 : Math.min(1, born + dt / BORN);
+      const back = 1 - Math.exp(-dt / BACK);
+      for (let t = 0; t < shown.length; t++) {
+        const v = said[t];
+        shown[t] += sure[t] * (once ? 1 : v > shown[t] ? back : 1 - Math.exp(-dt / (GONE + 0.1 * v))) * (v - shown[t]);
+        px[t] = shown[t] * born * 255 + 0.5;
+      }
+    } else { // the networks have not spoken: no lipstick yet, rather than some on teeth
+      read = -1;
+      px.fill(0);
+    }
+    sheet.needsUpdate = true;
+    const thick = (c: THREE.Vector4) => Math.hypot(c.z - c.x, c.w - c.y);
+    // Between the two inner lines, half way from either: lip there means the mouth is shut, whatever the points say (a closed smile: they
+    // leave a wedge open).
+    const shut = Array.from(closed, (_, j) => {
+      let s = 0;
+      for (const i of [j, PLACES + j]) {
+        const c = col[i], o = col[(i + PLACES) % N], t = thick(c) / mm, half = Math.min(BEYOND, Math.hypot(c.z - o.z, c.w - o.w) / mm / 2);
+        for (const f of [0.3, 0.65, 1]) s += isLip(shown[share(i, t + f * half, t)]) / 6;
+      }
+      return s;
+    });
+    for (let j = 0; j < PLACES; j++) {
+      let s = 0;
+      for (let k = -2; k <= 2; k++) s += shut[Math.min(PLACES - 1, Math.max(0, j + k))] / 5;
+      closed[j] = r ? smoothstep(s, 0.6, 0.85) : 0;
+    }
+    if (parts.askedNow) // one question at a time: these are the lines its answer will lie on
+      col.forEach((c, i) => {
+        const t = thick(c) || 1e-3;
+        asked.set([c.x, c.y, ((c.z - c.x) / t) * mm, ((c.w - c.y) / t) * mm, t / mm], 5 * i);
+      });
+    return [0, 1].map((l) => {
+      let s = 0;
+      for (let j = 3; j < PLACES - 3; j++) {
+        const i = l * PLACES + j, t = thick(col[i]) / mm;
+        for (const a of [0.35, 0.6]) s += isLip(px[share(i, a * t, t)] / 255);
+      }
+      return s / 2 / (PLACES - 6);
+    });
+  }
+
+  let hold = holdMouth(), last = 0, seenFor = 0; // pictures of this face
+  let fresh = true, waiting = true; // nothing is known of this lip yet; a hand may lie on it
+  let worn = false, off = false, seen = false, news = false; // off: held to compare
+  const show = () => (lips.visible = worn && !off && seen);
+  const shades = new Map<string, Shade>();
+  return {
+    /** Lipstick for the next drawing, or none. */
+    put(l: Lipstick | undefined) {
+      worn = Boolean(l);
+      if (l) {
+        const f = FINISH[l.finish], strength = l.strength ?? f.strength, key = l.color + strength, shade = shades.get(key) ?? shadeOf(l.color, strength);
+        shades.set(key, shade);
+        u.uT.value.fromArray(shade.T);
+        u.uS.value.fromArray(shade.S);
+        u.uSheen.value.fromArray(linear(l.sheen ?? l.color));
+        u.uFinish.value.set(f.keep, f.wet, f.relief);
+        [u.uMetal.value, u.uGlitter.value.x] = [f.metal, f.glitter];
+      }
+      show();
+    },
+    /** Off while holding to compare. */
+    show(on: boolean) {
+      off = !on;
+      show();
+    },
+    /** Every camera picture, with its points (none: no face), after the light and the parts. head: its matrix. */
+    update(points: P[] | undefined, head: ArrayLike<number>, video: THREE.Texture, w: number, h: number, live: boolean) {
+      seen = Boolean(points);
+      show();
+      if (!points) return void (hold = holdMouth());
+      u.uVideo.value = video;
+      u.uRaw.value = video instanceof THREE.VideoTexture;
+      u.uVideoPx.value.set(w, h);
+      const { outer, inner, mm, jumped } = hold(points, w, h, live), last_ = PLACES - 1;
+      u.uMm.value = mm;
+      // The upper lip's inner line takes half of the mouth network's step; the lower one goes up where the network is sure of lip (a
+      // smile, where the points lie too low).
+      for (const [f, step, share] of [[0, parts.steps('upperIn'), 0.5], [PLACES, parts.steps('more'), 1]] as const) {
+        const way = [0];
+        for (let i = 1; i < PLACES; i++) way.push(way[i - 1] + Math.hypot(inner[f + i][0] - inner[f + i - 1][0], inner[f + i][1] - inner[f + i - 1][1]));
+        for (let i = 1; i < last_; i++) {
+          const s = (way[i] / (way[last_] || 1)) * last_, k = Math.min(last_ - 1, Math.floor(s)), [o, n] = [outer[f + i], inner[f + i]], d = [n[0] - o[0], n[1] - o[1]], l = Math.hypot(d[0], d[1]) || 1;
+          const go = share * Math.min(1, i / 2, (last_ - i) / 2) * (step[k] + (s - k) * (step[k + 1] - step[k])) * mm;
+          inner[f + i] = [n[0] + (d[0] / l) * go, n[1] + (d[1] / l) * go];
+        }
+      }
+      u.uCol.value.forEach((c, i) => c.set(outer[i][0], outer[i][1], inner[i][0], inner[i][1]));
+      const now = performance.now(), dt = Math.min(200, now - last), free = ease(dt / 1000, !live), more = parts.steps('more');
+      last = now;
+      const soft = Math.max(0.65 * mm, 1.3), rim = Math.max(RIM * mm, 1); // the inner edge is sharp, or teeth get paint
+      for (let i = 0; i < N; i++) {
+        const [o, n] = [outer[i], inner[i]], low = i >= PLACES, from = low ? PLACES : 0, j = i - from, [a, b] = [outer[from + Math.max(0, j - 1)], outer[from + Math.min(last_, j + 1)]];
+        const d = [n[0] - o[0], n[1] - o[1]], thick = Math.hypot(d[0], d[1]) || 1e-3, e = [d[0] / thick, d[1] / thick], t = (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1) * (low ? -1 : 1);
+        const out = [(b[1] - a[1]) / t, (a[0] - b[0]) / t]; // square to the outer line, away from the mouth
+        const other = inner[low ? j : PLACES + j], gap = Math.hypot(other[0] - n[0], other[1] - n[1]), wide = smoothstep(gap / mm, 1.5, 3.5);
+        // Shut, or so nearly that the points cannot tell: the two lips go a little over one another, no bare seam.
+        const shut = Math.max(1 - gap / soft, 1 - smoothstep(gap / mm, 1.2, 2.2), closed[j] * (1 - smoothstep(gap / mm, 6, 8)));
+        const edge = Math.min(soft, 0.6 * thick) * (1 - shut), beyond = 0.35 * mm * (1 - wide) * (1 - shut), over = (0.5 * edge + beyond) * (1 - shut) + shut * (0.5 * gap + 0.4 * mm);
+        const calm = Math.min(1, thick / (2.5 * mm), Math.min(j, last_ - j) / 2) * mm; // at the very corners the points alone: there both lips share one
+        const learnt = low ? calm * wide * Math.max(0, 1 - more[j]) : 0; // (where the network took the line up, the picture is not asked: a wet lip looks unlike a lip)
+        const rimIn = Math.min(rim, 0.55 * thick);
+        [
+          { from: o, way: out, go: rim, mm: -rim, with: [1, 0] },
+          { from: o, way: e, go: rimIn, mm: rimIn, with: [1, 0] },
+          { from: o, way: e, go: 0.62 * thick, mm: 0.62 * thick, with: [0.45, 0.3] },
+          { from: n, way: e, go: beyond - 0.5 * edge, mm: thick - 0.5 * edge, with: [0, 1] },
+          { from: n, way: e, go: over, mm: thick, with: [0, 1] },
+        ].forEach((row, r) => {
+          const k = i * ROWS + r;
+          at.setXY(k, row.from[0] + row.way[0] * row.go, row.from[1] + row.way[1] * row.go);
+          side.setXYZW(k, out[0] * row.with[0] * calm, out[1] * row.with[0] * calm, e[0] * row.with[1] * learnt, e[1] * row.with[1] * learnt);
+          on.setXYZ(k, j / last_, row.mm / mm, (r < 3 ? row.mm - thick : row.go) / mm);
+        });
+        cover.setX(i * ROWS + 4, shut);
+      }
+      at.needsUpdate = cover.needsUpdate = side.needsUpdate = on.needsUpdate = news = true;
+      if (jumped || !live) waiting = live;
+      else if (waiting && Math.min(...free) > 0.5) [waiting, seenFor, fresh] = [false, 0, true]; // a hand that lies on the mouth when the camera opens is not learnt as a lip
+      if (jumped || !live) seenFor = 0;
+      u.uEdge.value = waiting ? 0 : 1;
+      u.uFree.value.fromArray(free);
+      u.uLearn.value = !live || fresh ? 1 : Math.max(1 / (seenFor + 1), 1 - Math.exp(-dt / 1000 / KNOW_S));
+      u.uSince.value = dt / 1000;
+      u.uGo.value = !live ? 1 : Math.max(1 - (1 - LEARN) ** (dt / 33.3), seenFor < 7 ? 0.35 : 0);
+      if (jumped || !live) fresh = true;
+      seenFor++;
+      const turn = Math.atan2(head[8], head[10]) * 57.3, nod = -Math.asin(Math.max(-1, Math.min(1, head[9]))) * 57.3;
+      u.uTurn.value = 1 - smoothstep(Math.abs(turn), 48, 58); // beyond, the points no longer know the far half of the mouth
+      [turn, nod].forEach((v, i) => { // (the flakes are still on a still head)
+        const was = u.uGlitter.value.getComponent(i + 1), d = v - was;
+        if (Math.abs(d) > 0.4) u.uGlitter.value.setComponent(i + 1, Math.abs(d) > 8 ? v : v - Math.sign(d) * 0.4);
+      });
+    },
+    /** Before a drawing with lips in it: what is read from the picture, once for each, whatever shades it is drawn with. */
+    prepare(renderer: THREE.WebGLRenderer) {
+      if (!news || !lips.visible) return;
+      news = false;
+      const to = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate;
+      const draw = (target: THREE.WebGLRenderTarget, what: THREE.Object3D) => {
+        renderer.setRenderTarget(target);
+        renderer.render(what, flat);
+        return target.texture;
+      };
+      renderer.shadowMap.autoUpdate = false;
+      u.uFresh.value = fresh; // (somebody else's edge is not gone on from)
+      u.uOwnWas.value = own[0].texture;
+      u.uOwn.value = draw(own.reverse()[0], ownPass);
+      draw(body, bodyPass);
+      u.uKnown.value = draw(known.reverse()[0], knowPass);
+      draw(like, likePass);
+      u.uEdges.value = draw(edges.reverse()[0], edgePass);
+      fresh = false;
+      renderer.setRenderTarget(to);
+      renderer.shadowMap.autoUpdate = auto;
+    },
+    /** Its shaders compiled ahead: at the first lipstick they would hold the picture. */
+    async warm(renderer: THREE.WebGLRenderer) {
+      const to = renderer.getRenderTarget(), was = lips.visible;
+      renderer.setRenderTarget(body); // (a program is for its target's kind)
+      const small = passes.map((p) => renderer.compileAsync(p, flat));
+      renderer.setRenderTarget(to);
+      lips.visible = true;
+      const large = renderer.compileAsync(lips, flat, scene);
+      lips.visible = was;
+      await Promise.all([...small, large]);
+    },
+  };
+}

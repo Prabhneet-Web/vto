@@ -1,0 +1,218 @@
+// What is lip and what is not: the plain sums on the two networks' answers, in their worker (parts.worker.ts), and the crops they
+// are asked about (parts.ts). The mouth's network tells lip from teeth, tongue, the dark, hair and a thing before it; the face's
+// only whether something really lies in front (a hand, cloth, hair).
+export type XY = [number, number];
+export type Box = [number, number, number, number, number, number]; // px of the picture (y down) → the crop, 0–1
+
+export const PLACES = 25; // along a lip
+export const MOUTH_PX = 128, FACE_PX = 192; // the crops
+export const LINES = ['upper', 'lower', 'upperIn', 'lowerIn'] as const; // the mouth's four lines: outer, inner
+export const STEPS = LINES.length + 1; // rows of `steps`: those four, and `more` (readMouth)
+
+const UPPER = [61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291], LOWER = [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291];
+const UPPER_IN = [78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308], LOWER_IN = [78, 95, 88, 178, 87, 14, 317, 402, 318, 324, 308];
+
+const sub = (a: ArrayLike<number>, b: ArrayLike<number>): XY => [a[0] - b[0], a[1] - b[1]];
+const mid = (a: ArrayLike<number>, b: ArrayLike<number>): XY => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+const len = (a: XY) => Math.hypot(a[0], a[1]);
+const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
+
+/** A square crop, side s, about c, its x axis along ex. */
+const boxOf = (ex: XY, c: XY, s: number): Box => {
+  const ey = [-ex[1], ex[0]];
+  return [ex[0] / s, ex[1] / s, 0.5 - (ex[0] * c[0] + ex[1] * c[1]) / s, ey[0] / s, ey[1] / s, 0.5 - (ey[0] * c[0] + ey[1] * c[1]) / s];
+};
+export function mouthBox(p: XY[]) {
+  const [a, b] = [p[61], p[291]], v = sub(b, a), l = Math.max(len(v), 1e-6), w = Math.max(l, 0.27 * len(sub(p[10], p[152])));
+  return boxOf([v[0] / l, v[1] / l], mid(mid(a, b), mid(p[0], p[17])), 1.8 * w);
+}
+export function faceBox(p: XY[]) {
+  const a = mid(p[33], p[133]), b = mid(p[362], p[263]), turn = Math.atan2(b[1] - a[1], b[0] - a[0]);
+  const up = sub(p[10], p[152]), h = len(up), u = [up[0] / h, up[1] / h];
+  let ex: XY = [Math.cos(turn), Math.sin(turn)];
+  const d = ex[0] * u[0] + ex[1] * u[1];
+  if (Math.abs(d) > 0.25) { // the eyes' line and the face's height far from square: half way between
+    ex = [ex[0] - d * u[0] * 0.5, ex[1] - d * u[1] * 0.5];
+    const n = len(ex);
+    ex = [ex[0] / n, ex[1] / n];
+  }
+  const c = mid(p[10], p[152]);
+  return boxOf(ex, [c[0] + u[0] * 0.09 * h, c[1] + u[1] * 0.09 * h], 1.75 * h);
+}
+
+/** A smooth line (a monotone cubic by length) through q: n places on it, and the way to the left of each. */
+function dense(q: XY[], n: number) {
+  const m = q.length, s = [0];
+  for (let i = 1; i < m; i++) s.push(s[i - 1] + Math.max(1e-6, len(sub(q[i], q[i - 1]))));
+  const curve = (k: 0 | 1) => {
+    const h = Array.from({ length: m - 1 }, (_, i) => s[i + 1] - s[i]), d = h.map((v, i) => (q[i + 1][k] - q[i][k]) / v);
+    const end = (h0: number, h1: number, d0: number, d1: number) => {
+      const v = ((2 * h0 + h1) * d0 - h0 * d1) / (h0 + h1);
+      if (Math.sign(v) !== Math.sign(d0)) return 0;
+      return Math.sign(d0) !== Math.sign(d1) && Math.abs(v) > 3 * Math.abs(d0) ? 3 * d0 : v;
+    };
+    const slope = d.map((v, i) => {
+      if (!i) return end(h[0], h[1], d[0], d[1]);
+      if (d[i - 1] * v <= 0) return 0;
+      const w1 = 2 * h[i] + h[i - 1], w2 = h[i] + 2 * h[i - 1];
+      return (w1 + w2) / (w1 / d[i - 1] + w2 / v);
+    });
+    slope.push(end(h[m - 2], h[m - 3], d[m - 2], d[m - 3]));
+    return (x: number) => {
+      let i = 0;
+      while (i < m - 2 && x > s[i + 1]) i++;
+      const H = h[i], t = (x - s[i]) / H, a = 1 - t;
+      return (1 + 2 * t) * a * a * q[i][k] + t * a * a * H * slope[i] + t * t * (3 - 2 * t) * q[i + 1][k] - t * t * a * H * slope[i + 1];
+    };
+  };
+  const fx = curve(0), fy = curve(1), c = Array.from({ length: n }, (_, i): XY => [fx((s[m - 1] * i) / (n - 1)), fy((s[m - 1] * i) / (n - 1))]);
+  const go = c.map((_, i) => {
+    const a = c[Math.max(0, i - 1)], b = c[Math.min(n - 1, i + 1)], w = i > 0 && i < n - 1 ? 2 : 1;
+    return [(b[0] - a[0]) / w, (b[1] - a[1]) / w];
+  });
+  const left = go.map((_, i): XY => {
+    let x = 0, y = 0;
+    for (let j = -2; j <= 2; j++) {
+      const v = go[clamp(i + j, 0, n - 1)];
+      x += v[0];
+      y += v[1];
+    }
+    const l = Math.hypot(x, y) + 1e-9;
+    return [y / l, -x / l];
+  });
+  return { c, n: left };
+}
+/** The four lines of a mouth, PLACES each from the picture's left corner to the right one, by length, and the way out of the mouth
+ * (outer) or into it (inner). */
+function lines(p: XY[]) {
+  const line = (points: number[], turn: 1 | -1) => {
+    const { c, n } = dense(points.map((i) => p[i]), PLACES);
+    return { c, n: n.map(([x, y]): XY => [turn * x, turn * y]) };
+  };
+  return { upper: line(UPPER, 1), lower: line(LOWER, -1), upperIn: line(UPPER_IN, -1), lowerIn: line(LOWER_IN, 1) };
+}
+
+/** A network's planes as shares: C numbers a dot that add up to 1. */
+export function softmax(planes: Float32Array[], C: number) {
+  const s = planes[0].length, out = new Float32Array(s * C);
+  for (let i = 0; i < s; i++) {
+    let top = -1e9, sum = 0;
+    for (let c = 0; c < C; c++) top = Math.max(top, planes[c][i]);
+    for (let c = 0; c < C; c++) sum += out[i * C + c] = Math.exp(planes[c][i] - top);
+    for (let c = 0; c < C; c++) out[i * C + c] /= sum;
+  }
+  return out;
+}
+
+/** steps: per line and place [step from the points' line to the network's edge, mm; how sure]. share: lip against what is surely
+ * not lip, dot by dot; say: how much the network has to say there at all (where it sees neither, in a blurred picture, what was
+ * drawn stays). bare, sayBare: the same without `thing` (a hand, a spoon): it is taken for one too often on dark, pursed or
+ * wide-open lips, so the face's network has the last word (mouth.ts). odd: how much of the lips may lie under a thing. */
+export type MouthRead = { steps: Float32Array; share: Float32Array; say: Float32Array; bare: Float32Array; sayBare: Float32Array; odd: number };
+const FROM = -4, BY = 0.4, ACROSS = 21; // mm: where each line's edge is looked for
+const NEAR = Array.from({ length: 7 }, (_, j) => Math.exp(-0.5 * ((j - 3) / 1.2) ** 2)), ALL = NEAR.reduce((a, b) => a + b);
+const C = 7; // its shares: skin, upper lip, lower lip, inside, teeth, hair, thing
+/** The mouth network's answer `a` (n × n × C), read at the points p of the picture it was asked about. */
+export function readMouth(a: Float32Array, n: number, B: Box, mm: number, p: XY[]): MouthRead {
+  const of = lines(p), steps = new Float32Array(STEPS * PLACES * 2);
+  const dot = (x: number, y: number) => clamp(Math.round((B[3] * x + B[4] * y + B[5]) * n - 0.5), 0, n - 1) * n + clamp(Math.round((B[0] * x + B[1] * y + B[2]) * n - 0.5), 0, n - 1);
+  /** Lip, and all of the mouth, between the dots. */
+  const at = (x: number, y: number) => {
+    const u = clamp((B[0] * x + B[1] * y + B[2]) * n - 0.5, 0, n - 1.001), v = clamp((B[3] * x + B[4] * y + B[5]) * n - 0.5, 0, n - 1.001);
+    const i = u | 0, j = v | 0, f = u - i, g = v - j, k = (j * n + i) * C;
+    let lip = 0, all = 0;
+    for (const [z, w] of [[k, (1 - f) * (1 - g)], [k + C, f * (1 - g)], [k + n * C, (1 - f) * g], [k + n * C + C, f * g]]) {
+      const l = a[z + 1] + a[z + 2];
+      lip += w * l;
+      all += w * (l + a[z + 3] + a[z + 4]);
+    }
+    return [lip, all];
+  };
+  LINES.forEach((k, row) => {
+    const step = new Float32Array(PLACES), sure = new Float32Array(PLACES), f = new Float32Array(ACROSS);
+    for (let x = 0; x < PLACES; x++) {
+      const c = of[k].c[x], out = of[k].n[x];
+      for (let y = 0; y < ACROSS; y++) {
+        const d = (FROM + BY * y) * mm, [lip, all] = at(c[0] + out[0] * d, c[1] + out[1] * d);
+        f[y] = row < 2 ? all : lip / Math.max(all, 0.05);
+      }
+      let best = 9, g = -1; // the edge nearest the line
+      for (let y = 0; y < ACROSS - 1; y++) {
+        if (f[y] < 0.5 || f[y + 1] >= 0.5) continue;
+        const z = FROM + BY * y + ((f[y] - 0.5) / Math.max(f[y] - f[y + 1], 1e-6)) * BY;
+        if (Math.abs(z) < Math.abs(best)) [best, g] = [z, y];
+      }
+      if (g < 0) continue;
+      const mean = (from: number, to: number) => f.subarray(from, to).reduce((s, v) => s + v, 0) / (to - from);
+      step[x] = best;
+      sure[x] = clamp(mean(Math.max(0, g - 3), g + 1) - mean(g + 1, Math.min(ACROSS, g + 5)), 0, 1);
+    }
+    for (let x = 0; x < PLACES; x++) {
+      let s = 0, t = 0;
+      for (let j = -3; j <= 3; j++) {
+        const q = clamp(x + j, 0, PLACES - 1);
+        s += NEAR[j + 3] * step[q] * sure[q];
+        t += NEAR[j + 3] * sure[q];
+      }
+      steps[2 * (row * PLACES + x)] = clamp(s / Math.max(t, 1e-3), -3, 3);
+      steps[2 * (row * PLACES + x) + 1] = clamp(t / ALL, 0, 1);
+    }
+  });
+  // more: how far the lower lip goes on beyond the points' inner line (they lie up to 4 mm too low in a smile): only where the
+  // network is sure of it without a break and no tooth is near.
+  const more = new Float32Array(PLACES);
+  for (let x = 0; x < PLACES; x++) {
+    const c = of.lowerIn.c[x], out = of.lowerIn.n[x], gap = (0.85 * len(sub(of.upperIn.c[x], c))) / mm, share = (d: number, k: number) => a[dot(c[0] + out[0] * d * mm, c[1] + out[1] * d * mm) * C + k];
+    let end = -0.4, tooth = 0;
+    for (let d = 0; d <= 6 && d < gap && share(d, 2) >= 0.6; d += 0.4) end = d;
+    for (let d = 0; d < end + 1.4; d += 0.4) tooth = Math.max(tooth, share(d, 4));
+    more[x] = end >= 1.2 && tooth < 0.1 ? end : 0;
+  }
+  for (let x = 0; x < PLACES; x++) {
+    let v = 0;
+    for (let j = -3; j <= 3; j++) v += (NEAR[j + 3] / ALL) * more[clamp(x + j, 0, PLACES - 1)];
+    steps.set([v, 1], 2 * (LINES.length * PLACES + x));
+  }
+  const [share, say, bare, sayBare] = Array.from({ length: 4 }, () => new Float32Array(n * n));
+  for (let i = 0; i < n * n; i++) {
+    const z = i * C, lip = a[z + 1] + a[z + 2], no = a[z + 3] + a[z + 4] + 0.25 * a[z + 5], thing = 0.7 * a[z + 6];
+    share[i] = lip / Math.max(lip + no + thing, 0.02);
+    say[i] = Math.min(1, (lip + no + thing) / 0.35) ** 2;
+    bare[i] = lip / Math.max(lip + no, 0.02);
+    sayBare[i] = Math.min(1, (lip + no) / 0.35) ** 2;
+  }
+  let odd = 0, all = 0;
+  for (const [outer, inner] of [[UPPER, UPPER_IN], [LOWER, LOWER_IN]])
+    for (let k = 2; k < 9; k++)
+      for (const t of [0.3, 0.6]) {
+        const [o, i] = [p[outer[k]], p[inner[k]]];
+        all++;
+        if (a[dot(o[0] * (1 - t) + i[0] * t, o[1] * (1 - t) + i[1] * t) * C + 6] > 0.2) odd++;
+      }
+  return { steps, share, say, bare, sayBare, odd: odd / all };
+}
+
+/** front: how much of each dot of the face's crop is hair, cloth or a hand; round: of the skin round the mouth (chin, jaw, cheeks) a
+ * hand or a thing: a real one on the lips is there too, a dark pursed mouth taken for one is not. */
+export type FaceRead = { front: Float32Array; round: number };
+/** The face network's answer (n × n × 11 shares, of which 7 hair, 8 cloth, 9 hand). */
+export function readFace(a: Float32Array, n: number, B: Box, p: XY[]): FaceRead {
+  const front = new Float32Array(n * n), hand = (x: number, y: number) => a[(clamp(Math.round((B[3] * x + B[4] * y + B[5]) * n - 0.5), 0, n - 1) * n + clamp(Math.round((B[0] * x + B[1] * y + B[2]) * n - 0.5), 0, n - 1)) * 11 + 9];
+  for (let i = 0; i < n * n; i++) front[i] = a[i * 11 + 7] + a[i * 11 + 8] + a[i * 11 + 9];
+  return { front, round: [200, 199, 57, 287, 214, 434, 205, 425].reduce((s, i) => s + hand(...p[i]) / 8, 0) };
+}
+
+/** All points held still within a twentieth of the iris's radius, as the lash line is: the crops go with them. fresh: another face
+ * (4 cm away at once: real heads move up to 15 mm between two pictures; at 6 mm the paint blinked out in quick turns). */
+export function holdPoints() {
+  let held: XY[] | undefined;
+  return (q: ArrayLike<number>[]) => { // px of the picture
+    const mm = len(sub(q[468], q[473])) / 62.5, still = 0.05 * 5.85 * mm;
+    const far = held?.map((v, i) => len(sub(q[i], v))).sort((a, b) => a - b), fresh = !far || far[far.length >> 1] > 40 * mm;
+    held = fresh ? Array.from(q, (v): XY => [v[0], v[1]]) : held!.map((h, i): XY => {
+      const d = sub(q[i], h), l = len(d);
+      return l > 5 * still ? [q[i][0], q[i][1]] : l > still ? [q[i][0] - (d[0] / l) * still, q[i][1] - (d[1] / l) * still] : h;
+    });
+    return { p: held, mm, fresh };
+  };
+}

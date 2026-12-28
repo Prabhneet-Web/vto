@@ -13,4 +13,11 @@ meshoptimizer decoder 1.2.0 (bundled with three.js) - MIT License
 Copyright (c) 2016-2026 Arseny Kapoulkine
 https://github.com/zeux/meshoptimizer/blob/master/LICENSE.md
 
+The makeup's two networks (/makeup/) are our own. They were taught on these, and hold no picture of them:
+- SFHQ-T2I (selfishgene, Kaggle), its made faces painted by FLUX.1 [schnell] - MIT License; FLUX.1 [schnell]: Apache License 2.0
+  https://www.kaggle.com/datasets/selfishgene/sfhq-t2i-synthetic-faces-from-text-2-image-models
+- Open Images V7 - marks: CC BY 4.0, Google LLC; photographs: CC BY 2.0, by their photographers on Flickr
+  https://storage.googleapis.com/openimages/web/factsfigures_v7.html
+- marks made with SAM 2.1 (Meta) and MediaPipe's Selfie Multiclass model (Google) - Apache License 2.0
+
 Full licence texts: the links above. Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0
