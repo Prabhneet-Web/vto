@@ -13,19 +13,18 @@ import { createVeil, DOTS } from './veil';
 export type Brow = { color: string; shape: 'tint' | 'pencil'; strength?: number };
 const KIND = { tint: { strength: 0.55, fill: 0 }, pencil: { strength: 0.78, fill: 0.75 } };
 const HAIR = 0.7; // hair shades itself: the light on a colour there, beside a flat card's. A calibration knob
+const SHOWS = 0.35; // …and how much of the brow's own hue shows in it, the same for everybody: without, a dark brown was olive in a warm room and brown in a blue one
 const GLIDE = 0.4; // s: how fast the edges go to where they were last read
 const SPOTS = [50, 280, 117, 346, 151, 9]; // skin on the cheeks and the brow: the whole face's light
 
-/** For a shader: the light at one place by the skin there beside the whole face's (its own tone falls out of it): a lamp may light one half alone, and in
- * its own colour. */
+/** For a shader: the light at one place, by how bright the skin is there beside the whole face's (its own tone falls out of it): a lamp may light one half alone. */
 export const lampGlsl = /* glsl */ `
   uniform vec2 uSpots[${SPOTS.length}];
   vec3 skinAt(vec2 px, float r) { vec3 c = 0.2 * seen(px); for (int i = 0; i < 4; i++) c += 0.2 * seen(px + r * vec2(i < 2 ? -1.0 : 1.0, i % 2 == 0 ? -1.0 : 1.0)); return c; }
   vec3 lampAt(vec3 skin, float mm) {
-    vec3 all = vec3(1e-4);
-    for (int i = 0; i < ${SPOTS.length}; i++) all += skinAt(uSpots[i], 2.0 * mm) / ${SPOTS.length}.0;
-    float Y = max(luma(skin), 1e-4), whole = luma(all);
-    return uLit.rgb * clamp(skin / Y / max(all / whole, 0.02), 0.5, 2.0) * clamp(Y / whole, 0.1, 1.3);
+    float whole = 1e-4;
+    for (int i = 0; i < ${SPOTS.length}; i++) whole += luma(skinAt(uSpots[i], 2.0 * mm)) / ${SPOTS.length}.0;
+    return uLit.rgb * clamp(luma(skin) / whole, 0.1, 1.3);
   }`;
 /** …and how surely nothing lies before the face there (parts.ts free). */
 export const freeGlsl = /* glsl */ `
@@ -119,10 +118,10 @@ export function createBrows(scene: THREE.Scene, ground: ReturnType<typeof create
         }
         a *= open * uCover;
         if (a < 0.004) discard;
-        float about = 0.0;
-        for (int i = 0; i < 8; i++) { float t = 0.7854 * float(i); about += 0.125 * luma(seen(vPx + 0.9 * uMm * vec2(cos(t), sin(t)))); }
-        float relief = clamp(luma(c) / max(about, 1e-3), 0.4, 1.7), solid = smoothstep(0.0, 0.25, a);
-        vec3 paint = ${HAIR} * vLamp * relief * (0.88 * uColor + 0.012) + uVeil; // (hair has a sheen)
+        vec3 about = vec3(0.0);
+        for (int i = 0; i < 8; i++) { float t = 0.7854 * float(i); about += 0.125 * seen(vPx + 0.9 * uMm * vec2(cos(t), sin(t))); }
+        float relief = clamp(luma(c) / max(luma(about), 1e-3), 0.4, 1.7), solid = smoothstep(0.0, 0.25, a);
+        vec3 paint = (${HAIR} * vLamp * relief * (0.88 * luma(uColor) + 0.012) + uVeil) * hueOf(uColor, ${1 - SHOWS}) * hueOf(about, ${SHOWS}); // (hair has a sheen)
         paint *= min(1.0, luma(c) / max(luma(paint), 1e-4)); // (it makes no hair lighter)
         vec3 worn = mix(c, paint, a / max(solid, a)); // (as hairs that are coated lie before the skin: a film over it all turned a thin brow orange)
         gl_FragColor = vec4(sRGBTransferOETF(vec4(clamp(worn, 0.0, 1.0), 1.0)).rgb, solid);

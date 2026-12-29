@@ -103,6 +103,7 @@ export const picture = /* glsl */ `
     return uRaw ? sRGBTransferEOTF(t).rgb : t.rgb;
   }
   vec3 told(vec3 s) { s = log(s + 0.03); return vec3(s.r - s.g, s.b - s.g, 0.5 * s.g + 0.4 * s.r + 0.1 * s.b); } // two colour ratios and lightness, of sRGB
+  vec3 hueOf(vec3 c, float share) { c = pow((c + 0.01) / (luma(c) + 0.01), vec3(share)); return c / luma(c); } // how much of a surface's own hue shows in a paint on it: a fixed power, brightness left as it is
   vec4 placed(vec2 px) { return vec4(vec2(px.x / uVideoPx.x * 2.0 - 1.0, 1.0 - px.y / uVideoPx.y * 2.0) * uPlace.xy + uPlace.zw, 0.0, 1.0); }`;
 
 // The picture's own lip edge. Outside the points' line, on REACH places from 4 mm within to 4 mm without, each dot is asked how much

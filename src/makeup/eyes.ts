@@ -63,8 +63,8 @@ const fragment = /* glsl */ `
     if (show * max(ka, kb) < 0.004) discard;
     vec3 bare = seen(vPx), w = bare;
     // A paint is seen in the picture's cast: a little of the skin's own hue is in it, the same for everybody; and in black much of it, and some of the pupil's (which by itself was teal beside a green iris).
-    vec3 own = (bare + 0.01) / (luma(bare) + 0.01), light = pow(own, vec3(0.22)), dark = pow(own, vec3(0.8)) * pow(uBlack[vWhich] + 1e-3, vec3(0.2));
-    light *= uLit.rgb / luma(light); dark *= vFloor / luma(dark);
+    vec3 light = uLit.rgb * hueOf(bare, 0.22), dark = hueOf(bare, 0.8) * pow(uBlack[vWhich] + 1e-3, vec3(0.2));
+    dark *= vFloor / luma(dark);
     a *= light; b *= light; dark *= dark;
     // Bright as a white card, and far brighter than the skin under this eye: a lamp or a window in the wearer's own glasses, which lies over the paint.
     show *= 1.0 - smoothstep(0.5, 0.7, luma(bare) / min(luma(uLit.rgb), 1.0)) * smoothstep(2.5, 4.0, luma(bare) / uUnder[vWhich]);
