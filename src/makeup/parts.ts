@@ -2,15 +2,15 @@ import type * as THREE from 'three';
 import { again } from '../again';
 import type { Runtime } from '../runtime';
 import type { Cues } from './facelight';
-import { faceBox, FACE_PX, type FaceRead, holdPoints, MOUTH_PX, mouthBox, type MouthRead, PLACES, STEPS, type XY, type Box } from './partsum';
+import { CORNER, faceBox, FACE_PX, type FaceRead, holdPoints, MOUTH_PX, mouthBox, type MouthRead, PLACES, STEPS, TEETH, type XY, type Box } from './partsum';
 import type { Answer, Ask, Net } from './parts.worker';
 
 // The two networks' page side (parts.worker.ts): they run beside the page, a few times a second and a picture or three late. What
 // they said is kept in their crop's own dots, and laid on the lip as it lay in the picture they were asked about (mouth.ts), so it
 // neither trails nor trembles. Never draw a network's edge as it comes.
 
-const FILES = '/makeup/3/'; // (kept for a year: a new network goes into a folder of its own)
-const gapOf = ({ p, mm }: { p: XY[]; mm: number }) => Math.hypot(p[13][0] - p[14][0], p[13][1] - p[14][1]) / mm;
+const FILES = '/makeup/4/'; // (kept for a year: a new network goes into a folder of its own)
+const gapOf = ({ p, mm }: { p: XY[]; mm: number }) => [[13, 14], [0, 17]].map(([a, b]) => Math.hypot(p[a][0] - p[b][0], p[a][1] - p[b][1]) / mm);
 const EAGER = 15; // a face's first pictures: asked about as often as the worker can
 const SHARE = 0.25; // of a processor: how often the mouth's is asked goes by what it takes. (Not less than every fifth picture: on a phone where it takes over 40 ms it is more)
 const OFTEN = { least: 9, most: 3 }; // pictures between two questions to the face's, for paint on the skin, by what it takes: a hand is to lose its paint soon
@@ -21,9 +21,9 @@ type Said<T> = T & { box: Box; no: number }; // …of which picture
 
 export function createParts() {
   const cuts = { mouth: new OffscreenCanvas(MOUTH_PX, MOUTH_PX), face: new OffscreenCanvas(FACE_PX, FACE_PX) };
-  const steps = new Float32Array(STEPS * PLACES);
+  const steps = new Float32Array(STEPS);
   let worker: Worker | undefined, up = false, alone = false, id = 0; // alone: the mouth's (start); id: of the face asked about, for an answer about the last one is dropped
-  let hold = holdPoints(), last = 0, no = 0, from = 0, due = 0, takes = 0, dueFace = 0, takesFace = 0, gap = 0; // gap: between the lips, mm, in the picture last asked about
+  let hold = holdPoints(), last = 0, no = 0, from = 0, due = 0, takes = 0, dueFace = 0, takesFace = 0, gap = [0, 0]; // gap: between the lips, and between their outer lines, mm, in the picture last asked about
   let shown: { image: CanvasImageSource; p: XY[]; mm: number; live: boolean; side: number } | undefined; // the picture as it is now
   const out: Partial<Record<Net, { box: Box; no: number; p: XY[] }>> = {}; // asked, and not answered yet
   let mouth: Said<MouthRead & { skin: number }> | undefined, was: Float32Array | undefined, face: Said<FaceRead> | undefined, asked = 0, askedFace = 0;
@@ -60,6 +60,7 @@ export function createParts() {
     out[m.type] = undefined;
     if (m.id === id) {
       if (m.type === 'mouth') {
+        if (m.near > ODD) due = 0; // a hand comes: the very next picture
         const first = !mouth || !shown?.live;
         [was, mouth, takes] = [mouth?.steps, { ...m, box, no: of }, m.ms];
         if (first) steps.forEach((_, i) => (steps[i] = m.steps[2 * i] * m.steps[2 * i + 1]));
@@ -133,7 +134,7 @@ export function createParts() {
       no++;
       dueFace--;
       shown = { image: video.image as CanvasImageSource, p: held.p, mm: held.mm, live, side: Math.min(1, Math.max(0, (Math.abs(turn) - 44) / 8)) };
-      due -= Math.abs(gapOf(shown) - gap) > 0.5 ? 2 : 1; // (twice as often while the mouth opens or shuts: paint laid by an old answer left a bare strip)
+      due -= gapOf(shown).some((g, i) => Math.abs(g - gap[i]) > 0.5) ? 2 : 1; // (twice as often while the mouth opens or shuts, or lips fold in: paint laid by an old answer left a bare strip, or lay on skin)
       const early = !live || no - from <= EAGER;
       if (up && !out.mouth && api.wants.lips && (early || due <= 0)) ask('mouth');
       if (up && !out.face && api.wants.skin && !alone && (early || dueFace <= 0)) ask('face');
@@ -142,9 +143,9 @@ export function createParts() {
         for (let i = 0; i < steps.length; i++) {
           // Over 1.3 mm off the mouth has moved: that is not grain. But further into the mouth only when two answers in a row say
           // so: in a grainy picture one alone may take a tooth for lip, and red came and went on it.
-          const d = mouth.steps[2 * i] - steps[i], off = i < PLACES || d < 0 ? Math.abs(d) : Math.min(d, (was?.[2 * i] ?? 0) - steps[i]);
+          const d = mouth.steps[2 * i] - steps[i], off = i < PLACES || i >= 3 * PLACES || d < 0 ? Math.abs(d) : Math.min(d, (was?.[2 * i] ?? 0) - steps[i]);
           const far = Math.min(1, Math.max(0, off - 0.3));
-          steps[i] += Math.max(go, 0.6 * far) * mouth.steps[2 * i + 1] * d;
+          steps[i] += Math.max(go, (i < 3 * PLACES ? 0.6 : 0.85) * far) * mouth.steps[2 * i + 1] * d; // (a lip folds in within a tenth of a second)
         }
       }
       last = t;
@@ -159,9 +160,14 @@ export function createParts() {
     get reading() {
       return !up || Boolean(lit);
     },
-    /** Learnt, mm, PLACES of them: from the points' inner line of the upper lip to the network's; and how far each lip goes on (partsum.ts). */
+    /** Learnt, mm, PLACES of them: from the points' inner line of the upper lip to the network's; and how far each lip goes on, or back (partsum.ts). */
     step: steps.subarray(0, PLACES),
-    more: [steps.subarray(PLACES, 2 * PLACES), steps.subarray(2 * PLACES)],
+    more: [steps.subarray(PLACES, 2 * PLACES), steps.subarray(2 * PLACES, 3 * PLACES)],
+    /** …and from each lip's outer line to the network's, + out of the mouth. */
+    outer: [steps.subarray(3 * PLACES, 4 * PLACES), steps.subarray(4 * PLACES, TEETH)],
+    /** How much of a tooth shows between the lips, 0–1; and how far beyond the points' corners the mouth goes on (partsum.ts widen). */
+    teeth: steps.subarray(TEETH, CORNER),
+    corner: steps.subarray(CORNER),
     /** The mouth network's last answer; and the face's, if it was asked as well and has spoken since. */
     get mouth() {
       return mouth;
@@ -179,6 +185,10 @@ export function createParts() {
     /** This picture was asked about: its lines are the ones its answer will be laid on. */
     get askedNow() {
       return asked === no;
+    },
+    /** The last answer is about this very picture (a photo). */
+    get answered() {
+      return mouth?.no === no;
     },
     /** Something moves over the lips: ask about the very next picture. */
     hurry() {

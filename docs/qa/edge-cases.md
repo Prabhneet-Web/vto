@@ -153,7 +153,7 @@ Try each with a clear-lens frame, a thick black frame and sunglasses.
 ## M. Makeup: lipsticks
 
 Only on the preview link, in the test shop **Makeup Studio** (`/c/makeup/`). Not on tryon.primzee.com. None of it has been on a real phone yet.
-First M1, M2, M6, M9, M11, M16, M18, M24 and M29, on your own iPhone.
+First M1, M2, M6, M9, M11, M16, M18, M24, M29 and M54 to M64, on your own iPhone.
 
 | # | Do this | You should see | Ready |
 |---|---|---|---|
@@ -210,6 +210,17 @@ First M1, M2, M6, M9, M11, M16, M18, M24 and M29, on your own iPhone.
 | M51 | With the keys only, and with VoiceOver or TalkBack, go along the discs | Each says the name of its shade and whether it is worn; the arrows go along the row, Enter puts one on | Preview |
 | M52 | In the phone's settings turn on "Reduce Motion" | Nothing slides or grows; the lipstick changes at once | Preview |
 | M53 | Then open PRIMZEE's try-on and our demo page | No Makeup tab, and nothing about them has changed | Preview |
+| M54 | Fold both lips in until none of them is seen, hold for 2 seconds, and let them out | The colour goes with them, at once, and none is left on the skin, or a hair-thin line where the lips meet; it is back as soon as they are | Preview |
+| M55 | Fold your lips in half way, and slowly on | The colour covers what you still see of them, no more: it gets narrower with them | Preview |
+| M56 | Fold in the lower lip alone (bite it softly); then the upper one alone | That lip loses its colour, the other keeps it. None on the teeth | Preview |
+| M57 | Press your lips together hard; a kiss; say "mamma", "puppy", "bubble" | They keep their colour all the while, with no blinking | Preview |
+| M58 | A big smile, with a full beard and a moustache; then with bare skin | The colour goes out to the corners with the lips, and ends where the hair begins. The teeth stay white, the small lower ones and those at the corners too | Preview |
+| M59 | A moustache that hangs over the upper lip | The colour ends under the hair, softly, with no line of it on the hair and no pale line between the two | Preview |
+| M60 | A dim room with one warm lamp, a red shade, close up | A dark, brownish red with the light and dark of your own lips, darker to the corners; its edge is as soft as the rest of the picture | Preview |
+| M61 | Wipe a fingertip over the camera's lens, so that the picture is hazy, and look at a red shade; then wipe it clean | The red is as pale and as hazy as the rest of your face, and full again on a clean lens | Preview |
+| M62 | Stand beside a window, so that one side of your face is bright and the other in shade; a red shade, then a nude one | The whole of both lips has the colour, their dark side too, and it is darker there | Preview |
+| M63 | Take a photo of yourself with a wide smile, and one with your lips folded in, and open each with **Use a photo** | On the smile the colour lies on the lips at once and goes to their corners; folded in, there is none | Preview |
+| M64 | Turn round once with a red shade on, in a room with a busy wall behind you, in a shirt with a collar | No holes or patches in the colour as wall or collar come near the face | Preview |
 
 ## B. Makeup: cheeks and skin
 
@@ -587,7 +598,12 @@ These are known, so they don't need a report unless they look worse than describ
 - A tooth can get a thin edge of colour where the lip lies on it, and a tongue that rests on the lip a little.
 - In strong light Deep Red can look a little brighter than its disc; so can any shade under a red lamp, and, much less, on a mouth in deep shade under
   a lit face.
-- In a nearly dark or very soft picture the line between lip and teeth is less exact.
+- In a nearly dark or very soft picture the line between lip and teeth is less exact. Teeth that only just show between the lips can be pink for a moment as the mouth opens.
+- Lips folded in can keep a thin line of colour where some of their own pink still shows between them.
+- Under a strongly orange or pink light a red leans to plum and a nude looks a little cool: a shade is never warmed by the colour of a face.
+- A red or henna moustache that hangs over the lip gets some of the colour.
+- Pulled wide with two fingers, or behind a beard, the lips' last few millimetres at the corners can stay bare; on a hanging moustache the colour can go 2 to 5 mm too far there.
+- A tongue put out far over the lower lip gets some of its colour.
 - As a hand leaves the mouth the colour comes back in a moment (about a tenth of a second), one part before the other.
 - A letter of the four tabs is cut on a screen 280 px wide (they scroll), and on a very small phone on its side a photo's lips lie close to the pills.
 - An iPhone before iOS 18 finds the lips' edge a little less exactly; before iOS 17 it can't show lipsticks.

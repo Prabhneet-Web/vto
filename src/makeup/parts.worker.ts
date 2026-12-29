@@ -83,8 +83,9 @@ async function answer(m: Ask): Promise<[Answer, Transferable[]]> {
   const t = performance.now(), { planes, n } = run(m.type, m.image), shares = softmax(planes, SHARES[m.type]);
   if (m.type === 'mouth') {
     const px = look?.getImageData(0, 0, n, n).data;
+    const hint = px && shares.filter((_, i) => i % 7 === 4);
     if (px) weigh(shares, n, m.mm, p, px);
-    const r = readMouth(shares, n, m.box, m.mm, p, m.side), skin = px ? skinBeside(shares, n, m.box, m.mm, p, px) : NaN;
+    const r = readMouth(shares, n, m.box, m.mm, p, m.side, hint), skin = px ? skinBeside(shares, n, m.box, m.mm, p, px) : NaN;
     return [{ type: 'mouth', id: m.id, skin, ...r, ms: performance.now() - t }, [r.steps, r.share, r.say, r.bare, r.sayBare].map((v) => v.buffer)];
   }
   if (m.id !== whose) [who, whose] = [{}, m.id];
