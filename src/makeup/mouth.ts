@@ -149,7 +149,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
     uCol: { value: Array.from({ length: N }, () => new THREE.Vector4()) }, uMm: { value: 1 },
     uT: { value: new THREE.Vector3() }, uS: { value: new THREE.Vector3() }, uSheen: { value: new THREE.Vector3() },
     uFinish: { value: new THREE.Vector4() }, uMetal: { value: 0 }, uTight: { value: 0 }, uGlitter: { value: new THREE.Vector3() }, // film, glow, keep, relief; glitter: how much, and the head's turn and nod, degrees
-    uSheet: { value: sheet }, uFree: { value: new THREE.Vector2() }, uTurn: { value: 1 }, uHand: { value: 0 }, uFold: { value: 0 }, // free: how much of each lip is in view; hand: one is near the mouth; fold: the lips are folding in
+    uSheet: { value: sheet }, uFree: { value: new THREE.Vector2() }, uTurn: { value: 1 }, uHand: { value: 0 }, uFold: { value: 0 }, uSprung: { value: 0 }, // free: how much of each lip is in view; hand: one is near the mouth; fold: the lips are folding in; sprung: they have come out since the network was asked
     uOwn: texture(own[0]), uOwnWas: texture(own[1]), uSince: { value: 0 }, uBody: texture(body),
     uKnown: texture(known[0]), uLearn: { value: 1 }, uLike: texture(like), uEdges: texture(edges[0]), uGo: { value: 0 }, uFresh: { value: true }, uEdge: { value: 1 }, uMoved: { value: new Float32Array(N) }, // moved: the outer line by the network's step since the last picture, mm
   };
@@ -417,7 +417,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
       }`,
     fragmentShader: /* glsl */ `
       ${picture} ${lightGlsl} ${wearGlsl}
-      uniform sampler2D uOwn, uBody, uSheet, uKnown; uniform vec4 uCol[${N}]; uniform float uMm, uTurn, uMetal, uShade, uTight; uniform vec3 uT, uS, uSheen, uGlitter; uniform vec4 uFinish;
+      uniform sampler2D uOwn, uBody, uSheet, uKnown; uniform vec4 uCol[${N}]; uniform float uMm, uTurn, uMetal, uShade, uTight, uSprung; uniform vec3 uT, uS, uSheen, uGlitter; uniform vec4 uFinish;
       varying vec2 vPx, vSheet; varying float vCover, vCol; varying vec3 vOn;
       float rough(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       float grain(vec2 p) {
@@ -462,6 +462,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         vec2 wide = 0.3 * edge * vec2(${PLACES - 1}.0 * uMm / distance(uCol[0].xy, uCol[${PLACES - 1}].xy) / ${N}.0, 1.0 / (thick + ${(2 * BEYOND).toFixed(1)})), ends = lower ? vec2(${((PLACES + 0.5) / N).toFixed(4)}, 1.0) : vec2(0.0, ${((PLACES - 0.5) / N).toFixed(4)});
         float said = 0.2 * textureLod(uSheet, vSheet, 0.0).r;
         for (int i = 0; i < 4; i++) { float o = float(i % 2 * 2 - 1); said += 0.2 * textureLod(uSheet, i < 2 ? vec2(clamp(vSheet.x + wide.x * o, ends.x, ends.y), vSheet.y) : vSheet + vec2(0.0, wide.y * o), 0.0).r; }
+        said = mix(said, 1.0, uSprung * smoothstep(0.0, 0.5, min(vOn.y, -vOn.z)));
         // Is it lip: the network's share, and where that is in doubt the dot itself: brighter and less red than this lip is a tooth.
         vec3 it = told(sRGBTransferOETF(vec4(even, 1.0)).rgb), lip = texelFetch(uKnown, ivec2(lower ? 3 : 0, 0), 0).xyz, by = mix(texelFetch(uBody, ivec2(int(vCol), 1), 0), texelFetch(uBody, ivec2(int(vCol) + 1, 1), 0), fract(vCol)).xyz;
         float doubt = 1.0 - smoothstep(0.65, 0.95, said), red = mix(lip.x, max(lip.x, texelFetch(uKnown, ivec2(lower ? 0 : 3, 0), 0).x), doubt);
@@ -675,9 +676,11 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
       // Lips folded in: what is still drawn of both together, in the middle of the mouth, is their seam and the shade under it, no lip.
       const both = middle((i) => Math.hypot(inner[i][0] - outer[i][0], inner[i][1] - outer[i][1]) / mm), left = smoothstep(both, 3.3, 4.6);
       const now = performance.now(), dt = Math.min(200, now - last), free = ease(dt / 1000, !live);
-      // They thin fast: they may be folding in, some pictures before the network says so.
+      // They thin fast: they may be folding in, some pictures before the network says so. And lips that have come out again since it was asked: what it saw
+      // of them folded in lay on them in shreds, so until it speaks again the lines alone say what is lip.
       full = jumped || !live ? both : Math.max(both, full + (both - full) * (1 - Math.exp(-dt / 400)));
       u.uFold.value = smoothstep(1 - both / full, 0.1, 0.2) * (1 - smoothstep(Math.hypot(...[0, 1].map((k) => inner[last_ / 2][k] - inner[PLACES + last_ / 2][k])) / mm, 2, 4)); // (in a mouth that is shut)
+      u.uSprung.value = smoothstep(both / Math.max(middle((i) => laid[5 * i + 4]), 0.1), 1.3, 1.6) * (1 - u.uHand.value);
       last = now;
       const soft = Math.max(0.65 * mm, 1.3), rim = Math.max(RIM[1] * mm, 2.4); // the inner edge is sharp, or teeth get paint; the outer one as soft as the picture is (in the shader), which has faded out at 0.6 of this
       // Shut, or so nearly that the points cannot tell: there the two lips meet on one line, half way between theirs. Evened out along the

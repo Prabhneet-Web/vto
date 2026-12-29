@@ -351,20 +351,23 @@ test('a lower lip pale in the sun, under the dark of an open mouth, is painted: 
   expect(bare).toBeLessThan(0.1); // (0.37 when what is bright was taken for shine beside the dark)
 });
 
-test('lips that fold in faster than the networks answer: no paint on the skin in their place', async ({ page }) => {
+test('lips that fold in, or come out again, faster than the networks answer: no paint on the skin in their place, and no shreds of it on them', async ({ page }) => {
   await openFilm(page);
   const red = await page.evaluate(async () => {
     const { reel } = window as unknown as Reel, thin = (by: number) => (u: number, v: number) => (u > 245 && u < 320 && v > 220 && v < 260 ? [u, 238 + by * (v - 238)] : [u, v]);
     const share = (p: ImageData, from = 262, to = 300, top = 230, end = 249) => { let n = 0; for (let v = top; v < end; v++) for (let u = from; u < to; u++) n += Number(p.data[4 * (v * 540 + u)] > 2.2 * p.data[4 * (v * 540 + u) + 1]); return n / (end - top) / (to - from); };
     const skin = (x: CanvasRenderingContext2D) => { for (const [at, high, to, tall] of [[218, 8, 218, 19.6], [256, 14, 238.4, 31.6]]) x.drawImage(x.canvas, 738, 3 * at, 222, 3 * high, 246, to, 74, tall); };
+    const parted = (x: CanvasRenderingContext2D) => { const c = new OffscreenCanvas(222, 108); c.getContext('2d')!.drawImage(x.canvas, -738, -660), skin(x), x.drawImage(c, 246, 238 - 18 * 0.55, 74, 36 * 0.55), x.fillStyle = '#301010', x.beginPath(), x.ellipse(281, 239, 24, 4, 0, 0, 7), x.fill(); }; // half as high, and dark between them
     let p!: ImageData;
     for (let i = 0; i < 10; i++) p = await reel();
     const open = share(p), folded = share(await reel(skin, thin(0.6)));
-    return { open, folded };
+    for (let i = 0; i < 10; i++) p = await reel(parted, thin(0.55));
+    return { open, folded, out: share(await reel(), 266, 292, 239, 243) };
   });
   const all = JSON.stringify(red);
   expect(red.open, all).toBeGreaterThan(0.8);
   expect(red.folded, all).toBeLessThan(0.1);
+  expect(red.out, all).toBeGreaterThan(0.9);
 });
 
 test('Compare: each section its own shade, on the same mouth', async ({ page }) => {
