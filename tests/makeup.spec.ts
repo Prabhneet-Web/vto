@@ -251,38 +251,6 @@ test("paint changes the lips' colour and leaves their own light, folds and shine
   expect(d.spread, `${d.spread}`).toBeGreaterThan(0.81); // (0.79 when both lips came out equally light: flat)
 });
 
-test("lips that turn dark from one picture to the next, as a mouth's mean does when it opens: the paint on them does not jump", async ({ page }) => {
-  await page.goto('/c/makeup/?stats&delegate=CPU&sku=MU-LIP-08');
-  await page.waitForFunction(() => (window as unknown as Page_).vtoView);
-  await page.evaluate(() => { // the photo's head and points, kept
-    const { vtoView: v } = window as unknown as Film, { setHead, setEyes } = v;
-    v.setHead = (...a) => setHead(...((v.at = a), a));
-    v.setEyes = (p) => setEyes((v.points = p));
-  });
-  await openLips(page, false);
-  await wearing(page, 'Matte Lipstick · Classic Red');
-  const red = await page.evaluate(async ([jpg, LIPS]) => {
-    const { vtoView: v } = window as unknown as Film, { at, points } = v, img = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${jpg}`)).blob());
-    const cam = Object.assign(document.createElement('canvas'), { width: 1620, height: 1080 }), x = cam.getContext('2d')!, gl = document.querySelector('canvas')!, small = Object.assign(document.createElement('canvas'), { width: 540, height: 360 }).getContext('2d', { willReadFrequently: true })!;
-    const out: number[] = [];
-    let now = performance.now();
-    performance.now = () => now;
-    for (let i = 0; i < 14; i++) { // as a film, ten pictures a second; dark from the 13th on
-      x.drawImage(img, 0, 0, 1620, 1080);
-      x.fillStyle = `rgba(0,0,0,${i < 12 ? 0 : 0.5})`;
-      x.beginPath(), LIPS.forEach(([a, b]) => x.lineTo(3 * a, 3 * b)), x.fill();
-      now += 100;
-      v.setSource(cam), v.setHead(...at), v.setEyes(points), v.render();
-      small.drawImage(gl, 0, 0, 540, 360);
-      out.push(small.getImageData(275, 244, 14, 5).data.filter((_, k) => k % 4 === 0).reduce((s, r) => s + r, 0) / 70);
-      await v.makeup!.idle();
-    }
-    return out;
-  }, [readFileSync('tests/fixtures/head-shot.jpg').toString('base64'), LIPS] as const);
-  expect(red[11], `${red}`).toBeGreaterThan(80); // painted
-  expect(red[12] / red[11], `${red}`).toBeGreaterThan(0.9);
-});
-
 /** The photo of openLips as a film, ten pictures a second, its head and points kept. window.reel shows one picture of it: drawn over (draw),
  * and photo and points moved (move), in dots of the photo; it gives the picture as drawn, before the networks have seen it. */
 type Reel = { reel(draw?: (x: CanvasRenderingContext2D) => void, move?: (u: number, v: number) => number[], warp?: boolean): Promise<ImageData> };
@@ -319,6 +287,22 @@ async function openFilm(page: Page) {
     };
   }, readFileSync('tests/fixtures/head-shot.jpg').toString('base64'));
 }
+
+test("lips that turn dark from one picture to the next, as a mouth's mean does when it opens: the paint on them does not jump", async ({ page }) => {
+  await openFilm(page);
+  const red = await page.evaluate(async (LIPS) => {
+    const { reel } = window as unknown as Reel, out: number[] = [];
+    for (let i = 0; i < 14; i++) { // dark from the 13th on
+      const p = await reel((x) => { x.fillStyle = `rgba(0,0,0,${i < 12 ? 0 : 0.5})`, x.beginPath(), LIPS.forEach(([a, b]) => x.lineTo(a, b)), x.fill(); });
+      let sum = 0;
+      for (let v = 244; v < 249; v++) for (let u = 275; u < 289; u++) sum += p.data[4 * (v * 540 + u)] / 70;
+      out.push(sum);
+    }
+    return out;
+  }, LIPS);
+  expect(red[11], `${red}`).toBeGreaterThan(80); // painted
+  expect(red[12] / red[11], `${red}`).toBeGreaterThan(0.9);
+});
 
 test('a mouth turned to the side: the far half of the lips, which bulges out past its corner, is painted to its edge', async ({ page }) => {
   await openFilm(page);
