@@ -45,7 +45,7 @@ export const shownBy = (trust: number) => THREE.MathUtils.smoothstep(trust, 0, 0
 /** What brows, bindi and gems all go by: the picture, the light, what is free. */
 export function createGround(place: THREE.IUniform, light: ReturnType<typeof createLight>) {
   const free = createVeil();
-  let soft = 0, was: XY | undefined;
+  let soft = 0, smear = 0, was: XY | undefined;
   const u = {
     uVideo: { value: null as THREE.Texture | null }, uRaw: { value: false }, uVideoPx: { value: new THREE.Vector2(1, 1) }, uPlace: place, uLit: light.uLit, uVeil: light.uVeil,
     uSpots: { value: SPOTS.map(() => new THREE.Vector2()) }, uFree: free.uMap, uFreeAt: free.uMapAt, uMm: { value: 1 }, uSoft: { value: 0.3 },
@@ -61,7 +61,9 @@ export function createGround(place: THREE.IUniform, light: ReturnType<typeof cre
       SPOTS.forEach((i, k) => u.uSpots.value[k].set(p[i][0], p[i][1]));
       // As soft as the picture: in a quick move that is smeared, and so is what is stuck on in it.
       if (read) soft = soft && !once ? soft + (1 - Math.exp(-dt)) * (read.soft - soft) : read.soft;
-      u.uSoft.value = Math.hypot((soft || 1) / mm, was && !once ? (0.18 * Math.hypot(p[168][0] - was[0], p[168][1] - was[1])) / mm : 0);
+      const quick = was && !once ? Math.min(0.5, Math.max(0, (0.18 * Math.hypot(p[168][0] - was[0], p[168][1] - was[1])) / mm - 0.12)) : 0; // mm; the point's own trembling left out
+      smear += (once ? 1 : 1 - 0.6 ** Math.min(4, dt * 30)) * (quick - smear); // (from one picture to the next a stone had its rim, and had none)
+      u.uSoft.value = Math.hypot((soft || 1) / mm, smear);
       was = p[168];
       free.lay(faceBox(p));
       free.ease(said, dt, once);
@@ -72,7 +74,7 @@ export function createGround(place: THREE.IUniform, light: ReturnType<typeof cre
       return i < 0 || k < 0 || i >= DOTS || k >= DOTS ? [0, 0] : [free.shown[k * DOTS + i], free.uMap.value.image.data![2 * (k * DOTS + i) + 1] / 255];
     },
     forget() {
-      [soft, was] = [0, undefined];
+      [soft, smear, was] = [0, 0, undefined];
       free.ease(undefined, 0, false);
     },
   };

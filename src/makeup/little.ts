@@ -49,7 +49,7 @@ const cutGlsl = /* glsl */ `
     float all = 0.0;
     for (int i = -3; i <= 3; i++) for (int j = -3; j <= 3; j++) { // (as soft as the picture is, and no facet that comes and goes between two dots)
       float k, g = exp(-0.125 * float(i * i + j * j));
-      vec2 q = p + vec2(i, j) * 0.5 * uSoft / vWhat.x;
+      vec2 q = p + vec2(i, j) * min(0.5 * uSoft / vWhat.x, 0.16); // (farther apart they pass its facets by)
       vec3 f = facet(q, seed, k), n = normalize(vX * f.x + vY * f.y + vN), m = normalize(vX * (rough(vec2(k, 3.0)) * 1.3 - 0.65) + vY * (rough(vec2(k, 8.0)) * 1.3 - 0.65) + vN);
       all += g;
       s += g * (0.04 * room(reflect(vec3(0.0, 0.0, -1.0), n), to) + body * min(room(reflect(vec3(0.0, 0.0, -1.0), m), to), 4.0)); // off its face; and out of its depth, in its colour
@@ -83,7 +83,7 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
         float d = (what.x + 2.0) * uMm;
         vec3 skin = (skinAt(mid - vec2(d, 0.0), 0.5 * uMm) + skinAt(mid + vec2(d, 0.0), 0.5 * uMm) + skinAt(mid - vec2(0.0, d), 0.5 * uMm) + skinAt(mid + vec2(0.0, d), 0.5 * uMm)) / 4.0;
         float lit = max(luma(uLit.rgb), 1e-3), dim = min(1.0, max(smoothstep(0.4, 0.9, lit), 4.0 * luma(skin) / lit)); // a dark room leaves them dim, also where the picture has some white in it; but no stone is darker than the skin it lies on: that is a mole
-        vOwn = hueOf(skin, 0.3); // (a little of the picture's cast, the same for everybody: without, black felt was green and a clear stone blue on warm skin)
+        vOwn = hueOf(skin, 0.22); // (a little of the picture's cast, the same for everybody: without, black felt was green and a clear stone blue on warm skin)
         vLamp = dim * lampAt(skin, uMm) * vOwn;
         vRoom = mix(vLamp, dim * uLit.rgb * vOwn, 0.2); // (what a stone mirrors is in it also in a shade)
         float l = luma(skinAt(uSpots[0], 3.0 * uMm)), r = luma(skinAt(uSpots[1], 3.0 * uMm)); // the way to the lamp: to the brighter cheek's side, and up, as lamps hang
