@@ -14,12 +14,13 @@ const face = (dy = 0) => {
   LINES.forEach(([low, top], side) => low.forEach((i, k) => (put(i, (side ? 1 : -1) * (14 + 10 * k), 6 + dy), put(top[k], (side ? 1 : -1) * (14 + 10 * k), dy))));
   return p;
 };
+const CODED = Array.from({ length: 4096 }, (_, i) => 255 * (i < 13 ? (12.92 * i) / 4095 : 1.055 * (i / 4095) ** (1 / 2.4) - 0.055));
 /** A picture of it: how bright each place is, mm right and down of 9, 0–1 linear; or its red, green and blue. */
 const drawn = (of: (x: number, y: number) => number | number[]): Picture => {
-  const data = new Uint8ClampedArray(4 * W * H).fill(255), coded = (v: number) => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
+  const data = new Uint8ClampedArray(4 * W * H).fill(255);
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
     const v = of((i + 0.5 - 300) / MM, (j + 0.5 - 200) / MM);
-    for (let k = 0; k < 3; k++) data[4 * (j * W + i) + k] = coded(Array.isArray(v) ? v[k] : v);
+    for (let k = 0; k < 3; k++) data[4 * (j * W + i) + k] = CODED[Math.round(4095 * (Array.isArray(v) ? v[k] : v))];
   }
   return { data, width: W, height: H };
 };
