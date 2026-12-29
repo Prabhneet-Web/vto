@@ -39,7 +39,7 @@
   "Skin finish": "لمسة البشرة",
   "Matte": "مطفية",
   "Dewy": "ندية",
-  "on your face": "على وجهك",
+  "{name}, on your face": "{name}، على وجهك",
   "Frames": "الإطارات",
   "Collection": "المجموعة",
   "Coloured lenses": "العدسات الملوّنة",

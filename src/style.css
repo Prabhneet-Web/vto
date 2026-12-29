@@ -254,6 +254,10 @@ button:disabled {
   #hero.makeup i {
     forced-color-adjust: none; /* a shade is its colour */
   }
+  button[aria-pressed='true'] {
+    outline: 3px solid Highlight; /* …and the ring of the chosen one went with the background */
+    outline-offset: -3px;
+  }
 }
 /* The start screen's buttons before the app's script is here (index.html): lit, as a tap on them counts, and once
    tapped a bar runs along the foot until it is done. */
@@ -345,19 +349,8 @@ select:focus-visible {
   aspect-ratio: 1;
   margin: 8px 0;
   border-radius: 50%;
-  background: rgb(255 255 255 / 0.12); /* its picture is on its way… */
+  background: radial-gradient(circle at 50% 35%, #fff, #d9d9de);
   box-shadow: 0 20px 60px rgb(0 0 0 / 0.5), 0 0 0 6px rgb(255 255 255 / 0.06);
-}
-#hero:not(.in) {
-  animation: waiting 0.8s ease-in-out infinite alternate;
-}
-@keyframes waiting {
-  to {
-    opacity: 0.4;
-  }
-}
-#hero.in {
-  background: radial-gradient(circle at 50% 35%, #fff, #d9d9de); /* …and here */
 }
 #hero img {
   width: min(140px, 83.34%); /* (140 of 168: a smaller picture where the screen is small) */
@@ -1428,7 +1421,6 @@ body[data-mode='turn'] #actions {
 }
 @media (prefers-reduced-motion: reduce) {
   #flash.on,
-  #hero,
   #scan svg,
   #prompt[data-busy]::after,
   .early :checked + button::after,

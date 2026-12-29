@@ -901,7 +901,6 @@ function showTab(kind: Kind, of = place) {
   if (image && !$('hero').childElementCount) {
     const img = new Image();
     onceMore(img);
-    img.onload = () => $('hero').classList.add('in'); // (until then an empty white disc looked like a fault)
     img.src = image;
     img.alt = '';
     $('hero').className = kind; // frame, contact or lash: style.css #hero
@@ -909,7 +908,7 @@ function showTab(kind: Kind, of = place) {
   } else if (kind === 'makeup' && made[of] && !$('hero').childElementCount) {
     const disc = document.createElement('i');
     disc.style.background = made[of].color;
-    $('hero').className = 'makeup in';
+    $('hero').className = 'makeup';
     $('hero').replaceChildren(disc);
   }
   catalog.then((c) => {
@@ -925,7 +924,7 @@ function showTab(kind: Kind, of = place) {
         const worn = 'kind' in all[0] ? all.find(isOn) as Makeup | undefined : undefined; // a sign of it on its pill: five things may be on
         b.hidden = kind !== of || Boolean(parts.length && 'kind' in all[0] && all[0].kind !== place);
         b.setAttribute('aria-pressed', String(all.includes(last!)));
-        b.setAttribute('aria-label', b.textContent + (worn ? `, ${t('on your face')}` : ''));
+        b.setAttribute('aria-label', worn ? t('{name}, on your face', b.textContent!) : b.textContent!);
         b.style.setProperty('--shade', worn?.color ?? '');
       }
       const range = pills.find(([, all]) => all.includes(last!))?.[1];
@@ -2483,10 +2482,10 @@ $('save').onclick = async () => {
     const compared = parts.length ? tab : undefined;
     const on = named(layers.worn.late || compared === 'contact' || compared === 'frame' ? undefined : (compared ? undefined : onFace) ?? onEyes, compared === 'lash' ? undefined : onLids, compared === 'makeup' ? { ...onSkin, [place]: undefined } : onSkin);
     const cut = onScreen(), sides = [cut[2] * canvas.width, cut[3] * canvas.height], least = Math.min(...sides), larger = 1080 / least; // as wide as a phone's screen, its words sharp: a small photo zoomed in was 390 px
-    // Glasses, lashes and five kinds of makeup have several lines: some 50 letters in each on an upright picture, or they were too small to read.
+    // Glasses, lashes and five kinds of makeup have several lines (without makeup it is one, as it always was): some 50 letters in each on an upright picture, or they were too small to read.
     const names = on.reduce<string[]>((rows, next) => {
       const last = rows.pop(), row = last ? last + t(' and ') + next : next;
-      return [...rows, ...(last && row.length > (50 * sides[0]) / least ? [last, next] : [row])];
+      return [...rows, ...(last && lookOf(onSkin) && row.length > (50 * sides[0]) / least ? [last, next] : [row])];
     }, []);
     const lines = [...names, [name, site !== location.origin && new URL(site).host.replace(/^www\./, '')].filter(Boolean).join(' · ')].filter(Boolean);
     const blob = await view.snapshot(canvas.classList.contains('mirror'), cut, Math.min(4, Math.max(1, larger)), Math.max(1, (lines.length + 1) / 3), (ctx, w, h, foot, line) => {
