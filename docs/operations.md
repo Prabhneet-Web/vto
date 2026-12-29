@@ -39,7 +39,7 @@ For the shop's team: [upload-guide.md](upload-guide.md), how to photograph and p
    - Open `check.png` before deploying: each photo with its band marked in red (ends in blue), and the straightened strip. A band that stops short of the strip's end means a hair-covered end was missed: re-shoot that photo or accept a shorter band.
    - Lashes are worn alone or with a lens or glasses; the Lashes tab appears only for a client that has them.
 
-   Makeup from a spreadsheet: `node tools/import-makeup.mjs <id> makeup.csv --sheet check.html`, columns `sku,name,kind,color,finish,strength,sheen,lighter,group,best`.
+   Makeup from a spreadsheet: `node tools/import-makeup.mjs <id> makeup.csv --sheet check.html`, columns `sku,name,kind,color,finish,strength,sheen,group,best`.
    - `kind`: `lips`, `blush`, `highlighter`, `contour`, `concealer` or `finish`. Without the column, or with an empty cell, a row is a lipstick. `finish` is for lipsticks and for the kind `finish`; the rest from `strength` on is optional.
    - `color`: the maker's `#rrggbb`, or a picture of a swatch (a file or a link). It takes the middle fifth of the picture, which must be one even colour, or the row is refused. With white paper at all four corners, that paper is taken as white, so a warm or a dim room doesn't change the shade; without it the colour is as it is in the picture, and the log says so.
    - Rows are merged by `sku`: a column that the sheet doesn't have stays as it was, an empty cell takes it away. A row with a mistake is named with its number and the reason, and left out; the others go in.
@@ -50,13 +50,12 @@ For the shop's team: [upload-guide.md](upload-guide.md), how to photograph and p
    | `kind` | `color` | Its own fields |
    |---|---|---|
    | `lips` | the shade in daylight, swatched thick on white | `finish`: `satin`, `matte`, `gloss`, `stain`, `balm`, `metal`, `glitter`. `sheen` (optional): the colour of a metal's glint or a glitter's flakes |
-   | `blush`, `highlighter`, `contour` | the powder or cream, swatched thick on white | |
-   | `concealer` | the concealer | `lighter` (optional): `0`, `1` or `2` shade steps lighter than the skin it is made for; without it, `0` |
+   | `blush`, `highlighter`, `contour`, `concealer` | the powder or cream, swatched thick on white | |
    | `finish` (a matte powder, a dewy spray) | its button's only: it has none on the skin | `finish`: `matte` or `dewy` |
 
    - `strength` (optional, above 0 and up to 1): of a lipstick, how much of a black and white card one coat hides (without it, what is usual for its finish); of the others, how much of the kind's full amount is laid on (without it, as the kind opens).
    - `group` (optional): its range. All kinds share one row of pills, lipsticks first: a kind whose shades all have a group gets a pill for each, any other kind one with its own name. `best` (optional): your shop's own words on whom it suits, shown beside the name. `names`, as for all products.
-   - Colour, amount and `lighter` come from this list only, never from the shopper's skin.
+   - Colour and amount come from this list only, never from the shopper's skin: a concealer or a contour made for another depth of skin looks like one. List every depth you sell, with `best`.
    - One of each kind is worn at once, beside glasses or a lens, and lashes; the Makeup tab appears, and its engine and two small networks (0.3 MB) are fetched, only for a client that has some.
    - **Taking it away:** `"makeup": []` in the client's file, and deploy: the tab, its files and its Try on buttons are gone, and everything else is as before. (For a shop that publishes its own list, taking the key out is not enough: a deploy keeps what it has live.) One shade: take its entry out. Shades aren't kept anywhere else, so nothing else needs to go.
 3. `npm run deploy`. Send the client [new-shop.md](new-shop.md) (what each side does, in order, and the pieces for Shopify and WooCommerce), [integration.md](integration.md) and their id.

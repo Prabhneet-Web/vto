@@ -1,12 +1,12 @@
 // A client's makeup from a spreadsheet, one row per shade:
 //   node tools/import-makeup.mjs <client-id> <makeup.csv> [--sheet check.html]
-//   sku,name,color,finish[,kind][,strength][,sheen][,lighter][,group][,best]
-//   LIP-01,Deep Red,#861019,satin,lips,,,,Velvet Lipstick,Best on medium to dark skin
-//   LIP-02,Wine,swatches/wine.jpg,matte,lips,0.9,,,Velvet Lipstick,
-//   BLUSH-01,Rose,#c65366,,blush,,,,,
+//   sku,name,color,finish[,kind][,strength][,sheen][,group][,best]
+//   LIP-01,Deep Red,#861019,satin,lips,,,Velvet Lipstick,Best on medium to dark skin
+//   LIP-02,Wine,swatches/wine.jpg,matte,lips,0.9,,Velvet Lipstick,
+//   BLUSH-01,Rose,#c65366,,blush,,,,
 // kind: lips (also where the sheet has no such column, or the cell is empty), blush, highlighter, contour, concealer or finish.
 // color: the maker's own #rrggbb, or a picture of a swatch (a file or a link): an evenly coloured patch over its middle, on white paper
-// in daylight, whose white is then taken as white; a plain tile of the colour does as well. finish, strength, sheen, lighter: docs/operations.md.
+// in daylight, whose white is then taken as white; a plain tile of the colour does as well. finish, strength, sheen: docs/operations.md.
 // Merged into data/clients/<client-id>.json by sku: a column the sheet doesn't have stays as it was, an empty cell takes it away. All other
 // products stay as they are. A row with a mistake is named with its line in the sheet and left out. --sheet: a page with every shade
 // beside its picture, to check by eye.
@@ -51,7 +51,7 @@ if (!client || !csvFile || !existsSync(configFile)) {
   console.error('usage: node tools/import-makeup.mjs <client-id> <makeup.csv> [--sheet check.html]   (data/clients/<client-id>.json must exist)');
   process.exit(1);
 }
-const COLUMNS = ['sku', 'name', 'kind', 'color', 'finish', 'strength', 'sheen', 'lighter', 'group', 'best'];
+const COLUMNS = ['sku', 'name', 'kind', 'color', 'finish', 'strength', 'sheen', 'group', 'best'];
 const BUTTON = { matte: '#e6d3c5', dewy: '#f3e0cf' }; // a skin finish has no colour of its own
 const { rows, header, col } = csv(csvFile);
 for (const h of header) if (h && !COLUMNS.includes(h)) console.log(`column "${h}" is not read (those that are: ${COLUMNS.join(', ')})`);
@@ -80,7 +80,7 @@ for (const [i, row] of rows.entries()) {
     else ({ color, from } = await swatch(color));
     const number = (k) => cell(k) && Number(cell(k));
     // In this order in the file; what a cell leaves empty, or its kind has no use for, is not written.
-    const all = { sku, name: cell('name'), kind, color, finish, strength: number('strength'), sheen: cell('sheen')?.toLowerCase(), lighter: number('lighter'), group: cell('group'), best: cell('best'), names: was.names }, entry = known(all);
+    const all = { sku, name: cell('name'), kind, color, finish, strength: number('strength'), sheen: cell('sheen')?.toLowerCase(), group: cell('group'), best: cell('best'), names: was.names }, entry = known(all);
     for (const k of strays(all)) console.log(`row ${line} (${sku}): ${k} is not read for ${kind}`);
     const mistakes = wrong(entry);
     if (mistakes.length) throw new Error(mistakes.join('; '));

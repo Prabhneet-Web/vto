@@ -157,7 +157,7 @@ The try-on paints the shopper's own face in the shade's colour, in the light of 
 | **Blush** (`blush`) | Its colour | One colour for each shade; a palette is a row for each of its colours |
 | **Highlighter** (`highlighter`) | Its colour, as it shines on the skin | |
 | **Contour** (`contour`) | Its colour | Send it in the depths you sell (light, medium, deep), with your words on whom each suits: one contour doesn't suit every skin |
-| **Concealer** (`concealer`) | Its colour, and how many shades lighter than the skin it is meant to be: 0, 1 or 2 | 0 evens out, 1 brightens under the eyes |
+| **Concealer** (`concealer`) | Its colour | Every depth you sell, with your words on whom each suits: as in life, one much lighter or darker than the skin shows as a patch |
 | **Skin finish** (`finish`) | `matte` or `dewy` | A setting powder, a primer or a spray that has no colour of its own |
 
 Not yet: foundation, bronzer, eye shadow, liner, mascara and brows.
@@ -188,7 +188,6 @@ A plain tile of the colour from your web shop does as well, if it is the maker's
 | finish | `satin` | `lips`, `finish` | A lipstick's: `satin`, `matte`, `gloss`, `stain`, `balm`, `metal`, `glitter`. A skin finish's: `matte`, `dewy`. |
 | strength | `0.9` | all | Optional, above 0 and up to 1: how much one coat covers, or how much is laid on. Without it, what is usual. |
 | sheen | `#f0b08a` | `lips` | Optional, for metal and glitter: the colour of the glint or the flakes. |
-| lighter | `1` | `concealer` | Optional: 0, 1 or 2 shades lighter than the skin it is meant for. |
 | group | `Velvet Lipstick` | all | Optional: its range. Shoppers pick a range, then a shade. Give it to every shade of a kind, or to none: that kind then has one button with its own name. |
 | best | `Best on medium to dark skin` | all | Optional: your own words on whom it suits. Short: shown beside the name where there is room for all of it. |
 

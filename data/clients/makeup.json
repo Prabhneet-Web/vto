@@ -193,7 +193,7 @@
       "color": "#7a4642",
       "finish": "satin",
       "group": "Satin Lipstick",
-      "best": "Best on medium to deep skin"
+      "best": "Best on dark to deep skin"
     },
     {
       "sku": "MU-LIP-06",
@@ -236,7 +236,7 @@
       "finish": "matte",
       "strength": 0.86,
       "group": "Matte Lipstick",
-      "best": "Best on medium to deep skin"
+      "best": "Best on dark to deep skin"
     },
     {
       "sku": "MU-LIP-11",
@@ -351,7 +351,8 @@
       "sku": "MU-BL-04",
       "name": "Berry",
       "kind": "blush",
-      "color": "#a0304c"
+      "color": "#a0304c",
+      "strength": 0.4
     },
     {
       "sku": "MU-BL-05",
@@ -392,46 +393,64 @@
       "sku": "MU-CT-01",
       "name": "Light",
       "kind": "contour",
-      "color": "#86593a",
+      "color": "#795d53",
       "best": "Best on light skin"
     },
     {
       "sku": "MU-CT-02",
       "name": "Medium",
       "kind": "contour",
-      "color": "#7a5038",
+      "color": "#64473e",
       "best": "Best on medium skin"
     },
     {
       "sku": "MU-CT-03",
       "name": "Deep",
       "kind": "contour",
-      "color": "#4f3022",
+      "color": "#453029",
       "best": "Best on dark and deep skin"
     },
     {
       "sku": "MU-CO-01",
       "name": "Light",
       "kind": "concealer",
-      "color": "#c1a08d",
-      "lighter": 1,
+      "color": "#e1c0ad",
       "best": "Best on light skin"
     },
     {
       "sku": "MU-CO-02",
-      "name": "Medium",
+      "name": "Beige",
       "kind": "concealer",
-      "color": "#967059",
-      "lighter": 1,
-      "best": "Best on medium skin"
+      "color": "#cca693",
+      "best": "Best on light to medium skin"
     },
     {
       "sku": "MU-CO-03",
+      "name": "Medium",
+      "kind": "concealer",
+      "color": "#b48e7c",
+      "best": "Best on medium skin"
+    },
+    {
+      "sku": "MU-CO-04",
+      "name": "Tan",
+      "kind": "concealer",
+      "color": "#997463",
+      "best": "Best on medium to dark skin"
+    },
+    {
+      "sku": "MU-CO-05",
       "name": "Deep",
       "kind": "concealer",
-      "color": "#674d41",
-      "lighter": 1,
-      "best": "Best on dark and deep skin"
+      "color": "#7b594c",
+      "best": "Best on dark skin"
+    },
+    {
+      "sku": "MU-CO-06",
+      "name": "Rich",
+      "kind": "concealer",
+      "color": "#573b33",
+      "best": "Best on deep skin"
     },
     {
       "sku": "MU-FI-01",
