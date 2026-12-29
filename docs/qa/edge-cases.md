@@ -280,6 +280,7 @@ First B2, B3, B5, B9, B13, B14, B16, B20 and B25, on your own iPhone.
 | B40 | Wear glasses, a blush and a concealer, then choose a prescription (**No Rx**, −4.00) | The eyes get a little smaller behind the lens, and blush and concealer stay on under it | Preview |
 | B41 | **Use a photo** with your hand on a cheek; then another photo of you without it | On the second one both cheeks have their colour at once | Preview |
 | B42 | An iPhone or iPad with iOS 17: a lipstick, then a blush | The lipstick is on as ever. The blush is not put on, and the page says that the browser is too old for it and how to mend that | Preview |
+| B43 | Dark bags under your eyes, or a lamp straight above you: put on the concealer that says it is for you, then a much lighter and a much darker one | The bags are lighter and soft all over: no dark patch left in the middle of one, no line where the concealer ends. The lighter one is plainly too light | Preview |
 
 ## W. Choosing and switching
 

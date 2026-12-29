@@ -35,7 +35,7 @@ export function glintOf(color: string) {
 }
 /** A contour is a shadow: the share of the skin's own light that it leaves, about as much on every skin, a little less of it the darker the pan. (A
  * brown laid over the skin was a dirty mark on a dark one, mauve on a golden one, and could not be seen on a light one.) */
-export const contourOf = (color: string) => linear(color).map((v) => 0.8 * Math.max(v, 0.002) ** 0.05);
+export const contourOf = (color: string) => linear(color).map((v) => 0.87 * Math.max(v, 0.01) ** 0.09);
 
 const STILL = 0.65; // mm: smaller moves than this are the tracker's own trembling; the mesh follows that far behind
 const SNAP = 5; // times that: it goes there at once
@@ -215,11 +215,13 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
       float whole = max(luma(vWhole), 1e-4), share = Y9 / whole, shine = max(Y1 / Y9 - 1.0, 0.0);
       vec3 lamp = uLit.rgb * clamp(hue / max(vWhole / whole, 0.02), 0.5, 2.0);
       vec3 lit = lamp * clamp(share, 0.1, 1.3) * relief;
-      // concealer: a layer of its own colour, most of the skin's hue still in it (a light read a little wrong made it grey or yellow); never brighter than the skin beside it, and a real shadow stays one
+      // concealer: a layer of its own colour, most of the skin's hue still in it (a light read a little wrong made it grey or yellow). A
+      // bag is lifted the more the darker it is, never up to the skin beside it (left out where it was darkest, that was a dark patch with an
+      // end); of what a pan too light would be brighter than that, a part is seen.
       if (under > 0.0) {
-        vec3 n = wear(o, lit, uConceal[0], uConceal[1], under * (1.0 - smoothstep(1.35, 2.4, Y9 / max(Y1, 1e-4))));
-        float Y = max(luma(n), 1e-4);
-        o = mix(n, o * Y / max(own, 1e-4), 0.7) * min(1.0, max(own, 1.03 * Y9 * relief) / Y);
+        vec3 n = wear(o, lit, uConceal[0], uConceal[1], 1.0);
+        float Y = max(luma(n), 1e-4), most = max(own, 1.03 * Y9 * relief * pow(clamp(Y1 / Y9, 0.01, 1.0), 0.35));
+        o = mix(o, mix(n, o * Y / max(own, 1e-4), 0.7) * min(1.0, mix(most, Y, 0.35) / Y), under);
       }
       // Tiny mirrors, a layer of a, more of it where the face is turned half way to the lamp and where the skin shines already; never as much
       // again as is there, less where the lamp lights the place anyway (there it lay as a pale patch), and none on what is burnt out.

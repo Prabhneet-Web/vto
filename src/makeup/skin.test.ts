@@ -17,14 +17,14 @@ test("a concealer's colour is the shop's own: a darker shade comes out darker on
   expect(deep).toBeLessThan(0.85 * luma(skin));
 });
 
-test('a contour is a shadow of its pan: as much on every skin, a little more of it the darker the pan is, never black, and hardly a colour of its own', () => {
+test('a contour is a shadow of its pan: as much on every skin, more of it the darker the pan is, so that one can be told from the next, never black, and hardly a colour of its own', () => {
   const [light, brown, deep, black] = ['#c9a27e', '#7a5038', '#2a1810', '#000000'].map(contourOf);
-  expect(luma(light)).toBeGreaterThan(luma(brown));
-  expect(luma(brown)).toBeGreaterThan(luma(deep));
+  expect(luma(light) - luma(brown)).toBeGreaterThan(0.05);
+  expect(luma(brown) - luma(deep)).toBeGreaterThan(0.05);
   for (const c of [light, brown, deep, black]) {
     expect(Math.min(...c)).toBeGreaterThan(0.55);
-    expect(Math.max(...c)).toBeLessThan(0.8);
-    expect(Math.max(...c) / Math.min(...c)).toBeLessThan(1.15);
+    expect(Math.max(...c)).toBeLessThan(0.85);
+    expect(Math.max(...c) / Math.min(...c)).toBeLessThan(1.2);
   }
 });
 
