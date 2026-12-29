@@ -26,6 +26,9 @@ const CLEAR = [0.04, 0.09]; // how clearly the lashes' line is to be seen (lidre
 const LIMIT = 0.94; // the most a paint covers
 const ROOTS = 0.8; // of the lash line that mascara darkens between the roots
 
+// Where the picture is too soft to show single lashes they are the haze that it would make of them: how soft each is drawn, mm, by how soft the picture is.
+const HAZY = [0.36, 0.56], hazed = (s: number) => s * (1 + 1.1 * smooth(HAZY[0], HAZY[1], s));
+
 const f = (x: number) => x.toFixed(4);
 // A corner of either mesh: where it lies, px; at: which eye, and two numbers of its own, mm.
 const vertex = /* glsl */ `
@@ -132,7 +135,7 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
       ${fragment}
       uniform vec4 uBrush; uniform float uMm; varying float vAlong;
       void main() {
-        float s = vEye.y, k = uBrush.a * (Phi((vAt.x + vAt.y) / s) - Phi((vAt.x - vAt.y) / s));
+        float haze = smoothstep(${HAZY.map(f)}, vEye.y), s = vEye.y * (1.0 + 1.1 * haze), k = uBrush.a * (Phi((vAt.x + vAt.y) / s) - Phi((vAt.x - vAt.y) / s)) * (1.0 - 0.35 * vAlong) * (1.0 + 0.7 * haze);
         // A light rim of the wearer's own glasses, too thin for the network (parts.ts free): over the lid, much brighter than what is 2 mm above and below.
         if (k > 0.004 && vAlong > 0.4) k *= 1.0 - smoothstep(0.4, 0.6, vAlong) * smoothstep(1.6, 2.3, luma(seen(vPx)) / max(luma(seen(vPx + vec2(0.0, 2.0 * uMm))), luma(seen(vPx - vec2(0.0, 2.0 * uMm)))));
         lay(vec3(0.0), 0.0, uBrush.rgb, k);
@@ -208,7 +211,8 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
         const lid = eyes[k].slice(0, 9), frame = frameOf(lid[0], lid[8], up, mm), tracked = (p: number[][]) => places(p.map((p) => into(frame, p)), frame.wide), { x, h } = tracked(lid);
         const line = upperLine(x, h.map((v, i) => v + r.over[i]), r.end), under = lowerLine(x, tracked([lid[0], ...eyes[k].slice(9), lid[8]]).h.map((v, i) => v + r.under[i]), line, frame.wide);
         // outwards on the temple, which goes back: how far that is in the picture (away: + where this eye is the far one)
-        return { eye: e, frame, line, under, reach: Math.cos(Math.min(1.3, 0.5 + Math.asin(Math.max(-1, Math.min(1, e.away))))) };
+        return { eye: { turn: e.turn, side: e.side, open: Math.min(open, 0.3 * wide[k]!) }, frame, // (a lowered lid's lashes come down with it, however wide the eye)
+          line, under, reach: Math.cos(Math.min(1.3, 0.5 + Math.asin(Math.max(-1, Math.min(1, e.away))))) };
       });
       laid = () => {
         const L = line(), K = look.kajal, M = brush(), set = (a: THREE.BufferAttribute, v: number, e?: Edges) => (e ? a.setXYZW(v, e.low, e.high, e.lowCos, e.highCos) : a.setXYZW(v, 99, 98, 1, 1));
@@ -229,7 +233,7 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
             });
           });
           if (!M) return;
-          const all = lashesOf(M.shape, eye, frame, line, under), side = 3 * u.uBlur.value[k];
+          const all = lashesOf(M.shape, eye, frame, line, under), side = 3 * hazed(u.uBlur.value[k]);
           for (let i = 0; i < HAIRS; i++) for (let j = 0; j < STEPS; j++) {
             const lash = all[i], v = 2 * ((k * HAIRS + i) * STEPS + j);
             if (!lash) (hair.px.setXY(v, 0, 0), hair.px.setXY(v + 1, 0, 0)); // (this mascara has fewer)
