@@ -52,8 +52,8 @@ export function createParts() {
   const odd = () => Boolean(mouth && (mouth.odd > ODD || mouth.near > HAND));
   /** What it last said holds for the mouth's last answer: about the same picture or a newer one, or, live, a little older and no more is seen of a thing since. */
   const stands = (within = HEARD) => face && mouth && (face.no >= mouth.no || (shown?.live && face.no >= mouth.no - within && mouth.near <= face.near + MORE[0] && mouth.odd <= face.odd + MORE[1]));
-  // (It said "nothing there" a moment ago: every other time will do. A dark or moustached mouth has it asked at each answer, and it takes as long again.)
-  const askFace = () => !alone && mouth && odd() && !out.face && shown && (!face || face.no < mouth.no) && !(face && face.round < 0.05 && stands(HEARD / 2)) && ask('face');
+  // (It said "nothing there", on the lips either, a moment ago: every other time will do. A dark or moustached mouth has it asked at each answer, and it takes as long again.)
+  const askFace = () => !alone && mouth && odd() && !out.face && shown && (!face || face.no < mouth.no) && !(face && face.round < 0.05 && face.on < 0.3 && stands(HEARD / 2)) && ask('face');
 
   function hear(m: Answer) {
     if (m.type === 'ready' || m.type === 'error') return;

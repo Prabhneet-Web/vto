@@ -64,6 +64,15 @@ test('lips that only tremble hardly move, are carried with the picture, and are 
     for (let i = 1; i <= 3; i++) shown = ride(seen((5 * i) / 3, x, y), 1000, 1000, 2970 + i * 33, moves(0, 0))!;
     expect(off(shown, face(5, x, y))).toBeLessThan(0.6);
   }
+  // A phone that lies still, and nothing read of the picture's own move: what the points tremble by all together is not taken for one.
+  const rest = createRide();
+  let was = rest(seen(), 1000, 1000, 0)!, all = 0;
+  for (let i = 1; i <= 90; i++) {
+    const now = rest(seen(), 1000, 1000, i * 33)!;
+    if (i > 45) all += Math.hypot(...(['x', 'y'] as const).map((c) => LIPS.reduce((s, k) => s + (now[k][c] - was[k][c]) * 250, 0) / LIPS.length)) / 45;
+    was = now;
+  }
+  expect(all).toBeLessThan(0.15); // mm; twice that as they come
   // A mouth opens more in its middle than its rows do on the whole: the paint is off the teeth there in the same picture, but for a hair.
   const talk = createRide(), still = (open: number) => face(open).map(({ x, y }) => ({ x: x / 1000, y: y / 1000 }));
   for (let i = 0; i < 20; i++) talk(still(0), 1000, 1000, i * 33);
@@ -71,6 +80,16 @@ test('lips that only tremble hardly move, are carried with the picture, and are 
     const now = talk(still(open), 1000, 1000, (20 + i) * 33)!;
     expect(open - (now[14].y - now[13].y) * 250).toBeLessThan(0.55); // mm
   }
+  // …and the upper lip's outer line, which did not go anywhere, takes in no more of the trembling for it.
+  const chat = createRide(), outer = UPPER.slice(3, 8), gape = (i: number) => (i % 6 < 3 ? 1.5 * (i % 3) : 3 - 1.5 * (i % 3));
+  const only = (i: number) => seen().map((q, k) => ([...UPPER_IN, ...LOWER_IN].includes(k) ? { x: q.x, y: q.y + ((UPPER_IN.includes(k) ? -1 : 1) * gape(i) * 2) / 1000 } : q));
+  let before = chat(only(0), 1000, 1000, 0, Array(18).fill(0))!, slid = 0;
+  for (let i = 1; i <= 90; i++) {
+    const now = chat(only(i), 1000, 1000, i * 33, Array(18).fill(0))!;
+    if (i > 45) slid += outer.reduce((s, k) => s + Math.hypot(now[k].x - before[k].x, now[k].y - before[k].y) * 250, 0) / outer.length / 45;
+    before = now;
+  }
+  expect(slid).toBeLessThan(0.015);
   const ride = createRide();
   ride(seen(), 1000, 1000, 0);
   ride(undefined, 1000, 1000, 33); // nobody: the next face starts anew
@@ -93,6 +112,7 @@ test("each part of the lips goes with the picture where it lies; after a pause o
   expect(Math.abs(jaw[1])).toBeLessThan(1); // (the points see none of it, and are heard a little)
   expect(jaw[2]).toBeGreaterThan(3);
   expect(Math.max(roll[0], -roll[3])).toBeLessThan(-0.6);
+  expect(Math.min(roll[0], -roll[3])).toBeGreaterThan(-0.85); // a corner no further than the patch nearest to it
   expect(Math.max(Math.abs(roll[1]), Math.abs(roll[2]))).toBeLessThan(0.1);
   for (const [ms, dx] of [[1000, 3], [33, 200]]) expect(start()(seen(dx), 1000, 1000, ms, Array(18).fill(0))![17].x).toBeCloseTo(0.5 + dx / 1000, 6);
 });
@@ -461,8 +481,8 @@ describe('the page asks its worker', () => {
     return {
       parts, asked,
       see: (open: number, live = true) => ((now += 33), parts.update(face(open), 0, { image: {} } as never, 400, 400, live)),
-      say: (step = 0, near = 0, lip = 0.1) => w.onmessage({ data: { type: 'mouth', id: asked.at(-1)!.id, ms: 80, near, odd: 0, share: new Float32Array(9).fill(lip), steps: Float32Array.from({ length: 2 * STEPS }, (_, i) => (i % 2 ? 1 : step)) } }),
-      sayFace: (round = 0) => w.onmessage({ data: { type: 'face', id: asked.at(-1)!.id, ms: 80, round, front: new Float32Array(9) } }),
+      say: (step = 0, near = 0, lip = 0.1, odd = 0) => w.onmessage({ data: { type: 'mouth', id: asked.at(-1)!.id, ms: 80, near, odd, share: new Float32Array(9).fill(lip), steps: Float32Array.from({ length: 2 * STEPS }, (_, i) => (i % 2 ? 1 : step)) } }),
+      sayFace: (on = 0) => w.onmessage({ data: { type: 'face', id: asked.at(-1)!.id, ms: 80, round: 0, on, front: new Float32Array(9) } }),
     };
   };
   const done = () => (vi.restoreAllMocks(), vi.unstubAllGlobals());
@@ -510,6 +530,12 @@ describe('the page asks its worker', () => {
     }
     see(1), say(0, 0.5);
     expect([asked.at(-1)!.type, parts.face]).toEqual(['face', undefined]);
+    sayFace();
+    see(1), say(0, 0.5, 0.1, 0.4); // or much more of the lips under it
+    expect([asked.at(-1)!.type, parts.face]).toEqual(['face', undefined]);
+    sayFace(0.9); // a finger from below: on the lips, and none on the skin round them
+    see(1), say(0, 0.5, 0.1, 0.4);
+    expect(asked.at(-1)!.type).toBe('face'); // each time: it moves
     sayFace();
     see(1, false), say(0, 0.1);
     expect([asked.at(-1)!.type, parts.face]).toEqual(['face', undefined]);

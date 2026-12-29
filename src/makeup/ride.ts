@@ -5,7 +5,7 @@ import { LIPS, LOWER, LOWER_IN, UPPER, UPPER_IN, type XY } from './partsum';
 // move at the lips (flow.ts lipMotion) has neither fault: the points ride on it, and where the tracker sees them only corrects that:
 // slowly for a point by itself, at once where a whole row or a corner of the mouth has gone somewhere, as lips that open or fold do.
 
-const ROWS = [UPPER, UPPER_IN, LOWER_IN, LOWER], isUpper = new Set([...UPPER, ...UPPER_IN]), isLower = new Set([...LOWER, ...LOWER_IN]);
+const ROWS = [UPPER, UPPER_IN, LOWER_IN, LOWER], isUpper = new Set([...UPPER, ...UPPER_IN]), isLower = new Set([...LOWER, ...LOWER_IN]), isTop = new Set(UPPER);
 // The mouth's six parts, [point, share]: the middles of its four rows and its two corners, every point's shares together 1.
 const MIDDLE = [0, 0.4, 0.8, 1, 1, 1, 1, 1, 0.8, 0.4, 0], shares = (rows: number[][], of: (k: number) => number) => [...new Map(rows.flatMap((r) => r.map((i, k): [number, number] => [LIPS.indexOf(i), of(k)])))].filter(([, w]) => w > 0);
 const PARTS = [...ROWS.map((r) => shares([r], (k) => MIDDLE[k])), shares(ROWS, (k) => (k < 5 ? 1 - MIDDLE[k] : 0)), shares(ROWS, (k) => (k > 5 ? 1 - MIDDLE[k] : 0))];
@@ -14,8 +14,9 @@ const INNER = [4, 5, 6].map((k) => [UPPER_IN, LOWER_IN].map((r) => LIPS.indexOf(
 // slow: of what the tracker says otherwise, taken in with each picture (at 30 a second); heed: …into its running mean. mm: gone for good
 // where that mean is over `near`, and at once where it alone is over `from` to `till`; each at least so many times what the tracker
 // trembles by there. A mouth that opens moves its inner rows by 0.6 to 1.3 mm a picture; they tremble by 0.05 to 0.13, outer ones by 0.25.
-// open: mm a picture more or less between the inner rows, from which on the points' limits come down to so much of them, and what is kept
-// of that for the next picture: a mouth opens more in its middle than its rows do on the whole, and the teeth there stayed red.
+// open: mm a picture more or less between the inner rows, from which on the points' limits come down to so much of them, and what is
+// kept of that for the next picture: a mouth opens more in its middle than its rows do on the whole, and the teeth there stayed red. (Not the
+// upper lip's outer line's: that one stays where it is, and would only tremble with the tracker.)
 export const RIDE = { open: { from: 0.7, till: 1.3, least: 0.2, keep: 0.5 }, heed: 0.35, part: { slow: 0, near: [0.3, 3], from: [0.35, 3.5], till: [0.7, 5] }, point: { slow: 0.02, near: [1.5, 5], from: [2.5, 8], till: [5, 14] } };
 
 /** One thing followed: how much of `off`, mm (what the tracker says otherwise than the ride), is to be taken in now. */
@@ -69,7 +70,7 @@ function rideLips() {
     opening = Math.max(opening * keep, Math.min(1, Math.max(0, (Math.abs(gap(seen) - gap(was)) / Math.max(0.5, dt * 30) - from) / (till - from))));
     was = seen;
     return (held = to.map((q, k): XY => {
-      const off: XY = [offs[k][0] - more[k][0], offs[k][1] - more[k][1]], pull = points[k](off, RIDE.point, g, 1 - (1 - least) * opening);
+      const off: XY = [offs[k][0] - more[k][0], offs[k][1] - more[k][1]], pull = points[k](off, RIDE.point, g, isTop.has(LIPS[k]) ? 1 : 1 - (1 - least) * opening);
       return [q[0] + (more[k][0] + pull * off[0]) * mm, q[1] + (more[k][1] + pull * off[1]) * mm];
     }));
   };

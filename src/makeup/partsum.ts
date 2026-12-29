@@ -491,13 +491,13 @@ export function skinBeside(a: Float32Array, n: number, B: Box, mm: number, p: XY
 }
 
 /** front: how much of each dot of the face's crop is cloth or a hand (hair is for the mouth's network to tell: here a moustache is some); round: of the skin round the mouth (chin, jaw, cheeks) a
- * hand or a thing: a real one on the lips is there too, a dark pursed mouth taken for one is not. */
-export type FaceRead = { front: Float32Array; round: number };
+ * hand or a thing: a real one on the lips is there too, a dark pursed mouth taken for one is not; on: the most of `front` at a point of the lips. */
+export type FaceRead = { front: Float32Array; round: number; on: number };
 /** The face network's answer (n × n × 11 shares, of which 7 hair, 8 cloth, 9 hand). */
 export function readFace(a: Float32Array, n: number, B: Box, p: XY[]): FaceRead {
-  const front = new Float32Array(n * n), hand = (x: number, y: number) => a[(clamp(Math.round((B[3] * x + B[4] * y + B[5]) * n - 0.5), 0, n - 1) * n + clamp(Math.round((B[0] * x + B[1] * y + B[2]) * n - 0.5), 0, n - 1)) * 11 + 9];
+  const front = new Float32Array(n * n), dot = ([x, y]: XY) => clamp(Math.round((B[3] * x + B[4] * y + B[5]) * n - 0.5), 0, n - 1) * n + clamp(Math.round((B[0] * x + B[1] * y + B[2]) * n - 0.5), 0, n - 1);
   for (let i = 0; i < n * n; i++) front[i] = a[i * 11 + 8] + a[i * 11 + 9];
-  return { front, round: [200, 199, 57, 287, 214, 434, 205, 425].reduce((s, i) => s + hand(...p[i]) / 8, 0) };
+  return { front, round: [200, 199, 57, 287, 214, 434, 205, 425].reduce((s, i) => s + a[dot(p[i]) * 11 + 9] / 8, 0), on: Math.max(...LIPS.map((i) => front[dot(p[i])])) };
 }
 
 /** All points held still within a twentieth of the iris's radius, as the lash line is: the crops go with them. The lips' are steady as they come (ride.ts).

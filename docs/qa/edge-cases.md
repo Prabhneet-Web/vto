@@ -229,6 +229,7 @@ First M1, M2, M6, M9, M11, M16, M18, M24, M29 and M54 to M64, on your own iPhone
 | M70 | Hold the phone so high that your chin is cut off by the picture's lower edge, and let the hand shake | The colour sits still on what is seen of the lips | Preview |
 | M71 | Tilt the phone slowly to one side and back, lips closed | Both corners of the mouth keep their colour in place, one as well as the other | Preview |
 | M72 | 180° view with a lipstick: slide through all of it, then tap about on the slider | Every picture has its lips wholly painted, also the one you come back to | Preview |
+| M73 | Draw a finger, or a closed lipstick, slowly along your lips from below, with a red shade on | The colour does not lie on it for longer than a blink; the lip beside it keeps its colour | Preview |
 
 ## W. Choosing and switching
 
