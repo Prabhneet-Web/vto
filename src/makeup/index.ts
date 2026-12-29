@@ -3,6 +3,7 @@ import type { Runtime } from '../runtime';
 import { createLight } from './eyelight';
 import { createMouth, type Lipstick, turnOf } from './mouth';
 import { createParts, type Sold } from './parts';
+import { createRide } from './ride';
 import { createSkin, type Finishing, type Powder } from './skin';
 
 // Makeup, drawn on the camera's picture. Loaded by scene.ts for a shop that sells it, and for no other. One light (eyelight.ts), one
@@ -12,11 +13,11 @@ export type { Finishing, Lipstick, Powder, Sold };
 export type Place = 'lips' | 'blush' | 'highlighter' | 'contour' | 'concealer' | 'finish';
 /** What is worn, by its place: one of each. */
 export type Look = { lips?: Lipstick; blush?: Powder; highlighter?: Powder; contour?: Powder; concealer?: Powder; finish?: Finishing };
-type Picture = { points: { x: number; y: number; z?: number }[]; head: ArrayLike<number>; video: THREE.Texture; w: number; h: number; live: boolean };
+type Picture = { points: { x: number; y: number; z?: number }[]; head: ArrayLike<number>; video: THREE.Texture; w: number; h: number; live: boolean; moves?: number[] };
 
 /** index, at: the face's mesh, its triangles and where each point lies on it (cm). */
 export function createMakeup(scene: THREE.Scene, place: THREE.IUniform, index: ArrayLike<number>, at: ArrayLike<number>) {
-  const parts = createParts(), light = createLight(parts), mouth = createMouth(scene, place, light, parts), skin = createSkin(scene, place, light, parts, index, at);
+  const parts = createParts(), light = createLight(parts), mouth = createMouth(scene, place, light, parts), skin = createSkin(scene, place, light, parts, index, at), ride = createRide();
   let picture: Picture | undefined, followed: Picture | undefined; // the last with a face in it; the last that was read
   const { wants } = parts; // what is on, in the usual view or in any section of Compare
   const off = () => !wants.lips && !wants.skin;
@@ -28,7 +29,7 @@ export function createMakeup(scene: THREE.Scene, place: THREE.IUniform, index: A
   const follow = () => {
     if (!picture || off() || followed === picture) return;
     followed = picture;
-    const { points, head, video, w, h, live } = picture;
+    const { head, video, w, h, live } = picture, points = live && wants.lips ? ride(picture.points, w, h, performance.now(), picture.moves)! : picture.points;
     light.update(points, video, w, h, live);
     parts.update(points, turnOf(head), video, w, h, live);
     each(points, picture);
@@ -38,6 +39,7 @@ export function createMakeup(scene: THREE.Scene, place: THREE.IUniform, index: A
     if (!followed) return;
     const was = followed;
     followed = undefined;
+    ride(undefined, was.w, was.h, 0);
     parts.update(undefined, 0, was.video, was.w, was.h, was.live);
     each(undefined, was);
   };
@@ -64,9 +66,13 @@ export function createMakeup(scene: THREE.Scene, place: THREE.IUniform, index: A
       mouth.show(on);
       skin.show(on);
     },
-    /** Every camera picture, with its points (normalised; none: no face) and the head's matrix as last set. */
-    update(points: Picture['points'] | undefined, head: ArrayLike<number>, video: THREE.Texture, w: number, h: number, live: boolean) {
-      picture = points && { points, head, video, w, h, live };
+    get lipsWorn() {
+      return wants.lips;
+    },
+    /** Every camera picture, with its points (normalised; none: no face), the head's matrix as last set, and how the picture moved at the lips
+     * since the last (flow.ts lipMotion). */
+    update(points: Picture['points'] | undefined, head: ArrayLike<number>, video: THREE.Texture, w: number, h: number, live: boolean, moves?: number[]) {
+      picture = points && { points, head, video, w, h, live, moves };
       picture ? follow() : forget();
     },
     /** Before each drawing. */

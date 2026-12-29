@@ -221,6 +221,15 @@ First M1, M2, M6, M9, M11, M16, M18, M24, M29 and M54 to M64, on your own iPhone
 | M62 | Stand beside a window, so that one side of your face is bright and the other in shade; a red shade, then a nude one | The whole of both lips has the colour, their dark side too, and it is darker there | Preview |
 | M63 | Take a photo of yourself with a wide smile, and one with your lips folded in, and open each with **Use a photo** | On the smile the colour lies on the lips at once and goes to their corners; folded in, there is none | Preview |
 | M64 | Turn round once with a red shade on, in a room with a busy wall behind you, in a shirt with a collar | No holes or patches in the colour as wall or collar come near the face | Preview |
+| M65 | Hold the phone in one hand, low and close to your face, in a dim room; Cocoa, then a red; push your lips forward and open them a little | The colour sits still on the lips, however the hand shakes: no trembling edge, no patches that come and go | Preview |
+| M66 | The same with a moustache, and with a hand resting on your chin | As M65: neither is taken for something in front of the lips | Preview |
+| M67 | Fold your lips in and let them come out half way, and hold them there | The strip you see gets its colour within a moment, and keeps it | Preview |
+| M68 | Say "ah", close, and smile, quickly one after the other, with a red shade | The colour is with the lips all the while; no red on the teeth after the first moment | Preview |
+| M69 | Wave a hand quickly across your mouth, a few times, with a red shade | No lips are painted on the hand for longer than a blink | Preview |
+| M70 | Hold the phone so high that your chin is cut off by the picture's lower edge, and let the hand shake | The colour sits still on what is seen of the lips | Preview |
+| M71 | Tilt the phone slowly to one side and back, lips closed | Both corners of the mouth keep their colour in place, one as well as the other | Preview |
+| M72 | 180° view with a lipstick: slide through all of it, then tap about on the slider | Every picture has its lips wholly painted, also the one you come back to | Preview |
+| M73 | Draw a finger, or a closed lipstick, slowly along your lips from below, with a red shade on | The colour does not lie on it for longer than a blink; the lip beside it keeps its colour | Preview |
 
 ## B. Makeup: cheeks and skin
 

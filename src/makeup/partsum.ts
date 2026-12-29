@@ -14,6 +14,7 @@ export const TEETH = 5 * PLACES, CORNER = 6 * PLACES, STEPS = CORNER + 4;
 // The two lips, corner to corner (left in the picture to right): outer line, inner line.
 export const UPPER = [61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291], UPPER_IN = [78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308];
 export const LOWER = [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291], LOWER_IN = [78, 95, 88, 178, 87, 14, 317, 402, 318, 324, 308];
+export const LIPS = [...new Set([...UPPER, ...UPPER_IN, ...LOWER, ...LOWER_IN])];
 
 const sub = (a: ArrayLike<number>, b: ArrayLike<number>): XY => [a[0] - b[0], a[1] - b[1]];
 const mid = (a: ArrayLike<number>, b: ArrayLike<number>): XY => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
@@ -123,6 +124,7 @@ const opening = ({ upperIn, lowerIn }: ReturnType<typeof lines>, mm: number) =>
   upperIn.c.map((c, x) => len(sub(lowerIn.c[x], c)) / mm).sort((a, b) => a - b)[Math.round(0.8 * PLACES)];
 
 const FAR = 12, GRAIN = [0.08, 0.08, 0.2]; // how unlike a dot can be at most; what always is let pass: two colour ratios, lightness
+const VOUCH = [80, 120]; // mm²: so much that is surely lip, of both, speaks for itself. Of lips folded in 75 at most is left (skin, that passes for lip); of 39 people's others 250 and more
 const OVER = 6; // so much likelier hair than lip is what is darker than the upper lip: a moustache hangs over it, and the network takes the lip on under it
 /** The mouth network's answer `a`, weighed once more, in place, by what each dot looks like beside what is surely this mouth's own lip,
  * skin and beard (the parts near by), teeth and inside. First lip against teeth and inside: a wet, pale or shaded lip was taken for
@@ -167,6 +169,11 @@ export function weigh(a: Float32Array, n: number, mm: number, p: XY[], px: Array
       }
     });
   };
+  const B = mouthBox(p), at = lines(p), shut = 1 - soft(opening(at, mm), 3, 7);
+  let own = 0; // mm² surely lip, or a hand on the mouth (in the middle of the crop; further down it is a collar)
+  for (let i = 0; i < n * n; i++) own += Number(a[i * C + 1] + a[i * C + 2] + (Math.abs((i % n) / n - 0.5) < 0.28 && Math.abs(i / n / n - 0.5) < 0.15 ? a[i * C + 6] : 0) > 0.8) / (Math.hypot(B[0], B[1]) * n * mm) ** 2;
+  // A scrap of lip in a shut mouth is no measure of what is lip: a hair's shift of the crop made it one or not, and the paint stayed on lips folded in. (Under a hand it may well be one.)
+  const scrap = shut * (1 - soft(own, VOUCH[0], VOUCH[1]));
   const among = (parts: number[], much: number) => {
     const mine: number[] = [], odds = new Float32Array(n * n * parts.length); // the dots in question
     let upper: Float64Array | undefined;
@@ -198,6 +205,7 @@ export function weigh(a: Float32Array, n: number, mm: number, p: XY[], px: Array
       for (const i of mine) {
         let far = few ? FAR / 2 : 0;
         if (!few) for (let j = 0; j < 3; j++) far += ((look[3 * i + j] - mean[3 * (i % n) + j]) * wide[j]) ** 2;
+        if (k < 2) far = Math.max(far, scrap * (FAR / 2));
         const over = part === 5 && upper ? OVER ** soft(upper[3 * (i % n) + 2] - look[3 * i + 2], 0.1, 0.4) : 1;
         odds[parts.length * i + k] = over * often * Math.exp(-much * Math.min(FAR, far));
       }
@@ -207,7 +215,6 @@ export function weigh(a: Float32Array, n: number, mm: number, p: XY[], px: Array
       if (parts[2] !== 0 || by * (now[0] + now[1]) < old[0] + old[1]) parts.forEach((part, k) => (a[i * C + part] = by * now[k])); // (rosy skin beside a lip never becomes one)
     }
   };
-  const at = lines(p), shut = 1 - soft(opening(at, mm), 3, 7);
   stubble(at, shut);
   if (shut) for (const parts of [[1, 2, 3, 4], [1, 2, 0]]) among(parts, 0.4 * shut);
   among([1, 2, 5], 1);
@@ -483,10 +490,11 @@ export function skinBeside(a: Float32Array, n: number, B: Box, mm: number, p: XY
   return dots < 20 ? NaN : s / dots;
 }
 
-/** front: how much of each dot of the face's crop is hair, cloth or a hand; round: of the skin round the mouth (chin, jaw, cheeks) a
- * hand or a thing: a real one on the lips is there too, a dark pursed mouth taken for one is not. skin: how surely cheek paint may lie
+/** front: how much of each dot of the face's crop is cloth or a hand (hair is for the mouth's network to tell: here a moustache is some); round: of the skin
+ * round the mouth (chin, jaw, cheeks) a hand or a thing: a real one on the lips is there too, a dark pursed mouth taken for one is not; on: the most of `front`
+ * at a point of the lips. skin: how surely cheek paint may lie
  * there: no brow, beard, hair, cloth, hand or rim of glasses. hand: mm² of one, wherever in the crop. */
-export type FaceRead = { front: Float32Array; round: number; skin: Float32Array; hand: number };
+export type FaceRead = { front: Float32Array; round: number; on: number; skin: Float32Array; hand: number };
 /** What is known of this person: mm² of beard, of glasses (dt: s since the last answer; none: the first). */
 export type Person = { beard?: number; glasses?: number };
 /** A plane blurred by a dot either way, `times` over. */
@@ -518,19 +526,22 @@ export function readFace(a: Float32Array, glasses: Float32Array, rims: Float32Ar
     const z = i * 11, yes = a[z + 1] + a[z + 10] + (1 - bearded) * a[z + 6], no = a[z] + a[z + 5] + bearded * a[z + 6] + a[z + 7] + a[z + 8] + Math.max(a[z + 9], 4 * hands[i]);
     skin[i] = hands[i] > 0.125 ? -1 : soft(yes / Math.max(yes + no, 0.1), 0.35, 0.65) * (1 - wears * soft(rims[i], 0.3, 0.6));
   }
-  const front = new Float32Array(n * n), hand = (x: number, y: number) => a[(clamp(Math.round((B[3] * x + B[4] * y + B[5]) * n - 0.5), 0, n - 1) * n + clamp(Math.round((B[0] * x + B[1] * y + B[2]) * n - 0.5), 0, n - 1)) * 11 + 9];
-  for (let i = 0; i < n * n; i++) front[i] = a[i * 11 + 7] + a[i * 11 + 8] + a[i * 11 + 9];
-  return { skin, hand: held, front, round: [200, 199, 57, 287, 214, 434, 205, 425].reduce((s, i) => s + hand(...p[i]) / 8, 0) };
+  const front = new Float32Array(n * n), at = ([x, y]: XY) => clamp(Math.round((B[3] * x + B[4] * y + B[5]) * n - 0.5), 0, n - 1) * n + clamp(Math.round((B[0] * x + B[1] * y + B[2]) * n - 0.5), 0, n - 1);
+  for (let i = 0; i < n * n; i++) front[i] = a[i * 11 + 8] + a[i * 11 + 9];
+  return { skin, hand: held, front, round: [200, 199, 57, 287, 214, 434, 205, 425].reduce((s, i) => s + a[at(p[i]) * 11 + 9] / 8, 0), on: Math.max(...LIPS.map((i) => front[at(p[i])])) };
 }
 
-/** All points held still within a twentieth of the iris's radius, as the lash line is: the crops go with them. fresh: another face
+/** All points held still within a twentieth of the iris's radius, as the lash line is: the crops go with them. The lips' are steady as they come (ride.ts).
+ * fresh: another face
  * (4 cm away at once: real heads move up to 15 mm between two pictures; at 6 mm the paint blinked out in quick turns). */
+const ofLips = new Set(LIPS);
 export function holdPoints() {
   let held: XY[] | undefined;
   return (q: ArrayLike<number>[]) => { // px of the picture
     const mm = len(sub(q[468], q[473])) / 62.5, still = 0.05 * 5.85 * mm;
     const fresh = !held || held.filter((v, i) => Math.hypot(q[i][0] - v[0], q[i][1] - v[1]) > 40 * mm).length >= held.length / 2; // (the most of them: no sorting, the page's own thread runs this for each picture)
     held = fresh ? Array.from(q, (v): XY => [v[0], v[1]]) : held!.map((h, i): XY => {
+      if (ofLips.has(i)) return [q[i][0], q[i][1]];
       const d = sub(q[i], h), l = len(d);
       return l > 5 * still ? [q[i][0], q[i][1]] : l > still ? [q[i][0] - (d[0] / l) * still, q[i][1] - (d[1] / l) * still] : h;
     });

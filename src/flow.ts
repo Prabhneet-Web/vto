@@ -169,36 +169,40 @@ export function eyesOut(p: readonly { x: number; y: number }[], box: Box, scale:
   return use;
 }
 
-/** The picture's move at the eyes from one frame to the next, px, with its likely error (sd: px, both directions
- * together), or undefined (first frame, nothing to match on, a blur, eyes at the picture's edge). Keeps the last
- * frame's patches. One small cut of the picture a frame, around both eyes (each cut from a camera's GPU canvas can
- * cost a copy of the whole frame on a phone); the patches are sampled from it. Call with no points when the face is
- * lost. */
-export function eyeMotion() {
+type Point = { x: number; y: number };
+/** How some patches of the picture (boxesOf the face's points; leaveOut: their pixels not to match on) moved from one frame to the
+ * next, px each, with their likely error (sd: px, both directions together); ok: something to match on (shiftOf). Undefined: the
+ * first frame, or patches at the picture's edge. Keeps the last frame's patches. One small cut of the picture a frame, around all
+ * of them (each cut from a camera's GPU canvas can cost a copy of the whole frame on a phone); the patches are sampled from it. Call
+ * with no points when the face is lost. led: each is looked for where its own box went, so that a move of any size is found; and one that
+ * lies past the picture's edge is not ok, by itself. */
+function patchMotion(boxesOf: (p: readonly Point[]) => { box: Box; scale: number }[], leaveOut?: typeof eyesOut, led = false) {
   // (a canvas of the page's where there is one: Safari < 16.4 has no OffscreenCanvas; in the tracking worker, its own)
   const canvas = typeof document === 'undefined' ? new OffscreenCanvas(1, 1) : document.createElement('canvas');
   const ctx = canvas.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
-  let last: { a: Grey; use: Uint8Array; box: Box; scale: number }[] | undefined;
+  let last: { a: Grey; use?: Uint8Array; box: Box; scale: number }[] | undefined;
   let size = '';
-  return (src: HTMLCanvasElement | OffscreenCanvas | ImageBitmap, p?: readonly { x: number; y: number }[]): { x: number; y: number; sd: number } | undefined => {
+  return (src: HTMLCanvasElement | OffscreenCanvas | ImageBitmap, p?: readonly Point[]): (Point & { sd: number; ok: boolean })[] | undefined => {
     const sized = `${src.width}×${src.height}`;
     if (sized !== size) (size = sized), (last = undefined); // another picture size (a slow phone's half-size copy)
     if (!p) return void (last = undefined);
-    const eyes = eyeBoxes(p);
-    if (!eyes.every((e) => e.scale < 8)) return void (last = undefined); // eyes under 5 px wide: nothing to cut
+    const boxes = boxesOf(p);
+    if (!boxes.every((e) => e.scale < 8)) return void (last = undefined); // eyes under 5 px wide: nothing to cut
+    const within = ({ x, y, w, h }: Box) => x >= 1 && y >= 1 && x + w <= src.width - 1 && y + h <= src.height - 1;
+    if (led && !boxes.some((e) => within(e.box))) return void (last = undefined);
     // the cut: around this frame's and the last frame's boxes, at the finest of their scales
-    const cutFor = (all: typeof eyes) => {
+    const cutFor = (all: typeof boxes) => {
       const [x0, y0] = [Math.min(...all.map((e) => e.box.x)) - 2, Math.min(...all.map((e) => e.box.y)) - 2];
       const [x1, y1] = [Math.max(...all.map((e) => e.box.x + e.box.w)) + 2, Math.max(...all.map((e) => e.box.y + e.box.h)) + 2];
-      const k = Math.max(...all.map((e) => e.scale));
-      return { x0, y0, x1, y1, k, w: Math.ceil((x1 - x0) * k), h: Math.ceil((y1 - y0) * k) };
+      const k = Math.max(...all.map((e) => e.scale)), to = led ? [Math.max(0, x0), Math.max(0, y0), Math.min(src.width, x1), Math.min(src.height, y1)] : [x0, y0, x1, y1];
+      return { x0: to[0], y0: to[1], x1: to[2], y1: to[3], k, w: Math.ceil((to[2] - to[0]) * k), h: Math.ceil((to[3] - to[1]) * k) };
     };
     // No cut over 60 000 px (two eyes side by side: about 150 × 55 px). Over it: the eyes far from where they were, or
     // another size altogether (another face found, a whip of the phone), nothing to match there; or, with this frame's
     // eyes alone, a head turned past about 55°, where the far eye's fine scale is taken across both eyes (up to 480 000
     // px a frame, upscaled, for no move): none read until the head turns back.
-    let c = cutFor([...eyes, ...(last ?? [])]);
-    if (c.w * c.h > 60_000) (last = undefined), (c = cutFor(eyes));
+    let c = cutFor([...boxes, ...(last ?? [])]);
+    if (c.w * c.h > 60_000) (last = undefined), (c = cutFor(boxes));
     if (c.w * c.h > 60_000) return;
     const { x0, y0, k, w, h } = c;
     if (x0 < 0 || y0 < 0 || c.x1 > src.width || c.y1 > src.height) return void (last = undefined); // partly out of the picture
@@ -217,14 +221,44 @@ export function eyeMotion() {
         }
       return { w: pw, h: ph, v };
     };
-    const moves = last ? last.map(({ a, use, box, scale }) => ({ ...shiftOf(a, patch(box, scale), use), scale })) : [];
-    last = eyes.map(({ box, scale }) => {
-      const a = patch(box, scale);
-      return { a, use: eyesOut(p, box, scale, a.w, a.h), box, scale };
+    const moves = last?.map(({ a, use, box, scale }, i) => {
+      const [x, y] = led ? [boxes[i].box.x + (boxes[i].box.w - box.w) / 2 - box.x, boxes[i].box.y + (boxes[i].box.h - box.h) / 2 - box.y] : [0, 0];
+      const m = shiftOf(a, patch({ ...box, x: box.x + x, y: box.y + y }, scale), use);
+      return { x: x + m.dx / scale, y: y + m.dy / scale, sd: m.sd / scale, ok: m.ok && (!led || (within(box) && within(boxes[i].box))) };
     });
-    // both eyes, or none: one eye's move alone is not the midpoint's on a turned head
-    if (!moves.length || !moves.every((m) => m.ok)) return;
-    const mean = (f: (m: (typeof moves)[0]) => number) => moves.reduce((s, m) => s + f(m), 0) / moves.length;
-    return { x: mean((m) => m.dx / m.scale), y: mean((m) => m.dy / m.scale), sd: Math.hypot(...moves.map((m) => m.sd / m.scale)) / moves.length };
+    last = boxes.map(({ box, scale }) => {
+      const a = patch(box, scale);
+      return { a, use: leaveOut?.(p, box, scale, a.w, a.h), box, scale };
+    });
+    return moves;
   };
+}
+
+/** The picture's move at the eyes, px, with its likely error. */
+export function eyeMotion() {
+  const read = patchMotion(eyeBoxes, eyesOut);
+  return (...picture: Parameters<typeof read>): (Point & { sd: number }) | undefined => {
+    const moves = read(...picture);
+    // both eyes, or none: one eye's move alone is not the midpoint's on a turned head
+    if (!moves?.length || !moves.every((m) => m.ok)) return;
+    const mean = (f: (m: Point & { sd: number }) => number) => moves.reduce((s, m) => s + f(m), 0) / moves.length;
+    return { x: mean((m) => m.x), y: mean((m) => m.y), sd: Math.hypot(...moves.map((m) => m.sd)) / moves.length };
+  };
+}
+
+/** Three patches along each lip (its outer and its inner point there), upper then lower: 18 mm wide or more, from just within the
+ * mouth to 8 mm of the skin beside it, at 2 px a mm. */
+export const LIP_PATCHES = [[39, 81], [0, 13], [269, 311], [181, 178], [17, 14], [405, 402]];
+function lipBoxes(p: readonly Point[]) {
+  const far = (a: number, b: number) => Math.hypot(p[a].x - p[b].x, p[a].y - p[b].y), mm = Math.max(far(234, 454) / 140, far(10, 152) / 185), w = Math.max(18 * mm, 0.4 * far(61, 291));
+  const [ux, uy] = [(p[152].x - p[10].x) / far(10, 152), (p[152].y - p[10].y) / far(10, 152)]; // down the face
+  return LIP_PATCHES.map(([o, i], k) => {
+    const out = (k < 3 ? -3 : 3) * mm, h = far(o, i) + 10 * mm, [cx, cy] = [(p[o].x + p[i].x) / 2 + out * ux, (p[o].y + p[i].y) / 2 + out * uy];
+    return { box: { x: cx - w / 2, y: cy - h / 2, w, h }, scale: 2 / mm };
+  });
+}
+/** The picture's own move at each of them, px: [x, y, likely error] each, NaN where there is nothing to go by. */
+export function lipMotion() {
+  const read = patchMotion(lipBoxes, undefined, true);
+  return (...picture: Parameters<typeof read>) => read(...picture)?.flatMap((m) => (m.ok ? [m.x, m.y, m.sd] : [NaN, NaN, NaN]));
 }
