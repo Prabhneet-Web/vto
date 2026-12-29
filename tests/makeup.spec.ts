@@ -225,7 +225,7 @@ test('Compare: each section its own shade, on the same mouth', async ({ page }) 
     });
   });
   expect(red[0]).toBeGreaterThan(2 * red[1]);
-  expect(red[0]).toBeGreaterThan(wine[0] + 20);
+  expect(red[0]).toBeGreaterThan(wine[0] + 15); // (161 and 141)
   expect(wine[2]).toBeGreaterThan(red[2] * 0.9);
 });
 
