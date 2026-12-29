@@ -16,7 +16,7 @@ const KINDS = ['dot', 'stone', 'drop', 'gem'];
 const KNOT = [0, 5.1, 5.34, 0, 0.05, 1];
 const SETS: Record<string, number[][]> = {
   under: [[-3.3, 1.15, 3.8, -0.28, 0.19, 0.94, 0.65], [-4, 1.2, 3.56, -0.38, 0.17, 0.91, 0.8], [-4.7, 1.43, 3.17, -0.51, 0.18, 0.84, 1], [-5.3, 1.86, 2.63, -0.62, 0.13, 0.78, 0.8], [-5.72, 2.4, 2.27, -0.66, -0.07, 0.75, 0.65]],
-  wing: [[-5.15, 2.9, 2.87, -0.59, -0.32, 0.74, 1], [-5.65, 3.26, 2.62, -0.72, -0.23, 0.65, 0.78], [-6.1, 3.68, 2.1, -0.85, -0.03, 0.53, 0.63]],
+  wing: [[-4.93, 2.88, 3.02, -0.55, -0.38, 0.75, 1], [-5.3, 3.12, 2.87, -0.63, -0.33, 0.7, 0.78], [-5.64, 3.42, 2.68, -0.74, -0.2, 0.64, 0.63]],
 };
 const SIZE = { bindi: 8, gems: 2.6 }; // mm
 // The points each place goes by: between the brows; beside each eye (the patches of lipmotion.ts, in their order).
@@ -35,7 +35,7 @@ const cutGlsl = /* glsl */ `
   }
   vec3 room(vec3 d, vec3 to) { // what a mirror sees that way: the lamp, a window beside it, a ceiling, a dark floor
     vec3 w = normalize(vec3(-to.x - 0.45, 0.25, 0.8)); to = normalize(to + vec3(0.0, 0.35, 0.0));
-    return vec3(0.22 + 0.6 * smoothstep(-0.5, 0.9, d.y) + 10.0 * exp(38.0 * (dot(d, to) - 1.0)) + 2.4 * exp(14.0 * (dot(d, w) - 1.0)));
+    return vec3(0.34 + 0.7 * smoothstep(-0.5, 0.9, d.y) + 10.0 * exp(38.0 * (dot(d, to) - 1.0)) + 2.4 * exp(14.0 * (dot(d, w) - 1.0)));
   }
   vec3 stone(vec2 p, float seed, vec3 body, vec3 to) {
     vec3 s = vec3(0.0);
