@@ -40,9 +40,9 @@ const cutGlsl = /* glsl */ `
   vec3 stone(vec2 p, float seed, vec3 body, vec3 to) {
     vec3 s = vec3(0.0);
     float all = 0.0;
-    for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) { // (as soft as the picture is, and no facet that comes and goes between two dots)
-      float k, g = exp(-0.18 * float(i * i + j * j));
-      vec2 q = p + vec2(i, j) * 0.6 * uSoft / vWhat.x;
+    for (int i = -3; i <= 3; i++) for (int j = -3; j <= 3; j++) { // (as soft as the picture is, and no facet that comes and goes between two dots)
+      float k, g = exp(-0.125 * float(i * i + j * j));
+      vec2 q = p + vec2(i, j) * 0.5 * uSoft / vWhat.x;
       vec3 f = facet(q, seed, k), n = normalize(vX * f.x + vY * f.y + vN), m = normalize(vX * (rough(vec2(k, 3.0)) * 1.3 - 0.65) + vY * (rough(vec2(k, 8.0)) * 1.3 - 0.65) + vN);
       all += g;
       s += g * (0.04 * room(reflect(vec3(0.0, 0.0, -1.0), n), to) + body * room(reflect(vec3(0.0, 0.0, -1.0), m), to)); // off its face; and out of its depth, in its colour
@@ -68,13 +68,16 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
       ${picture} ${lightGlsl} ${lampGlsl} ${freeGlsl}
       uniform float uMm;
       attribute vec2 mid, corner; attribute vec3 across, upward; attribute vec4 what; // mid: px; across, upward: its own axes as the camera sees them; corner: mm; what: radius, kind, seed, how far it is turned to the camera
-      varying vec2 vPx, vQ; varying vec3 vX, vY, vN, vLamp, vTo; varying vec4 vWhat;
+      varying vec2 vPx, vQ; varying vec3 vX, vY, vN, vLamp, vRoom, vTo; varying vec4 vWhat;
       void main() {
         vX = across; vY = upward; vN = cross(across, upward); vQ = corner; vWhat = what;
         vWhat.w *= uLit.a * smoothstep(0.3, 0.7, freeHere(mid)); // (whole or not at all: half a stone is none)
         vPx = mid + uMm * (corner.x * vec2(across.x, -across.y) + corner.y * vec2(upward.x, -upward.y));
         float d = (what.x + 2.0) * uMm;
-        vLamp = lampAt((skinAt(mid - vec2(d, 0.0), 0.5 * uMm) + skinAt(mid + vec2(d, 0.0), 0.5 * uMm) + skinAt(mid - vec2(0.0, d), 0.5 * uMm) + skinAt(mid + vec2(0.0, d), 0.5 * uMm)) / 4.0, uMm);
+        vec3 skin = (skinAt(mid - vec2(d, 0.0), 0.5 * uMm) + skinAt(mid + vec2(d, 0.0), 0.5 * uMm) + skinAt(mid - vec2(0.0, d), 0.5 * uMm) + skinAt(mid + vec2(0.0, d), 0.5 * uMm)) / 4.0;
+        vLamp = lampAt(skin, uMm);
+        float lit = max(luma(uLit.rgb), 1e-3);
+        vRoom = mix(vLamp, uLit.rgb, 0.2) * min(1.0, max(lit * lit, 4.0 * luma(skin) / lit)); // what a stone mirrors is in it also in a shade; a dark room leaves it dim, but no darker than the skin it lies on: that is a mole
         float l = luma(skinAt(uSpots[0], 3.0 * uMm)), r = luma(skinAt(uSpots[1], 3.0 * uMm)); // the way to the lamp: to the brighter cheek's side, and up, as lamps hang
         vTo = normalize(vec3(1.2 * (r - l) / max(r + l, 1e-4), 0.55, 1.0));
         gl_Position = placed(vPx);
@@ -82,7 +85,7 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
     fragmentShader: /* glsl */ `
       ${lightGlsl}
       uniform float uMm, uSoft; uniform vec3 uBody[2];
-      varying vec2 vPx, vQ; varying vec3 vX, vY, vN, vLamp, vTo; varying vec4 vWhat;
+      varying vec2 vPx, vQ; varying vec3 vX, vY, vN, vLamp, vRoom, vTo; varying vec4 vWhat;
       float rough(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       float grain(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(rough(i), rough(i + vec2(1, 0)), f.x), mix(rough(i + vec2(0, 1)), rough(i + 1.0), f.x), f.y); }
       ${cutGlsl}
@@ -107,12 +110,14 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
         else if (a > 0.004) {
           float rim = kind == 3 ? 0.0 : 0.12 * r + 0.25;
           vec2 p = vQ - vec2(0.0, kind == 2 ? 0.3 * r : 0.0);
-          vec3 lamp = mix(vLamp, uLit.rgb, 0.2); // (it has the room in it, also in a shade)
-          c = lamp * stone(kind == 2 ? vec2(p.x, p.y * 0.72) / (r * 0.95) : p / r, vWhat.z, body, vTo);
+          c = vRoom * stone(kind == 2 ? vec2(p.x, p.y * 0.72) / (r * 0.95) : p / r, vWhat.z, body, vTo);
           if (rim > 0.0) { // a wire of gold round it
-            float k = clamp((d + rim) / rim, 0.0, 1.0) * 2.0 - 1.0;
-            vec3 n = normalize(vN + 1.2 * k * (vX * e.x + vY * e.y));
-            c = mix(c, lamp * vec3(0.78, 0.5, 0.17) * (0.35 + 0.75 * room(reflect(vec3(0.0, 0.0, -1.0), n), vTo)), smoothstep(-rim - 0.7 * soft, -rim + 0.7 * soft, d));
+            vec4 seen = vec4(1e-4);
+            for (int i = -4; i <= 4; i++) { // across it, as soft as the picture is
+              float k = 0.25 * float(i), off = (d + rim * (0.5 - 0.5 * k)) / uSoft;
+              seen += exp(-0.5 * off * off) * vec4(room(reflect(vec3(0.0, 0.0, -1.0), normalize(vN + 1.2 * k * (vX * e.x + vY * e.y))), vTo), 1.0);
+            }
+            c = mix(c, vRoom * vec3(0.78, 0.5, 0.17) * (0.35 + 0.75 * seen.rgb / seen.a), smoothstep(-rim - 0.7 * soft, -rim + 0.7 * soft, d));
           } else c *= 1.0 - 0.35 * smoothstep(-0.25 * r, 0.0, d);
         }
         c = (kind == 0 ? c : 1.0 - exp(-1.2 * c)) + uVeil; // (a flash goes to white, no further)
