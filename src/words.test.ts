@@ -1,6 +1,8 @@
 import { expect, test } from 'vitest';
 import { namesOf } from '../tools/frame-library.mjs';
+import { SHAPES } from '../tools/makeup-list.mjs';
 import main from './main.ts?raw';
+import shelf from './shelf.ts?raw';
 import ar from './words/ar.json';
 
 test('every language has every text, whole: a wait still ends in "…" (its bar), a {name} still has its place', () => {
@@ -18,7 +20,11 @@ test('every language has every text, whole: a wait still ends in "…" (its bar)
 test('no text goes on the page past its translation', () => {
   const english = `['"\`][^'"\`$]*[A-Za-z]{2}`;
   const asIs = new RegExp(`((textContent|innerText|innerHTML|title|alt|placeholder) = |'(aria-label|title)', )[^;]*?${english}|(new Option|button|card)\\(${english}`);
-  expect(main.split('\n').filter((line) => asIs.test(line.replace(/\bt\((['"]).*?\1/g, 't(')))).toEqual([]);
+  expect(`${main}\n${shelf}`.split('\n').filter((line) => asIs.test(line.replace(/\bt\((['"]).*?\1/g, 't(')))).toEqual([]);
+});
+
+test('every shape that makeup can have is said in a word on its disc (a dot is drawn)', () => {
+  for (const shape of Object.values(SHAPES).flat()) if (shape && shape !== 'dot') expect(Object.keys(ar), shape).toContain(shape[0].toUpperCase() + shape.slice(1));
 });
 
 test("a shop's page gives its product's name, and a lens shade's after its collection's", () => {

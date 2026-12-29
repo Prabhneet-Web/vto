@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { calmCut, fits, GAP, GLASSES, glide, LASHES, layout, type Layout, LENSES, LIPS, SKIN } from './compare';
+import { calmCut, fits, GAP, GLASSES, glide, LASHES, layout, type Layout, LENSES } from './compare';
+import { LIPS, SKIN } from './makeup/cuts';
 
 test('sections lie alike whatever is compared: two side by side, four two above two; and fill their box. Too small so, as they still fit', () => {
   // Between the tabs and the products: an iPhone's whole screen, the same in Safari, on its side, a tablet, a laptop. The third of three has the

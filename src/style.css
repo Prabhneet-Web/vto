@@ -77,17 +77,6 @@ svg {
   transform: scaleX(-1) scale(var(--zoom, 1)); /* selfie view; the maths stays unmirrored */
 }
 
-/* Makeup is looked at on the mouth, and upright on a phone that lay on the edge of the pills: the picture goes up, by less than what the
-   black bar under the products hides of it; a photo by what they hide of the lips (main.ts framePhoto). */
-body[data-makeup]:not([data-compare]) #canvas {
-  margin-top: calc(-1 * var(--lift, 0px));
-}
-@media (orientation: portrait) {
-  body[data-mode='live'][data-makeup]:not([data-compare], [data-scan]) #canvas:not(.boxed) {
-    margin-top: -5rem;
-  }
-}
-
 /* Compare (main.ts cutSections): the canvas is drawn in 2 to 4 sections, and each has a button over it, with its product's name.
    The marked one is ringed. What is only for one picture goes away meanwhile. */
 body[data-compare] :is(#kinds, #zoom, #compare, #split, #turn-start),
@@ -249,11 +238,6 @@ button:disabled {
   button {
     border: 1px solid; /* Windows' contrast themes take the background away: nothing said it is a button */
   }
-  .swatch[style*='--shade'],
-  #groups button::before,
-  #hero.makeup i {
-    forced-color-adjust: none; /* a shade is its colour */
-  }
   button[aria-pressed='true'] {
     outline: 3px solid Highlight; /* …and the ring of the chosen one went with the background */
     outline-offset: -3px;
@@ -359,11 +343,6 @@ select:focus-visible {
   width: min(128px, 76.2%);
   border-radius: 50%;
   background: #1c110c; /* a dark eye's pupil, in the pattern's clear middle */
-}
-#hero.makeup i {
-  width: min(128px, 76.2%);
-  aspect-ratio: 1;
-  border-radius: 50%;
 }
 #hero.lash img {
   width: 100%; /* a square eye photo: fills the circle, cropped round */
@@ -901,20 +880,6 @@ body[data-compare] #chips {
 #groups button {
   padding: 0 14px;
 }
-/* What is worn of makeup, on the pill it is under: a dot of its shade (main.ts showTab). */
-#groups button[style*='--shade'] {
-  gap: 7px;
-  padding-inline-start: 11px;
-}
-#groups button[style*='--shade']::before {
-  content: '';
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--shade);
-  box-shadow: 0 0 0 1.5px #fff;
-}
-
 /* Glasses / Contacts / Lashes: one switch at the top. In its place, how many to show at once. */
 :is(#kinds, #views) {
   grid-area: top;
@@ -1117,17 +1082,13 @@ body[data-compare] #rail {
   border-radius: 50%;
   background: #1c110c; /* a dark eye's pupil, in the pattern's clear middle */
 }
-/* A shade of makeup: its colour, as large as a lens is in its own ring. */
-.swatch[style*='--shade'] {
-  background: radial-gradient(circle closest-side, var(--shade) 87.5%, #fff 90%);
-}
-/* "No glasses", "No lenses", "No lashes", "No lipstick": the first of each row, in words. And a skin finish, on a disc of any colour. */
+/* "No glasses", "No lenses", "No lashes", "No lipstick": the first of each row, in words. */
 :is(.card, .swatch):not(:has(img)) {
   font-size: 11px;
   font-weight: 600;
   line-height: 1.1;
   color: #000;
-  text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff;
+  text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; /* (not seen on white, but without it the edges beside it are smoothed otherwise) */
 }
 .swatch:not(:has(img)) {
   padding-inline: 3px; /* ("No highlighter" ran over its edge) */
@@ -1367,10 +1328,10 @@ body[data-mode='turn'] #actions {
   #groups {
     padding-block: 4px;
   }
-  #groups:not([hidden]) ~ :is(#contacts, #makeup) {
+  #groups:not([hidden]) ~ #contacts {
     padding-block: 8px;
   }
-  #groups:not([hidden]) ~ :is(#contacts, #makeup) .swatch {
+  #groups:not([hidden]) ~ #contacts .swatch {
     width: 44px;
     height: 44px;
   }
@@ -1409,9 +1370,6 @@ body[data-mode='turn'] #actions {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  #canvas {
-    transition: margin-top 0.25s; /* (only makeup's tab has one) */
-  }
   button {
     transition: transform 0.12s, box-shadow 0.2s;
   }

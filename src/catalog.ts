@@ -19,11 +19,10 @@ export type Contact = { sku: string; name: string; texture: string; opacity: num
 // A strip lash (tools/import-lashes.mjs): its straightened texture, the eye close-up for its button, its longest hair
 // as a share of its band (or in mm, when known) and its curl. Worn on its own or with a lens or glasses.
 export type Lash = { sku: string; name: string; texture: string; thumb?: string; ratio: number; lengthMm?: number; curl?: 'J' | 'C' | 'D'; worn?: number[] };
-// Makeup, drawn by its colour and finish alone (src/makeup): no pictures. kind: where it goes; one of each is worn, beside anything else.
+// Makeup, drawn by its colour and its finish or shape alone (src/makeup): no pictures. kind: where it goes; one of each is worn, beside anything else.
 // group: its range, as a lens's collection; best: the shop's own words on whom it suits. color: of a finish, its button's only.
 export type Makeup = { [P in Place]: { sku: string; name: string; kind: P; color: string; group?: string; best?: string } & NonNullable<Look[P]> }[Place];
-export const PLACES: Place[] = ['lips', 'blush', 'highlighter', 'contour', 'concealer', 'finish']; // as they follow each other in the row
-export type Catalog = { id: string; name: string; origins: string[]; brandColor: string; frames: Frame[]; contacts?: Contact[]; lashes?: Lash[]; makeup?: Makeup[]; compare?: 0 | 2 | 4 };
+export type Catalog = { id: string; name: string; origins: string[]; brandColor: string; frames: Frame[]; contacts?: Contact[]; lashes?: Lash[]; makeup?: Makeup[]; compare?: 0 | 2 | 4; shelf?: typeof import('./shelf') };
 
 /** The client comes from the path (/c/<id>/); the bare root is the demo client. */
 export const clientId = location.pathname.match(/^\/c\/([a-z0-9-]+)\//)?.[1] ?? 'demo';
@@ -40,7 +39,8 @@ export async function loadCatalog(): Promise<Catalog> {
   // clear lens), then the kids' of each, in the shop's own order (review, Dec 2026).
   const kind = (f: Frame) => 2 * Number(!f.size.assumed && f.size.temple < KIDS_ARM_MM) + Number(!f.lenses.includes('clear'));
   const near = beside(params.get('sku') ?? '');
-  return { ...c, frames: near(c.frames.sort((a, b) => kind(a) - kind(b))), contacts: near(c.contacts), lashes: near(c.lashes), makeup: PLACES.flatMap((kind) => near(c.makeup?.filter((m) => m.kind === kind))) };
+  const shelf = c.makeup?.length ? await import('./shelf') : undefined; // (makeup's own part of the page: for a shop that sells it)
+  return { ...c, frames: near(c.frames.sort((a, b) => kind(a) - kind(b))), contacts: near(c.contacts), lashes: near(c.lashes), shelf, makeup: shelf?.PLACES.flatMap((kind) => near(c.makeup?.filter((m) => m.kind === kind))) };
 }
 
 // What was tried on, by SKU, the newest first: closed and opened again from the same product, the try-on had lost it among 44
