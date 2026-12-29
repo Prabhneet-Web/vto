@@ -177,7 +177,7 @@ test("a lipstick is the shop's shade on a pale lip and on a dark one: brown no b
   };
   const [pale, dark] = [[0.5, 0.3, 0.32], [0.1, 0.05, 0.05]], redness = (c: number[]) => Math.log(c[0] / c[1]);
   expect(redness(worn('#54302a', pale)) - redness(linear('#54302a'))).toBeLessThan(0.45); // (the sum alone: 0.66)
-  const peach = redness(worn('#e0a08a', dark)) / redness(linear('#e0a08a')); // (the sum alone: 0.49; the shade's own hue alone: 0.93, orange paint. The lip's red comes on top)
+  const peach = redness(worn('#e0a08a', dark)) / redness(linear('#e0a08a')); // (the sum alone: 0.49; the shade's own hue alone: 1.02, orange paint. The lip's red comes on top)
   expect(peach).toBeGreaterThan(0.65), expect(peach).toBeLessThan(0.85);
   expect(light(worn('#b51e39', dark)) / light(linear('#b51e39'))).toBeGreaterThan(0.6);
   for (const color of ['#000000', '#ffffff', '#ff0000', '#0000ff']) expect(worn(color, [1, 1, 1]).every((v) => v >= 0 && v < 1.1), color).toBe(true);

@@ -485,7 +485,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         // How the light lies: here, beside the whole mouth (a lower lip far brighter than the upper one would glow, so up to a third
         // more only, softly; but what is darker stays so: a light from a side), and in this dot, beside what is about it.
         float low = 0.04 * m + 0.002 + 0.003 * dim, part = (here + low) / (m + low), lie = (laid * here + low) / (here + low);
-        float relief = pow((part < 1.0 ? part : 1.35 - 0.35 * exp((1.0 - part) / 0.35)) * (lie < 1.0 ? lie : 1.7 - 0.7 * exp((1.0 - lie) / 0.7)), uFinish.w);
+        float relief = (part < 1.0 ? part : 1.35 - 0.35 * exp((1.0 - part) / 0.35)) * pow(lie < 1.0 ? lie : 1.7 - 0.7 * exp((1.0 - lie) / 0.7), uFinish.w);
         float x = 2.0 * vOn.x - 1.0, from = lower ? ${PLACES}.0 : 0.0, had = 0.0, sd = 0.0;
         for (int j = -2; j < 3; j++) { float o = clamp(vCol + 0.9 * float(j), from, from + ${PLACES - 1}.0), e = log(luma(seen(at + lipAt(o, way) - lipAt(vCol, way))) + 0.06 * m + 0.002); had += 0.2 * e; sd += 0.2 * e * e; }
         sd = sqrt(max(sd - had * had, 0.0));
@@ -622,11 +622,12 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         // The sum lets far more red through than green or blue, and lays a pale shade greyer than it is: brown turned to brick on pale
         // lips, peach to grey on dark ones. So what comes through is evened out, the more the layer hides, and what is laid has the shade's
         // own hue: as bright as the sum says, and what comes through the less (as over a middling lip, 0.2), or a red went brown. A muted
-        // shade (nude, peach, brown) keeps up to half of the sum's greyer one, or it lay on pale and cool lips like orange paint.
+        // shade (nude, peach, brown) keeps up to half of the sum's greyer one, or it lay on pale and cool lips like orange paint; less in a thin layer,
+        // whose sum is all but grey.
         const paint = linear(l.color), grey = lum(T), through = T.map((v) => v + cover * (v > grey ? 0.8 : 1 - cover) * (grey - v));
         const bright = Math.min(1, (lum(S) + 0.2 * (grey - lum(through))) / Math.max(lum(paint), 1e-3));
         u.uT.value.fromArray(through);
-        const muted = Math.min(0.5, (1.75 * Math.min(...paint)) / Math.max(...paint, 1e-3)), pale = lum(paint) / Math.max(lum(S), 1e-3);
+        const muted = Math.min(0.5, 0.75 * cover * cover, (1.75 * Math.min(...paint)) / Math.max(...paint, 1e-3)), pale = lum(paint) / Math.max(lum(S), 1e-3);
         u.uS.value.fromArray(paint.map((v, k) => bright * (v + muted * (S[k] * pale - v))));
         u.uSheen.value.fromArray(linear(l.sheen ?? l.color));
         u.uFinish.value.set(f.film, f.glow, f.keep, f.relief);
