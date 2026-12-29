@@ -90,7 +90,7 @@ export function createBrows(scene: THREE.Scene, ground: ReturnType<typeof create
   attribute('position', 3); // (three wants one)
   const px = attribute('px', 2), at = attribute('at', 4), beside = attribute('beside', 4), way = attribute('way', 4), hair = attribute('hair', 4);
   geo.setIndex(Array.from({ length: 2 * N }, (_, i) => i).filter((i) => i % N < N - 1).flatMap((i) => [2 * i, 2 * i + 2, 2 * i + 1, 2 * i + 1, 2 * i + 2, 2 * i + 3]));
-  const u = { ...ground.u, uColor: { value: new THREE.Vector3() }, uCover: { value: 0 }, uFill: { value: 0 } };
+  const u = { ...ground.u, uColor: { value: new THREE.Vector3() }, uCover: { value: 0 }, uFill: { value: 0 }, uWeak: { value: 0 } };
   const paint = new THREE.Mesh(geo, new THREE.ShaderMaterial({
     uniforms: u, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
     vertexShader: /* glsl */ `
@@ -112,29 +112,33 @@ export function createBrows(scene: THREE.Scene, ground: ReturnType<typeof create
       }`,
     fragmentShader: /* glsl */ `
       ${picture} ${lightGlsl} ${freeGlsl}
-      uniform float uMm, uCover, uFill, uSoft; uniform vec3 uColor;
+      uniform float uMm, uCover, uFill, uSoft, uWeak; uniform vec3 uColor;
       varying vec2 vPx; varying vec4 vAt, vWay, vHair; varying vec3 vUnder, vOver, vLamp;
       float skinHere(float y) { return max(mix(luma(vUnder), luma(vOver), smoothstep(vAt.y - 1.0, vAt.z + 1.0, y)), 1e-4); }
       float hairAt(vec2 o) { float skin = skinHere(vAt.x + o.y); return (skin - luma(seen(vPx + o.x * vWay.xy + o.y * vWay.zw))) / max(skin - uVeil, 1e-4) / vHair.x; } // 1 where it is thickest
       void main() {
         float y = vAt.x, lo = vAt.y, up = vAt.z, s = vAt.w;
-        float open = smoothstep(-0.12, 0.3, s) * (1.0 - smoothstep(1.0, 1.1, s)) * max(freeHere(vPx), vHair.w) * noHand(vPx) * uLit.a;
+        float open = smoothstep(-0.12, 0.3, s) * (1.0 - smoothstep(0.82, 1.1, s)) * max(freeHere(vPx), vHair.w) * noHand(vPx) * uLit.a;
         float band = smoothstep(lo - 1.8, lo + 0.6, y) * (1.0 - smoothstep(up - 0.6, up + 1.6, y));
         if (open * band < 0.004) discard;
         vec3 c = seen(vPx);
         float near = 0.36 * hairAt(vec2(0.0));
         for (int i = 0; i < 4; i++) near += 0.16 * hairAt(0.45 * vec2(i < 2 ? -1.0 : 1.0, i % 2 == 0 ? -1.0 : 1.0));
-        float a = clamp(near, 0.0, 1.0) * vHair.y * band; // (no steeper than the hair's own edge: a soft picture's stays soft)
+        vec3 about = vec3(0.0);
+        for (int i = 0; i < 8; i++) { float t = 0.7854 * float(i); about += 0.125 * seen(vPx + 0.9 * uMm * vec2(cos(t), sin(t))); }
+        near = clamp(near, 0.0, 1.0);
+        float own = luma(c) / max(luma(about), 1e-3), edge = smoothstep(lo - 0.5 - uSoft, lo + 0.4 + uSoft, y) * (1.0 - smoothstep(up - 1.1 - uSoft, up + 0.5 + uSoft, y)); // (as soft as the picture, the upper one softer)
+        // Dark hair by how dark it is (no steeper than its own edge: a soft picture's stays soft). Where it is hardly darker than skin what is dark is as well the shade
+        // beside grey or fair hairs: there an even veil in the brow's shape, and more of it on what stands out light.
+        float a = vHair.y * mix(near * band, (0.5 + 0.25 * near + 3.0 * clamp(own - 1.0, 0.0, 0.15)) * edge, uWeak);
         if (uFill > 0.0) { // how much hair lies about here, mostly along the brow
           float all = 0.0, n = 0.0;
           for (int i = -3; i <= 3; i++) for (int j = -1; j <= 1; j++) { float g = exp(-0.16 * float(i * i) - 0.5 * float(j * j)); all += g * clamp(hairAt(vec2(float(i) * 0.9, float(j) * 0.8)), 0.0, 1.0); n += g; }
-          a = max(a, uFill * (0.3 * vHair.y + 0.7 * vHair.z * smoothstep(0.15, 0.6, all / n)) * smoothstep(lo - 0.5 - uSoft, lo + 0.4 + uSoft, y) * (1.0 - smoothstep(up - 1.1 - uSoft, up + 0.5 + uSoft, y)) * smoothstep(0.0, 0.35, s)); // (its edges as soft as the picture, the upper one softer)
+          a = max(a, uFill * (0.3 * vHair.y + 0.7 * vHair.z * smoothstep(0.15, 0.6, all / n)) * edge * smoothstep(0.0, 0.35, s));
         }
         a *= open * uCover;
         if (a < 0.004) discard;
-        vec3 about = vec3(0.0);
-        for (int i = 0; i < 8; i++) { float t = 0.7854 * float(i); about += 0.125 * seen(vPx + 0.9 * uMm * vec2(cos(t), sin(t))); }
-        float relief = clamp(luma(c) / max(luma(about), 1e-3), 0.4, 1.7), solid = smoothstep(0.0, 0.25, a);
+        float relief = clamp(own, 0.4, mix(1.7, 1.0, uWeak)), solid = smoothstep(0.0, 0.25, a);
         vec3 paint = (${HAIR} * vLamp * relief * (0.88 * luma(uColor) + 0.012) + uVeil) * hueOf(uColor, ${1 - SHOWS}) * hueOf(about, ${SHOWS}); // (hair has a sheen)
         paint *= min(1.0, luma(c) / max(luma(paint), 1e-4)); // (it makes no hair lighter)
         vec3 worn = mix(c, paint, a / max(solid, a)); // (as hairs that are coated lie before the skin: a film over it all turned a thin brow orange)
@@ -169,8 +173,9 @@ export function createBrows(scene: THREE.Scene, ground: ReturnType<typeof create
         const h = held?.[side] ?? b, to = (a: number[], v: number[]) => a.map((x, i) => x + g * (v[i] - x));
         return { lo: to(h.lo, b.lo), up: to(h.up, b.up), sure: to(h.sure, b.sure), deep: h.deep + g * (b.deep - h.deep) };
       });
+      u.uWeak.value = 1 - THREE.MathUtils.smoothstep((held[0].deep + held[1].deep) / 2, 0.45, 0.8);
       held.forEach((b, side) => {
-        const { long, along, up, foot, places } = browLine(p, side), sure = b.sure.reduce((s, v) => s + v / N, 0);
+        const { long, along, up, foot, places } = browLine(p, side), sure = b.sure.reduce((s, v) => s + v / N, 0) * Math.min(1, b.deep / 0.35);
         const there = THREE.MathUtils.smoothstep(sure, 0.3, 0.55) * THREE.MathUtils.smoothstep(long, 16, 24), deep = 1 - Math.exp(-Math.max(b.deep, 0.35));
         foot.forEach((q, c) => {
           const on = (y: number) => [q[0] + up[0] * y, q[1] + up[1] * y] as XY, [lo, top] = [b.lo[c], Math.max(b.up[c], b.lo[c] + 1)], i = side * N + c;
@@ -178,7 +183,7 @@ export function createBrows(scene: THREE.Scene, ground: ReturnType<typeof create
           for (const [k, y] of [lo - 2.5, top + 2.5].entries()) {
             const v = 2 * i + k;
             px.setXY(v, ...on(y)), at.setXYZW(v, y, lo, top, places[c]), beside.setXYZW(v, ...on(lo - 2.2), ...on(top + 2.2));
-            way.setXYZW(v, along[0], along[1], up[0], up[1]), hair.setXYZW(v, deep, there * Math.max(0.5, b.sure[c]), there, shownBy(trust[i]));
+            way.setXYZW(v, along[0], along[1], up[0], up[1]), hair.setXYZW(v, deep, there * Math.max(0.3, b.sure[c]), there, shownBy(trust[i]));
           }
         });
       });

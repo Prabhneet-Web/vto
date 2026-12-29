@@ -13,8 +13,8 @@ const LIDS = [[33, 160, 158, 133, 153, 144], [263, 387, 385, 362, 380, 373]];
 export type Brow = { lo: number[]; up: number[]; sure: number[]; deep: number };
 /** A spot between the brows: its middle, mm right of and above point 9, and its radius. */
 export type Mark = { x: number; y: number; r: number };
-/** soft: the picture's own blur, px (sd). */
-export type Brows = { each: Brow[]; soft: number; mark?: Mark };
+/** soft: the picture's own blur, px (sd); dark: how bright it is between the brows, linear. */
+export type Brows = { each: Brow[]; soft: number; dark: number; mark?: Mark };
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)), step = (v: number, a: number, b: number) => ((v = clamp((v - a) / (b - a), 0, 1)), v * v * (3 - 2 * v));
 const mean = (a: ArrayLike<number>[]) => [0, 1].map((k) => a.reduce((s, p) => s + p[k] / a.length, 0));
@@ -41,6 +41,7 @@ const reader = ({ data, width: w, height: h }: Picture) => (X: number, Y: number
 const DARK = 0.004; // of a white card: what is darker is all one
 
 const CELL = 0.5, LOW = -6, LOWS = 18, TOP = -3, TOPS = 17, OUT = 6; // mm a step; where a lower edge may lie, over the points' line, and an upper one, over theirs; steps read outside of that
+const TALL = Array.from({ length: N }, (_, c) => 13 - 8 * step(FROM + ((TILL - FROM) * c) / (N - 1), 0.45, 1)); // mm, a brow at most: it narrows to its tail, the shade at a temple does not
 /** A brow is the darker strip with skin on both sides: of all pairs of edges the one with the most between it and the skin right under and over it, no
  *  jump from one place to the next, not far from where the points say (they lie up to 5 mm off). */
 function readBrow(at: ReturnType<typeof reader>, p: ArrayLike<number>[], side: number): Brow {
@@ -53,7 +54,8 @@ function readBrow(at: ReturnType<typeof reader>, p: ArrayLike<number>[], side: n
     for (const v of l) sum.push(sum[sum.length - 1] + v);
     const mid = (a: number, b: number) => (sum[b] - sum[a]) / (b - a), rise = Math.round((tall[c] + TOP - LOW) / CELL);
     // of a pair: its edges (steps of l), the skin under and over them, and how much darker it is between
-    return { l, pair(k: number) {
+    const grain = (a: number, b: number) => l.slice(a, b).reduce((s, v, i) => s + Math.abs(v - (l[a + i - 1] + l[a + i + 1]) / 2) / (b - a), 0);
+    return { l, rough: (a: number, b: number) => grain(a, b) - (grain(a - 4, a - 1) + grain(b + 1, b + 4)) / 2, high: (k: number) => CELL * (rise + Math.floor(k / LOWS) - (k % LOWS)), pair(k: number) {
       const a = OUT + (k % LOWS), b = OUT + rise + Math.floor(k / LOWS), under = mid(a - 5, a - 1), over = mid(b + 1, b + 5);
       return { a, b, under, over, dark: b - a < 3 ? -9 : (under + over) / 2 - mid(a, b) };
     } };
@@ -68,16 +70,17 @@ function readBrow(at: ReturnType<typeof reader>, p: ArrayLike<number>[], side: n
         const v = best[k + dy * LOWS + dx] - 0.02 * (dx * dx + dy * dy);
         if (v > most) (most = v), (back[k] = k + dy * LOWS + dx);
       }
-      next[k] = most + col.pair(k).dark - 0.006 * ((lo + 0.8) ** 2 + (top - 0.5) ** 2);
+      next[k] = most + col.pair(k).dark - 0.006 * ((lo + 0.8) ** 2 + (top - 0.5) ** 2) - 0.02 * Math.max(0, col.high(k) - TALL[c]) ** 2;
     }
     (best = next), from.push(back);
   });
-  const lo: number[] = [], top: number[] = [], sure: number[] = [], deep: number[] = [];
+  const lo: number[] = [], top: number[] = [], darks: number[] = [], fine: number[] = [], deep: number[] = []; // fine: how much more grain there is than on the skin beside it: single hairs, dark ones or fair
   for (let c = N - 1, k = best.indexOf(Math.max(...best)); c >= 0; k = from[c--][k]) {
     const { a, b, under, over, dark } = cols[c].pair(k);
-    lo.unshift(LOW + CELL * (a - OUT)), top.unshift(LOW + CELL * (b - OUT)), sure.unshift(step(dark, 0.04, 0.14));
+    lo.unshift(LOW + CELL * (a - OUT)), top.unshift(LOW + CELL * (b - OUT)), darks.unshift(dark), fine.unshift(cols[c].rough(a, b));
     deep.unshift(Math.max(...cols[c].l.slice(a, b).map((v, i) => under + ((over - under) * i) / (b - a) - v)));
   }
+  const most = high(darks, 0.7), hairs = step(high(fine.slice(2, N - 3), 0.5), 0.02, 0.05), sure = darks.map((v) => Math.max(hairs, step(v, 0.04, 0.14) * step(v / most, 0.1, 0.5))); // (past where a dark brow ends there is shade yet)
   const K = [1, 2, 3, 2, 1], smooth = (v: number[]) => v.map((_, c) => K.reduce((s, w, i) => s + (w * v[clamp(c + i - 2, 0, N - 1)]) / 9, 0));
   return { lo: smooth(lo), up: smooth(top), sure: smooth(sure), deep: Math.max(0, high(deep.slice(2, N - 3), 0.6)) };
 }
@@ -126,6 +129,6 @@ export function readMark(at: ReturnType<typeof reader>, p: ArrayLike<number>[]):
 }
 
 export function readBrows(img: Picture, p: ArrayLike<number>[]): Brows {
-  const at = reader(img);
-  return { each: [0, 1].map((side) => readBrow(at, p, side)), soft: softness(at, p, sizeOf(p)), mark: readMark(at, p) };
+  const at = reader(img), mm = sizeOf(p);
+  return { dark: [-3, 0, 3].reduce((s, x) => s + at(p[9][0] + x * mm, p[9][1]) / 3, 0), each: [0, 1].map((side) => readBrow(at, p, side)), soft: softness(at, p, mm), mark: readMark(at, p) };
 }

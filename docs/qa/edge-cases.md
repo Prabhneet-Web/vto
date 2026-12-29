@@ -314,13 +314,13 @@ First E1, E2, E12, E13, E17, E19, E24, E29 and E36, on your own iPhone.
 | E23 | Half your face in shade; a dim room; a warm lamp | The lines are on both eyes, or on none; they never glow, and are as soft as the picture is | Preview |
 | E24 | **Brows**: Tint, then Pencil, in the shade that is for your hair, then in the others | Your own brows, fuller and in that shade: the hairs can still be seen. The pencil also fills the gaps between them, softly. No brow is a stamp with a hard edge, and none a comb of lines | Preview |
 | E25 | Raise your brows, frown, turn your head | The colour stays on the brow and moves with it | Preview |
-| E26 | A fringe or a scarf over the brows; thick, thin, grey, plucked brows; a scar in one | No colour on the hair or the cloth in front; the gap of a scar is filled softly or left, never bridged with a bar | Preview |
+| E26 | A fringe or a scarf over the brows; thick, thin, white, fair, plucked brows; a scar in one | White, grey and fair brows take the colour evenly, in their own shape, or hardly at all: no blotches. No colour on the hair or the cloth in front, nor past the brow's tail; the gap of a scar is filled softly or left, never bridged with a bar | Preview |
 | E27 | Brow colour with glasses whose rims lie over the brows | The rim is in front, as with your own brows | Preview |
 | E28 | **Bindi**: a small dot, a large one, the stone, the drop | In the middle between the brows, a little above them, as large as it is in life; round when you look straight, narrower as you turn | Preview |
 | E29 | Nod, turn, frown and talk with a bindi on, the phone in your hand | It sits on the skin as if glued there | Preview |
 | E30 | You wear a bindi already | Yours is seen, or ours that covers it wholly: never two. Where ours stays away the page says "Clear the space between your brows to see this one" | Preview |
 | E31 | A fringe, a scarf or a hand over the middle of the forehead | The bindi is behind it, or away; back when the skin is | Preview |
-| E32 | **Gems**: under the eyes, then the wing | Small stones on the skin on both sides, alike. They glint as you move, and are as dark as the room: they don't shine in the dark | Preview |
+| E32 | **Gems**: under the eyes, then the wing | Small stones on the skin on both sides, alike: looking straight, never on one side only, unless your hair hangs over the other cheek. They glint as you move, and are as dark as the room: they don't shine in the dark | Preview |
 | E33 | Turn your head with the stones on | Those on the far side go with it, and none hangs in the air beside the face | Preview |
 | E34 | Two people in the picture; hand the phone to somebody else with everything on | On one face only; on the next one within a second or two, with no scribble in between | Preview |
 | E35 | With all of it on, hold the round button on top (half white) | Your bare face; let go, and everything is back | Preview |
@@ -338,7 +338,7 @@ First E1, E2, E12, E13, E17, E19, E24, E29 and E36, on your own iPhone.
 | E47 | Then open PRIMZEE's try-on and our demo page | Nothing about them has changed | Preview |
 | E48 | **Wing** with a kajal on both lines | The line ends in one point past the corner, never in two | Preview |
 | E49 | A mole or a spot between your brows, or a jewel that hangs down from the hair there, with a bindi on | Over a mole it is on as usual; under a hanging jewel it is away | Preview |
-| E50 | A dark room, or your back to a bright window, with a stone, a dot and the gems on | They are as dark as your skin is, and none glows | Preview |
+| E50 | A dark room, or your back to a bright window, with a stone, a dot and the gems on | As dark as the room, and none glows; but a red dot is still red, never black, and a stone still a clear stone with a small glint, not a grey mole | Preview |
 | E51 | Turn your head away and back with the gems on; push your hair behind your ear | The stones that were hidden come back softly, within a moment, each in its place | Preview |
 | E52 | Your own sunglasses or dark lenses on, with a liner, a kajal and a mascara | None, or hardly any, is to be seen: no line drawn across the glass | Preview |
 | E53 | Smile broadly or narrow your eyes with a liner, a kajal and a mascara on; then wink | They stay on both narrowed eyes. In a wink they lie along the lashes of the shut eye, and the open one's don't move | Preview |
@@ -346,7 +346,7 @@ First E1, E2, E12, E13, E17, E19, E24, E29 and E36, on your own iPhone.
 | E55 | **Use a photo**, a liner on; then add a lipstick, a blush and a bindi one after the other | The line stays as it is all the while: it never goes and comes back | Preview |
 | E56 | A dark brown brow tint, then a black felt bindi: by warm lamps in the evening, then at a window | Brown stays brown and black stays black in both: neither turns green, blue or purple | Preview |
 | E57 | A brow pencil, close up | Fuller, with your own hairs still to be seen in it and no hard edge, least of all along the top | Preview |
-| E58 | Your hair or a dupatta right beside a brow and beside the stones, while you turn and nod | The brow and the stones stay. The stones of one side are there together or not at all, and none lies on your nose | Preview |
+| E58 | Your hair or a dupatta right beside a brow and beside the stones, while you turn and nod | The brow and the stones stay, and don't come and go. The stones of one side are there together or not at all, and none lies on your nose or on the rim of your glasses | Preview |
 | E59 | The stones on, and turn your head to and fro | Each keeps its gold rim and its look; none turns into a haze or a row of dots | Preview |
 | E60 | Two people take turns before the camera with a bindi on, one of whom wears her own | Each is right within a moment: ours on the one, hers on the other | Preview |
 | E61 | Shut your eyes, then start the camera with a kajal on both lines, and open them | A dark seam between the shut lids, and a line above and below as they open | Preview |
