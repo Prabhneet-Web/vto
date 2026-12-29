@@ -3,7 +3,7 @@ import { type createLight, lightGlsl } from './eyelight';
 import { createHeld, lum } from './facelight';
 import { type createParts, HAND, ODD } from './parts';
 import { LOWER, LOWER_IN, PLACES, UPPER, UPPER_IN, widen } from './partsum';
-import { linear, LIT_SHARE, type Shade, shadeOf, wearGlsl } from './shade';
+import { linear, LIT_SHARE, shadeOf, wearGlsl } from './shade';
 
 // Lipstick. Every dot: the picture × T + the light × S (shade.ts), in the one held light (eyelight.ts); the folds and the shine come
 // from the picture itself. What is lip and what is teeth, a tongue, a hand or a moustache is for the networks to say (parts.ts).
@@ -597,14 +597,12 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
   let fresh = true, waiting = true; // nothing is known of this lip yet; a hand may lie on it
   let worn = false, off = false, seen = false, news = false; // off: held to compare
   const show = () => (lips.visible = worn && !off && seen);
-  const shades = new Map<string, Shade>();
   return {
     /** Lipstick for the next drawing, or none. */
     put(l: Lipstick | undefined) {
       worn = Boolean(l);
       if (l) {
-        const f = FINISH[l.finish], strength = l.strength ?? f.strength, key = l.color + strength, shade = shades.get(key) ?? shadeOf(l.color, strength);
-        shades.set(key, shade);
+        const f = FINISH[l.finish], shade = shadeOf(l.color, l.strength ?? f.strength);
         u.uT.value.fromArray(shade.T);
         u.uS.value.fromArray(shade.S);
         u.uSheen.value.fromArray(linear(l.sheen ?? l.color));

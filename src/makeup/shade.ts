@@ -19,8 +19,14 @@ function film(paint: number, x: number, ground: number) {
   return (t - ground * (a * t - b)) / ((a - ground) * t + b);
 }
 
+const known = new Map<string, Shade>(); // (in Compare each section's is put on at every drawing)
 /** color '#rrggbb': how it looks in daylight, thick; cover 0–1: the share of a black and white card that it hides. */
 export function shadeOf(color: string, cover: number): Shade {
+  const key = color + cover, shade = known.get(key) ?? worked(color, cover);
+  known.set(key, shade);
+  return shade;
+}
+function worked(color: string, cover: number): Shade {
   const paint = linear(color).map((v) => Math.min(0.92, Math.max(0.004, v)));
   if (cover <= 0) return { T: [1, 1, 1], S: [0, 0, 0] };
   // How thick: until it hides that much of the card.
