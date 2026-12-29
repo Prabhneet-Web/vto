@@ -16,7 +16,7 @@ import { grainGlsl, linear } from './shade';
 //   where   the line the lashes grow on, as read from the picture (lidread.ts), on points that ride on the picture's own move (ride.ts);
 //           every paint is what lies between two edges (eyeline.ts), known at each corner of the mesh as its distance from them, mm
 //   what    the shop's colour in the room's light, never blacker than the picture's own black, its edges as soft as the picture
-//   when    not while a lid falls, nor on the shut lid of a blink, nor until a face that has just come is followed
+//   when    on a lid that falls or is shut too, as paint stays on it; not until a face that has just come is followed
 export type Line = { color: string; shape: 'thin' | 'wing' | 'bold'; strength?: number };
 export type Kohl = { color: string; shape: 'lower' | 'both' | 'smudged'; strength?: number };
 export type Brush = { color: string; shape: 'natural' | 'volume' | 'length'; strength?: number };
@@ -201,7 +201,7 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
         const e = found[k], r = held[k];
         lines[k] = undefined;
         if (!e) return void shown[k](); // (turned away)
-        const { open } = e.iris, show = shown[k](wide[k], dt, ready ? clear : 0, live);
+        const { open } = e.iris, show = shown[k](ready ? clear : 0, dt, live);
         if (!r || !ready) return;
         u.uShow.value[k] = show * e.facing;
         u.uBlur.value[k] = Math.hypot(r.soft, 0.1);
@@ -210,20 +210,21 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
         u.uNose.value[k].fromArray(hides ? noseEdge([dot(168), dot(6)], dot(NOSE_SIDE[k]), e.inner, e.outer, up, e.line.band) : [0, 0, 1]);
         u.uEdge.value[k].fromArray(hides ? farEdge(e.inner, e.outer, up, EDGES[k].map((g) => g.map(dot)), e.line.band, e.away) : [0, 0, 1]);
         const lid = eyes[k].slice(0, 9), frame = frameOf(lid[0], lid[8], up, mm), tracked = (p: number[][]) => places(p.map((p) => into(frame, p)), frame.wide), { x, h } = tracked(lid);
-        const line = upperLine(x, h.map((v, i) => v + r.over[i]), r.end), under = lowerLine(x, tracked([lid[0], ...eyes[k].slice(9), lid[8]]).h.map((v, i) => v + r.under[i]), line, frame.wide);
+        const low = tracked([lid[0], ...eyes[k].slice(9), lid[8]]).h; // (the upper one stays over the lower lid: what was read of an eye as it shut had it on the cheek as it opened)
+        const line = upperLine(x, h.map((v, i) => Math.max(v + r.over[i], low[i] + 0.35 * (v - low[i]) - 0.5)), r.end), under = lowerLine(x, low.map((v, i) => v + r.under[i]), line, frame.wide);
         // outwards on the temple, which goes back: how far that is in the picture (away: + where this eye is the far one)
         return { eye: { turn: e.turn, side: e.side, open: Math.min(open, 0.3 * wide[k]!) }, frame, // (a lowered lid's lashes come down with it, however wide the eye)
-          line, under, reach: Math.cos(Math.min(1.3, 0.5 + Math.asin(Math.max(-1, Math.min(1, e.away))))) };
+          line, under, open: wide[k]!, reach: Math.cos(Math.min(1.3, 0.5 + Math.asin(Math.max(-1, Math.min(1, e.away))))) };
       });
       laid = () => {
         const L = line(), K = look.kajal, M = brush(), set = (a: THREE.BufferAttribute, v: number, e?: Edges) => (e ? a.setXYZW(v, e.low, e.high, e.lowCos, e.highCos) : a.setXYZW(v, 99, 98, 1, 1));
         seen.forEach((s, k) => {
           if (!s) return void (u.uShow.value[k] = 0);
-          const { eye, frame, line, under, reach } = s, x = columns(frame), up = x.map(line.at), down = x.map(under.at), span = [Math.min(...down) - 5, Math.max(...up) + 6];
+          const { eye, frame, line, under, reach, open } = s, x = columns(frame), up = x.map(line.at), down = x.map(under.at), span = [Math.min(...down) - 5, Math.max(...up) + 6];
           const pic = (h: number[]) => x.flatMap((x, i) => [0, 1].map((c) => frame.o[c] + (frame.A[c] * x + frame.N[c] * h[i]) * frame.mm));
           lines[k] = { up: pic(up), low: pic(down) };
           x.forEach((x, i) => {
-            const l = L && linerEdges(x, line, L.shape, frame.wide, reach), [a, b] = K ? kajalEdges(x, line, under, K.shape, Boolean(L && L.shape !== 'thin')) : [];
+            const l = L && linerEdges(x, line, L.shape, frame.wide, reach, open), [a, b] = K ? kajalEdges(x, line, under, K.shape, Boolean(L && L.shape !== 'thin'), open) : [];
             span.forEach((h, j) => {
               const v = 2 * (k * COLS + i) + j, q = [0, 1].map((c) => frame.o[c] + (frame.A[c] * x + frame.N[c] * h) * frame.mm);
               px.setXY(v, q[0], q[1]);

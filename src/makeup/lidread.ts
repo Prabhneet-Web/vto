@@ -125,20 +125,22 @@ export function readLid({ data, width, height }: Picture, p: ArrayLike<number>[]
 }
 
 const LIKE = [0.04, 0.08], KEPT = 5, FREE = 0.4, GLIDE = [8, 0.4], CLEARS = 0.05; // openness apart; reads; s; mm a second, for so long and from then on; how much clearer or less so a second
+const MOVES = 10, closed = (open: number, read: number) => Math.min(1, (open + 0.1) / (0.8 * read + 0.1)); // mm more for all of an eye's opening; what is left of an offset read on a wider eye: a falling lid takes the line along with the points before it is read again
 /** The line as the last reads have it: a single one lies up to half a mm beside the next, so the middle one of those of an eye as open as now
  * counts, and the line goes there slowly; quickly at first, and when the eye has opened or narrowed (the tracker's own line is then off by
  * as much again). open: gap ÷ width; read: a new one; dt: s since the last picture; hidden: nothing
  * is drawn along it now, so it may jump. */
 export function createLidLine() {
-  let reads: LidRead[] = [], line: LidRead | undefined, age = 0, since = 0; // since: how open when it last set out
+  let reads: LidRead[] = [], line: LidRead | undefined, age = 0, since = 0, was = 0; // since: how open when it last set out
   return (open: number, dt: number, read?: LidRead, hidden = false): LidRead | undefined => {
     if (read) reads = [...reads.slice(-19), read];
-    const near = LIKE.map((d) => reads.filter((r) => Math.abs(r.open - open) < d)), like = (near[0].length ? near[0] : near[1]).slice(-KEPT), mid = (of: (r: LidRead) => number, from = like) => from.map(of).sort((a, b) => a - b)[from.length >> 1];
+    const off = reads.map((r) => Math.abs(r.open - open)), least = Math.min(...off), like = reads.filter((_, i) => off[i] < (LIKE.find((d) => least < d) ?? least + LIKE[0])).slice(-KEPT), mid = (of: (r: LidRead) => number, from = like) => from.map(of).sort((a, b) => a - b)[from.length >> 1];
     if (!like.length) return line;
     if (Math.abs(open - since) > LIKE[0]) (since = open), (age = 0);
-    const to = (goal: number, now?: number) => (now === undefined ? goal : now + clamp(goal - now, -step, step)), step = hidden ? Infinity : GLIDE[Number(age > FREE)] * dt;
+    const to = (goal: number, now?: number) => (now === undefined ? goal : now + clamp(goal - now, -step, step)), step = hidden ? Infinity : GLIDE[Number(age > FREE)] * dt + MOVES * Math.max(0, Math.abs(open - was) - 0.01);
+    was = open;
     age = line ? age + dt : 0;
-    const all = (of: 'over' | 'under') => like[0][of].map((_, i) => to(mid((r) => r[of][i]), line?.[of][i]));
+    const all = (of: 'over' | 'under') => like[0][of].map((_, i) => to(mid((r) => r[of][i] * closed(open, r.open)), line?.[of][i]));
     const goal = mid((r) => r.clear, reads.slice(-2 * KEPT)), clear = line ? line.clear + clamp(goal - line.clear, -CLEARS * dt, CLEARS * dt) : goal;
     return (line = { over: all('over'), under: all('under'), end: to(mid((r) => r.end), line?.end), soft: to(mid((r) => r.soft), line?.soft), open, clear });
   };

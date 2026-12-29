@@ -302,7 +302,7 @@ First E1, E2, E12, E13, E17, E19, E24, E29 and E36, on your own iPhone.
 | E11 | Swipe over the picture on **Kajal**, to its end | The next kajal each time; at the end it stops, and never goes on to mascara | Preview |
 | E12 | **Eyeliner**: Thin, then Wing, in black, in daylight, from arm's length and close up | A line along your upper lashes, on both eyes, thicker to the outside, with your own lashes in front of it; the wing goes on in the line of the lower lid. It looks drawn on your skin, never a black band laid over it | Preview |
 | E13 | The same, with the phone in your hand; hold still, then walk | The line stands on the lid as if drawn there: no trembling, no swimming | Preview |
-| E14 | Blink a few times, shut your eyes for two seconds, look down, look up, squint | The line goes with the lid at once. None is left lying on the cheek or over the open eye | Preview |
+| E14 | Blink a few times, shut your eyes for two seconds, look down, look up, squint | The line stays on and goes down with the lid, lies along the shut lashes, a little thicker, and comes up again with no flash. The wing doesn't move. None is left lying on the cheek or over the open eye | Preview |
 | E15 | Turn your head slowly to both sides and back | The line stays on each eye as long as you see that eye; the far one goes softly | Preview |
 | E16 | Eyeliner in brown, plum and navy, beside black | You can tell each from black in daylight; in a dim room they are all nearly black, as in life | Preview |
 | E17 | **Kajal**: Lower, Both, Smudged | Lower: a line along the lower lid, close under the lashes. Both: the upper one as well. Smudged: soft, with no edge you can see. The white of the eye stays white | Preview |
@@ -341,7 +341,7 @@ First E1, E2, E12, E13, E17, E19, E24, E29 and E36, on your own iPhone.
 | E50 | A dark room, or your back to a bright window, with a stone, a dot and the gems on | They are as dark as your skin is, and none glows | Preview |
 | E51 | Turn your head away and back with the gems on; push your hair behind your ear | The stones that were hidden come back softly, within a moment, each in its place | Preview |
 | E52 | Your own sunglasses or dark lenses on, with a liner, a kajal and a mascara | None, or hardly any, is to be seen: no line drawn across the glass | Preview |
-| E53 | Smile broadly or narrow your eyes with a liner, a kajal and a mascara on; then wink | They stay on both narrowed eyes. In a wink only the shut eye loses them, for that moment | Preview |
+| E53 | Smile broadly or narrow your eyes with a liner, a kajal and a mascara on; then wink | They stay on both narrowed eyes. In a wink they lie along the lashes of the shut eye, and the open one's don't move | Preview |
 | E54 | Look down at your chin with a mascara on | The lashes come down with the lid, and lie on it no longer than your own | Preview |
 | E55 | **Use a photo**, a liner on; then add a lipstick, a blush and a bindi one after the other | The line stays as it is all the while: it never goes and comes back | Preview |
 | E56 | A dark brown brow tint, then a black felt bindi: by warm lamps in the evening, then at a window | Brown stays brown and black stays black in both: neither turns green, blue or purple | Preview |
@@ -349,6 +349,8 @@ First E1, E2, E12, E13, E17, E19, E24, E29 and E36, on your own iPhone.
 | E58 | Your hair or a dupatta right beside a brow and beside the stones, while you turn and nod | The brow and the stones stay. The stones of one side are there together or not at all, and none lies on your nose | Preview |
 | E59 | The stones on, and turn your head to and fro | Each keeps its gold rim and its look; none turns into a haze or a row of dots | Preview |
 | E60 | Two people take turns before the camera with a bindi on, one of whom wears her own | Each is right within a moment: ours on the one, hers on the other | Preview |
+| E61 | Shut your eyes, then start the camera with a kajal on both lines, and open them | A dark seam between the shut lids, and a line above and below as they open | Preview |
+| E63 | A kajal, looked at from close up at the outer end of the lower lid, looking ahead and to the side | The line follows the lid's edge up to the corner: no white of the eye under it | Preview |
 
 ## W. Choosing and switching
 

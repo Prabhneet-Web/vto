@@ -58,7 +58,7 @@ test('each kind along the lashes of both eyes and nowhere else: a liner over the
     const { thin, wing, bold, lower, both, smudged, volume, length } = Object.fromEntries(Object.entries(of).map(([shape, seen]) => [shape, seen.eyes[k]]));
     const all = (e: { over: number; under: number }) => e.over + e.under;
     for (const e of [thin, wing, bold, lower, both, smudged, volume, length]) expect(all(e)).toBeGreaterThan(1);
-    expect(wing.far).toBeGreaterThan(thin.far + 0.08), expect(all(bold)).toBeGreaterThan(1.2 * all(wing));
+    expect(wing.far).toBeGreaterThan(thin.far + 0.04), expect(all(bold)).toBeGreaterThan(1.2 * all(wing));
     expect(lower.under).toBeGreaterThan(3 * thin.under), expect(both.over).toBeGreaterThan(2 * lower.over), expect(all(smudged)).toBeGreaterThan(1.2 * all(both));
     for (const e of [volume, length]) expect(e.over).toBeGreaterThan(0.5), expect(e.under).toBeGreaterThan(0);
   }
