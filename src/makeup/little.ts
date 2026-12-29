@@ -167,10 +167,12 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
     const { places, mm } = view!, from = seenAs([0, 1, 2].map((k) => s[k] - rings[ring][k]));
     return [places[ring].at[0] + 10 * mm * from.x, places[ring].at[1] - 10 * mm * from.y];
   };
-  const onFace = (q: Spot) => {
-    const { mm, turn, p } = view!, side = q.ring > 1 ? 1 : -1, on = ([x, y]: XY) => [side * (turn[0].x * x - turn[0].y * y), turn[1].x * x - turn[1].y * y]; // out from the nose, and up the face
-    const [out, up] = on(placeOf(q)), all = p.map(on), line = RIDGE.map((i) => all[i]), edge = all.reduce((most, [x, y]) => (Math.abs(y - up) < 5 * mm ? Math.max(most, x) : most), -Infinity), k = Math.max(1, line.findIndex(([, y]) => y < up)), [a, b] = [line[k - 1], line[k]], t = Math.min(1, Math.max(0, (a[1] - up) / (a[1] - b[1] || 1)));
-    return step((out - a[0] - t * (b[0] - a[0])) / mm, 2, 4) * step((edge - out) / mm, 1, 2.5);
+  const onFace = (set: Spot[]) => {
+    const { mm, turn, p } = view!, side = set[0].ring > 1 ? 1 : -1, on = ([x, y]: XY) => [side * (turn[0].x * x - turn[0].y * y), turn[1].x * x - turn[1].y * y], all = p.map(on), line = RIDGE.map((i) => all[i]); // out from the nose, and up the face
+    return set.map((q) => {
+      const [out, up] = on(placeOf(q)), edge = all.reduce((most, [x, y]) => (Math.abs(y - up) < 5 * mm ? Math.max(most, x) : most), -Infinity), k = Math.max(1, line.findIndex(([, y]) => y < up)), [a, b] = [line[k - 1], line[k]], t = Math.min(1, Math.max(0, (a[1] - up) / (a[1] - b[1] || 1)));
+      return step((out - a[0] - t * (b[0] - a[0])) / mm, 2, 4) * step((edge - out) / mm, 1, 2.5);
+    });
   };
 
   /** What is worn, laid where the last picture's face is: with each picture, and at each thing put on (every section of Compare has its own). */
@@ -194,7 +196,7 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
     }
     // A side's set is seen as one: a stone or two that hair or a finger lies on are left out, but none is left standing by itself, and none past the face's own edge.
     if (gems) for (const set of SIDES[gems.shape] ?? SIDES.under) {
-      const each = set.map((q) => drawn[q.no] * onFace(q)), mean = (v: number[]) => v.reduce((s, x) => s + x / v.length, 0);
+      const seen = onFace(set), each = set.map((q, i) => drawn[q.no] * seen[i]), mean = (v: number[]) => v.reduce((s, x) => s + x / v.length, 0);
       const all = step(mean(each), 0.45, 0.6) * step(mean(set.map((q) => facing(q).z)), 0.3, 0.42);
       set.forEach((q, i) => put(q, (q.s[6] * (gems!.size ?? SIZE.gems)) / 2, 3, each[i] * all));
     }
