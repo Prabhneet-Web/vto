@@ -212,7 +212,7 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
       float whole = max(luma(vWhole), 1e-4), share = Y9 / whole, shine = max(Y1 / Y9 - 1.0, 0.0);
       vec3 lamp = vLamp * clamp(hue / max(vWhole / whole, 0.02), 0.5, 2.0), lit = lamp * clamp(share, 0.1, 1.3) * relief;
       // concealer: a layer of its own colour; a real shadow stays one
-      if (under > 0.0) o = wear(o, lit, uConceal[0], uConceal[1], under * (1.0 - smoothstep(1.8, 3.5, Y9 / max(Y1, 1e-4))));
+      if (under > 0.0) o = wear(o, lit, uConceal[0], uConceal[1], under * (1.0 - smoothstep(1.35, 2.4, Y9 / max(Y1, 1e-4))));
       // Tiny mirrors, a layer of a: light half in the skin's own colour, more of it where the face is turned half way to the lamp and
       // where the skin shines already; never as much again as is there, and none on what is burnt out.
       float mirror = (0.2 + 0.8 * pow(max(dot(normalize(vOut), vMirror), 0.0), 4.0)) * (0.05 * luma(uLit.rgb) * min(share, 1.0) + 0.4 * Y9) + min(shine, 0.4) * Y9;
