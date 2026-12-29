@@ -445,7 +445,8 @@ test("the lips' move reaches the paint: it goes where the picture went at the li
   vi.stubGlobal('OffscreenCanvas', class { getContext = () => ({ setTransform() {}, fillRect() {}, drawImage() {} }); });
   let now = 1000, mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | undefined; // the lips': made first
   vi.spyOn(performance, 'now').mockImplementation(() => now);
-  const makeup = createMakeup({ add: (m: typeof mesh) => void (mesh ??= m) } as never, { value: 0 }, [0, 1, 2], new Float32Array(3 * 478)), points = face(4).map(({ x, y }) => ({ x: x / 1000, y: y / 1000 }));
+  const makeup = createMakeup({ add: (m: typeof mesh) => void (mesh ??= m) } as never, { value: 0 }, [0, 1, 2], new Float32Array(3 * 478));
+  let points = face(4).map(({ x, y }) => ({ x: x / 1000, y: y / 1000 }));
   const at = (moves?: number[]) => {
     now += 33;
     makeup.update(points, new Float32Array(16), { image: {} } as never, 1000, 1000, true, moves);
@@ -466,6 +467,11 @@ test("the lips' move reaches the paint: it goes where the picture went at the li
   expect(makeup.lipsWorn).toBe(true);
   makeup.put({ blush }, [undefined, { blush }]);
   expect(makeup.lipsWorn).toBe(false);
+  // Put on again beside it, the lips' lines are where the mouth is now, not on their way there from where they were.
+  points = points.map((p) => ({ ...p, x: p.x + 0.0012 }));
+  at();
+  makeup.put({ lips, blush });
+  expect(at()[0] - x).toBeCloseTo(1.2, 3);
   vi.restoreAllMocks(), vi.unstubAllGlobals();
 });
 
