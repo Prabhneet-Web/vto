@@ -54,6 +54,7 @@ test('a kajal in two taps: every area in sight on a phone, its kinds by name; an
   for (const b of await discs(page).all()) await expect(b).toBeInViewport({ ratio: 0.99 }); // "No kajal" and its four
   expect(await signed(page, '#sorts')).toEqual(['Satin Lipstick', 'Kajal']);
   expect(await signed(page, '#groups')).toEqual(['Lips', 'Eyes']);
+  await expect(area(page, 'Eyes')).toHaveAttribute('aria-label', 'Eyes: Kajal · Black, Lower Line, on your face');
   // Opened again it is where it was, and so is every area.
   await area(page, 'Lips').click();
   await expect(page.locator('#name')).toHaveText('Deep Red');
@@ -210,18 +211,19 @@ test('Compare: lines, mascara and brows from near, one eye on a phone and both o
     await discs(page).nth(1).click();
     for (const [width, height, both] of [[390, 844, false], [1366, 657, true]] as const) {
       await page.setViewportSize({ width, height });
-      await page.waitForTimeout(400);
-      const cut = await page.evaluate(() => { // its edges, mm of the face (90 between the eyes' outer corners) from the middle between the eyes
-        const { sections: { cut: [x, y, wide, high] } } = window as unknown as { sections: { cut: number[] } }, [l, r] = (window as unknown as { vtoView: { eyesDrawn: number[][] } }).vtoView.eyesDrawn.map((p) => [p[0] * 540, p[1] * 360]);
-        const mm = Math.hypot(r[0] - l[0], r[1] - l[1]) / 63, at = [(l[0] + r[0]) / 2, (l[1] + r[1]) / 2];
-        return { left: (at[0] - x) / mm, right: (x + wide - at[0]) / mm, up: (at[1] - y) / mm, down: (y + high - at[1]) / mm };
-      });
-      const said = `${name}, ${width} px: ${JSON.stringify(cut)}`, sides = [cut.left, cut.right].sort((a, b) => a - b);
-      expect(sides[1], said).toBeGreaterThan(50); // an outer corner and the end of a wing
-      if (where !== 'Bindi & gems' && !both) expect(sides[0], said).toBeLessThan(15); // …of one eye: from near
-      else expect(sides[0], said).toBeGreaterThan(50);
-      expect(cut.up, said).toBeGreaterThan(where === 'Bindi & gems' ? 40 : 25);
-      expect(cut.down, said).toBeGreaterThan(where === 'Bindi & gems' ? 25 : 10);
+      await expect(async () => { // (once it is drawn at this size)
+        const cut = await page.evaluate(() => { // its edges, mm of the face (90 between the eyes' outer corners) from the middle between the eyes
+          const { sections: { cut: [x, y, wide, high] } } = window as unknown as { sections: { cut: number[] } }, [l, r] = (window as unknown as { vtoView: { eyesDrawn: number[][] } }).vtoView.eyesDrawn.map((p) => [p[0] * 540, p[1] * 360]);
+          const mm = Math.hypot(r[0] - l[0], r[1] - l[1]) / 63, at = [(l[0] + r[0]) / 2, (l[1] + r[1]) / 2];
+          return { left: (at[0] - x) / mm, right: (x + wide - at[0]) / mm, up: (at[1] - y) / mm, down: (y + high - at[1]) / mm };
+        });
+        const said = `${name}, ${width} px: ${JSON.stringify(cut)}`, sides = [cut.left, cut.right].sort((a, b) => a - b);
+        expect(sides[1], said).toBeGreaterThan(50); // an outer corner and the end of a wing
+        if (where !== 'Bindi & gems' && !both) expect(sides[0], said).toBeLessThan(15); // …of one eye: from near
+        else expect(sides[0], said).toBeGreaterThan(50);
+        expect(cut.up, said).toBeGreaterThan(where === 'Bindi & gems' ? 40 : 25);
+        expect(cut.down, said).toBeGreaterThan(where === 'Bindi & gems' ? 25 : 10);
+      }).toPass({ timeout: 10_000 });
     }
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator('#views button').first().click();

@@ -44,9 +44,13 @@ export function createShelf(makeup: Makeup[], { card, button, centre, made, last
     const own = sorts.filter((s) => s.kind === kind);
     return own.find((s) => s.items.includes((made()[kind] ?? last[kind])!)) ?? own[0];
   };
-  /** What is worn is said on its name and its area, with a dot of its shade: many things may be on. */
-  const sign = (b: HTMLElement, worn?: Makeup) => {
-    b.setAttribute('aria-label', worn ? t('{name}, on your face', b.textContent!) : b.textContent!);
+  const titleOf = (m: Makeup) => {
+    const range = m.group ?? t(NAMES[m.kind][0]);
+    return m.name.toLowerCase().includes(range.toLowerCase()) ? m.name : `${range} · ${m.name}`;
+  };
+  /** What is worn is said on its name and, by name, on its area, with a dot of its shade: many things may be on. */
+  const sign = (b: HTMLElement, worn?: Makeup, name = b.textContent!) => {
+    b.setAttribute('aria-label', worn ? t('{name}, on your face', name) : b.textContent!);
     b.style.setProperty('--shade', worn?.color ?? '');
   };
   /** A shade's button: its colour, and in a word what that can't say: matte or dewy, and its shape among others. A dot is drawn as large as it is worn. */
@@ -116,7 +120,8 @@ export function createShelf(makeup: Makeup[], { card, button, centre, made, last
       for (const area of areas.keys()) {
         area.hidden = !on || only;
         press(area, area === here?.area);
-        sign(area, sorts.filter((s) => s.area === area).flatMap((s) => s.items).find(isOn));
+        const worn = PLACES.flatMap((kind) => made()[kind] ?? []).filter((m) => sorts.some((s) => s.area === area && s.items.includes(m)));
+        sign(area, worn[0], `${area.textContent}: ${worn.map(titleOf).join(t(' and '))}`);
       }
       for (const s of sorts) {
         const away = !on || (only ? s.kind !== place : s.area !== here?.area), none = !made()[s.kind] && s === sortOf(s.kind); // (of a kind in ranges one "No …" is marked)
@@ -134,10 +139,7 @@ export function createShelf(makeup: Makeup[], { card, button, centre, made, last
     /** Beside its name: the shop's words on whom it suits. */
     note: (kind: Place, lash: boolean) => (kind === 'mascara' && lash && made()[kind] ? t(COVERED) : made()[kind]?.best),
     /** What is worn, by name: each shade with its range, or with its kind where it has none ("Rose" may be a lipstick, a blush or both). Mascara isn't seen under strip lashes. */
-    named: (made: Made, lash: boolean) => PLACES.flatMap((kind) => {
-      const m = made[kind], range = m?.group ?? t(NAMES[kind][0]);
-      return !m || (kind === 'mascara' && lash) ? [] : m.name.toLowerCase().includes(range.toLowerCase()) ? m.name : `${range} · ${m.name}`;
-    }),
+    named: (made: Made, lash: boolean) => PLACES.flatMap((kind) => (made[kind] && !(kind === 'mascara' && lash) ? titleOf(made[kind]) : [])),
     /** What is looked at: with a lipstick the mouth (1); with what goes on the face half as far down, between the eyes and it (2); else the eyes (0). */
     lower: (kind: Place) => (areaOf(kind) < 2 ? areaOf(kind) + 1 : 0),
     cutOf,

@@ -67,10 +67,9 @@ test('on a photo each lies in its own place, a brow gets no lighter, and all are
     (w.lost ??= document.querySelector('canvas')!.getContext('webgl2')!.getExtension('WEBGL_lose_context')!)[what]();
   }, what);
   await display('loseContext');
-  await page.waitForTimeout(500);
+  await page.waitForFunction(() => document.querySelector('canvas')!.getContext('webgl2')!.isContextLost());
   await display('restoreContext');
-  await page.waitForTimeout(1500);
-  expect((await drawn(page, 'back', 'on')).most).toBeLessThan(3);
+  await expect.poll(async () => (await drawn(page, 'back', 'on')).most, { timeout: 15_000 }).toBeLessThan(3);
 });
 
 test('on a face in the dark a bindi and gems are dim, also beside a bright window', async ({ page }) => {

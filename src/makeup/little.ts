@@ -238,6 +238,10 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
       lay();
       show();
     },
+    /** A bindi is chosen, and what is worn between the brows, or hangs there, keeps it away. */
+    get hidden() {
+      return Boolean(bindi && view && !over(mark, (bindi.size ?? SIZE.bindi) / 2));
+    },
     /** Where they lie, px (tests). */
     get places() {
       return Array.from({ length: geo.drawRange.count / 6 }, (_, i) => [mid.getX(4 * i), mid.getY(4 * i)]);

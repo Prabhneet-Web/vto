@@ -119,6 +119,10 @@ export function createMakeup(scene: THREE.Scene, place: THREE.IUniform, index: A
     get littleWorn() {
       return on.little;
     },
+    /** …a bindi that is kept away by the shopper's own. */
+    get bindiHidden() {
+      return little.hidden;
+    },
     /** …or something along the lashes: at the lids. */
     get lidsWorn() {
       return on.lines;

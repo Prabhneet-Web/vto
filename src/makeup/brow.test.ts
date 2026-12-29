@@ -195,7 +195,7 @@ test('a bindi goes where the picture goes between the brows, not where a point t
   little.put({ color: '#a8121c', shape: 'dot', size: 4 }, { color: '#eef3ff', shape: 'under' });
   expect(little.places.length).toBe(10);
   expect(step(undefined, plain, true)).toBeDefined();
-  expect(little.places.length).toBe(11); // a photo's word goes at once
+  expect([little.places.length, little.hidden]).toEqual([11, false]); // a photo's word goes at once
   // Another person, with no picture without a face between them: what the last one wore is no word on them.
   const worn = read({}, { x: 0, y: 0, r: 99 });
   step(undefined, worn, true);
@@ -209,7 +209,7 @@ test('a bindi goes where the picture goes between the brows, not where a point t
   // Turned away from the camera a stone is not drawn.
   little.update(undefined, 0, [], undefined, 0, false);
   step(undefined, read({}, { x: 0, y: 0, r: 99 }));
-  expect(little.places.length).toBe(10); // a jewel hangs there
+  expect([little.places.length, little.hidden]).toEqual([10, true]); // a jewel hangs there
   step(undefined, plain, true);
   const seen = () => Array.from({ length: 5 }, (_, i) => [2, 3].map((k) => mesh.geometry.getAttribute('what').array[16 * (1 + 2 * i + k - 2) + 3]));
   expect(seen().flat().every((v) => v > 0.9)).toBe(true);
