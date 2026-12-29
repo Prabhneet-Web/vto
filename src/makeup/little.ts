@@ -5,7 +5,7 @@ import { lightGlsl } from './eyelight';
 import { picture } from './mouth';
 import type { XY } from './partsum';
 import { follower, RIDE } from './ride';
-import { linear } from './shade';
+import { grainGlsl, linear } from './shade';
 
 // Bindi and gems: small things stuck on the skin, each a flat quad on the face's own mesh, turned with the head. Their places ride on the
 // picture's own move there (lipmotion.ts), corrected by the tracker's points slowly; the light on them is the one that falls on the skin round them.
@@ -86,8 +86,7 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
       ${lightGlsl}
       uniform float uMm, uSoft; uniform vec3 uBody[2];
       varying vec2 vPx, vQ; varying vec3 vX, vY, vN, vLamp, vRoom, vTo; varying vec4 vWhat;
-      float rough(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-      float grain(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(rough(i), rough(i + vec2(1, 0)), f.x), mix(rough(i + vec2(0, 1)), rough(i + 1.0), f.x), f.y); }
+      ${grainGlsl}
       ${cutGlsl}
       float outside(vec2 q, float r) { // mm past the edge; a drop: round below, a point above
         if (int(vWhat.y) != 2 || q.y < 0.0) return length(q) - r;

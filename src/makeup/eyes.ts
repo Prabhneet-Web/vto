@@ -9,7 +9,7 @@ import { lum } from './facelight';
 import { createLidLine, frameOf, into, places } from './lidread';
 import { picture } from './mouth';
 import { createLidRide } from './ride';
-import { linear } from './shade';
+import { grainGlsl, linear } from './shade';
 
 // Liner, kajal and mascara: both eyes in one drawing, and the lashes in another, straight onto the camera's picture, over the lenses and
 // under strip lashes and glasses.
@@ -50,6 +50,7 @@ const fragment = /* glsl */ `
   ${lightGlsl} ${freeGlsl}
   uniform vec3 uNose[2], uEdge[2], uBlack[2]; uniform float uUnder[2];
   varying vec2 vPx, vAt; flat varying float vFloor; flat varying vec2 vEye; flat varying int vWhich;
+  ${grainGlsl}
   float Phi(float x) { return 0.5 + 0.5 * tanh(0.851 * x); } // an edge, x in its own softness
   /** Two paints, the second over the first: their colours, and what they cover. */
   void lay(vec3 a, float ka, vec3 b, float kb) {
@@ -58,8 +59,8 @@ const fragment = /* glsl */ `
     if (show * max(ka, kb) > 0.004) show *= freeHere(vPx);
     if (show * max(ka, kb) < 0.004) discard;
     vec3 bare = seen(vPx), w = bare;
-    // A paint is seen in the picture's cast: a little of the skin's own hue is in it, the same for everybody; and in black half of that and half of the pupil's (by itself it was teal beside a green iris).
-    vec3 own = (bare + 0.01) / (luma(bare) + 0.01), light = pow(own, vec3(0.22)), dark = pow(own, vec3(0.6)) * pow(uBlack[vWhich] + 1e-3, vec3(0.3));
+    // A paint is seen in the picture's cast: a little of the skin's own hue is in it, the same for everybody; and in black much of it, and some of the pupil's (which by itself was teal beside a green iris).
+    vec3 own = (bare + 0.01) / (luma(bare) + 0.01), light = pow(own, vec3(0.22)), dark = pow(own, vec3(0.8)) * pow(uBlack[vWhich] + 1e-3, vec3(0.2));
     light *= uLit.rgb / luma(light); dark *= vFloor / luma(dark);
     a *= light; b *= light; dark *= dark;
     // Bright as a white card, and far brighter than the skin under this eye: a lamp or a window in the wearer's own glasses, which lies over the paint.
@@ -111,8 +112,15 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
       float between(vec4 e, vec2 s, float more) { return clamp(Phi(((vAt.x - e.x) * e.z + more) / s.x) - Phi(((vAt.x - e.y) * e.w - more) / s.y), 0.0, 1.0); }
       void main() {
         float s = vEye.y;
-        float line = uLiner.a * between(vLiner, vec2(s), 0.0), kohl = max(between(vUpper, vec2(s, s + 0.2), 0.0), between(vLower, vec2(s + 0.3, s), 0.0)); // (a pencil's: rubbed out on the skin)
-        kohl = 1.0 - pow(1.0 - kohl, 1.5); // (gone over more than once: over the bright rim of the lid it was grey)
+        // Laid by a hand: it swells and thins along the lid, its edge on the skin is not quite smooth (where the picture is sharp enough to show that), and it is thinner laid there than between the lashes.
+        float slow = grain(vec2(0.3 * vAt.y, 3.0 + 9.0 * float(vWhich))) - 0.5, fine = (grain(vec2(vAt.y, 5.0)) - 0.5) * (1.0 - smoothstep(0.4, 0.8, s));
+        vec4 li = vLiner, up = vUpper, lo = vLower;
+        li.y += 0.5 * slow * clamp(li.y - li.x, 0.0, 2.0) + 0.22 * fine;
+        up.y += 0.5 * slow * clamp(up.y - up.x, 0.0, 2.0) + 0.22 * fine;
+        lo.x -= 0.6 * slow * clamp(lo.y - lo.x, 0.0, 2.0) + 0.5 * fine;
+        float line = uLiner.a * between(li, vec2(s, length(vec2(s, 0.2))), 0.0) * (1.0 - (0.1 + 0.2 * grain(vec2(1.1 * vAt.y, 1.5 * vAt.x))) * smoothstep(0.35, 1.0, (vAt.x - li.x) / max(li.y - li.x, 0.5)));
+        float kohl = max(between(up, vec2(s, s + 0.3), 0.0), between(lo, vec2(s + 0.7, s), 0.0)); // (a pencil's: rubbed out on the skin)
+        kohl = (1.0 - pow(1.0 - kohl, 2.2)) * (1.0 - 0.2 * grain(vec2(0.8 * vAt.y, 7.0 + vAt.x)) * smoothstep(0.0, 0.8, 0.5 * (lo.x + lo.y) - vAt.x)); // (gone over more than once: over the bright rim of the lid it was grey; and patchy on the skin)
         if (uSmudge > 0.0) kohl = 1.0 - (1.0 - kohl) * (1.0 - uSmudge * max(between(vUpper, vec2(s, s + 0.9), 1.0), between(vLower, vec2(s + 1.0, s), 1.0)));
         lay(uKajal.rgb, uKajal.a * kohl, uLiner.rgb, line);
       }`,
@@ -214,7 +222,7 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
             span.forEach((h, j) => {
               const v = 2 * (k * COLS + i) + j, q = [0, 1].map((c) => frame.o[c] + (frame.A[c] * x + frame.N[c] * h) * frame.mm);
               px.setXY(v, q[0], q[1]);
-              at.setY(v, h);
+              at.setXYZ(v, k, h, x);
               set(liner, v, l);
               set(upper, v, a);
               set(lower, v, b);

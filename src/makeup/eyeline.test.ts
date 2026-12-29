@@ -105,7 +105,7 @@ test('a wing goes on past the corner, up to a point, and shorter where the templ
 });
 test('kajal: on the rim of the lower lid, joined with the upper line at the corner, and never over it', () => {
   for (const shape of Object.keys(KAJAL) as (keyof typeof KAJAL)[]) {
-    for (let x = 6; x < 26; x++) { const [, low] = kajalEdges(x, line, rim, shape); expect(low.high).toBeGreaterThan(rim.at(x)), expect(low.high - rim.at(x)).toBeLessThan(0.4), expect(thick(low)).toBeGreaterThan(0.7), expect(thick(low)).toBeLessThan(2.2); }
+    for (let x = 6; x < 26; x++) { const [, low] = kajalEdges(x, line, rim, shape); expect(low.high).toBeGreaterThan(rim.at(x)), expect(low.high - rim.at(x)).toBeLessThan(0.4), expect(thick(low)).toBeGreaterThan(0.6), expect(thick(low)).toBeLessThan(2.2); }
     expect(Boolean(kajalEdges(15, line, rim, shape)[0])).toBe(shape !== 'lower');
   }
   expect(Math.abs(rim.at(WIDE + 1) - line.at(WIDE + 1))).toBeLessThan(0.6);

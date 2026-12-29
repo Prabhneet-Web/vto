@@ -42,6 +42,11 @@ function worked(color: string, cover: number): Shade {
   return { T, S: paint.map((p, k) => film(p, lo, dark[k]) - T[k] * dark[k]) };
 }
 
+/** For a shader: chance, 0–1, the same at the same place every time; and the same smooth, over some 1 of p. */
+export const grainGlsl = /* glsl */ `
+  float rough(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+  float grain(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(rough(i), rough(i + vec2(1, 0)), f.x), mix(rough(i + vec2(0, 1)), rough(i + 1.0), f.x), f.y); }`;
+
 /** For a shader. own: the picture's dot, linear; light: the light on it; a 0–1: how much of the shade lies here. */
 export const wearGlsl = /* glsl */ `
   vec3 wear(vec3 own, vec3 light, vec3 T, vec3 S, float a) { return own * mix(vec3(1.0), T, a) + light * S * a; }`;

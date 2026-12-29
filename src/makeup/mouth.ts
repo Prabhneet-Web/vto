@@ -3,7 +3,7 @@ import { type createLight, lightGlsl } from './eyelight';
 import { createHeld, lum } from './facelight';
 import { type createParts, HAND, ODD } from './parts';
 import { LOWER, LOWER_IN, PLACES, UPPER, UPPER_IN, widen } from './partsum';
-import { linear, LIT_SHARE, shadeOf, wearGlsl } from './shade';
+import { grainGlsl, linear, LIT_SHARE, shadeOf, wearGlsl } from './shade';
 
 // Lipstick. Every dot: the picture × T + the light × S (shade.ts), in the one held light (eyelight.ts); the folds and the shine come
 // from the picture itself. What is lip and what is teeth, a tongue, a hand or a moustache is for the networks to say (parts.ts).
@@ -408,12 +408,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
       ${picture} ${lightGlsl} ${wearGlsl}
       uniform sampler2D uOwn, uBody, uSheet, uKnown; uniform vec4 uCol[${N}]; uniform float uMm, uTurn, uMetal, uShade, uTight; uniform vec3 uT, uS, uSheen, uGlitter; uniform vec4 uFinish;
       varying vec2 vPx, vSheet; varying float vCover, vCol; varying vec3 vOn;
-      float rough(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-      float grain(vec2 p) {
-        vec2 i = floor(p), f = fract(p);
-        f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(rough(i), rough(i + vec2(1.0, 0.0)), f.x), mix(rough(i + vec2(0.0, 1.0)), rough(i + 1.0), f.x), f.y);
-      }
+      ${grainGlsl}
       // Flakes of 0.17 mm fixed to the lip (they stretch with it, they never slide), each a mirror with its own tilt, alight for some 7
       // degrees when the head brings it round. With more of them alight at once, or whiter, it read as sugar.
       vec3 flakes(vec2 at) {

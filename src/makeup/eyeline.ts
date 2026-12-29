@@ -64,8 +64,8 @@ export function linerEdges(x: number, line: Arch, shape: keyof typeof LINER, wid
 
 // A kajal. upper: how thick over the upper lashes at the outer end; lower: from how far over the lower lid's edge down to how far under it, mm.
 export const KAJAL = {
-  lower: { upper: 0, lower: [0.3, 1.5] },
-  both: { upper: 0.8, lower: [0.3, 1.5] },
+  lower: { upper: 0, lower: [0.3, 1.8] },
+  both: { upper: 0.8, lower: [0.3, 1.8] },
   smudged: { upper: 0.9, lower: [0.3, 1.6] }, // (and a haze round it, eyes.ts)
 };
 /** winged: a liner with a wing is worn too: over the lashes the kajal ends where that leaves them, or the wing had two points. */
@@ -75,7 +75,7 @@ export function kajalEdges(x: number, upper: Arch, lower: Arch, shape: keyof typ
     const long = line.to - line.from, t = (x - line.from) / long;
     return { t, on: smooth(0.02, 0.3, t) * (1 - smooth(0.94, 1.06, t)), gone: Math.max(0, 0.02 - t, t - 1.06) * long * ENDS, h: line.at(x), c: cos(line.slope(x)) };
   };
-  const u = along(winged ? { ...upper, to: lower.to - 1 } : upper), l = along(lower), top = K.upper * (0.55 + 0.45 * smooth(0.2, 0.9, u.t)) * u.on, deep = K.lower[1] * (0.55 + 0.45 * smooth(0.2, 0.8, l.t)) * l.on;
+  const u = along(winged ? { ...upper, to: lower.to - 1 } : upper), l = along(lower), top = K.upper * (0.55 + 0.45 * smooth(0.2, 0.9, u.t)) * u.on, deep = K.lower[1] * (0.45 + 0.55 * smooth(0.15, 0.8, l.t)) * l.on;
   return [
     K.upper ? { low: u.h - 0.9 * u.on + u.gone, high: u.h + top - u.gone, lowCos: u.c, highCos: u.c } : undefined,
     { low: l.h - deep + l.gone, high: Math.min(l.h + K.lower[0] * l.on, u.h) - l.gone, lowCos: l.c, highCos: l.c },
