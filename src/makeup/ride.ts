@@ -20,7 +20,7 @@ const INNER = [4, 5, 6].map((k) => [UPPER_IN, LOWER_IN].map((r) => LIPS.indexOf(
 export const RIDE = { open: { from: 0.7, till: 1.3, least: 0.2, keep: 0.5 }, heed: 0.35, part: { slow: 0, near: [0.3, 3], from: [0.35, 3.5], till: [0.7, 5] }, point: { slow: 0.02, near: [1.5, 5], from: [2.5, 8], till: [5, 14] } };
 
 /** One thing followed: how much of `off`, mm (what the tracker says otherwise than the ride), is to be taken in now. */
-function follower() {
+export function follower() {
   // Trembling turns round from one picture to the next, a move goes on: minus the product of two steps on end is its variance, on the mean (some 20 pictures').
   let drift = [0, 0], said = [0, 0], turned: number[] | undefined, noise = 0;
   return (off: XY, of: typeof RIDE.point, g: (share: number) => number, limits = 1) => {

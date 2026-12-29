@@ -493,8 +493,9 @@ export function skinBeside(a: Float32Array, n: number, B: Box, mm: number, p: XY
 /** front: how much of each dot of the face's crop is cloth or a hand (hair is for the mouth's network to tell: here a moustache is some); round: of the skin
  * round the mouth (chin, jaw, cheeks) a hand or a thing: a real one on the lips is there too, a dark pursed mouth taken for one is not; on: the most of `front`
  * at a point of the lips. skin: how surely cheek paint may lie
- * there: no brow, beard, hair, cloth, hand or rim of glasses. hand: mm² of one, wherever in the crop. */
-export type FaceRead = { front: Float32Array; round: number; on: number; skin: Float32Array; hand: number };
+ * there: no brow, beard, hair, cloth, hand or rim of glasses. free: how surely nothing lies before the skin, a brow or an eye there; both −1 under a hand.
+ * hand: mm² of one, wherever in the crop. */
+export type FaceRead = { front: Float32Array; round: number; on: number; skin: Float32Array; free: Float32Array; hand: number };
 /** What is known of this person: mm² of beard, of glasses (dt: s since the last answer; none: the first). */
 export type Person = { beard?: number; glasses?: number };
 /** A plane blurred by a dot either way, `times` over. */
@@ -510,7 +511,7 @@ export function blurred(v: Float32Array, n: number, times: number) {
  * rims, each a share of its own). Whether there is a beard, or glasses, is asked of the person, over 1.5 s: a shadow under a nose is
  * no moustache, a brow no rim. */
 export function readFace(a: Float32Array, glasses: Float32Array, rims: Float32Array, n: number, B: Box, mm: number, p: XY[], who: Person, dt: number): FaceRead {
-  const dot = (1 / Math.hypot(B[0], B[1]) / n / mm) ** 2, skin = new Float32Array(n * n);
+  const dot = (1 / Math.hypot(B[0], B[1]) / n / mm) ** 2, [skin, free] = [0, 1].map(() => new Float32Array(n * n));
   let beard = 0, wide = 0, held = 0;
   for (let i = 0; i < n * n; i++) {
     if (a[i * 11 + 9] > 0.5) held += dot;
@@ -525,11 +526,13 @@ export function readFace(a: Float32Array, glasses: Float32Array, rims: Float32Ar
   const hands = blurred(Float32Array.from({ length: n * n }, (_, i) => a[i * 11 + 9]), n, 2), near = blurred(hands.map((v) => Number(v > 0.5)), n, 3);
   for (let i = 0; i < n * n; i++) {
     const z = i * 11, yes = a[z + 1] + a[z + 10] + (1 - bearded) * a[z + 6], no = a[z] + a[z + 5] + bearded * a[z + 6] + a[z + 7] + a[z + 8] + Math.max(a[z + 9], 2 * hands[i]);
-    skin[i] = near[i] > 0 && hands[i] > 0.125 ? -1 : soft(yes / Math.max(yes + no, 0.1), 0.35, 0.65) * (1 - wears * soft(rims[i], 0.3, 0.6));
+    const under = near[i] > 0 && hands[i] > 0.125, bare = 1 - wears * soft(rims[i], 0.3, 0.6), before = a[z] + a[z + 7] + a[z + 8] + (held > 400 ? Math.max(a[z + 9], 2 * hands[i]) : a[z + 9]); // (it takes a frown for a bit of a hand: a finger that reaches a brow shows more of itself)
+    skin[i] = under ? -1 : soft(yes / Math.max(yes + no, 0.1), 0.35, 0.65) * bare;
+    free[i] = under && held > 400 ? -1 : (1 - soft(before, 0.35, 0.65)) * bare;
   }
   const front = new Float32Array(n * n), at = ([x, y]: XY) => clamp(Math.round((B[3] * x + B[4] * y + B[5]) * n - 0.5), 0, n - 1) * n + clamp(Math.round((B[0] * x + B[1] * y + B[2]) * n - 0.5), 0, n - 1);
   for (let i = 0; i < n * n; i++) front[i] = a[i * 11 + 8] + a[i * 11 + 9];
-  return { skin, hand: held, front, round: [200, 199, 57, 287, 214, 434, 205, 425].reduce((s, i) => s + a[at(p[i]) * 11 + 9] / 8, 0), on: Math.max(...LIPS.map((i) => front[at(p[i])])) };
+  return { skin, free, hand: held, front, round: [200, 199, 57, 287, 214, 434, 205, 425].reduce((s, i) => s + a[at(p[i]) * 11 + 9] / 8, 0), on: Math.max(...LIPS.map((i) => front[at(p[i])])) };
 }
 
 /** All points held still within a twentieth of the iris's radius, as the lash line is: the crops go with them. The lips' are steady as they come (ride.ts).

@@ -485,7 +485,7 @@ describe('the page asks its worker', () => {
     return p;
   };
   const shared = new WebAssembly.Module(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]));
-  const start = async (sold: Sold = { lips: true, skin: false }, wasm: object = {}) => { // (a runtime that can't be shared: one network alone)
+  const start = async (sold: Sold = { lips: true, skin: false, eyes: false }, wasm: object = {}) => { // (a runtime that can't be shared: one network alone)
     const asked: { type: string; id: number }[] = [], nets: string[] = [], w = { onmessage: (_: object) => {}, terminate() {}, postMessage: (m: { type: string; id: number; nets?: object }) => (m.type === 'init' ? (nets.push(...Object.keys(m.nets!)), queueMicrotask(() => w.onmessage({ data: { type: 'ready' } }))) : void asked.push(m)) };
     vi.stubGlobal('OffscreenCanvas', class { getContext = () => ({ setTransform() {}, fillRect() {}, drawImage() {} }); transferToImageBitmap = () => ({}); });
     vi.stubGlobal('Worker', function () { return w; });
@@ -524,7 +524,7 @@ describe('the page asks its worker', () => {
   });
 
   test("only the networks a shop has a use for; where the runtime can't be shared one alone, and nothing on the skin beside lipstick", async () => {
-    const both = { lips: true, skin: true }, skin = { lips: false, skin: true }, old = 'blob:runtime' as never as object;
+    const both = { lips: true, skin: true, eyes: false }, skin = { lips: false, skin: true, eyes: false }, old = 'blob:runtime' as never as object;
     const has = async (...how: Parameters<typeof start>) => {
       const { nets, parts } = await start(...how);
       done();
@@ -573,7 +573,7 @@ describe('the page asks its worker', () => {
   });
 
   test('with a blush on too, what the face network said before a finger came is no word on that finger', async () => {
-    const { parts, see, say, sayFace } = await start({ lips: true, skin: true }, shared);
+    const { parts, see, say, sayFace } = await start({ lips: true, skin: true, eyes: false }, shared);
     parts.wants.skin = true;
     see(1), say(), sayFace(); // asked for the skin: nothing was seen on the mouth
     see(1), say(0, 0.1);
@@ -584,7 +584,7 @@ describe('the page asks its worker', () => {
   });
 
   test('lipstick, or paint for the skin, put on again beside the other is drawn by nothing that was said before', async () => {
-    const { parts, asked, see, say, sayFace } = await start({ lips: true, skin: true }, shared);
+    const { parts, asked, see, say, sayFace } = await start({ lips: true, skin: true, eyes: false }, shared);
     parts.wants.skin = true;
     for (let i = 0; i < 8; i++) see(1), say(-4), sayFace();
     expect([Boolean(parts.mouth), Boolean(parts.skin), parts.outer[0][9] < -1]).toEqual([true, true, true]);
