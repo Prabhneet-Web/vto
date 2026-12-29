@@ -21,7 +21,7 @@ export type Lipstick = { color: string; finish: Finish; strength?: number; sheen
 // keep: how much of the lips' own shine stays; relief: how far the folds show (1: as they are).
 const FINISH = {
   satin: { strength: 0.82, film: 0.006, glow: 0.04, tight: 0.3, keep: 0.6, relief: 1.2, metal: 0, glitter: 0 },
-  matte: { strength: 0.9, film: 0.012, glow: 0, tight: 0, keep: 0.1, relief: 1, metal: 0, glitter: 0 },
+  matte: { strength: 0.9, film: 0.012, glow: 0, tight: 0, keep: 0.25, relief: 1, metal: 0, glitter: 0 },
   gloss: { strength: 0.5, film: 0.006, glow: 0.4, tight: 1, keep: 2.2, relief: 1.2, metal: 0, glitter: 0 },
   stain: { strength: 0.35, film: 0, glow: 0, tight: 0, keep: 0.9, relief: 1, metal: 0, glitter: 0 },
   balm: { strength: 0.18, film: 0, glow: 0.08, tight: 0.6, keep: 1.1, relief: 1, metal: 0, glitter: 0 },
@@ -468,10 +468,10 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         for (int i = 0; i < 8; i++) { float a = 0.7854 * float(i) + 0.39; around += 0.125 * luma(seen(at + vec2(cos(a), sin(a)) * 2.4 * uMm)); }
         float peak = smoothstep(0.95, 1.5, l / max(around, 1e-3)); // a glint stands out of what lies 2.4 mm away, a pale patch of a two-coloured lip, or one in the sun, does not: that is half taken for its body
         float body = k - gleam * mix(0.5, 1.0, peak), laid = mix(min(k, 1.0), body, rim);
-        // How the light lies: here, beside the whole mouth (a lower lip far brighter than the upper one would glow, so a little of
-        // that only; but what is darker stays so: a light from a side), and in this dot, beside what is about it.
+        // How the light lies: here, beside the whole mouth (a lower lip far brighter than the upper one would glow, so up to a third
+        // more only, softly; but what is darker stays so: a light from a side), and in this dot, beside what is about it.
         float low = 0.04 * m + 0.002 + 0.003 * dim, part = (here + low) / (m + low), lie = (laid * here + low) / (here + low);
-        float relief = pow(pow(part, part < 1.0 ? 1.0 : 0.15) * (lie < 1.0 ? lie : 1.7 - 0.7 * exp((1.0 - lie) / 0.7)), uFinish.w);
+        float relief = pow((part < 1.0 ? part : 1.35 - 0.35 * exp((1.0 - part) / 0.35)) * (lie < 1.0 ? lie : 1.7 - 0.7 * exp((1.0 - lie) / 0.7)), uFinish.w);
         float x = 2.0 * vOn.x - 1.0, from = lower ? ${PLACES}.0 : 0.0, had = 0.0, sd = 0.0;
         for (int j = -2; j < 3; j++) { float o = clamp(vCol + 0.9 * float(j), from, from + ${PLACES - 1}.0), e = log(luma(seen(at + lipAt(o, way) - lipAt(vCol, way))) + 0.06 * m + 0.002); had += 0.2 * e; sd += 0.2 * e * e; }
         sd = sqrt(max(sd - had * had, 0.0));
@@ -606,11 +606,13 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         const f = FINISH[l.finish], cover = l.strength ?? f.strength, { T, S } = shadeOf(l.color, cover);
         // The sum lets far more red through than green or blue, and lays a pale shade greyer than it is: brown turned to brick on pale
         // lips, peach to grey on dark ones. So what comes through is evened out, the more the layer hides, and what is laid has the shade's
-        // own hue: as bright as the sum says, and what comes through the less (as over a middling lip, 0.2), or a red went brown.
+        // own hue: as bright as the sum says, and what comes through the less (as over a middling lip, 0.2), or a red went brown. A muted
+        // shade (nude, peach, brown) keeps up to half of the sum's greyer one, or it lay on pale and cool lips like orange paint.
         const paint = linear(l.color), grey = lum(T), through = T.map((v) => v + cover * (v > grey ? 0.8 : 1 - cover) * (grey - v));
         const bright = Math.min(1, (lum(S) + 0.2 * (grey - lum(through))) / Math.max(lum(paint), 1e-3));
         u.uT.value.fromArray(through);
-        u.uS.value.fromArray(paint.map((v) => v * bright));
+        const muted = Math.min(0.5, (1.75 * Math.min(...paint)) / Math.max(...paint, 1e-3)), pale = lum(paint) / Math.max(lum(S), 1e-3);
+        u.uS.value.fromArray(paint.map((v, k) => bright * (v + muted * (S[k] * pale - v))));
         u.uSheen.value.fromArray(linear(l.sheen ?? l.color));
         u.uFinish.value.set(f.film, f.glow, f.keep, f.relief);
         [u.uTight.value, u.uMetal.value, u.uGlitter.value.x] = [f.tight, f.metal, f.glitter];
