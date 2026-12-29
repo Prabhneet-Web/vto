@@ -660,10 +660,10 @@ describe("the lips as drawn, where the points' lines lie wrong", () => {
   };
 
   test("the paint ends at the network's edge, out and in, and goes to the corners it sees", () => {
-    /** Half way between the outermost row, beyond the line, and the next, as far within: mm above the mouth's middle. */
+    /** The paint's line, between the outermost row, beyond it, and the next, within, as far as each says: mm above the mouth's middle. */
     const at = (edge: [number, number, number], column: number) => {
-      const px = drawn(true, 3, edge).geometry.getAttribute('px'), rows = px.count / 2 / PLACES;
-      return [px.getX(column * rows), (px.getY(column * rows) + px.getY(column * rows + 1)) / 2].map((v) => (400 - v) / mm);
+      const { px, on } = drawn(true, 3, edge).geometry.attributes, k = (column * px.count) / 2 / PLACES, t = on.getY(k) / (on.getY(k) - on.getY(k + 1));
+      return [px.getX(k), px.getY(k) + t * (px.getY(k + 1) - px.getY(k))].map((v) => (400 - v) / mm);
     };
     const [upper, lower] = [middle, PLACES + middle];
     expect(at([0, 0, 0], upper)[1]).toBeCloseTo(9, 1);
