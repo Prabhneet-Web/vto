@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 
@@ -8,7 +9,7 @@ type Page_ = { vtoView: { render(): void; setMakeup(l?: object): void; eyesDrawn
 const TINT = { brows: { color: '#3a271d', shape: 'tint' } }, PENCIL = { brows: { color: '#3a271d', shape: 'pencil' } }, BINDI = { bindi: { color: '#a8121c', shape: 'dot', size: 8 } }, GEMS = { gems: { color: '#eef3ff', shape: 'under' } }, ALL = { ...PENCIL, ...BINDI, ...GEMS };
 
 /** The picture as drawn once the networks have spoken, kept in the page as `name`. Of its dots that differ from the one kept as `than`: how many; how
- *  many of them got lighter; and the box they lie in, in eyes' distances right of and over the middle between the eyes. */
+ *  many of them got lighter; how bright they are, 0–255; and the box they lie in, in eyes' distances right of and over the middle between the eyes. */
 const drawn = (page: Page, name: string, than = name) =>
   page.evaluate(async ([name, than]) => {
     const w = window as unknown as Page_, c = document.querySelector('canvas')!;
@@ -18,20 +19,20 @@ const drawn = (page: Page, name: string, than = name) =>
     x.drawImage(c, 0, 0);
     const a = ((w.kept ??= {})[name] = x.getImageData(0, 0, c.width, c.height).data), b = w.kept[than], [p, q] = w.vtoView.eyesDrawn.map(([x, y]) => [x * c.width, y * c.height]), span = Math.hypot(p[0] - q[0], p[1] - q[1]);
     const box = [9, -9, 9, -9]; // left, right, low, high
-    let n = 0, lighter = 0, most = 0;
+    let n = 0, lighter = 0, most = 0, bright = 0;
     for (let i = 0; i < a.length; i += 4) {
       const d = [0, 1, 2].map((k) => a[i + k] - b[i + k]), far = Math.max(...d.map(Math.abs)), X = ((i / 4) % c.width - (p[0] + q[0]) / 2) / span, Y = ((p[1] + q[1]) / 2 - Math.floor(i / 4 / c.width)) / span;
       most = Math.max(most, far);
       if (far < 6) continue;
-      n++, (lighter += Number(d[0] + d[1] + d[2] > 12));
+      n++, (lighter += Number(d[0] + d[1] + d[2] > 12)), (bright += (a[i] + a[i + 1] + a[i + 2]) / 3);
       (box[0] = Math.min(box[0], X)), (box[1] = Math.max(box[1], X)), (box[2] = Math.min(box[2], Y)), (box[3] = Math.max(box[3], Y));
     }
-    return { n, lighter, most, box };
+    return { n, lighter, most, bright: bright / n, box };
   }, [name, than]);
 const wearOn = (page: Page) => (look?: object) => page.evaluate((l) => (window as unknown as Page_).vtoView.setMakeup(l), look);
-async function onPhoto(page: Page) {
+async function onPhoto(page: Page, photo: Parameters<ReturnType<Page['locator']>['setInputFiles']>[0] = 'tests/fixtures/head-shot.jpg') {
   await page.goto('/c/makeup/?stats&delegate=CPU&sku=MU-LIP-08');
-  await page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
+  await page.locator('#photo-input').setInputFiles(photo);
   await page.locator('#prompt').waitFor({ state: 'hidden', timeout: 30_000 });
   await page.waitForFunction(() => (window as unknown as Page_).vtoView?.makeup, undefined, { timeout: 60_000 });
   await expect(page.locator('#canvas')).toHaveAttribute('aria-label', /Classic Red/, { timeout: 30_000 });
@@ -70,6 +71,27 @@ test('on a photo each lies in its own place, a brow gets no lighter, and all are
   await display('restoreContext');
   await page.waitForTimeout(1500);
   expect((await drawn(page, 'back', 'on')).most).toBeLessThan(3);
+});
+
+test('on a face in the dark a bindi and gems are dim, also beside a bright window', async ({ page }) => {
+  const worn = async () => {
+    const wear = wearOn(page);
+    await wear();
+    await drawn(page, 'bare');
+    const seen = [];
+    for (const l of [BINDI, GEMS]) await wear(l), seen.push((await drawn(page, 'on', 'bare')).bright);
+    return seen;
+  };
+  await onPhoto(page);
+  const lit = await worn();
+  const dark = await page.evaluate(async (b64) => { // the same picture, a thirtieth of its light, with a bright window at its side
+    const i = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${b64}`)).blob()), c = Object.assign(document.createElement('canvas'), { width: i.width, height: i.height }), x = c.getContext('2d')!;
+    x.filter = 'brightness(0.2)', x.drawImage(i, 0, 0);
+    x.filter = 'none', (x.fillStyle = '#fff'), x.fillRect(0, 0, 0.12 * i.width, i.height);
+    return c.toDataURL('image/png').split(',')[1];
+  }, readFileSync('tests/fixtures/head-shot.jpg', 'base64'));
+  await onPhoto(page, { name: 'dark.png', mimeType: 'image/png', buffer: Buffer.from(dark, 'base64') });
+  (await worn()).forEach((v, i) => expect(v).toBeLessThan(0.4 * lit[i]));
 });
 
 test('under a hand, hair or cloth nothing is painted', async ({ page }) => {
