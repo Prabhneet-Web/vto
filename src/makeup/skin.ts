@@ -18,8 +18,8 @@ export type Finishing = { finish: 'matte' | 'dewy'; strength?: number };
 export type SkinLook = { blush?: Powder; highlighter?: Powder; contour?: Powder; concealer?: Powder; finish?: Finishing };
 
 const OPENS = { blush: 0.6, contour: 0.8, highlighter: 0.8, concealer: 0.5 };
-// The most of each at its strongest place: of blush and highlighter an amount, of contour and concealer how much of a black and white card the layer hides.
-const FULL = { blush: 1.1, highlighter: 1.6, contour: 0.95, concealer: 0.75 };
+// The most of each at its strongest place: an amount; of concealer how much of a black and white card the layer hides.
+const FULL = { blush: 1.1, highlighter: 2.2, contour: 1.25, concealer: 0.9 };
 const FINISH = { matte: -0.65, dewy: 1 };
 
 /** A blush as fixed numbers: skin × T^a × (1 − THIN a) + THIN a × the light × C. */
@@ -31,8 +31,11 @@ const THIN = 0.065; // how much of the powder lies on the skin; the rest is ligh
 /** The hue of a highlighter's glint, as bright whatever the pan is: 1 is the light's own. */
 export function glintOf(color: string) {
   const C = linear(color).map((v) => Math.max(v, 0.002)), Y = 0.2126 * C[0] + 0.7152 * C[1] + 0.0722 * C[2];
-  return C.map((v) => 0.6 + (0.4 * v) / Y);
+  return C.map((v) => 0.35 + (0.65 * v) / Y);
 }
+/** A contour is a shadow: the share of the skin's own light that it leaves, about as much on every skin, a little less of it the darker the pan. (A
+ * brown laid over the skin was a dirty mark on a dark one, mauve on a golden one, and could not be seen on a light one.) */
+export const contourOf = (color: string) => linear(color).map((v) => 0.8 * Math.max(v, 0.002) ** 0.05);
 
 const STILL = 0.65; // mm: smaller moves than this are the tracker's own trembling; the mesh follows that far behind
 const SNAP = 5; // times that: it goes there at once
@@ -105,7 +108,7 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
     uHead: { value: new THREE.Matrix4() }, uFace: V3(2), uSkin: { value: skin }, uSkinAt: V3(2), uUnderEye: { value: [new THREE.Vector4(), new THREE.Vector4()] },
     uNear: { value: near.texture }, uSoft: { value: soft[1].texture }, uWide: { value: wide[1].texture },
     uOn: { value: [0, 0, 0, 0] }, uTurned: { value: 1 }, uFinish: { value: 0 }, // uOn: contour, blush, highlighter, concealer
-    uBlush: V3(2), uContour: V3(2), uConceal: V3(2), uGlint: { value: new THREE.Vector3(1, 1, 1) }, // (a layer's T and S: shade.ts)
+    uBlush: V3(2), uContour: { value: new THREE.Vector3(1, 1, 1) }, uConceal: V3(2), uGlint: { value: new THREE.Vector3(1, 1, 1) }, // (a layer's T and S: shade.ts)
   };
 
   const geo = new THREE.BufferGeometry(), px = new THREE.BufferAttribute(new Float32Array(2 * (at.length / 3)), 2);
@@ -175,7 +178,7 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
     ${picture} ${small} ${varyings}
     ${lightGlsl} ${wearGlsl}
     uniform sampler2D uNear, uSoft, uWide;
-    uniform vec3 uBlush[2], uContour[2], uConceal[2], uGlint; uniform float uOn[4], uFinish, uTurned;
+    uniform vec3 uBlush[2], uContour, uConceal[2], uGlint; uniform float uOn[4], uFinish, uTurned;
     flat varying vec3 vWhole, vMirror;
     float bell(vec3 p, vec3 c, float wide) { vec3 d = (p - c) / wide; return exp(-dot(d, d)); }
     float along(vec3 p, vec3 a, vec3 b, float wide) { vec3 d = b - a; return bell(p, a + d * clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0), wide); }
@@ -183,16 +186,16 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
     void main() {
       vec3 p = vec3(abs(vAt.x), vAt.yz);
       float free = smoothstep(0.1, 0.35, vFacing) * smoothstep(0.2, 0.9, skinHere(vPx)) * uLit.a, w[3];
-      // contour: under the cheekbone from the ear on, thinner towards the mouth; the nose's sides; the jaw, gone where the mesh ends
-      float jaw = smoothstep(0.0, 1.0, vMarks.x) * smoothstep(0.15, 0.7, vFacing), front = clamp((7.3 - p.x) / 2.7, 0.0, 1.0);
-      w[0] = min(1.0, (1.0 - 0.55 * front) * along(p, vec3(7.3, -0.8, -0.6), vec3(4.6, -2.5, 3.5), 1.3) + 0.25 * along(p, vec3(1.0, 2.8, 4.4), vec3(1.1, 0.6, 5.5), 0.45) + 0.4 * jaw * along(p, vec3(6.2, -4.4, -0.6), vec3(3.1, -7.5, 3.0), 1.3));
+      // contour: in the hollow under the cheekbone, gone towards the ear as towards the mouth; the nose's sides; the jaw, gone where the mesh ends
+      float jaw = smoothstep(0.0, 1.0, vMarks.x) * smoothstep(0.15, 0.7, vFacing);
+      w[0] = min(1.0, oval(p, vec3(5.6, -1.85, 2.3), vec3(-0.5, -0.42, 0.76), 2.3, 1.15) * (1.0 - smoothstep(6.0, 7.5, p.x)) * smoothstep(0.0, 1.0, vMarks.x) + 0.25 * along(p, vec3(1.0, 2.8, 4.4), vec3(1.1, 0.6, 5.5), 0.45) + 0.4 * jaw * along(p, vec3(6.2, -4.4, -0.6), vec3(3.1, -7.5, 3.0), 1.3));
       // blush: from the apple of the cheek up towards the temple
       vec3 d = p - vec3(4.95, -0.45, 3.1), up = vec3(0.74, 0.46, -0.49);
       float k = dot(d, up);
       d -= k * up;
       w[1] = exp(-pow(abs(k / 2.9), 2.2) - pow(dot(d, d) / 3.6, 1.1)) * (1.0 - smoothstep(0.7, 2.3, p.y)) * smoothstep(1.2, 3.2, p.x);
       // highlighter: along the cheekbone, down the nose, over the lip's bow; and where skin shines when it is dewy
-      float bone = oval(p, vec3(5.5, 0.5, 2.7), vec3(0.66, 0.29, -0.69), 1.9, 1.15), ridge = oval(p, vec3(0.0, 1.9, 6.1), vec3(0.0, -0.81, 0.58), 1.6, 0.42);
+      float bone = oval(p, vec3(5.6, 1.0, 2.6), vec3(0.66, 0.29, -0.69), 1.8, 0.65), ridge = oval(p, vec3(0.0, 1.9, 6.1), vec3(0.0, -0.81, 0.58), 1.6, 0.42);
       w[2] = min(1.0, bone + 0.5 * ridge + 0.35 * bell(p, vec3(0.0, -2.85, 6.0), 0.42));
       float off = smoothstep(0.0, 0.35, vMarks.y), all = smoothstep(0.0, 1.0, vMarks.x) * smoothstep(0.1, 1.0, vMarks.y) * free, most = all * abs(uFinish);
       float under = smoothstep(0.0, 1.0, vMarks.z) * off * free * uOn[3] * smoothstep(0.3, 0.65, vFacing); // (on the far eye of a turned face it lay as a line)
@@ -211,33 +214,32 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
       // lamp may light one cheek alone, and in its own colour.
       float whole = max(luma(vWhole), 1e-4), share = Y9 / whole, shine = max(Y1 / Y9 - 1.0, 0.0);
       vec3 lamp = uLit.rgb * clamp(hue / max(vWhole / whole, 0.02), 0.5, 2.0);
-      // Red and blue beside green, every skin's own colour lies between these four numbers. Where this one seems to lie outside, the light is
-      // bluer or warmer than it was read. (A lit place says so for itself; the shade under an eye may have a colour of its own: there the
-      // whole face is asked.)
-      vec3 told = mix(vWhole / whole, hue, smoothstep(0.8, 1.2, share)), skin = told / max(lamp, 1e-4);
-      skin /= max(skin.g, 1e-4);
-      lamp = lamp.g * told / max(told.g, 1e-4) / vec3(clamp(skin.r, 1.35, 2.2), 1.0, clamp(skin.b, 0.5, 0.82));
       vec3 lit = lamp * clamp(share, 0.1, 1.3) * relief;
-      // concealer: a layer of its own colour; a real shadow stays one
-      if (under > 0.0) o = wear(o, lit, uConceal[0], uConceal[1], under * (1.0 - smoothstep(1.35, 2.4, Y9 / max(Y1, 1e-4))));
-      // Tiny mirrors, a layer of a: light half in the skin's own colour, more of it where the face is turned half way to the lamp and
-      // where the skin shines already; never as much again as is there, and none on what is burnt out.
+      // concealer: a layer of its own colour, most of the skin's hue still in it (a light read a little wrong made it grey or yellow); never brighter than the skin beside it, and a real shadow stays one
+      if (under > 0.0) {
+        vec3 n = wear(o, lit, uConceal[0], uConceal[1], under * (1.0 - smoothstep(1.35, 2.4, Y9 / max(Y1, 1e-4))));
+        float Y = max(luma(n), 1e-4);
+        o = mix(n, o * Y / max(own, 1e-4), 0.7) * min(1.0, max(own, 1.03 * Y9 * relief) / Y);
+      }
+      // Tiny mirrors, a layer of a, more of it where the face is turned half way to the lamp and where the skin shines already; never as much
+      // again as is there, less where the lamp lights the place anyway (there it lay as a pale patch), and none on what is burnt out.
       float mirror = (0.2 + 0.8 * pow(max(dot(normalize(vOut), vMirror), 0.0), 4.0)) * (0.05 * luma(uLit.rgb) * min(share, 1.0) + 0.4 * Y9) + min(shine, 0.4) * Y9;
-      vec3 sheen = mix(lamp / luma(lamp), hue, 0.5) * Y9 * (1.0 - smoothstep(0.35, 0.95, own)) * min(relief, 1.2) * (1.0 - smoothstep(1.2, 1.6, relief));
+      float sheen = Y9 * (1.0 - smoothstep(0.35, 0.95, own)) * min(relief, 1.2) * (1.0 - smoothstep(1.2, 1.6, relief)) * (1.0 - 0.35 * smoothstep(1.0, 1.4, share));
+      vec3 white = lamp / luma(lamp); // (a highlighter's glint is the pan's colour in this light; bare skin's own shine has half of the skin's)
       #define GLINT(a) (1.0 - exp(-(a) * mirror / Y9)) * sheen
-      if (uFinish > 0.0) o += GLINT(uFinish * all * smoothstep(0.2, 1.0, far.a) * (0.35 + 0.65 * min(1.0, bone + ridge + bell(p, vec3(0.0, 5.8, 5.2), 2.4)))); // (it thins out towards the eyes: a hard end there was a dark ring)
+      if (uFinish > 0.0) o += GLINT(uFinish * all * smoothstep(0.2, 1.0, far.a) * (0.35 + 0.65 * min(1.0, bone + ridge + bell(p, vec3(0.0, 5.8, 5.2), 2.4)))) * mix(white, hue, 0.5); // (it thins out towards the eyes: a hard end there was a dark ring)
       else if (uFinish < 0.0) {
         vec2 e = 0.6 / vec2(${FRAME.w}.0, ${FRAME.h}.0);
         vec4 n = texture2D(uNear, f + e) + texture2D(uNear, f - e) + texture2D(uNear, f + vec2(e.x, -e.y)) + texture2D(uNear, f + vec2(-e.x, e.y));
         float Y = max(n.g / max(n.a, 1e-4), 1e-4), glare = max(Y - 1.04 * Y9, 0.0) * smoothstep(0.55, 0.85, own / Y) * (1.0 - smoothstep(0.7, 0.9, Y1)); // what is brighter than its neighbourhood; not the dark dots in it, nor where all is burnt out
         o = max(1.0 + uFinish * all * glare / Y, 0.35) * mix(o, hue * luma(o), all * min(1.5 * glare / Y, 0.5)); // less of it, and what stays takes the colour of the skin round it (a burnt-out patch was left yellow)
       }
-      if (w[0] > 0.002) o = min(o, wear(o, lit, uContour[0], uContour[1], w[0] * (1.0 - 0.5 * smoothstep(1.0, 1.5, share)))); // (a shadow never lightens, and lies thinner where the lamp falls: there it was a dirty mark)
-      if (w[1] > 0.002) { // (less where the skin shines: it lay there as a patch; and in deep shade the light is less than it seems, or it would glow)
-        float a = w[1] * (1.0 - 0.5 * smoothstep(0.1, 0.5, shine)), thin = ${THIN} * a;
-        o = o * pow(uBlush[1], vec3(a)) * (1.0 - thin) + thin * relief * lamp * pow(clamp(2.0 * share, 0.0, 1.0), 2.0) * uBlush[0];
+      if (w[0] > 0.002) o *= pow(uContour, vec3(w[0] * smoothstep(0.2, 0.9, share) * (1.0 - 0.5 * smoothstep(1.0, 1.5, share)))); // (thinner in the shade, which is dark enough, and where the lamp falls: there it was a dirty mark)
+      if (w[1] > 0.002) { // (less where the skin shines: it lay there as a patch; and in deep shade, where the light is less than it seems: it would glow, or lie as a dark stain)
+        float a = w[1] * (1.0 - 0.5 * smoothstep(0.1, 0.5, shine)), thin = ${THIN} * a, fall = clamp(2.0 * share, 0.0, 1.0);
+        o = o * pow(uBlush[1], vec3(a * fall)) * (1.0 - thin) + thin * relief * lamp * fall * fall * uBlush[0];
       }
-      o += GLINT(w[2]) * uGlint;
+      o += GLINT(w[2]) * white * uGlint;
       gl_FragColor = vec4(sRGBTransferOETF(vec4(clamp(o, 0.0, 1.0), 1.0)).rgb, 1.0);
     }`, { depthTest: true })));
   paint.renderOrder = -4; // on the camera's picture, under all else
@@ -311,8 +313,8 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
       if (l && worn) {
         const set = (to: { value: THREE.Vector3[] }, ...of: number[][]) => of.forEach((v, i) => to.value[i].fromArray(v));
         const on = (kind: keyof typeof OPENS) => (l[kind] ? (l[kind].strength ?? OPENS[kind]) * FULL[kind] : 0), layer = ({ T, S }: Shade) => [T, S];
-        u.uOn.value = [Number(on('contour') > 0), on('blush'), on('highlighter'), Number(on('concealer') > 0)];
-        if (l.contour) set(u.uContour, ...layer(shadeOf(l.contour.color, on('contour'))));
+        u.uOn.value = [on('contour'), on('blush'), on('highlighter'), Number(on('concealer') > 0)];
+        if (l.contour) u.uContour.value.fromArray(contourOf(l.contour.color));
         if (l.concealer) set(u.uConceal, ...layer(shadeOf(l.concealer.color, on('concealer'))));
         if (l.highlighter) u.uGlint.value.fromArray(glintOf(l.highlighter.color));
         if (l.blush) {

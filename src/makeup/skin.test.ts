@@ -1,11 +1,12 @@
-import { expect, test } from 'vitest';
+import type * as THREE from 'three';
+import { expect, test, vi } from 'vitest';
 import { type Box, type Person, readFace, type XY } from './partsum';
 import { linear, shadeOf } from './shade';
-import { blushOf, glintOf } from './skin';
+import { blushOf, contourOf, createSkin, glintOf } from './skin';
 
 const luma = (c: number[]) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 
-test("a contour's and a concealer's colour is the shop's own: a darker shade comes out darker on the same skin, and one as the skin is changes nothing", () => {
+test("a concealer's colour is the shop's own: a darker shade comes out darker on the same skin, and one as the skin is changes nothing", () => {
   const skin = linear('#b48e7c'), on = (color: string) => {
     const { T, S } = shadeOf(color, 0.45);
     return luma(skin.map((v, k) => v * T[k] + S[k]));
@@ -14,6 +15,17 @@ test("a contour's and a concealer's colour is the shop's own: a darker shade com
   expect(light).toBeGreaterThan(1.1 * luma(skin));
   expect(same / luma(skin)).toBeCloseTo(1, 1);
   expect(deep).toBeLessThan(0.85 * luma(skin));
+});
+
+test('a contour is a shadow of its pan: as much on every skin, a little more of it the darker the pan is, never black, and hardly a colour of its own', () => {
+  const [light, brown, deep, black] = ['#c9a27e', '#7a5038', '#2a1810', '#000000'].map(contourOf);
+  expect(luma(light)).toBeGreaterThan(luma(brown));
+  expect(luma(brown)).toBeGreaterThan(luma(deep));
+  for (const c of [light, brown, deep, black]) {
+    expect(Math.min(...c)).toBeGreaterThan(0.55);
+    expect(Math.max(...c)).toBeLessThan(0.8);
+    expect(Math.max(...c) / Math.min(...c)).toBeLessThan(1.15);
+  }
 });
 
 test("a blush lets the light of its own hue through, and a glint has that hue but not the pan's darkness", () => {
@@ -59,4 +71,29 @@ test('where cheek paint may lie: not on a hand nor right beside it, on a shaded 
   const frame = none.map((_, i) => Number(i % n > 8 && i % n < 30 && i > 10 * n && i < 22 * n)), rims = none.map((_, i) => Number(i > 21 * n && i < 22 * n)), plain = said(skin, [0, 0, 0, 0]);
   expect([at(read(plain, {}, 0, frame, rims), 15, 21), at(read(plain, {}, 0, frame, rims), 15, 15)]).toEqual([0, 1]);
   expect(at(read(plain, {}, 0, none, rims), 15, 21)).toBe(1); // a brow taken for a rim, on a face without glasses
+});
+
+test('paint goes where a hand comes, and is back only when that has been away for a while; a new face has it softly, a photo at once', () => {
+  let now = 0, mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | undefined;
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  const parts = { skin: undefined as Float32Array | undefined }, skin = createSkin({ add: (m: typeof mesh) => void (mesh ??= m) } as never, { value: 0 }, { uLit: { value: 0 } } as never, parts as never, [0, 1, 2], new Float32Array(3 * 478));
+  const { data } = mesh!.material.uniforms.uSkin.value.image as { data: Uint8Array }, n = Math.sqrt(data.length), bare = new Float32Array(n * n).fill(1), hand = bare.map((v, i) => (i % n < n / 2 ? -1 : v));
+  const points = Array.from({ length: 478 }, (_, i) => ({ x: 0.5 + 0.2 * Math.cos(i), y: 0.5 + 0.2 * Math.sin(i) }));
+  /** The paint far within the hand's half and the bare one, after so many pictures of what the network says. */
+  const after = (pictures: number, said: Float32Array | undefined, live = true) => {
+    parts.skin = said;
+    for (let i = 0; i < pictures; i++) (now += 33), skin.update(points, new Float32Array(16), {} as never, 400, 400, live);
+    return [0.1, 0.9].map((x) => data[(n / 2) * n + Math.round(x * n)]);
+  };
+  expect(after(3, undefined)).toEqual([0, 0]); // nothing said: none
+  expect(Math.max(...after(2, bare))).toBeLessThan(120);
+  expect(after(20, bare)).toEqual([255, 255]);
+  const [under, beside] = after(4, hand);
+  expect(under).toBeLessThan(30);
+  expect(beside).toBe(255);
+  expect(after(8, bare)[0]).toBeLessThan(30); // a quarter of a second
+  expect(after(25, bare)[0]).toBeGreaterThan(245);
+  skin.update(undefined, [], {} as never, 400, 400, true); // nobody
+  expect(after(1, hand, false)).toEqual([0, 255]);
+  vi.restoreAllMocks();
 });
