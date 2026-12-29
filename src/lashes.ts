@@ -32,7 +32,7 @@ export const STRIP = { inner: 0.15, outer: 0.2, top: 1.2 };
 // The band starts TRIM of the lid from the inner corner and ends OVER past the outer one (their first roots 0.19–0.28 of the
 // eye out, their last 1.04–1.08, 2–9% of its width below the corner). From 0.1 to the corner itself it began too near the
 // nose and stopped short, with no tail.
-const TRIM = 0.23, OVER = 0.05;
+export const TRIM = 0.23, OVER = 0.05;
 // How long the hairs are worn along the band, inner end → outer end in sixths, as shares of the longest: short to past the
 // middle, then growing fast. The strip lies as long all along, so the importer makes every place's hairs equally tall.
 // A style worn otherwise (Wet Look: long all along) brings its own (LashLook.worn).
@@ -361,18 +361,18 @@ export function lashLine(lid: number[][], segments = SEGMENTS) {
   return { points, band: s3[s3.length - 1] * span, width: L };
 }
 
-const rad = Math.PI / 180;
+export const rad = Math.PI / 180;
 /** The head's axes from its matrix (MediaPipe's, column-major; camera space, y up), unit length. */
 const axes = (m: ArrayLike<number>) =>
   [0, 1, 2].map((k) => { const v = [m[4 * k], m[4 * k + 1], m[4 * k + 2]], l = Math.hypot(...v) || 1; return v.map((c) => c / l); });
 /** How far round the eyeball the hairs at place b along the band face (0 its inner end, 1 its outer), radians from straight
  * ahead, + towards the temple (FAN). */
-const wrapAt = (b: number) => {
+export const wrapAt = (b: number) => {
   const f = TRIM + (1 + OVER - TRIM) * b - FAN.mid;
   return Math.max(-FAN.most, Math.min(FAN.most, f * (f < 0 ? FAN.inner : FAN.outer))) * rad;
 };
 /** The lid's height on the eyeball at an azimuth (ARCH), radians. */
-const archAt = (psi: number) => {
+export const archAt = (psi: number) => {
   const d = psi / rad, u = (d - ARCH.peak) / (ARCH.ends[d < ARCH.peak ? 0 : 1] - ARCH.peak);
   return ARCH.deg * rad * Math.max(0, 1 - u * u) ** ARCH.p;
 };
@@ -387,16 +387,16 @@ export const lengthAt = (b: number, worn = WORN) => {
 const PLACES = Array.from({ length: SEGMENTS + 1 }, (_, i) => (i / SEGMENTS) * (1 + STRIP.inner + STRIP.outer) - STRIP.inner);
 const WRAPS = PLACES.map(wrapAt), ELEVS = WRAPS.map(archAt);
 /** How open the lid sits on the eyeball by the hairs' held lift (a, from: liftOf's and the curl's own): 1 open, 0 shut. */
-const lidUp = (a: number, from: number) => Math.max(0, 1 - (from - a) / (CLOSED_DEG * rad));
+export const lidUp = (a: number, from: number) => Math.max(0, 1 - (from - a) / (CLOSED_DEG * rad));
 /** A hair's lift at its root at an azimuth and its curl (of liftOf's a and b; from: its lift on an open eye): towards the corners
  * it leaves an open lid lower (FALL_DEG), and a shut one higher (SHUT_CORNER); a shut lid's is curled less (SHUT_CURL). */
-const fallen = (a: number, b: number, psi: number, from: number) => {
+export const fallen = (a: number, b: number, psi: number, from: number) => {
   const up = lidUp(a, from), side = Math.sin(psi) ** 2;
   return [a + side * (SHUT_CORNER * (from - a) - FALL_DEG * rad * up), b * (SHUT_CURL + (1 - SHUT_CURL) * up)] as const;
 };
 /** A hair's lift above straight ahead at its root and how much it grows to its tip (its curl), radians; tipped down as
  * the lid closes (open: lid gap / eye width, ~0.3 open). */
-const liftOf = (open: number, curl: Curl = 'C') => {
+export const liftOf = (open: number, curl: Curl = 'C') => {
   const shut = CLOSED_DEG * (1 - smooth(CLOSING[0], CLOSING[1], open)), [from, to] = CURL_DEG[curl];
   return [(from - shut) * rad, (to - from) * rad];
 };
@@ -408,7 +408,7 @@ const liftOf = (open: number, curl: Curl = 'C') => {
  */
 export const curlOffset = (B: number[][], side: number, wrap: number, a: number, b: number, v: number, tilt = 0, elev = 0) => curlOf(B, side, wrap, a, b, tilt, elev)(v);
 /** The same for one hair (a column of the ribbon), to be asked for each point along it. */
-function curlOf([X, Y, Z]: number[][], side: number, wrap: number, a: number, b: number, tilt: number, elev: number) {
+export function curlOf([X, Y, Z]: number[][], side: number, wrap: number, a: number, b: number, tilt: number, elev: number) {
   // Leaned along the lid (tilts), then turned round the eyeball (wrap): turned first, a hair leaving it forwards and out
   // at the outer corner was leaned down with the lid there, and Cat Eye's wing drooped.
   // Out of the eyeball (F), tipped up by the lid's height there (elev); up (U) kept square to it.
@@ -441,16 +441,6 @@ export function tilts(line: number[][], [X, Y]: number[][], side: number) {
 export function hairPath(m: ArrayLike<number>, side: number, b: number, open: number, curl: Curl = 'C') {
   const B = axes(m), w = wrapAt(b), [a, bend] = liftOf(open, curl), from = CURL_DEG[curl][0] * rad;
   return ROWS.filter((r) => r > 0).map((r) => curlOffset(B, side, w, ...fallen(a, bend, w, from), r, 0, archAt(w) * lidUp(a, from)));
-}
-
-/** Where hairs rooted along an eye's lash line go on screen, as a strip's do: each its way (curlOf). eye: as followed (lids below);
- * roots: px, inner end first; at: how far along the lid each is (0 the inner corner, 1 the outer); lean: more leant along it, radians. */
-export function hairWays({ turn, side, open }: { turn: number[][]; side: number; open: number }, roots: number[][], at: number[], lean: number[]) {
-  const [a, bend] = liftOf(open), from = CURL_DEG.C[0] * rad, raised = lidUp(a, from), tilt = tilts(roots, turn, side);
-  return at.map((f, i) => {
-    const wrap = wrapAt((f - TRIM) / (1 + OVER - TRIM));
-    return curlOf(turn, side, wrap, ...fallen(a, bend, wrap, from), tilt[i] + lean[i], archAt(wrap) * raised);
-  });
 }
 
 /** The longest hairs' length on this face, px: the product's own (mm, by the iris ruler: an iris is IRIS_MM across), or in
@@ -835,7 +825,7 @@ export function createLashes(scene: THREE.Scene, place: THREE.IUniform, anisotro
       u.uRoots.value = Math.max(0, ...seat) * Math.hypot(outer[0] - inner[0], outer[1] - inner[1]) * by;
       if (live) line.points = line.points.map((p, i) => steadyLine[k][i](p, dead));
       // (The head as it is now: a section is drawn after it has been set anew.)
-      return { seat, by, points, video, w, h, live, iris, dead, inner, outer, side, away, facing, open, line, turn: axes(head), skin: lashLine(lid).points };
+      return { points, video, w, h, live, iris, dead, inner, outer, side, away, facing, open, line, turn: axes(head), skin: lashLine(lid).points };
     });
   }
 

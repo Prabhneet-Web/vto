@@ -28,7 +28,7 @@ export function createMakeup(scene: THREE.Scene, place: THREE.IUniform, index: A
   const parts = createParts(), light = createLight(parts), mouth = createMouth(scene, place, light, parts), skin = createSkin(scene, place, light, parts, index, at), ride = createRide();
   const ground = createGround(place, light), brows = createBrows(scene, ground), little = createLittle(scene, ground, at), lines = createEyes(scene, ground, light, lashes);
   const on = { brows: false, little: false, lines: false }; // of what goes round the eyes, the same way as `wants`
-  let last = 0;
+  let last = 0, copy: THREE.FramebufferTexture | undefined;
   let picture: Picture | undefined, followed: Picture | undefined; // the last with a face in it; the last that was read
   const { wants } = parts; // what is on, in the usual view or in any section of Compare
   const off = () => !wants.lips && !wants.skin && !wants.eyes;
@@ -133,12 +133,29 @@ export function createMakeup(scene: THREE.Scene, place: THREE.IUniform, index: A
     prepare(renderer: THREE.WebGLRenderer) {
       mouth.prepare(renderer);
       skin.prepare(renderer);
+      lines.prepare();
     },
     /** Nothing can go on the skin here (parts.ts): lipstick only. */
     get lipsOnly() {
       return parts.blind;
     },
-    painted: skin.painted,
+    /** The next drawing's picture with the paint on it, w × h px, for what is drawn from the picture again (scene.ts: a prescription lens): it is
+     * in this from when the last of the paint under a lens is drawn. None worn: nothing. */
+    painted(w: number, h: number) {
+      lines.prepare();
+      const last = [skin.mesh, brows.mesh, ...lines.meshes].filter((m) => m.visible).pop(); // (in the order they are drawn)
+      if (!last) return;
+      if (copy?.image.width !== w || copy.image.height !== h) {
+        copy?.dispose();
+        copy = new THREE.FramebufferTexture(w, h);
+        copy.minFilter = copy.magFilter = THREE.LinearFilter;
+      }
+      last.onAfterRender = (renderer) => {
+        renderer.copyFramebufferToTexture(copy!);
+        last.onAfterRender = () => {};
+      };
+      return copy;
+    },
     /** Those moves, read in the page, where the tracker has not read it (main.ts). */
     lipsMoved: lipMotion(),
     upperMoved: upperMotion(),

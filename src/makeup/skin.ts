@@ -252,11 +252,6 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
   const held: Record<number, XY> = {};
   let was = false, last = 0; // was: a face in the picture before
   let worn = false, off = false, seen = false, news = false;
-  let copy: THREE.FramebufferTexture | undefined, wanted = false;
-  paint.onAfterRender = (renderer) => {
-    if (wanted) renderer.copyFramebufferToTexture(copy!);
-    wanted = false;
-  };
   const show = () => (paint.visible = worn && !off && seen);
 
   /** The mesh under this picture's points, held still, and the frames that go by it. */
@@ -318,18 +313,7 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
       skin.ease(parts.skin, dt, !live);
       was = news = true;
     },
-    /** The next drawing's picture with the paint on it, w × h px, for what is drawn from the picture again (scene.ts: a prescription lens): it is
-     * in this from when the paint is drawn. None worn: nothing. */
-    painted(w: number, h: number) {
-      if (!paint.visible) return;
-      if (copy?.image.width !== w || copy.image.height !== h) {
-        copy?.dispose();
-        copy = new THREE.FramebufferTexture(w, h);
-        copy.minFilter = copy.magFilter = THREE.LinearFilter;
-      }
-      wanted = true;
-      return copy;
-    },
+    mesh: paint,
     /** The graphics were taken and given back: the small pictures went with them. */
     restored() {
       news = true;

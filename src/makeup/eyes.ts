@@ -23,7 +23,7 @@ export type EyesLook = { liner?: Line; kajal?: Kohl; mascara?: Brush };
 
 const RISE = 0.07; // s: paint comes back over this as an eye opens
 const FALL = [0.03, 0.07]; // of its openness lost since the last picture: a lid that falls
-const OPEN = [0.09, 0.16]; // openness (own, lashes.ts) from which a line stands
+const OPEN = [0.1, 0.14]; // openness (own, lashes.ts) from which a line stands
 const SETTLE = 3; // pictures a face that has just come is only looked at
 const CLEAR = [0.04, 0.09]; // how clearly the lashes' line is to be seen (lidread.ts): not through dark lenses, nor behind a full reflection
 const LIMIT = 0.94; // the most a paint covers
@@ -126,10 +126,10 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
   for (const m of both) (m.frustumCulled = m.visible = false), scene.add(m);
 
   const ride = createLidRide(), was = [0, 0], falls = [0, 0], shown = [0, 0];
-  let look: EyesLook = {}, off = false, there = false, age = 0, last = 0, mm = 0, laid: (() => void) | undefined, lids = [0, 1].map(createLidLine), heard = light.cues?.lids;
+  let strip = false, look: EyesLook = {}, off = false, there = false, age = 0, last = 0, mm = 0, laid: (() => void) | undefined, lids = [0, 1].map(createLidLine), heard = light.cues?.lids;
   const lines: ({ up: number[]; low: number[] } | undefined)[] = []; // both of an eye's lines as last laid, px of the picture (tests)
   // Mascara is not worn under a strip lash. The roots are darkened by it as by the thinnest liner, where none is worn.
-  const brush = () => (lashes.worn ? undefined : look.mascara), line = () => look.liner ?? (brush() && { ...brush()!, shape: 'coat' as const, strength: ROOTS * (brush()!.strength ?? 1) });
+  const brush = () => (strip ? undefined : look.mascara), line = () => look.liner ?? (brush() && { ...brush()!, shape: 'coat' as const, strength: ROOTS * (brush()!.strength ?? 1) });
   const visible = () => ((paint.visible = there && !off && Boolean(line() || look.kajal)), (hairs.visible = there && !off && Boolean(brush())));
 
   /** The mesh of both eyes for what is worn, from the lines last found. */
@@ -140,9 +140,14 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
     laid?.();
     visible();
   }
+  /** Before a drawing: a strip lash may have come or gone since (in Compare from one section to the next). */
+  function prepare() {
+    const now = Boolean(lashes.worn);
+    if (now !== strip) (strip = now), lay();
+  }
 
   return {
-    u, lines,
+    u, lines, prepare,
     put(l: EyesLook | undefined) {
       look = l ?? {};
       lay();
