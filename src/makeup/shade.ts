@@ -1,5 +1,6 @@
 // A shade as two fixed colours, T and S (linear light), worked out once, from its own colour and its cover alone:
-// worn = what the camera shows × T + the light × S. Nothing in the picture has a say in them.
+// worn = what the camera shows × T + the light × S. Nothing in the picture has a say in them. (Lipstick evens
+// them out, and lets a little of the lip's own hue into S: mouth.ts.)
 // The paint-mixing sum (film) is asked for two fixed grounds, the same for every shade, and a straight line laid through
 // its two answers: within Delta E 0.2 of the whole sum.
 export type Shade = { T: number[]; S: number[] };

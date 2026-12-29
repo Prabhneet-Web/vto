@@ -177,6 +177,22 @@ test("the light's colour is told from the white of the eye and the picture, neve
   expect(tint([0.3, 0.09, 0.05])).toEqual(tint([0.5, 0.35, 0.28]));
 });
 
+test("a lipstick is the shop's shade on a pale lip and on a dark one: brown no brick, peach no grey, red no brown", () => {
+  let it!: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  const mouth = createMouth({ add: (m: typeof it) => void (it = m) } as never, { value: 0 }, {} as never, {} as never), light = (c: number[]) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  const worn = (color: string, lip: number[]) => {
+    mouth.put({ color, finish: 'satin' });
+    const { uT, uS } = it.material.uniforms;
+    return lip.map((v, k) => v * uT.value.toArray()[k] + uS.value.toArray()[k]);
+  };
+  const [pale, dark] = [[0.5, 0.3, 0.32], [0.1, 0.05, 0.05]], redness = (c: number[]) => Math.log(c[0] / c[1]);
+  expect(redness(worn('#54302a', pale)) - redness(linear('#54302a'))).toBeLessThan(0.45); // (the sum alone: 0.66)
+  const peach = redness(worn('#e0a08a', dark)) / redness(linear('#e0a08a')); // (the sum alone: 0.49; the shade's own hue alone: 1.02, orange paint. The lip's red comes on top)
+  expect(peach).toBeGreaterThan(0.65), expect(peach).toBeLessThan(0.85);
+  expect(light(worn('#b51e39', dark)) / light(linear('#b51e39'))).toBeGreaterThan(0.6);
+  for (const color of ['#000000', '#ffffff', '#ff0000', '#0000ff']) expect(worn(color, [1, 1, 1]).every((v) => v >= 0 && v < 1.1), color).toBe(true);
+});
+
 test('in a good light a shade is held down by the shade it lies in, not by dark skin; in a weak one sooner, or it glows', () => {
   expect(darkest(1.2)).toBeCloseTo(0.07, 6);
   expect(darkest(0.6)).toBeCloseTo(0.1, 6);
@@ -655,10 +671,10 @@ describe("the lips as drawn, where the points' lines lie wrong", () => {
   };
 
   test("the paint ends at the network's edge, out and in, and goes to the corners it sees", () => {
-    /** Half way between the outermost row, beyond the line, and the next, as far within: mm above the mouth's middle. */
+    /** The paint's line, between the outermost row, beyond it, and the next, within, as far as each says: mm above the mouth's middle. */
     const at = (edge: [number, number, number], column: number) => {
-      const px = drawn(true, 3, edge).geometry.getAttribute('px'), rows = px.count / 2 / PLACES;
-      return [px.getX(column * rows), (px.getY(column * rows) + px.getY(column * rows + 1)) / 2].map((v) => (400 - v) / mm);
+      const { px, on } = drawn(true, 3, edge).geometry.attributes, k = (column * px.count) / 2 / PLACES, t = on.getY(k) / (on.getY(k) - on.getY(k + 1));
+      return [px.getX(k), px.getY(k) + t * (px.getY(k + 1) - px.getY(k))].map((v) => (400 - v) / mm);
     };
     const [upper, lower] = [middle, PLACES + middle];
     expect(at([0, 0, 0], upper)[1]).toBeCloseTo(9, 1);
