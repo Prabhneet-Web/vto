@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Brows, Mark } from './brow';
-import { type createGround, freeGlsl, lampGlsl } from './brows';
+import { type createGround, lampGlsl, shownBy, trusted } from './brows';
 import { lightGlsl } from './eyelight';
 import { picture } from './mouth';
 import type { XY } from './partsum';
@@ -11,6 +11,7 @@ import { grainGlsl, linear } from './shade';
 // picture's own move there (lipmotion.ts), corrected by the tracker's points slowly; the light on them is the one that falls on the skin round them.
 /** color: of the felt or the stone. bindi: shape 'dot' (felt), 'stone' or 'drop' (cut, in a gold rim), size: mm across; gems: shape the name of a set below, size: mm across its largest stone. */
 export type Jewel = { color: string; shape: string; size?: number };
+const step = THREE.MathUtils.smoothstep;
 const KINDS = ['dot', 'stone', 'drop', 'gem'];
 // Where they lie on the mesh, cm, the way the skin looks there, and how large each is beside its set's largest: a set for the one side, mirrored for the other.
 const KNOT = [0, 5.1, 5.34, 0, 0.05, 1];
@@ -22,6 +23,10 @@ const SIZE = { bindi: 8, gems: 2.6 }; // mm
 // The points each place goes by: between the brows; beside each eye (the patches of lipmotion.ts, in their order).
 const RINGS = [[9, 8, 107, 336, 55, 285, 108, 337, 151, 168], [33, 130, 226, 35, 31, 111, 143, 117, 228, 124, 113, 156], [263, 359, 446, 265, 261, 340, 372, 346, 448, 353, 342, 383]];
 const MOST = 1 + 2 * Math.max(...Object.values(SETS).map((s) => s.length));
+type Spot = { ring: number; s: number[]; no: number }; // no: its own, over all sets
+let count = 1;
+const BINDI: Spot = { ring: 0, s: KNOT, no: 0 }, SIDES = Object.fromEntries(Object.entries(SETS).map(([name, set]) => [name, [1, -1].map((side) => set.map(([x, y, z, a, b, c, big]): Spot => ({ ring: side > 0 ? 1 : 2, s: [side * x, y, z, side * a, b, c, big], no: count++ })))]));
+const RIDGE = [168, 6, 197, 195, 5, 4]; // down the nose
 const SURE = 3; // answers on end, a fifth of a second apart, that say there is a bindi already, or none any more (of a new face the first)
 
 /** Where a bindi goes that would lie over one that is worn: right on that one if it hides it whole; nowhere (undefined) if it can't. r: its radius, mm. */
@@ -65,13 +70,13 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
     uniforms: u, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
     vertexShader: /* glsl */ `
       #include <colorspace_pars_fragment>
-      ${picture} ${lightGlsl} ${lampGlsl} ${freeGlsl}
+      ${picture} ${lightGlsl} ${lampGlsl}
       uniform float uMm;
       attribute vec2 mid, corner; attribute vec3 across, upward; attribute vec4 what; // mid: px; across, upward: its own axes as the camera sees them; corner: mm; what: radius, kind, seed, how far it is turned to the camera
-      varying vec2 vPx, vQ; varying vec3 vX, vY, vN, vLamp, vRoom, vTo; varying vec4 vWhat;
+      varying vec2 vPx, vQ; varying vec3 vX, vY, vN, vLamp, vRoom, vTo; flat varying vec4 vWhat;
       void main() {
         vX = across; vY = upward; vN = cross(across, upward); vQ = corner; vWhat = what;
-        vWhat.w *= uLit.a * smoothstep(0.3, 0.7, freeHere(mid)); // (whole or not at all: half a stone is none)
+        vWhat.w *= uLit.a;
         vPx = mid + uMm * (corner.x * vec2(across.x, -across.y) + corner.y * vec2(upward.x, -upward.y));
         float d = (what.x + 2.0) * uMm;
         vec3 skin = (skinAt(mid - vec2(d, 0.0), 0.5 * uMm) + skinAt(mid + vec2(d, 0.0), 0.5 * uMm) + skinAt(mid - vec2(0.0, d), 0.5 * uMm) + skinAt(mid + vec2(0.0, d), 0.5 * uMm)) / 4.0;
@@ -85,7 +90,7 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
     fragmentShader: /* glsl */ `
       ${lightGlsl}
       uniform float uMm, uSoft; uniform vec3 uBody[2];
-      varying vec2 vPx, vQ; varying vec3 vX, vY, vN, vLamp, vRoom, vTo; varying vec4 vWhat;
+      varying vec2 vPx, vQ; varying vec3 vX, vY, vN, vLamp, vRoom, vTo; flat varying vec4 vWhat;
       ${grainGlsl}
       ${cutGlsl}
       float outside(vec2 q, float r) { // mm past the edge; a drop: round below, a point above
@@ -132,8 +137,9 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
   const rings = RINGS.map((ring) => [0, 1, 2].map((k) => ring.reduce((s, i) => s + at[3 * i + k] / ring.length, 0)));
   let bindi: Jewel | undefined, gems: Jewel | undefined, off = false;
   let held: { at: XY; seen: XY; pull: ReturnType<typeof follower> }[] | undefined, looked: Brows | undefined, mark: Mark | undefined, says: (Mark | undefined)[] = [];
-  let turned: number[] | undefined; // how the face is turned, steadied: a degree is a third of a mm where a stone lies farthest from its place's middle, and the tracker's trembles by as much
-  let view: { places: NonNullable<typeof held>; mm: number; turn: THREE.Vector3[] } | undefined; // the face in the last picture
+  const trust = new Float32Array(count), drawn = new Float32Array(count); // how surely nothing lies before each spot (brows.ts), and how much of it is drawn: none under a hand
+  let size = 0, turned: number[] | undefined; // how the face is turned, steadied: a degree is a third of a mm where a stone lies farthest from its place's middle, and the tracker's trembles by as much
+  let view: { places: NonNullable<typeof held>; mm: number; turn: THREE.Vector3[]; p: XY[] } | undefined; // the face in the last picture
   const show = () => (paint.visible = Boolean((bindi || gems) && view) && !off);
 
   /** The three places, px, steadied. moves: [x, y, likely error] px at each since the last picture. */
@@ -150,26 +156,43 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
     return held;
   }
 
+  /** Which way a place looks, in the last picture; where it lies there, px; and how surely it is seen on the face there, not behind the nose nor past the cheek's edge, 0–1. */
+  const seenAs = (v: number[]) => view!.turn.reduce((s, t, k) => s.addScaledVector(t, v[k]), new THREE.Vector3()), facing = ({ s }: Spot) => seenAs(s.slice(3, 6)).normalize();
+  const placeOf = ({ ring, s }: Spot): XY => {
+    const { places, mm } = view!, from = seenAs([0, 1, 2].map((k) => s[k] - rings[ring][k]));
+    return [places[ring].at[0] + 10 * mm * from.x, places[ring].at[1] - 10 * mm * from.y];
+  };
+  const onFace = (q: Spot) => {
+    const { mm, turn, p } = view!, side = q.ring > 1 ? 1 : -1, on = ([x, y]: XY) => [side * (turn[0].x * x - turn[0].y * y), turn[1].x * x - turn[1].y * y]; // out from the nose, and up the face
+    const [out, up] = on(placeOf(q)), all = p.map(on), line = RIDGE.map((i) => all[i]), edge = all.reduce((most, [x, y]) => (Math.abs(y - up) < 5 * mm ? Math.max(most, x) : most), -Infinity), k = Math.max(1, line.findIndex(([, y]) => y < up)), [a, b] = [line[k - 1], line[k]], t = Math.min(1, Math.max(0, (a[1] - up) / (a[1] - b[1] || 1)));
+    return step((out - a[0] - t * (b[0] - a[0])) / mm, 2, 4) * step((edge - out) / mm, 1, 2.5);
+  };
+
   /** What is worn, laid where the last picture's face is: with each picture, and at each thing put on (every section of Compare has its own). */
   function lay() {
     if (!view) return;
-    const { places, mm, turn } = view, seenAs = (v: number[]) => turn.reduce((s, t, k) => s.addScaledVector(t, v[k]), new THREE.Vector3());
+    const { turn } = view;
     let n = 0;
-    const put = (ring: number, s: number[], r: number, kind: number) => {
-      const from = seenAs([0, 1, 2].map((k) => s[k] - rings[ring][k])), out = seenAs(s.slice(3)).normalize(), wide = turn[1].clone().cross(out).normalize(), tall = out.clone().cross(wide), far = 1.7 * r + 2.5;
+    const put = (q: Spot, r: number, kind: number, shown: number) => {
+      const out = facing(q), wide = turn[1].clone().cross(out).normalize(), tall = out.clone().cross(wide), far = 1.7 * r + 2.5, at = placeOf(q);
       for (let k = 0; k < 4; k++) {
         const v = 4 * n + k;
-        mid.setXY(v, places[ring].at[0] + 10 * mm * from.x, places[ring].at[1] - 10 * mm * from.y);
+        mid.setXY(v, ...at);
         across.setXYZ(v, wide.x, wide.y, wide.z), upward.setXYZ(v, tall.x, tall.y, tall.z);
-        corner.setXY(v, k % 2 ? far : -far, k > 1 ? far * (kind === 2 ? 1.4 : 1) : -far), what.setXYZW(v, r, kind, n, THREE.MathUtils.smoothstep(out.z, 0.25, 0.35));
+        corner.setXY(v, k % 2 ? far : -far, k > 1 ? far * (kind === 2 ? 1.4 : 1) : -far), what.setXYZW(v, r, kind, n, shown);
       }
       n++;
     };
     if (bindi) {
       const r = (bindi.size ?? SIZE.bindi) / 2, on = over(mark, r);
-      if (on) put(0, mark ? [on[0] / 10, at[28] + on[1] / 10, ...KNOT.slice(2)] : KNOT, r, Math.max(0, KINDS.indexOf(bindi.shape)));
+      if (on) put(mark ? { ...BINDI, s: [on[0] / 10, at[28] + on[1] / 10, ...KNOT.slice(2)] } : BINDI, r, Math.max(0, KINDS.indexOf(bindi.shape)), step(facing(BINDI).z, 0.25, 0.35) * drawn[0]);
     }
-    if (gems) for (const [x, y, z, a, b, c, big] of SETS[gems.shape] ?? SETS.under) for (const side of [1, -1]) put(side > 0 ? 1 : 2, [side * x, y, z, side * a, b, c], (big * (gems.size ?? SIZE.gems)) / 2, 3);
+    // A side's set is seen as one: a stone or two that hair or a finger lies on are left out, but none is left standing by itself, and none past the face's own edge.
+    if (gems) for (const set of SIDES[gems.shape] ?? SIDES.under) {
+      const each = set.map((q) => drawn[q.no] * onFace(q)), mean = (v: number[]) => v.reduce((s, x) => s + x / v.length, 0);
+      const all = step(mean(each), 0.45, 0.6) * step(mean(set.map((q) => facing(q).z)), 0.3, 0.42);
+      set.forEach((q, i) => put(q, (q.s[6] * (gems!.size ?? SIZE.gems)) / 2, 3, each[i] * all));
+    }
     geo.setDrawRange(0, 6 * n);
     for (const a of [mid, across, upward, corner, what]) a.needsUpdate = true;
   }
@@ -189,7 +212,7 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
     },
     /** Every camera picture, after createGround's lay. p: the points, px (none: no face); head: its matrix; read: what was last read between the brows. */
     update(p: XY[] | undefined, mm: number, head: ArrayLike<number>, read: Brows | undefined, dt: number, once: boolean, moves?: ArrayLike<number>) {
-      if (!p) return void ([held, looked, mark, says, view] = [undefined, undefined, undefined, [], undefined], show());
+      if (!p) return void ([held, looked, mark, says, view] = [undefined, undefined, undefined, [], undefined], trust.fill(0), show());
       if (read && read !== looked) {
         [looked, says] = [read, [...says, read.mark].slice(-SURE)];
         if (once || says.every((m) => Boolean(m) !== Boolean(mark))) mark = read.mark;
@@ -198,7 +221,12 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
       const to = [0, 4, 8].flatMap((c) => new THREE.Vector3(head[c], head[c + 1], head[c + 2]).normalize().toArray()), was = turned, off = was ? Math.hypot(...to.map((v, i) => v - was[i])) : 0;
       const g = once || !held || !was ? 1 : 1 - (1 - Math.min(1, (off / 0.085) ** 2)) ** Math.min(4, dt * 30); // (it goes at once from some 3.5 degrees on)
       const now = (turned = was && g < 1 ? was.map((v, i) => v + g * (to[i] - v)) : to);
-      view = { places: ride(p, mm, dt, moves, once), mm, turn: [0, 3, 6].map((c) => new THREE.Vector3().fromArray(now, c).normalize()) };
+      size = once || !held || Math.abs(mm / size - 1) > 0.1 ? mm : size + 0.1 * (mm - size); // (its size trembles too, and the stones farthest from their place's middle with it)
+      view = { places: ride(p, mm, dt, moves, once), mm: size, p, turn: [0, 3, 6].map((c) => new THREE.Vector3().fromArray(now, c).normalize()) };
+      for (const q of [BINDI, ...Object.values(SIDES).flat(2)]) {
+        const [free, bare] = ground.freeAt(placeOf(q));
+        trust[q.no] = trusted(trust[q.no], free, q.ring ? 0.8 : 1.5, dt, once), (drawn[q.no] = shownBy(trust[q.no]) * step(bare, 0.35, 0.9));
+      }
       lay();
       show();
     },

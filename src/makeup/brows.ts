@@ -66,10 +66,10 @@ export function createGround(place: THREE.IUniform, light: ReturnType<typeof cre
       free.lay(faceBox(p));
       free.ease(said, dt, once);
     },
-    /** How free a place is, px, 0–1, as the network has it. */
+    /** How free a place is, px, 0–1, as the network has it; and how surely no hand lies there, as it is drawn. */
     freeAt(q: XY) {
       const [i, k] = free.uMapAt.value.map((v) => Math.floor((v.x * q[0] + v.y * q[1] + v.z) * DOTS));
-      return i < 0 || k < 0 || i >= DOTS || k >= DOTS ? 0 : free.shown[k * DOTS + i];
+      return i < 0 || k < 0 || i >= DOTS || k >= DOTS ? [0, 0] : [free.shown[k * DOTS + i], free.uMap.value.image.data![2 * (k * DOTS + i) + 1] / 255];
     },
     forget() {
       [soft, was] = [0, undefined];
@@ -172,7 +172,7 @@ export function createBrows(scene: THREE.Scene, ground: ReturnType<typeof create
         const there = THREE.MathUtils.smoothstep(sure, 0.3, 0.55) * THREE.MathUtils.smoothstep(long, 16, 24), deep = 1 - Math.exp(-Math.max(b.deep, 0.35));
         foot.forEach((q, c) => {
           const on = (y: number) => [q[0] + up[0] * y, q[1] + up[1] * y] as XY, [lo, top] = [b.lo[c], Math.max(b.up[c], b.lo[c] + 1)], i = side * N + c;
-          trust[i] = trusted(trust[i], ground.freeAt(on((lo + top) / 2)), sure > 0.75 ? 1.5 : 0.2, dt, once); // (long, only while the picture shows a brow there)
+          trust[i] = trusted(trust[i], ground.freeAt(on((lo + top) / 2))[0], sure > 0.75 ? 1.5 : 0.2, dt, once); // (long, only while the picture shows a brow there)
           for (const [k, y] of [lo - 2.5, top + 2.5].entries()) {
             const v = 2 * i + k;
             px.setXY(v, ...on(y)), at.setXYZW(v, y, lo, top, places[c]), beside.setXYZW(v, ...on(lo - 2.2), ...on(top + 2.2));

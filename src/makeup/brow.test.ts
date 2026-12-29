@@ -11,6 +11,7 @@ const MM = 3, W = 600, H = 420, LINES = [[[55, 65, 52, 53, 46], [107, 66, 105, 6
 const face = (dy = 0) => {
   const p = Array.from({ length: 478 }, (): XY => [300, 260]), put = (i: number, x: number, y: number) => (p[i] = [300 + MM * x, 200 + MM * y]); // mm right and down of 9
   put(234, -70, 20), put(454, 70, 20), put(10, 0, -60), put(152, 0, 125), put(9, 0, 0), put(8, 0, 8), put(151, 0, -18), put(33, -45, 25), put(263, 45, 25);
+  for (let k = 0; k < 24; k++) put(400 + k, (k % 2 ? 1 : -1) * 68, 4 * k - 40); // the face's edges
   LINES.forEach(([low, top], side) => low.forEach((i, k) => (put(i, (side ? 1 : -1) * (14 + 10 * k), 6 + dy), put(top[k], (side ? 1 : -1) * (14 + 10 * k), dy))));
   return p;
 };
@@ -33,6 +34,12 @@ type Mesh = THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
 const light = { uLit: { value: 0 }, uVeil: { value: 0 } } as never, read = (each: Partial<Brows['each'][0]>, mark?: Brows['mark']): Brows => {
   const b = { lo: Array(N).fill(-1), up: Array(N).fill(7), sure: Array(N).fill(1), deep: 1, ...each };
   return { each: [b, b], soft: 1, mark };
+};
+
+/** What brows, bindi and stones go by; free: what the network says of each dot of the face, by its place (0–1 across and down it). */
+const grounded = (free: (x: number, y: number) => number = () => 1) => {
+  const ground = createGround({ value: 0 }, light), n = Math.sqrt(ground.u.uFree.value.image.data!.length / 2);
+  return Object.assign(ground, { say: (p: XY[], once = true) => ground.lay(p, MM, {} as never, W, H, Float32Array.from({ length: n * n }, (_, i) => free((i % n) / n, Math.floor(i / n) / n)), undefined, 0.033, once) });
 };
 
 test("a brow's edges are where its hair ends, on every skin, also where the points lie millimetres off or shade lies under it; a face without one has none", () => {
@@ -96,6 +103,24 @@ test("a stone lies where the face turns it, but does not tremble with the tracke
   expect(mesh.visible).toBe(true);
 });
 
+test('a set of stones is whole or gone on a side: not one or two of it left beside a fringe; hair said for a moment takes none', () => {
+  let mesh!: Mesh, hairy = 1; // of the face's width, from where on the network says hair
+  const p = face(), ground = grounded((x) => Number(x < hairy)), little = createLittle({ add: (m: Mesh) => void (mesh = m) } as never, ground, new Float32Array(3 * 478));
+  little.put(undefined, { color: '#eef3ff', shape: 'under' });
+  const after = (pictures: number) => {
+    for (let i = 0; i < pictures; i++) ground.say(p), little.update(p, MM, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], read({}), 0.033, false, Array(9).fill(0));
+    const drawn = Array.from({ length: 10 }, (_, i) => mesh.geometry.getAttribute('what').array[16 * i + 3]);
+    return [drawn.slice(0, 5), drawn.slice(5)].map((s) => s.filter((v) => v > 0.5).length);
+  };
+  expect(after(20)).toEqual([5, 5]);
+  const x = little.places.slice(5).map(([x]) => x), to = ground.u.uFreeAt.value[0]; // the right side's, from the nose outwards
+  hairy = (to.x * (x[1] + x[2])) / 2 + to.y * p[10][1] + to.z; // three of its five under hair
+  expect(after(6)).toEqual([5, 5]);
+  expect(after(40)).toEqual([5, 0]);
+  hairy = 1;
+  expect(after(10)).toEqual([5, 5]);
+});
+
 test('nothing lies before a brow, an eye or skin; hair, cloth and a hand do, but not the bit of one that is seen in a frown', () => {
   const n = 40, p = Array.from({ length: 478 }, (): XY => [0, 0]), none = new Float32Array(n * n);
   const said = (kind: number, side: number) => Float32Array.from({ length: n * n * 11 }, (_, i) => Number(i % 11 === (Math.hypot(((i / 11) | 0) % n - 20, ((i / 11 / n) | 0) - 20) < side ? kind : 1)));
@@ -145,8 +170,9 @@ test('what the network takes for hair for half a second keeps its paint, what it
 
 test('a bindi goes where the picture goes between the brows, not where a point trembles; over one that is worn, once that is sure, if it hides it', () => {
   let mesh!: Mesh;
-  const at = new Float32Array(3 * 478), little = createLittle({ add: (m: Mesh) => void (mesh = m) } as never, createGround({ value: 0 }, light), at), head = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], still = Array(9).fill(0);
+  const at = Float32Array.from(face().flatMap(([x, y]) => [(x - 300) / MM / 10, 5.1 + (200 - y) / MM / 10, 3.5])), ground = grounded(), little = createLittle({ add: (m: Mesh) => void (mesh = m) } as never, ground, at), head = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], still = Array(9).fill(0);
   let p = face();
+  ground.say(p);
   const step = (moves: number[] | undefined, r: Brows, once = false) => (little.update(p, MM, head, r, 0.033, once, moves), little.places[0]);
   little.put({ color: '#a8121c', shape: 'dot', size: 8 }, undefined);
   expect(mesh.visible).toBe(false);
