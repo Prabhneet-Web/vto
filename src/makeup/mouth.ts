@@ -20,9 +20,9 @@ export type Lipstick = { color: string; finish: Finish; strength?: number; sheen
 // strength: what is usual; film: the pale light that lies on the whole layer, and glow: on its round places (shares of a white card's), tight: how narrow and broken by the folds that is, as on what is wet;
 // keep: how much of the lips' own shine stays; relief: how far the folds show (1: as they are).
 const FINISH = {
-  satin: { strength: 0.82, film: 0.006, glow: 0.04, tight: 0.3, keep: 1.3, relief: 1.2, metal: 0, glitter: 0 },
-  matte: { strength: 0.9, film: 0.012, glow: 0, tight: 0, keep: 0.35, relief: 1, metal: 0, glitter: 0 },
-  gloss: { strength: 0.5, film: 0.006, glow: 0.3, tight: 1, keep: 1.6, relief: 1.2, metal: 0, glitter: 0 },
+  satin: { strength: 0.82, film: 0.006, glow: 0.04, tight: 0.3, keep: 0.6, relief: 1.2, metal: 0, glitter: 0 },
+  matte: { strength: 0.9, film: 0.012, glow: 0, tight: 0, keep: 0.1, relief: 1, metal: 0, glitter: 0 },
+  gloss: { strength: 0.5, film: 0.006, glow: 0.4, tight: 1, keep: 2.2, relief: 1.2, metal: 0, glitter: 0 },
   stain: { strength: 0.35, film: 0, glow: 0, tight: 0, keep: 0.9, relief: 1, metal: 0, glitter: 0 },
   balm: { strength: 0.18, film: 0, glow: 0.08, tight: 0.6, keep: 1.1, relief: 1, metal: 0, glitter: 0 },
   metal: { strength: 0.88, film: 0.01, glow: 0.05, tight: 0.3, keep: 0.7, relief: 1.15, metal: 1, glitter: 0 },
@@ -483,7 +483,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         // the upper one's bow), broken by its folds; and the lips' own shine.
         float tight = lower ? mix(0.2, 0.1, uTight) : 0.12, spread = length(vec2(tight, mouth.z / thick)); // (no sharper than the picture)
         float off = (lower ? way - 0.52 - 0.16 * (grain(vec2(vOn.x * 14.0, 7.0)) - 0.5) : way - 0.12) / spread;
-        float glow = tight / spread * exp(-off * off) * (1.0 - smoothstep(0.2, 0.85, abs(x))) * min(relief, 1.3) * (lower ? mix(1.0, 1.5 * smoothstep(0.2, 0.8, fold), 0.4 + 0.35 * uTight) : 0.25);
+        float glow = tight / spread * exp(-off * off) * (1.0 - smoothstep(0.1, 0.65, abs(x))) * (0.3 + 1.1 * grain(vec2(vOn.x * 11.0, 3.0))) * min(relief, 1.3) * (lower ? mix(1.0, 1.5 * smoothstep(0.2, 0.8, fold), 0.4 + 0.35 * uTight) : 0.25);
         vec3 S = uS * pow(max(about.yzw, 1e-3), vec3(${SHOWS}));
         S *= luma(uS) / max(luma(S), 1e-4);
         vec3 worn = wear(c * (body / max(k, 1e-4)), lit * relief, uT, S, 1.0);

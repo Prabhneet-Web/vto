@@ -247,7 +247,7 @@ test("paint changes the lips' colour and leaves their own light, folds and shine
   }, LIPS);
   expect(d.dots).toBeGreaterThan(300);
   expect(d.alike).toBeGreaterThan(0.9);
-  expect(d.spread).toBeLessThan(1.2);
+  expect(d.spread, `${d.spread}`).toBeLessThan(0.9); // (a matte: less shine than the lips have; 1.0 with too much of it)
 });
 
 test("lips that turn dark from one picture to the next, as a mouth's mean does when it opens: the paint on them does not jump", async ({ page }) => {
