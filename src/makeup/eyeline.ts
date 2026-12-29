@@ -1,4 +1,4 @@
-import { ALONG, type Arch, arch, calmed, type Frame } from './lidread';
+import { ALONG, type Arch, calmed, type Frame } from './lidread';
 
 // Where liner and kajal lie at an eye: sums, no drawing (eyes.ts). In the eye's own frame (lidread.ts) every line and every edge of a paint is
 // a height over x, held as one number a column.

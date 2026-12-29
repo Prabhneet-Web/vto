@@ -148,7 +148,9 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
   /** The three places, px, steadied. moves: [x, y, likely error] px at each since the last picture. */
   function ride(p: XY[], mm: number, dt: number, moves: ArrayLike<number> | undefined, once: boolean) {
     const now = RINGS.map((ring): XY => [0, 1].map((k) => ring.reduce((s, i) => s + p[i][k] / ring.length, 0)) as XY);
-    if (once || !held || dt > 0.3 || Math.hypot(now[0][0] - held[0].seen[0], now[0][1] - held[0].seen[1]) > 40 * mm) return (held = now.map((v) => ({ at: v, seen: v, pull: follower() })));
+    const other = held && !once && Math.hypot(now[0][0] - held[0].seen[0], now[0][1] - held[0].seen[1]) > 40 * mm; // another face: what the last one wore between the brows is no word on it
+    if (other) [mark, says] = [undefined, []];
+    if (once || !held || dt > 0.3 || other) return (held = now.map((v) => ({ at: v, seen: v, pull: follower() })));
     const g = (share: number) => 1 - (1 - share) ** Math.min(4, dt * 30);
     held.forEach((h, k) => {
       const move = moves && !Number.isNaN(moves[3 * k]) ? [moves[3 * k], moves[3 * k + 1]] : [now[k][0] - h.seen[0], now[k][1] - h.seen[1]], to = [h.at[0] + move[0], h.at[1] + move[1]];

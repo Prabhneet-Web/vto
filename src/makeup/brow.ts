@@ -44,7 +44,7 @@ const CELL = 0.5, LOW = -6, LOWS = 18, TOP = -3, TOPS = 17, OUT = 6; // mm a ste
 /** A brow is the darker strip with skin on both sides: of all pairs of edges the one with the most between it and the skin right under and over it, no
  *  jump from one place to the next, not far from where the points say (they lie up to 5 mm off). */
 function readBrow(at: ReturnType<typeof reader>, p: ArrayLike<number>[], side: number): Brow {
-  const { mm, along, up, foot, high: tall } = browLine(p, side), ALL = LOWS * TOPS;
+  const { along, up, foot, high: tall } = browLine(p, side), ALL = LOWS * TOPS;
   const from: Int16Array[] = [], cols = foot.map((q, c) => {
     const first = LOW - OUT * CELL, l = Array.from({ length: Math.ceil((tall[c] + TOP - first) / CELL) + TOPS + OUT }, (_, i) => Math.log([-0.8, 0, 0.8].reduce((s, o) => {
       const y = first + CELL * (i + 0.5);

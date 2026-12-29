@@ -196,6 +196,16 @@ test('a bindi goes where the picture goes between the brows, not where a point t
   expect(little.places.length).toBe(10);
   expect(step(undefined, plain, true)).toBeDefined();
   expect(little.places.length).toBe(11); // a photo's word goes at once
+  // Another person, with no picture without a face between them: what the last one wore is no word on them.
+  const worn = read({}, { x: 0, y: 0, r: 99 });
+  step(undefined, worn, true);
+  expect(little.places.length).toBe(10);
+  const here = p;
+  p = p.map(([x, y]): XY => [x + 150, y]);
+  step(undefined, worn);
+  expect(little.places.length).toBe(11);
+  p = here, step(undefined, worn), step(undefined, read({}, { x: 0, y: 0, r: 99 }));
+  expect(little.places.length).toBe(10);
   // Turned away from the camera a stone is not drawn.
   little.update(undefined, 0, [], undefined, 0, false);
   step(undefined, read({}, { x: 0, y: 0, r: 99 }));
