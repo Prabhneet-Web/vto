@@ -482,13 +482,11 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         float isLip = smoothstep(0.16 + tooth, 0.62 + tooth, said);
         vec2 along = uCol[${PLACES - 1}].xy - uCol[0].xy;
         float across = length(along) / uMm, from0 = dot(vPx - uCol[0].xy, along) / (across * uMm * uMm);
-        // Nobody paints into the very corners (two places in, as the crow flies: on a turned head the far half of the lips bulges out past
-        // its corner; and by the lip's own measure, for that half is foreshortened: in mm the paint was bitten out there).
-        int end = vOn.x < 0.5 ? 0 : ${PLACES - 1};
-        vec2 middle = uCol[${PLACES >> 1}].xy;
-        isLip *= smoothstep(-1.5, 1.5, mix(min(from0, across - from0), distance(vPx, uCol[end].xy) / uMm, smoothstep(0.0, 2.0, min(vOn.x, 1.0 - vOn.x) * ${PLACES - 1}.0)) * max(1.0, 25.0 * uMm / distance(uCol[end].xy, middle)));
+        // Nobody paints into the very corners (two places in, as the crow flies: on a turned head the far half of the lips bulges out past its corner).
+        isLip *= smoothstep(-1.5, 1.5, mix(min(from0, across - from0), distance(vPx, uCol[vOn.x < 0.5 ? 0 : ${PLACES - 1}].xy) / uMm, smoothstep(0.0, 2.0, min(vOn.x, 1.0 - vOn.x) * ${PLACES - 1}.0)));
         // Nearly in profile the points' far half runs out past the face (part turned, only their far end): no paint on the wall behind it, by this very picture.
         // ponytail: a wall that is no paler than the lips keeps it, as a dark one hardly shows it; the face's own outline would tell, had a network learnt it.
+        vec2 middle = uCol[${PLACES >> 1}].xy;
         float side = smoothstep(30.0, 38.0, abs(uGlitter.y)), aside = smoothstep(18.0, 26.0, abs(uGlitter.y)) * smoothstep(mix(0.75, 0.3, side), mix(0.9, 0.5, side), distance(uCol[0].xy, middle) > distance(uCol[${PLACES - 1}].xy, middle) ? vOn.x : 1.0 - vOn.x);
         if (aside > 0.0) isLip *= 1.0 - aside * paler(told(calm(vPx, 0.3 * uMm)), lip.x, lip.z, 0.5);
         vec4 about = bodyAt(0) + 0.004;
