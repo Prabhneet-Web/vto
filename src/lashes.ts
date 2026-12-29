@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { again } from './again';
 import { EYES, irisShape, smooth } from './contacts';
 import { IRIS_MM } from './fit';
+import { LIDS, LOWER } from './lids';
 
 // Strip lashes, drawn straight onto the camera image like the coloured lenses (src/contacts.ts), from nothing but the
 // product photo (as tools/import-lashes.mjs straightened it: x inner end → outer end, y band → hair tips):
@@ -14,24 +15,15 @@ import { IRIS_MM } from './fit';
 // The far eye of a turned head goes behind the nose. After the lenses and the Rx view through the glasses, before the
 // frame: glasses sit in front of lashes.
 
-/** Upper-lid landmarks, inner corner → outer corner, for EYES[0] and EYES[1]: the line a strip is glued along. */
-export const LIDS = [
-  [133, 173, 157, 158, 159, 160, 161, 246, 33],
-  [362, 398, 384, 385, 386, 387, 388, 466, 263],
-];
-/** The lower lid under each of those points (the corners shared): how far down the eye opening can lie. */
-const LOWER = [
-  [133, 155, 154, 153, 145, 144, 163, 7, 33],
-  [362, 382, 381, 380, 374, 373, 390, 249, 263],
-];
+export { LIDS };
 /** Where a turned head's face ends beside each eye, at the lashes' height: the brow's end above them, the temple below, two
  * points each, the outermost counting (farEdge). */
-const EDGES = [
+export const EDGES = [
   [[70, 46], [34, 143]],
   [[300, 276], [264, 372]],
 ];
 /** The side of the nose by its tip, towards each eye: seen from well below, it comes up over a turned head's far eye. */
-const NOSE_SIDE = [45, 275];
+export const NOSE_SIDE = [45, 275];
 /** The strip picture's ends past its band, as shares of the band, and its height, in the height of a place's taller hairs
  * (tools/import-lashes.mjs STRIP). */
 export const STRIP = { inner: 0.15, outer: 0.2, top: 1.2 };
@@ -40,7 +32,7 @@ export const STRIP = { inner: 0.15, outer: 0.2, top: 1.2 };
 // The band starts TRIM of the lid from the inner corner and ends OVER past the outer one (their first roots 0.19–0.28 of the
 // eye out, their last 1.04–1.08, 2–9% of its width below the corner). From 0.1 to the corner itself it began too near the
 // nose and stopped short, with no tail.
-const TRIM = 0.23, OVER = 0.05;
+export const TRIM = 0.23, OVER = 0.05;
 // How long the hairs are worn along the band, inner end → outer end in sixths, as shares of the longest: short to past the
 // middle, then growing fast. The strip lies as long all along, so the importer makes every place's hairs equally tall.
 // A style worn otherwise (Wet Look: long all along) brings its own (LashLook.worn).
@@ -102,7 +94,7 @@ const SHADOW_EYE = 0.08; // its depth, as a share of the eye's width
 // test photos the matrix reads ~3/4 of the true turn (30° → 26°, 45° → 34°). Before the nose hid the far eye's lashes
 // they had to be gone by 45° (they stood out beside the nose); a phone at ~45° then showed that eye's lens, no lashes.
 const FADE_DEG = [38, 46];
-const HIDING_DEG = 8; // an eye turned away further than this goes behind the nose and the face's edge
+export const HIDING_DEG = 8; // an eye turned away further than this goes behind the nose and the face's edge
 // Towards the face's edge (farEdge) the far eye's hairs thin out: whole EDGE.full of the band inside it, gone EDGE.gone
 // inside it. A line drawn there took them within a pixel: the strip ended as if snipped off (Dec 2026). Up to 30° the edge
 // lies no nearer the outer corner than EDGE.least, so the whole lid keeps its hairs: live, the tracker says 0.1 at
@@ -369,18 +361,18 @@ export function lashLine(lid: number[][], segments = SEGMENTS) {
   return { points, band: s3[s3.length - 1] * span, width: L };
 }
 
-const rad = Math.PI / 180;
+export const rad = Math.PI / 180;
 /** The head's axes from its matrix (MediaPipe's, column-major; camera space, y up), unit length. */
 const axes = (m: ArrayLike<number>) =>
   [0, 1, 2].map((k) => { const v = [m[4 * k], m[4 * k + 1], m[4 * k + 2]], l = Math.hypot(...v) || 1; return v.map((c) => c / l); });
 /** How far round the eyeball the hairs at place b along the band face (0 its inner end, 1 its outer), radians from straight
  * ahead, + towards the temple (FAN). */
-const wrapAt = (b: number) => {
+export const wrapAt = (b: number) => {
   const f = TRIM + (1 + OVER - TRIM) * b - FAN.mid;
   return Math.max(-FAN.most, Math.min(FAN.most, f * (f < 0 ? FAN.inner : FAN.outer))) * rad;
 };
 /** The lid's height on the eyeball at an azimuth (ARCH), radians. */
-const archAt = (psi: number) => {
+export const archAt = (psi: number) => {
   const d = psi / rad, u = (d - ARCH.peak) / (ARCH.ends[d < ARCH.peak ? 0 : 1] - ARCH.peak);
   return ARCH.deg * rad * Math.max(0, 1 - u * u) ** ARCH.p;
 };
@@ -395,16 +387,16 @@ export const lengthAt = (b: number, worn = WORN) => {
 const PLACES = Array.from({ length: SEGMENTS + 1 }, (_, i) => (i / SEGMENTS) * (1 + STRIP.inner + STRIP.outer) - STRIP.inner);
 const WRAPS = PLACES.map(wrapAt), ELEVS = WRAPS.map(archAt);
 /** How open the lid sits on the eyeball by the hairs' held lift (a, from: liftOf's and the curl's own): 1 open, 0 shut. */
-const lidUp = (a: number, from: number) => Math.max(0, 1 - (from - a) / (CLOSED_DEG * rad));
+export const lidUp = (a: number, from: number) => Math.max(0, 1 - (from - a) / (CLOSED_DEG * rad));
 /** A hair's lift at its root at an azimuth and its curl (of liftOf's a and b; from: its lift on an open eye): towards the corners
  * it leaves an open lid lower (FALL_DEG), and a shut one higher (SHUT_CORNER); a shut lid's is curled less (SHUT_CURL). */
-const fallen = (a: number, b: number, psi: number, from: number) => {
+export const fallen = (a: number, b: number, psi: number, from: number) => {
   const up = lidUp(a, from), side = Math.sin(psi) ** 2;
   return [a + side * (SHUT_CORNER * (from - a) - FALL_DEG * rad * up), b * (SHUT_CURL + (1 - SHUT_CURL) * up)] as const;
 };
 /** A hair's lift above straight ahead at its root and how much it grows to its tip (its curl), radians; tipped down as
  * the lid closes (open: lid gap / eye width, ~0.3 open). */
-const liftOf = (open: number, curl: Curl = 'C') => {
+export const liftOf = (open: number, curl: Curl = 'C') => {
   const shut = CLOSED_DEG * (1 - smooth(CLOSING[0], CLOSING[1], open)), [from, to] = CURL_DEG[curl];
   return [(from - shut) * rad, (to - from) * rad];
 };
@@ -416,7 +408,7 @@ const liftOf = (open: number, curl: Curl = 'C') => {
  */
 export const curlOffset = (B: number[][], side: number, wrap: number, a: number, b: number, v: number, tilt = 0, elev = 0) => curlOf(B, side, wrap, a, b, tilt, elev)(v);
 /** The same for one hair (a column of the ribbon), to be asked for each point along it. */
-function curlOf([X, Y, Z]: number[][], side: number, wrap: number, a: number, b: number, tilt: number, elev: number) {
+export function curlOf([X, Y, Z]: number[][], side: number, wrap: number, a: number, b: number, tilt: number, elev: number) {
   // Leaned along the lid (tilts), then turned round the eyeball (wrap): turned first, a hair leaving it forwards and out
   // at the outer corner was leaned down with the lid there, and Cat Eye's wing drooped.
   // Out of the eyeball (F), tipped up by the lid's height there (elev); up (U) kept square to it.
@@ -924,6 +916,9 @@ export function createLashes(scene: THREE.Scene, place: THREE.IUniform, anisotro
       [worn, any] = [style, some];
       dress();
     },
+
+    /** What the strip's line is found by in this picture, eye by eye (none: turned away, or no face), worn or not: for makeup along the lashes. */
+    lids: () => (last ? (seen ??= follow(last)) : []),
 
     /** Hold to see yourself without it: lashes off for a moment. */
     show(on: boolean) {

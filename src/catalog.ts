@@ -22,7 +22,7 @@ export type Lash = { sku: string; name: string; texture: string; thumb?: string;
 // Makeup, drawn by its colour and finish alone (src/makeup): no pictures. kind: where it goes; one of each is worn, beside anything else.
 // group: its range, as a lens's collection; best: the shop's own words on whom it suits. color: of a finish, its button's only.
 export type Makeup = { [P in Place]: { sku: string; name: string; kind: P; color: string; group?: string; best?: string } & NonNullable<Look[P]> }[Place];
-export const PLACES: Place[] = ['lips', 'blush', 'highlighter', 'contour', 'concealer', 'finish']; // as they follow each other in the row
+export const PLACES: Place[] = ['lips', 'blush', 'highlighter', 'contour', 'concealer', 'finish', 'liner', 'kajal', 'mascara', 'brows', 'bindi', 'gems']; // as they follow each other in the row
 export type Catalog = { id: string; name: string; origins: string[]; brandColor: string; frames: Frame[]; contacts?: Contact[]; lashes?: Lash[]; makeup?: Makeup[]; compare?: 0 | 2 | 4 };
 
 /** The client comes from the path (/c/<id>/); the bare root is the demo client. */

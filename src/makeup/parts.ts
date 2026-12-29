@@ -173,10 +173,10 @@ export function createParts() {
       last = t;
     },
     /** What the light is read from (facelight.ts readCues), out of an image of the eyes and the whole picture (eyelight.ts). Only when not `reading`. */
-    cues(image: ImageBitmap, eyes: number[], p: number[][], done: (c: Cues) => void, brows: boolean) {
+    cues(image: ImageBitmap, eyes: number[], p: number[][], done: (c: Cues) => void, brows: boolean, lids: boolean) {
       const points = Float32Array.from(p.flat());
       lit = done;
-      worker!.postMessage({ type: 'light', image, eyes, p: points, brows } satisfies Ask, [image, points.buffer]);
+      worker!.postMessage({ type: 'light', image, eyes, p: points, brows, lids } satisfies Ask, [image, points.buffer]);
     },
     /** It can't be asked about the light now: not up, or not yet done with the last picture. */
     get reading() {

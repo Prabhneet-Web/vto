@@ -1,3 +1,4 @@
+import { LIDS, LOWER as UNDER } from '../lids';
 import { LIPS, LOWER, LOWER_IN, UPPER, UPPER_IN, type XY } from './partsum';
 
 // The lips' points tremble by 0.2 to 0.3 mm from one picture to the next, each by itself and all together, and any hold or filter that
@@ -34,14 +35,33 @@ export function follower() {
   };
 }
 
+type Part = (readonly [point: number, share: number])[];
+const meanOf = (a: XY[]) => [0, 1].map((c) => a.reduce((s, p) => s + p[c] / a.length, 0)) as XY;
+/** Points that ride, and the parts they make up: what the tracker sees (seen) otherwise than where they rode to (to) is taken in, px. limits:
+ * how much of a point's own limits holds for this picture. */
+function correct(all: Part[], n: number, of = RIDE) {
+  const parts = all.map(follower), points = Array.from({ length: n }, follower);
+  return (to: XY[], seen: XY[], mm: number, dt: number, limits: (k: number) => number = () => 1): XY[] => {
+    const g = (share: number) => 1 - (1 - share) ** Math.min(4, dt * 30), offs = to.map((q, k): XY => [(seen[k][0] - q[0]) / mm, (seen[k][1] - q[1]) / mm]), mean = meanOf(offs), more = offs.map((): XY => [0, 0]);
+    all.forEach((part, i) => {
+      const sum = part.reduce((s, [, w]) => s + w, 0), off = [0, 1].map((c) => part.reduce((s, [k, w]) => s + (w * offs[k][c]) / sum, 0) - mean[c]) as XY, pull = parts[i](off, of.part, g);
+      for (const [k, w] of part) for (const c of [0, 1]) more[k][c] += w * pull * off[c];
+    });
+    return to.map((q, k): XY => {
+      const off: XY = [offs[k][0] - more[k][0], offs[k][1] - more[k][1]], pull = points[k](off, of.point, g, limits(k));
+      return [q[0] + (more[k][0] + pull * off[0]) * mm, q[1] + (more[k][1] + pull * off[1]) * mm];
+    });
+  };
+}
+
 /** The lips' points steadied, px of the picture. moves: [x, y, likely error] px at the three patches of the upper lip and of the lower
  * (flow.ts), since the last picture; none, or all NaN: the points' own mean step does. dt: seconds since. */
 function rideLips() {
-  let held: XY[] | undefined, was: XY[], calm: XY, opening = 0, parts: ReturnType<typeof follower>[], points: ReturnType<typeof follower>[];
+  let held: XY[] | undefined, was: XY[], calm: XY, opening = 0, take: ReturnType<typeof correct>;
   return (seen: XY[], mm: number, dt: number, moves?: ArrayLike<number>): XY[] => {
-    const mean = (a: XY[]) => [0, 1].map((c) => a.reduce((s, p) => s + p[c] / a.length, 0)) as XY, at = mean(seen);
+    const mean = meanOf, at = mean(seen);
     if (!held || dt > 0.3 || !(Math.hypot(seen[0][0] - was[0][0], seen[0][1] - was[0][1]) <= 40 * mm) || Number.isNaN(held[0][0])) { // (one point that is no number makes them all so)
-      [parts, points, calm, opening] = [PARTS.map(follower), seen.map(follower), at, 0];
+      [take, calm, opening] = [correct(PARTS, seen.length), at, 0];
       return (held = was = seen);
     }
     const lag = [at[0] - calm[0], at[1] - calm[1]], free = Math.max(0, 1 - (HELD * mm) / Math.hypot(...lag)), own = lag.map((v) => (v ? v * free : 0)) as XY; // the points' own mean step, for want of the picture's: what they all tremble by left out
@@ -61,29 +81,67 @@ function rideLips() {
       const f = ((h[0] - a[0]) * ex[0] + (h[1] - a[1]) * ex[1]) / long, go = mean([...(isUpper.has(LIPS[k]) ? [along(upper, f)] : []), ...(isLower.has(LIPS[k]) ? [along(lower, f)] : [])]);
       return [h[0] + go[0], h[1] + go[1]];
     });
-    const g = (share: number) => 1 - (1 - share) ** Math.min(4, dt * 30), offs = to.map((q, k): XY => [(seen[k][0] - q[0]) / mm, (seen[k][1] - q[1]) / mm]), all = mean(offs), more = offs.map((): XY => [0, 0]);
-    PARTS.forEach((part, i) => {
-      const sum = part.reduce((s, [, w]) => s + w, 0), off = [0, 1].map((c) => part.reduce((s, [k, w]) => s + (w * offs[k][c]) / sum, 0) - all[c]) as XY, pull = parts[i](off, RIDE.part, g);
-      for (const [k, w] of part) for (const c of [0, 1]) more[k][c] += w * pull * off[c];
-    });
     const { from, till, least, keep } = RIDE.open, gap = (q: XY[]) => INNER.reduce((s, [a, b]) => s + Math.hypot(q[a][0] - q[b][0], q[a][1] - q[b][1]) / INNER.length / mm, 0);
     opening = Math.max(opening * keep, Math.min(1, Math.max(0, (Math.abs(gap(seen) - gap(was)) / Math.max(0.5, dt * 30) - from) / (till - from))));
     was = seen;
-    return (held = to.map((q, k): XY => {
-      const off: XY = [offs[k][0] - more[k][0], offs[k][1] - more[k][1]], pull = points[k](off, RIDE.point, g, isTop.has(LIPS[k]) ? 1 : 1 - (1 - least) * opening);
-      return [q[0] + (more[k][0] + pull * off[0]) * mm, q[1] + (more[k][1] + pull * off[1]) * mm];
-    }));
+    return (held = take(to, seen, mm, dt, (k) => (isTop.has(LIPS[k]) ? 1 : 1 - (1 - least) * opening)));
+  };
+}
+
+/** An eye's lids, inner corner to outer: the upper one's nine points, and the lower one's seven between the corners. */
+export const LID_POINTS = LIDS.map((l, k) => [...l, ...UNDER[k].slice(1, -1)]);
+const HUMP = [0, 0.4, 0.8, 1, 1, 1, 0.8, 0.4, 0], place = (k: number) => (k < 9 ? k : k - 8);
+const LID_PARTS: Part[] = [(k: number) => (k < 9 ? HUMP[k] : 0), (k: number) => (k < 9 ? 0 : HUMP[k - 8]), (k: number) => (place(k) < 4 ? 1 - HUMP[place(k)] : 0), (k: number) => (place(k) > 4 ? 1 - HUMP[place(k)] : 0)].map((of) => LID_POINTS[0].map((_, k) => [k, of(k)] as const).filter(([, w]) => w > 0));
+const LOST = 8; // mm further than the picture went: another face
+
+/** One eye's lids steadied in the same way, px of the picture. moves: [x, y] px at its inner and its outer corner (lipmotion.ts), or what stands
+ * for one that could not be read. */
+function rideLids() {
+  let held: XY[] | undefined, take: ReturnType<typeof correct>, open = 0, blink = 0;
+  return (seen: XY[], mm: number, dt: number, moves: (XY | undefined)[]): { at: XY[]; anew: boolean } => {
+    const { from, till, least, keep } = RIDE.open, gap = Math.hypot(seen[4][0] - seen[12][0], seen[4][1] - seen[12][1]) / mm; // (a lid that falls or rises, as a mouth that opens)
+    const go = moves[0] ?? moves[1], at = meanOf(seen), was = held && meanOf(held);
+    if (!held || !was || dt > 0.3 || !(Math.hypot(at[0] - was[0] - (go?.[0] ?? 0), at[1] - was[1] - (go?.[1] ?? 0)) <= LOST * mm)) {
+      [take, open, blink] = [correct(LID_PARTS, seen.length), gap, 0];
+      return { at: (held = seen), anew: true };
+    }
+    blink = Math.max(blink * keep, Math.min(1, Math.max(0, (Math.abs(gap - open) / Math.max(0.5, dt * 30) - from) / (till - from))));
+    open = gap;
+    const a = held[0], ex = [held[8][0] - a[0], held[8][1] - a[1]], long = ex[0] ** 2 + ex[1] ** 2 || 1, ends = [moves[0] ?? go, moves[1] ?? go].map((m) => m ?? ([at[0] - was[0], at[1] - was[1]] as XY));
+    const to = held.map((h): XY => {
+      const f = Math.min(1, Math.max(0, ((h[0] - a[0]) * ex[0] + (h[1] - a[1]) * ex[1]) / long));
+      return [h[0] + ends[0][0] * (1 - f) + ends[1][0] * f, h[1] + ends[0][1] * (1 - f) + ends[1][1] * f];
+    });
+    return { at: (held = take(to, seen, mm, dt, () => 1 - (1 - least) * blink)), anew: false };
   };
 }
 
 type P = { x: number; y: number };
+const sized = (points: P[], w: number, h: number) => {
+  const far = (a: number, b: number) => Math.hypot((points[a].x - points[b].x) * w, (points[a].y - points[b].y) * h);
+  return Math.max(far(234, 454) / 140, far(10, 152) / 185); // px a mm
+};
+/** Both eyes' lids (LID_POINTS), px of the picture. now: ms; moves: lidMotion's. anew: somebody else, or nobody was there. */
+export function createLidRide() {
+  let ride = LID_POINTS.map(rideLids), last = 0;
+  return (points: P[] | undefined, w: number, h: number, now: number, moves?: ArrayLike<number>) => {
+    if (!points) return void (ride = LID_POINTS.map(rideLids));
+    const mm = sized(points, w, h), dt = (now - last) / 1000, read = [0, 1, 2, 3].map((i): XY | undefined => (moves && !Number.isNaN(moves[3 * i]) ? [moves[3 * i], moves[3 * i + 1]] : undefined)), some = read.filter((m) => m !== undefined);
+    last = now;
+    const eyes = LID_POINTS.map((ids, k) => {
+      const own = [read[2 * k], read[2 * k + 1]];
+      return ride[k](ids.map((i): XY => [points[i].x * w, points[i].y * h]), mm, dt, own.some(Boolean) || !some.length ? own : [meanOf(some)]);
+    });
+    return { eyes: eyes.map((e) => e.at), anew: eyes.some((e) => e.anew) };
+  };
+}
+
 /** All the face's points (normalised), the lips' of them steadied. now: ms. */
 export function createRide() {
   let ride = rideLips(), last = 0;
   return <T extends P>(points: T[] | undefined, w: number, h: number, now: number, moves?: ArrayLike<number>): T[] | undefined => {
     if (!points) return void (ride = rideLips());
-    const far = (a: number, b: number) => Math.hypot((points[a].x - points[b].x) * w, (points[a].y - points[b].y) * h), mm = Math.max(far(234, 454) / 140, far(10, 152) / 185);
-    const to = ride(LIPS.map((i): XY => [points[i].x * w, points[i].y * h]), mm, (now - last) / 1000, moves), out = [...points];
+    const to = ride(LIPS.map((i): XY => [points[i].x * w, points[i].y * h]), sized(points, w, h), (now - last) / 1000, moves), out = [...points];
     last = now;
     LIPS.forEach((i, k) => (out[i] = { ...points[i], x: to[k][0] / w, y: to[k][1] / h }));
     return out;

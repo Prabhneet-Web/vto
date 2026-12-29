@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import { eyeMotion, type Grey, shiftOf } from './flow';
-import { LIP_PATCHES, lipMotion } from './makeup/lipmotion';
+import { lidMotion, LIP_PATCHES, lipMotion } from './makeup/lipmotion';
 
 // A textured picture (sums of waves, like skin and brows at this scale), and the same picture moved by (dx, dy); in
 // less light (gain), with a camera's grain: white, or blotchy (one value per block of pixels, as JPEG blocks and a
@@ -156,5 +156,28 @@ test('lipMotion: each patch of either lip has its own move, also of a mouth far 
   read(pic(0, 0, 0) as never, undefined);
   expect(of(0, 0, 0)).toBeUndefined(); // the face was lost: nothing to go from
   expect(eyeMotion()(pic(0, 0, 0) as never, undefined)).toBeUndefined();
+  vi.unstubAllGlobals();
+});
+
+test('lidMotion: at both corners of both eyes the head’s own move, whatever the eyes and their lids do; where one eye shows nothing, the other’s', () => {
+  canvasOf();
+  const points = (dx: number, dy: number) => { // eyes 120 px wide about (260, 400) and (540, 400), at 4 px a mm
+    const p = Array.from({ length: 478 }, () => ({ x: 400 + dx, y: 400 + dy })), put = (i: number, x: number, y: number) => (p[i] = { x: 400 + x + dx, y: 400 + y + dy });
+    put(234, -280, 0), put(454, 280, 0), put(10, 0, -300), put(152, 0, 400);
+    put(133, -80, 0), put(33, -200, 0), put(159, -140, -22), put(145, -140, 14), put(362, 80, 0), put(263, 200, 0), put(386, 140, -22), put(374, 140, 14);
+    return p;
+  };
+  const pic = (dx: number, dy: number, glance = 0, flat = Infinity): Pic => ({ width: 800, height: 800, at: (x, y) => {
+    const [u, v] = [x - dx, y - dy], inside = [260, 540].some((c) => ((u - c) / 60) ** 2 + ((v - 397) / 22) ** 2 < 1);
+    return u > flat ? 90 : waves((u - (inside ? glance : 0)) / 4, (v + (inside ? glance : 0)) / 4);
+  } });
+  const read = lidMotion();
+  expect(read(pic(0, 0) as never, points(0, 0))).toBeUndefined();
+  const m = read(pic(4, -3, 14) as never, points(4, -3))!;
+  for (let k = 0; k < 4; k++) [4, -3].forEach((v, c) => expect(Math.abs(m[3 * k + c] - v)).toBeLessThan(0.3));
+  read(pic(0, 0, 0, 400) as never, points(0, 0));
+  const one = read(pic(4, -3, 0, 400) as never, points(4, -3))!;
+  expect([one[0], one[3]].every((v) => Math.abs(v - 4) < 0.3)).toBe(true);
+  expect([one[6], one[9]].every(Number.isNaN)).toBe(true);
   vi.unstubAllGlobals();
 });

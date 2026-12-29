@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import type { createLashes } from '../lashes';
 import type { Runtime } from '../runtime';
 import { sizeOf } from './brow';
 import { type Brow, createBrows, createGround } from './brows';
 import { createLight } from './eyelight';
-import { lipMotion, upperMotion } from './lipmotion';
+import { type Brush, createEyes, type Kohl, type Line } from './eyes';
+import { lidMotion, lipMotion, upperMotion } from './lipmotion';
 import { createLittle, type Jewel } from './little';
 import { createMouth, type Lipstick, turnOf } from './mouth';
 import { createParts, type Sold } from './parts';
@@ -13,27 +15,24 @@ import { createSkin, type Finishing, type Powder } from './skin';
 
 // Makeup, drawn on the camera's picture. Loaded by scene.ts for a shop that sells it, and for no other. One light (eyelight.ts), one
 // answer to what is lip or skin and what is not (parts.ts), and a drawing for the lips (mouth.ts), one for the skin (skin.ts), one for the brows
-// (brows.ts), and one for bindi and gems (little.ts).
+// (brows.ts), one for bindi and gems (little.ts), and one along the lashes (eyes.ts).
 
-export type { Brow, Finishing, Jewel, Lipstick, Powder, Sold };
+export type { Brow, Brush, Finishing, Jewel, Kohl, Line, Lipstick, Powder, Sold };
 export type Place = 'lips' | 'blush' | 'highlighter' | 'contour' | 'concealer' | 'finish' | 'liner' | 'kajal' | 'mascara' | 'brows' | 'bindi' | 'gems';
-export type Line = { color: string; shape: 'thin' | 'wing' | 'bold'; strength?: number };
-export type Kohl = { color: string; shape: 'lower' | 'both' | 'smudged'; strength?: number };
-export type Brush = { color: string; shape: 'natural' | 'volume' | 'length'; strength?: number };
 /** What is worn, by its place: one of each. */
 export type Look = { lips?: Lipstick; blush?: Powder; highlighter?: Powder; contour?: Powder; concealer?: Powder; finish?: Finishing; liner?: Line; kajal?: Kohl; mascara?: Brush; brows?: Brow; bindi?: Jewel; gems?: Jewel };
-type Picture = { points: { x: number; y: number; z?: number }[]; head: ArrayLike<number>; video: THREE.Texture; w: number; h: number; live: boolean; moves?: number[]; upper?: number[]; ridden?: Picture['points'] };
+type Picture = { points: { x: number; y: number; z?: number }[]; head: ArrayLike<number>; video: THREE.Texture; w: number; h: number; live: boolean; moves?: number[]; upper?: number[]; lids?: number[]; ridden?: Picture['points'] };
 
-/** index, at: the face's mesh, its triangles and where each point lies on it (cm). */
-export function createMakeup(scene: THREE.Scene, place: THREE.IUniform, index: ArrayLike<number>, at: ArrayLike<number>) {
+/** index, at: the face's mesh, its triangles and where each point lies on it (cm); lashes: where the lids are found (lashes.ts). */
+export function createMakeup(scene: THREE.Scene, place: THREE.IUniform, index: ArrayLike<number>, at: ArrayLike<number>, lashes: ReturnType<typeof createLashes>) {
   const parts = createParts(), light = createLight(parts), mouth = createMouth(scene, place, light, parts), skin = createSkin(scene, place, light, parts, index, at), ride = createRide();
-  const ground = createGround(place, light), brows = createBrows(scene, ground), little = createLittle(scene, ground, at);
-  const on = { brows: false, little: false }; // of what goes on the brows and beside them, the same way as `wants`
-  let last = 0;
+  const ground = createGround(place, light), brows = createBrows(scene, ground), little = createLittle(scene, ground, at), lines = createEyes(scene, ground, light, lashes);
+  const on = { brows: false, little: false, lines: false }; // of what goes round the eyes, the same way as `wants`
+  let last = 0, copy: THREE.FramebufferTexture | undefined;
   let picture: Picture | undefined, followed: Picture | undefined; // the last with a face in it; the last that was read
   const { wants } = parts; // what is on, in the usual view or in any section of Compare
   const off = () => !wants.lips && !wants.skin && !wants.eyes;
-  const each = (points: Picture['points'], { head, video, w, h, live, upper }: Picture) => {
+  const each = (points: Picture['points'], { head, video, w, h, live, upper, lids }: Picture) => {
     if (wants.lips) mouth.update(points, head, video, w, h, live);
     if (wants.skin) skin.update(points, head, video, w, h, live);
     if (wants.eyes) {
@@ -42,6 +41,7 @@ export function createMakeup(scene: THREE.Scene, place: THREE.IUniform, index: A
       ground.lay(p, mm, video, w, h, parts.free, read, dt, !live);
       if (on.brows) brows.update(p, read, dt, !live);
       if (on.little) little.update(p, mm, head, read, dt, !live, upper);
+      if (on.lines) lines.update(points, w, h, live, lids);
     }
   };
   /** All that is read of a camera picture, once for each, whoever wears what. */
@@ -49,7 +49,7 @@ export function createMakeup(scene: THREE.Scene, place: THREE.IUniform, index: A
     if (!picture || off() || followed === picture) return;
     followed = picture;
     const { head, video, w, h, live } = picture, points = live && wants.lips ? (picture.ridden ??= ride(picture.points, w, h, performance.now(), picture.moves)!) : picture.points; // (once: a blush put on over the same picture moved the lips a second time)
-    light.update(points, video, w, h, live, wants.eyes);
+    light.update(points, video, w, h, live, on.brows || on.little, on.lines);
     parts.update(points, turnOf(head), video, w, h, live);
     each(points, picture);
   };
@@ -58,7 +58,7 @@ export function createMakeup(scene: THREE.Scene, place: THREE.IUniform, index: A
   const anew = (lips: boolean, face: boolean, eyes: boolean, { head, video, w, h, live }: Picture) => {
     if (lips) ride(undefined, w, h, 0), mouth.update(undefined, head, video, w, h, live);
     if (face) skin.update(undefined, head, video, w, h, live);
-    if (eyes) ground.forget(), brows.update(undefined, undefined, 0, false), little.update(undefined, 0, head, undefined, 0, false);
+    if (eyes) ground.forget(), brows.update(undefined, undefined, 0, false), little.update(undefined, 0, head, undefined, 0, false), lines.update(undefined);
     parts.anew(lips, (face || eyes) && !(wants.skin || wants.eyes)); // (asked for either, the face's network has spoken of what is there now)
   };
   /** Nobody there, or nothing worn: whoever comes next is read afresh. */
@@ -70,7 +70,7 @@ export function createMakeup(scene: THREE.Scene, place: THREE.IUniform, index: A
     anew(true, true, true, was);
   };
   async function warm(renderer: THREE.WebGLRenderer) {
-    const all = [brows.mesh, little.mesh], was = all.map((m) => m.visible);
+    const all = [brows.mesh, little.mesh, ...lines.meshes], was = all.map((m) => m.visible);
     all.forEach((m) => (m.visible = true));
     const done = all.map((m) => renderer.compileAsync(m, new THREE.Camera(), scene));
     all.forEach((m, i) => (m.visible = was[i]));
@@ -87,17 +87,20 @@ export function createMakeup(scene: THREE.Scene, place: THREE.IUniform, index: A
     },
     /** On for the next drawing, or nothing. all: what each section of this picture has on (they are put on in turn). */
     put(look: Look | undefined, all = [look]) {
-      const lips = all.some((l) => l?.lips), face = all.some((l) => l && (l.blush || l.highlighter || l.contour || l.concealer || l.finish)), brow = all.some((l) => l?.brows), small = all.some((l) => l && (l.bindi || l.gems));
-      const news = [lips && !wants.lips, face && !wants.skin, (brow || small) && !wants.eyes];
-      if (brow && !on.brows) brows.update(undefined, undefined, 0, false);
-      if (small && !on.little) little.update(undefined, 0, [], undefined, 0, false);
-      if (followed && (news.includes(true) || (brow && !on.brows) || (small && !on.little))) anew(news[0], news[1], news[2], followed), (followed = undefined); // (something new to be read from this picture)
-      Object.assign(wants, { lips, skin: face, eyes: brow || small });
-      Object.assign(on, { brows: brow, little: small });
+      const lips = all.some((l) => l?.lips), face = all.some((l) => l && (l.blush || l.highlighter || l.contour || l.concealer || l.finish));
+      const brow = all.some((l) => l?.brows), small = all.some((l) => l && (l.bindi || l.gems)), line = all.some((l) => l && (l.liner || l.kajal || l.mascara));
+      const news = [lips && !wants.lips, face && !wants.skin, (brow || small || line) && !wants.eyes], more = [brow && !on.brows, small && !on.little, line && !on.lines];
+      if (more[0]) brows.update(undefined, undefined, 0, false);
+      if (more[1]) little.update(undefined, 0, [], undefined, 0, false);
+      if (more[2]) lines.update(undefined);
+      if (followed && [...news, ...more].includes(true)) anew(news[0], news[1], news[2], followed), (followed = undefined); // (something new to be read from this picture)
+      Object.assign(wants, { lips, skin: face, eyes: brow || small || line });
+      Object.assign(on, { brows: brow, little: small, lines: line });
       mouth.put(look?.lips);
       skin.put(look);
       brows.put(look?.brows);
       little.put(look?.bindi, look?.gems);
+      lines.put(look);
       off() ? forget() : follow(); // (put on over a photo, that is all there is to read)
     },
     /** Off while holding to compare. */
@@ -106,6 +109,7 @@ export function createMakeup(scene: THREE.Scene, place: THREE.IUniform, index: A
       skin.show(on);
       brows.show(on);
       little.show(on);
+      lines.show(on);
     },
     /** Some section of the picture has lipstick on: its own move at the lips is wanted (update). */
     get lipsWorn() {
@@ -115,25 +119,47 @@ export function createMakeup(scene: THREE.Scene, place: THREE.IUniform, index: A
     get littleWorn() {
       return on.little;
     },
-    /** Every camera picture, with its points (normalised; none: no face), the head's matrix as last set, and how the picture moved at the lips
-     * since the last (lipMotion), and where a bindi and gems lie (upperMotion). */
-    update(points: Picture['points'] | undefined, head: ArrayLike<number>, video: THREE.Texture, w: number, h: number, live: boolean, moves?: number[], upper?: number[]) {
-      picture = points && { points, head, video, w, h, live, moves, upper };
+    /** …or something along the lashes: at the lids. */
+    get lidsWorn() {
+      return on.lines;
+    },
+    /** Every camera picture, with its points (normalised; none: no face), the head's matrix as last set, and how the picture moved since the last
+     * at the lips (lipMotion), where a bindi and gems lie (upperMotion) and at the lids (lidMotion). */
+    update(points: Picture['points'] | undefined, head: ArrayLike<number>, video: THREE.Texture, w: number, h: number, live: boolean, moves?: number[], upper?: number[], lids?: number[]) {
+      picture = points && { points, head, video, w, h, live, moves, upper, lids };
       picture ? follow() : forget();
     },
     /** Before each drawing. */
     prepare(renderer: THREE.WebGLRenderer) {
       mouth.prepare(renderer);
       skin.prepare(renderer);
+      lines.prepare();
     },
     /** Nothing can go on the skin here (parts.ts): lipstick only. */
     get lipsOnly() {
       return parts.blind;
     },
-    painted: skin.painted,
-    /** That move, read in the page, where the tracker has not read it (main.ts). */
+    /** The next drawing's picture with the paint on it, w × h px, for what is drawn from the picture again (scene.ts: a prescription lens): it is
+     * in this from when the last of the paint under a lens is drawn. None worn: nothing. */
+    painted(w: number, h: number) {
+      lines.prepare();
+      const last = [skin.mesh, brows.mesh, ...lines.meshes].filter((m) => m.visible).pop(); // (in the order they are drawn)
+      if (!last) return;
+      if (copy?.image.width !== w || copy.image.height !== h) {
+        copy?.dispose();
+        copy = new THREE.FramebufferTexture(w, h);
+        copy.minFilter = copy.magFilter = THREE.LinearFilter;
+      }
+      last.onAfterRender = (renderer) => {
+        renderer.copyFramebufferToTexture(copy!);
+        last.onAfterRender = () => {};
+      };
+      return copy;
+    },
+    /** Those moves, read in the page, where the tracker has not read it (main.ts). */
     lipsMoved: lipMotion(),
     upperMoved: upperMotion(),
+    lidsMoved: lidMotion(),
     /** The graphics were taken and given back. */
     restored() {
       mouth.restored();

@@ -3,6 +3,7 @@ import { FilesetResolver, ImageSegmenter } from '@mediapipe/tasks-vision';
 import { at, compiled, onRuntime, type Runtime } from '../runtime';
 import { readBrows } from './brow';
 import { type Cues, readCues } from './facelight';
+import { readLid } from './lidread';
 import { type Box, FACE_PX, type FaceRead, MOUTH_PX, type MouthRead, type Person, readFace, readMouth, skinBeside, softmax, weigh, type XY } from './partsum';
 
 // Two small networks of our own, off the page's thread and on the processor: the mouth's (which dot is lip) and the face's (what
@@ -11,7 +12,7 @@ import { type Box, FACE_PX, type FaceRead, MOUTH_PX, type MouthRead, type Person
 export type Ask =
   | { type: 'init'; mp: string; wasm: Runtime; nets: Partial<Record<Net, ArrayBuffer>> } // wasm: main.ts getRuntime
   | { type: Net; id: number; image: ImageBitmap; box: Box; mm: number; p: Float32Array; side: number } // p: the points, px of the picture; side: partsum.ts readMouth
-  | { type: 'light'; image: ImageBitmap; eyes: number[]; p: Float32Array; brows: boolean }; // eyes: how large, at the image's top; below them the whole picture 48 dots wide (eyelight.ts); p: px of the eyes; brows: they are in it too, and to be read (brow.ts)
+  | { type: 'light'; image: ImageBitmap; eyes: number[]; p: Float32Array; brows: boolean; lids: boolean }; // eyes: how large, at the image's top; below them the whole picture 48 dots wide (eyelight.ts); p: px of the eyes; brows: they are in it too, and to be read (brow.ts); lids: so is the lashes' line (lidread.ts)
 export type Answer = { type: 'ready' } | { type: 'error'; error: string } | ({ type: 'mouth'; id: number; ms: number; skin: number } & MouthRead) | ({ type: 'face'; id: number; ms: number } & FaceRead) | { type: 'light'; cues: Cues };
 export type Net = 'mouth' | 'face';
 
@@ -79,7 +80,7 @@ async function answer(m: Ask): Promise<[Answer, Transferable[]]> {
     bright.drawImage(image, 0, 0);
     image.close();
     const near = bright.getImageData(0, 0, eyes[0], eyes[1]);
-    return [{ type: 'light', cues: { ...readCues(near, bright.getImageData(0, eyes[1], 48, height - eyes[1]), p), brows: m.brows ? readBrows(near, p) : undefined } }, []];
+    return [{ type: 'light', cues: { ...readCues(near, bright.getImageData(0, eyes[1], 48, height - eyes[1]), p), brows: m.brows ? readBrows(near, p) : undefined, lids: m.lids ? [0, 1].map((k) => readLid(near, p, k)) : undefined } }, []];
   }
   if (m.type === 'mouth') look?.drawImage(m.image, 0, 0, look.canvas.width, look.canvas.height);
   const t = performance.now(), { planes, n } = run(m.type, m.image), shares = softmax(planes, SHARES[m.type]);

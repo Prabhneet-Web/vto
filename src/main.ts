@@ -594,7 +594,7 @@ catalog.then(
     $('groups').replaceChildren(...ranges.keys());
     [frames, atOnce] = [c.frames, c.compare ?? 0];
     const kinds = { frame: c.frames.length, contact: contacts.length, lash: lashes.length, makeup: makeup.length };
-    sellsMakeup = makeup.length ? { lips: makeup.some((m) => m.kind === 'lips'), skin: makeup.some((m) => m.kind !== 'lips'), eyes: true } : undefined;
+    sellsMakeup = makeup.length ? { lips: makeup.some((m) => m.kind === 'lips'), skin: makeup.some((m) => ['blush', 'highlighter', 'contour', 'concealer', 'finish'].includes(m.kind)), eyes: makeup.some((m) => ['liner', 'kajal', 'mascara', 'brows', 'bindi', 'gems'].includes(m.kind)) } : undefined;
     $('kinds').querySelectorAll('button').forEach((b) => (b.hidden = !kinds[b.dataset.kind as Kind]));
     $('kinds').hidden = Object.values(kinds).filter(Boolean).length < 2;
     $('brand').textContent = c.name;
@@ -777,7 +777,7 @@ let trying = 0;
 // Makeup's kinds: each by its name, and none of it.
 const MAKEUP = {
   lips: ['Lipstick', 'No lipstick'], blush: ['Blush', 'No blush'], highlighter: ['Highlighter', 'No highlighter'], contour: ['Contour', 'No contour'], concealer: ['Concealer', 'No concealer'], finish: ['Skin finish', 'Natural skin'],
-} as unknown as Record<Place, [Word, Word]>;
+} as Record<Place, [Word, Word]>;
 const none = (kind: Kind) => t(kind === 'makeup' ? MAKEUP[place][1] : ({ frame: 'No glasses', contact: 'No lenses', lash: 'No lashes' } as const)[kind]);
 const LOADING: Word = 'Loading…';
 const NOT_LOADED: Word = "This product couldn't be loaded. Check your connection, then tap it again.";
@@ -1296,6 +1296,7 @@ let lipsOff = false; // the lips' move alone (below: shedMove)
 let moveOff = params.has('nomove'); // (?nomove: the points alone, as before, to compare the two on a device)
 const lipsMove = () => Boolean(view.makeup?.lipsWorn) && !moveOff && !lipsOff; // the picture's move at the lips is read too: lipstick rides on it (makeup/ride.ts)
 const upperMove = () => Boolean(view.makeup?.littleWorn) && !moveOff && !lipsOff; // …and higher up, for a bindi and gems (makeup/little.ts)
+const lidsMove = () => Boolean(view.makeup?.lidsWorn) && !moveOff && !lipsOff; // …and at the lids, for what is drawn along the lashes (makeup/eyes.ts)
 let frameNo = 0;
 let liveSince = 0;
 let since = 0; // ?stats' minutes and lowest rate are counted from here: the start, or another number of sections (Compare)
@@ -1366,7 +1367,7 @@ function send(gen: number) {
           .finally(() => (cutting = false));
         win.copyMs += performance.now() - t; // (the second copy is this thread's work)
       }
-      return ask<Result>({ type: 'frame', image, w, h, bar: barFor(w, h), t: now, move: Boolean(onHead()) && !moveOff, lips: lipsMove(), upper: upperMove() }, [image]).catch((e) => {
+      return ask<Result>({ type: 'frame', image, w, h, bar: barFor(w, h), t: now, move: Boolean(onHead()) && !moveOff, lips: lipsMove(), upper: upperMove(), lids: lidsMove() }, [image]).catch((e) => {
         // A worker that fails on every picture (its WebGL context lost) would leave the picture still for good: after
         // a second of it, tracking comes back to this thread, as after a crash.
         if (++failed === 30) worker?.onerror?.call(worker, new ErrorEvent('error', { message: String(e) }));
@@ -1474,6 +1475,7 @@ function draw(taken: number, now: number, points: Point3[] | undefined, m: numbe
     const move = tracked ? (sd === undefined ? undefined : { x: mx!, y: my!, sd }) : moved(camFrame, onHead() && !moveOff ? px : undefined);
     const lipMoves = tracked ? tracked.lips : view.makeup?.lipsMoved(camFrame, lipsMove() ? px : undefined);
     const upperMoves = tracked ? tracked.upper : view.makeup?.upperMoved(camFrame, upperMove() ? px : undefined);
+    const lidMoves = tracked ? tracked.lids : view.makeup?.lidsMoved(camFrame, lidsMove() ? px : undefined);
     win.moveMs += tracked ? tracked.moveMs : performance.now() - sinceMove;
     if (move) win.moved++;
     if (points && m) {
@@ -1510,7 +1512,7 @@ function draw(taken: number, now: number, points: Point3[] | undefined, m: numbe
         dot(b.x, b.y, '#f22');
       }
     }
-    view.setEyes(points, lipMoves, upperMoves);
+    view.setEyes(points, lipMoves, upperMoves, lidMoves);
     eyes = points && [points[33], points[263]];
     temples = points && [points[127], points[356]];
     mouth = points && atMouth(points);
@@ -1716,7 +1718,7 @@ function report(now: number) {
         drops[level] = (drops[level] ?? 0) + 1;
         level++;
         detail();
-      } else if (lipsMove() || upperMove()) lipsOff = true; // the glasses keep theirs, if that is enough
+      } else if (lipsMove() || upperMove() || lidsMove()) lipsOff = true; // the glasses keep theirs, if that is enough
       else moveOff = true;
       goodSince = 0;
     } else if (level > 0 && workMs < 0.6 * BUDGET_MS && skipped < 0.05 && (drops[level - 1] ?? 0) < 2) {

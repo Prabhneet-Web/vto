@@ -445,7 +445,7 @@ test("the lips' move reaches the paint: it goes where the picture went at the li
   vi.stubGlobal('OffscreenCanvas', class { getContext = () => ({ setTransform() {}, fillRect() {}, drawImage() {} }); });
   let now = 1000, mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | undefined; // the lips': made first
   vi.spyOn(performance, 'now').mockImplementation(() => now);
-  const makeup = createMakeup({ add: (m: typeof mesh) => void (mesh ??= m) } as never, { value: 0 }, [0, 1, 2], new Float32Array(3 * 478));
+  const makeup = createMakeup({ add: (m: typeof mesh) => void (mesh ??= m) } as never, { value: 0 }, [0, 1, 2], new Float32Array(3 * 478), { lids: () => [] } as never);
   let points = face(4).map(({ x, y }) => ({ x: x / 1000, y: y / 1000 }));
   const at = (moves?: number[]) => {
     now += 33;
