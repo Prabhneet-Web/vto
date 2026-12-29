@@ -345,12 +345,15 @@ test('lips that fold in, or come out again, faster than the networks answer: no 
     let p!: ImageData;
     for (let i = 0; i < 10; i++) p = await reel();
     const open = share(p), folded = share(await reel(skin, thin(0.6)));
+    for (let i = 0; i < 10; i++) await reel();
+    const lit = share(await reel((x) => { x.fillStyle = 'rgba(228,184,164,0.95)', x.fillRect(246, 239, 74, 16); }, thin(0.65)), 266, 296, 241, 246); // the lower lip alone pales as they thin
     for (let i = 0; i < 10; i++) p = await reel(parted, thin(0.55));
-    return { open, folded, out: share(await reel(), 266, 292, 239, 243) };
+    return { open, folded, lit, out: share(await reel(), 266, 292, 239, 243) };
   });
   const all = JSON.stringify(red);
   expect(red.open, all).toBeGreaterThan(0.8);
   expect(red.folded, all).toBeLessThan(0.1);
+  expect(red.lit, all).toBeGreaterThan(0.9);
   expect(red.out, all).toBeGreaterThan(0.9);
 });
 

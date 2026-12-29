@@ -219,7 +219,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
       int x = int(gl_FragCoord.x), f = x < ${PLACES} ? 0 : ${PLACES};
       vec4 s = vec4(0.0);
       float n = 0.0;
-      if (gl_FragCoord.y > 1.0) { // as told(), of its outer half alone, where no tooth is: what is as bright and as pale as that is none
+      if (gl_FragCoord.y > 1.0) { // as told(), of its outer part alone (a quarter to just over half of the way in), where hardly a tooth is: what is as bright and as pale as that is none
         for (int j = -2; j <= 2; j++) for (int k = 0; k < 3; k++) { vec4 c = uCol[clamp(x + j, f, f + ${PLACES - 1})]; s.xyz += told(sRGBTransferOETF(vec4(seen(mix(c.xy, c.zw, 0.25 + 0.15 * float(k))), 1.0)).rgb) / 15.0; }
         gl_FragColor = s;
         return;
@@ -402,11 +402,15 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
           for (int k = 0; k < 4; k++) now += seen(vPx + uMm * vec2(k < 2 ? -0.8 : 0.8, k % 2 == 0 ? -0.8 : 0.8));
           vCover *= 1.0 - smoothstep(0.45, 0.9, told(sRGBTransferOETF(vec4(now / 6.0, 1.0)).rgb).z - texelFetch(uKnown, ivec2(f > 0 ? 3 : 0, 0), 0).z);
         }
-        if (uFold > 0.0) { // …nor what no longer looks like this lip as it folds in: skin, or a beard, comes in its place
-          float sep, is = 0.0;
-          vec4 w = wayOf(f > 0 ? 1 : 0, sep);
-          for (int j = -2; j <= 2; j++) for (int k = 0; k < 3; k++) { vec4 c = uCol[f + ${PLACES >> 1} + 4 * j]; is += dot(told(sRGBTransferOETF(vec4(seen(mix(c.xy, c.zw, 0.3 + 0.2 * float(k))), 1.0)).rgb), w.xyz) / 15.0; }
-          vCover *= 1.0 - uFold * clamp(sep - 0.5, 0.0, 1.0) * (1.0 - smoothstep(0.2, 0.6, is + w.w));
+        if (uFold > 0.0) { // …nor lips that no longer look like themselves as they fold in: skin, or a beard, comes in their place. Both of them: one alone lies in a shadow, or in the sun
+          float gone = 1.0; // ponytail: the same sum for each of the band's 250 points, though only while lips thin; a dot of its own as uOwn has, if it is ever felt
+          for (int l = 0; l < 2; l++) {
+            float sep, is = 0.0;
+            vec4 w = wayOf(l, sep);
+            for (int j = -2; j <= 2; j++) for (int k = 0; k < 3; k++) { vec4 c = uCol[${PLACES} * l + ${PLACES >> 1} + 4 * j]; is += dot(told(sRGBTransferOETF(vec4(seen(mix(c.xy, c.zw, 0.3 + 0.2 * float(k))), 1.0)).rgb), w.xyz) / 15.0; }
+            gone = min(gone, clamp(sep - 0.5, 0.0, 1.0) * (1.0 - smoothstep(0.2, 0.6, is + w.w)));
+          }
+          vCover *= 1.0 - uFold * gone;
         }
         vOn = on;
         float thick = distance(uCol[i].xy, uCol[i].zw) / uMm, gap = distance(uCol[i].zw, uCol[(i + ${PLACES}) % ${N}].zw) / uMm;
