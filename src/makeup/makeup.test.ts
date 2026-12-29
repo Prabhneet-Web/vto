@@ -1,7 +1,8 @@
 import type * as THREE from 'three';
 import { describe, expect, test, vi } from 'vitest';
+import { LIDS, LOWER as LOWER_LID } from '../lids';
 import { createLight } from './eyelight';
-import { createHeld, type Cues, dimmed, readCues, readLight, type RGB } from './facelight';
+import { createHeld, type Cues, dimmed, lum, readCues, readLight, type RGB } from './facelight';
 import { createMakeup } from '.';
 import { createMouth, darkest, RIGID } from './mouth';
 import { createParts, type Sold } from './parts';
@@ -148,14 +149,18 @@ test('the grey that lies over a whole picture is read from its darkest dots, and
   expect(veil(160, 160)).toBe(0.03);
 });
 
-test("the picture's black is read in the pupil: what is darkest there, not the iris round it nor a lamp in it", () => {
+test("the picture's black is the darkest about the eye: its pupil's, or its lashes' where a lamp lies over that", () => {
   const p = Array.from({ length: 478 }, () => [0, 0]), at = [50, 40], small = { width: 48, height: 4, data: new Uint8ClampedArray(48 * 4 * 4) };
-  for (const [i, x, y] of [[468, 0, 0], [469, 12, 0], [470, 0, -12], [471, -12, 0], [472, 0, 12], [33, -30, 0], [133, 30, 0]]) p[i] = [at[0] + x, at[1] + y];
-  const img = { width: 100, height: 80, data: Uint8ClampedArray.from({ length: 100 * 80 * 4 }, (_, i) => {
-    const x = ((i >> 2) % 100) + 0.5 - at[0], y = Math.floor((i >> 2) / 100) + 0.5 - at[1];
-    return (Math.hypot(x - 2, y - 2) < 2 ? [250, 250, 250, 255] : Math.hypot(x, y) < 5 ? [30, 18, 12, 255] : [120, 80, 40, 255])[i & 3];
-  }) };
-  expect(readCues(img, small, p).eyes[0].black!.map((v, k) => v / linear('#1e120c')[k])).toEqual([1, 1, 1].map((v) => expect.closeTo(v, 1)));
+  LIDS[0].forEach((i, k) => (p[i] = [at[0] - 30 + 7.5 * k, at[1] - 14 * Math.sin((Math.PI * k) / 8)])), LOWER_LID[0].forEach((i, k) => k % 8 && (p[i] = [at[0] - 30 + 7.5 * k, at[1] + 9 * Math.sin((Math.PI * k) / 8)]));
+  for (const [i, x, y] of [[468, 0, 0], [469, 12, 0], [470, 0, -12], [471, -12, 0], [472, 0, 12]]) p[i] = [at[0] + x, at[1] + y];
+  const black = (lamp: boolean) => {
+    const img = { width: 100, height: 80, data: Uint8ClampedArray.from({ length: 100 * 80 * 4 }, (_, i) => {
+      const x = ((i >> 2) % 100) + 0.5 - at[0], y = Math.floor((i >> 2) / 100) + 0.5 - at[1], lid = -14 * Math.cos((Math.PI * x) / 60);
+      return (Math.abs(y - lid) < 1.5 || (!lamp && Math.hypot(x, y) < 5) ? [30, 18, 12, 255] : Math.hypot(x, y) < 6 ? [250, 250, 250, 255] : [120, 80, 40, 255])[i & 3];
+    }) };
+    return readCues(img, small, p).eyes[0].black! / lum(linear('#1e120c'));
+  };
+  expect(black(false)).toBeCloseTo(1, 1), expect(black(true)).toBeCloseTo(1, 1);
 });
 
 test('an eye that shuts hands the light over to the other one without a jump', () => {

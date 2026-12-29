@@ -350,7 +350,9 @@ First E1, E2, E12, E13, E17, E19, E24, E29 and E36, on your own iPhone.
 | E59 | The stones on, and turn your head to and fro | Each keeps its gold rim and its look; none turns into a haze or a row of dots | Preview |
 | E60 | Two people take turns before the camera with a bindi on, one of whom wears her own | Each is right within a moment: ours on the one, hers on the other | Preview |
 | E61 | Shut your eyes, then start the camera with a kajal on both lines, and open them | A dark seam between the shut lids, and a line above and below as they open | Preview |
+| E62 | Your own glasses on, a window or a lamp shining in them, with a wing and then a kajal; move until the shine lies over your lashes | The shine lies over the line, which goes on at both sides of it: nothing is drawn on it | Preview |
 | E63 | A kajal, looked at from close up at the outer end of the lower lid, looking ahead and to the side | The line follows the lid's edge up to the corner: no white of the eye under it | Preview |
+| E64 | Black liner and kajal in daylight, by a warm lamp and by a screen, beside your own lashes | As black as your lashes are there, and never green, grey or blue | Preview |
 
 ## W. Choosing and switching
 
