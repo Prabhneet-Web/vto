@@ -124,7 +124,7 @@ const opening = ({ upperIn, lowerIn }: ReturnType<typeof lines>, mm: number) =>
   upperIn.c.map((c, x) => len(sub(lowerIn.c[x], c)) / mm).sort((a, b) => a - b)[Math.round(0.8 * PLACES)];
 
 const FAR = 12, GRAIN = [0.08, 0.08, 0.2]; // how unlike a dot can be at most; what always is let pass: two colour ratios, lightness
-const VOUCH = [80, 120]; // mm²: so much that is surely lip, of both, speaks for itself. Of lips folded in 75 at most is left (skin, that passes for lip); of 39 people's others 250 and more
+const VOUCH = [80, 120]; // mm²: so much that is surely lip, of both, speaks for itself. Of lips folded in 75 at most is left (skin, that passes for lip); of others 250 and more
 const OVER = 6; // so much likelier hair than lip is what is darker than the upper lip: a moustache hangs over it, and the network takes the lip on under it
 /** The mouth network's answer `a`, weighed once more, in place, by what each dot looks like beside what is surely this mouth's own lip,
  * skin and beard (the parts near by), teeth and inside. First lip against teeth and inside: a wet, pale or shaded lip was taken for
@@ -520,11 +520,12 @@ export function readFace(a: Float32Array, glasses: Float32Array, rims: Float32Ar
   who.beard = (who.beard ?? beard) + (1 - Math.exp(-dt / 1.5)) * (beard - (who.beard ?? beard));
   who.glasses = (who.glasses ?? wide) + (1 - Math.exp(-dt / 1.5)) * (wide - (who.glasses ?? wide));
   const bearded = soft(who.beard, 500, 1000), wears = soft(who.glasses, 2900, 3500);
-  // A hand is taken a dot wider than it was seen: it has moved on since, and a quick one's edge is a blur that passes for skin.
-  const hands = blurred(Float32Array.from({ length: n * n }, (_, i) => a[i * 11 + 9]), n, 2);
+  // A hand lies only where the network is sure of one (bare cheeks have up to a third of a hand from it now and then), and there up to three
+  // dots wider: it has moved on since, and a quick one's edge is a blur that passes for skin.
+  const hands = blurred(Float32Array.from({ length: n * n }, (_, i) => a[i * 11 + 9]), n, 2), near = blurred(hands.map((v) => Number(v > 0.5)), n, 3);
   for (let i = 0; i < n * n; i++) {
-    const z = i * 11, yes = a[z + 1] + a[z + 10] + (1 - bearded) * a[z + 6], no = a[z] + a[z + 5] + bearded * a[z + 6] + a[z + 7] + a[z + 8] + Math.max(a[z + 9], 4 * hands[i]);
-    skin[i] = hands[i] > 0.125 ? -1 : soft(yes / Math.max(yes + no, 0.1), 0.35, 0.65) * (1 - wears * soft(rims[i], 0.3, 0.6));
+    const z = i * 11, yes = a[z + 1] + a[z + 10] + (1 - bearded) * a[z + 6], no = a[z] + a[z + 5] + bearded * a[z + 6] + a[z + 7] + a[z + 8] + Math.max(a[z + 9], 2 * hands[i]);
+    skin[i] = near[i] > 0 && hands[i] > 0.125 ? -1 : soft(yes / Math.max(yes + no, 0.1), 0.35, 0.65) * (1 - wears * soft(rims[i], 0.3, 0.6));
   }
   const front = new Float32Array(n * n), at = ([x, y]: XY) => clamp(Math.round((B[3] * x + B[4] * y + B[5]) * n - 0.5), 0, n - 1) * n + clamp(Math.round((B[0] * x + B[1] * y + B[2]) * n - 0.5), 0, n - 1);
   for (let i = 0; i < n * n; i++) front[i] = a[i * 11 + 8] + a[i * 11 + 9];

@@ -42,6 +42,10 @@ test('where cheek paint may lie: not on a hand nor right beside it, on a shaded 
   expect(at(read(said(7, [10, 20, 10, 20]), {}), 15, 15)).toBe(0);
   expect([at(held, 5, 15), at(held, 30, 30)]).toEqual([1, 1]);
   expect(held.hand).toBeCloseTo(1600, 0);
+  // Bare cheeks pass for a hand by a quarter now and then: their paint stays. Three dots beside what surely is one it goes, for that has moved on.
+  const partly = said(hand, [10, 20, 10, 20]).map((v, k) => (k % 11 === hand ? 0.25 * v : k % 11 === skin ? 1 - 0.25 * (1 - v) : v)), unsure = read(partly, {});
+  expect(Math.min(...unsure.skin)).toBeGreaterThan(0.8);
+  expect([at(held, 9, 15), at(unsure, 9, 15)]).toEqual([-1, 1]);
 
   expect(at(read(said(beard, [18, 22, 30, 35]), {}), 20, 32)).toBe(1); // 320 mm²: a shadow
   const who: Person = {}, bearded = said(beard, [10, 30, 28, 38]); // 3200 mm²
