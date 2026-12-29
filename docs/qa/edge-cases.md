@@ -312,7 +312,7 @@ First E1, E2, E12, E13, E17, E19, E24, E29 and E36, on your own iPhone.
 | E21 | A liner and a kajal with strip lashes, with a lens, with glasses | All of them at once; the lashes lie over the line, the lens is as it was, the glasses are in front | Preview |
 | E22 | Your own glasses on, by a window or a lamp that shines in them | No line drawn over the shine or the rim | Preview |
 | E23 | Half your face in shade; a dim room; a warm lamp | The lines are on both eyes, or on none; they never glow, and are as soft as the picture is | Preview |
-| E24 | **Brows**: Tint, then Pencil, in the shade that is for your hair, then in the others | Your own brows, fuller and in that shade: the hairs can still be seen. The pencil fills the gaps with fine strokes, never a comb of lines. No brow is a stamp with a hard edge | Preview |
+| E24 | **Brows**: Tint, then Pencil, in the shade that is for your hair, then in the others | Your own brows, fuller and in that shade: the hairs can still be seen. The pencil also fills the gaps between them, softly. No brow is a stamp with a hard edge, and none a comb of lines | Preview |
 | E25 | Raise your brows, frown, turn your head | The colour stays on the brow and moves with it | Preview |
 | E26 | A fringe or a scarf over the brows; thick, thin, grey, plucked brows; a scar in one | No colour on the hair or the cloth in front; the gap of a scar is filled softly or left, never bridged with a bar | Preview |
 | E27 | Brow colour with glasses whose rims lie over the brows | The rim is in front, as with your own brows | Preview |
@@ -336,6 +336,11 @@ First E1, E2, E12, E13, E17, E19, E24, E29 and E36, on your own iPhone.
 | E45 | An iPhone or iPad with iOS 17: a kajal | It isn't put on, and the page says that the browser is too old for it and how to mend that (as B42) | Preview |
 | E46 | 10 minutes with everything on, on a phone, with `?stats` on | It stays smooth, and gets little hotter than with a lipstick alone (**not yet on a real phone**) | Preview |
 | E47 | Then open PRIMZEE's try-on and our demo page | Nothing about them has changed | Preview |
+| E48 | **Wing** or **Bold** with a kajal on both lines | The line ends in one point past the corner, never in two | Preview |
+| E49 | A mole or a spot between your brows, or a jewel that hangs down from the hair there, with a bindi on | Over a mole it is on as usual; under a hanging jewel it is away | Preview |
+| E50 | A dark room, or your back to a bright window, with a stone, a dot and the gems on | They are as dark as your skin is, and none glows | Preview |
+| E51 | Turn your head away and back with the gems on; push your hair behind your ear | The stones that were hidden come back softly, within a moment, each in its place | Preview |
+| E52 | Your own sunglasses or dark lenses on, with a liner, a kajal and a mascara | None, or hardly any, is to be seen: no line drawn across the glass | Preview |
 
 ## W. Choosing and switching
 
