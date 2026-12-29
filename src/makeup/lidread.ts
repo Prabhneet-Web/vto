@@ -123,15 +123,17 @@ export function readLid({ data, width, height }: Picture, p: ArrayLike<number>[]
   return { over, under, end, soft: softness(own, w, high) / mm, open: far(...(GAPS[eye] as XY)) / (f.wide * mm), clear: usual };
 }
 
-const LIKE = 0.08, KEPT = 5, FREE = 0.6, GLIDE = [3, 0.4]; // openness apart; reads; s; mm a second, for so long and from then on
+const LIKE = [0.04, 0.08], KEPT = 5, FREE = 0.6, GLIDE = [3, 0.4]; // openness apart; reads; s; mm a second, for so long and from then on
 /** The line as the last reads have it: a single one lies up to half a mm beside the next, so the middle one of those of an eye as open as now
- * counts, and the line goes there slowly. open: gap ÷ width; read: a new one; dt: s since the last picture. */
+ * counts, and the line goes there slowly; quickly at first, and when the eye has opened or narrowed (the tracker's own line is then off by
+ * as much again). open: gap ÷ width; read: a new one; dt: s since the last picture. */
 export function createLidLine() {
-  let reads: LidRead[] = [], line: LidRead | undefined, age = 0;
+  let reads: LidRead[] = [], line: LidRead | undefined, age = 0, since = 0; // since: how open when it last set out
   return (open: number, dt: number, read?: LidRead): LidRead | undefined => {
     if (read) reads = [...reads.slice(-11), read];
-    const like = reads.filter((r) => Math.abs(r.open - open) < LIKE).slice(-KEPT), mid = (of: (r: LidRead) => number) => like.map(of).sort((a, b) => a - b)[like.length >> 1];
+    const near = LIKE.map((d) => reads.filter((r) => Math.abs(r.open - open) < d)), like = (near[0].length ? near[0] : near[1]).slice(-KEPT), mid = (of: (r: LidRead) => number) => like.map(of).sort((a, b) => a - b)[like.length >> 1];
     if (!like.length) return line;
+    if (Math.abs(open - since) > LIKE[0]) (since = open), (age = 0);
     const to = (goal: number, now?: number) => (now === undefined ? goal : now + clamp(goal - now, -step, step)), step = GLIDE[Number(age > FREE)] * dt;
     age = line ? age + dt : 0;
     const all = (of: 'over' | 'under') => like[0][of].map((_, i) => to(mid((r) => r[of][i]), line?.[of][i]));

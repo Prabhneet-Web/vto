@@ -75,12 +75,12 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
   const mesh = (rows: number, long: number, sizes: Record<string, number>) => {
     const geo = new THREE.BufferGeometry(), n = 2 * rows * long * 2;
     const a = Object.fromEntries(Object.entries({ px: 2, at: 3, position: 3, ...sizes }).map(([name, size]) => { const b = new THREE.BufferAttribute(new Float32Array(n * size), size); geo.setAttribute(name, b); return [name, b]; })); // (position: three asks for one)
-    for (let i = 0; i < n; i++) a.at.setX(i, i < n / 2 ? 0 : 1);
+    for (let i = 0; i < n; i++) a.at.setX(i, i < n / 2 ? 0 : 1), a.along?.setX(i, Math.floor(i / 2) % long / (long - 1));
     geo.setIndex(Array.from({ length: 2 * rows }, (_, r) => Array.from({ length: long - 1 }, (_, i) => 2 * (r * long + i)).flatMap((v) => [v, v + 2, v + 3, v, v + 3, v + 1])).flat());
     return { geo, a };
   };
   // (at, along a line: how high; along a lash: how far beside its middle, and half its thickness)
-  const { geo, a: { px, at, liner, upper, lower } } = mesh(1, COLS, { liner: 4, upper: 4, lower: 4 }), { geo: strokes, a: hair } = mesh(HAIRS, STEPS, {});
+  const { geo, a: { px, at, liner, upper, lower } } = mesh(1, COLS, { liner: 4, upper: 4, lower: 4 }), { geo: strokes, a: hair } = mesh(HAIRS, STEPS, { along: 1 });
   const drawn = { uniforms: u, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
     // the shader gives what is to be there, less what stays of the camera's picture: so paint on the skin (skin.ts) stays under a line
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor } as const;
@@ -110,11 +110,16 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
   }));
   const hairs = new THREE.Mesh(strokes, new THREE.ShaderMaterial({
     ...drawn,
-    vertexShader: `${vertex} void main() { begin(); }`,
+    vertexShader: `${vertex} attribute float along; varying float vAlong; void main() { vAlong = along; begin(); }`,
     fragmentShader: /* glsl */ `
       ${fragment}
-      uniform vec4 uBrush;
-      void main() { float s = vEye.y; lay(vec3(0.0), 0.0, uBrush.rgb, uBrush.a * (Phi((vAt.x + vAt.y) / s) - Phi((vAt.x - vAt.y) / s))); }`,
+      uniform vec4 uBrush; uniform float uMm; varying float vAlong;
+      void main() {
+        float s = vEye.y, k = uBrush.a * (Phi((vAt.x + vAt.y) / s) - Phi((vAt.x - vAt.y) / s));
+        // A light rim of the wearer's own glasses, too thin for the network (parts.ts free): over the lid, much brighter than what is 3 mm above and below.
+        if (k > 0.004 && vAlong > 0.4) k *= 1.0 - smoothstep(0.4, 0.6, vAlong) * smoothstep(1.45, 1.9, luma(seen(vPx)) / max(luma(seen(vPx + vec2(0.0, 3.0 * uMm))), luma(seen(vPx - vec2(0.0, 3.0 * uMm)))));
+        lay(vec3(0.0), 0.0, uBrush.rgb, k);
+      }`,
   }));
   paint.renderOrder = -1.5; // after the lenses (-2), before the view through a prescription lens (-0.5), strip lashes (-0.45) and the frame
   hairs.renderOrder = -1.4;

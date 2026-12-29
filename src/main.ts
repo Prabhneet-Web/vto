@@ -1718,7 +1718,7 @@ function report(now: number) {
         drops[level] = (drops[level] ?? 0) + 1;
         level++;
         detail();
-      } else if (lipsMove() || upperMove()) lipsOff = true; // the glasses keep theirs, if that is enough
+      } else if (lipsMove() || upperMove() || lidsMove()) lipsOff = true; // the glasses keep theirs, if that is enough
       else moveOff = true;
       goodSince = 0;
     } else if (level > 0 && workMs < 0.6 * BUDGET_MS && skipped < 0.05 && (drops[level - 1] ?? 0) < 2) {

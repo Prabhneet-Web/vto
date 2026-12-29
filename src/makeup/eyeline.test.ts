@@ -49,6 +49,10 @@ test("the line held: the middle of the last reads of an eye as open as now, gone
   line(0.05, 0.033, read(-2, 0.05)), line(0.05, 0.033, read(-2, 0.05));
   const shut = line(0.05, 0.033, read(-2, 0.05))!.over[0];
   expect(line(0.3, 0.033)!.over[0]).toBeGreaterThanOrEqual(shut); // open again: towards what was read of it open
+  const squint = createLidLine();
+  for (let i = 0; i < 60; i++) squint(0.3, 0.033, read(1));
+  for (let i = 0; i < 9; i++) now = squint(0.23, 0.033, i ? undefined : read(0.2, 0.23))!.over[0];
+  expect(now).toBeCloseTo(0.2); // narrowed: what was read of it wider counts no more, and it is there in a third of a second
 });
 
 const { x, h } = places(Array.from({ length: 9 }, (_, k): XY => [3.75 * k, upper(3.75 * k)]), WIDE), line = upperLine(x, h, 1.5), rim = lowerLine(x, x.map(lower), line, WIDE);
