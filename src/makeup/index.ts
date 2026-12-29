@@ -2,7 +2,7 @@ import type * as THREE from 'three';
 import type { createLashes } from '../lashes';
 import type { Runtime } from '../runtime';
 import { createLight } from './eyelight';
-import { createEyes, type Kohl, type Line } from './eyes';
+import { type Brush, createEyes, type Kohl, type Line } from './eyes';
 import { lidMotion, lipMotion } from './lipmotion';
 import { createMouth, type Lipstick, turnOf } from './mouth';
 import { createParts, type Sold } from './parts';
@@ -13,9 +13,8 @@ import { createSkin, type Finishing, type Powder } from './skin';
 // answer to what is lip or skin and what is not (parts.ts), and a drawing for the lips (mouth.ts), one for the skin (skin.ts) and one along
 // the lashes (eyes.ts).
 
-export type { Finishing, Kohl, Line, Lipstick, Powder, Sold };
+export type { Brush, Finishing, Kohl, Line, Lipstick, Powder, Sold };
 export type Place = 'lips' | 'blush' | 'highlighter' | 'contour' | 'concealer' | 'finish' | 'liner' | 'kajal' | 'mascara' | 'brows' | 'bindi' | 'gems';
-export type Brush = { color: string; shape: 'natural' | 'volume' | 'length'; strength?: number };
 export type Brow = { color: string; shape: 'tint' | 'pencil'; strength?: number };
 /** A bindi (shape: 'dot', 'drop' or 'stone'; size: mm), or face stones (shape: the set's name). */
 export type Jewel = { color: string; shape: string; size?: number };
@@ -73,7 +72,7 @@ export function createMakeup(scene: THREE.Scene, place: THREE.IUniform, index: A
     },
     /** On for the next drawing, or nothing. all: what each section of this picture has on (they are put on in turn). */
     put(look: Look | undefined, all = [look]) {
-      const lips = all.some((l) => l?.lips), face = all.some((l) => l && (l.blush || l.highlighter || l.contour || l.concealer || l.finish)), lids = all.some((l) => l?.liner || l?.kajal), news = [lips && !wants.lips, face && !wants.skin, lids && !wants.eyes] as const;
+      const lips = all.some((l) => l?.lips), face = all.some((l) => l && (l.blush || l.highlighter || l.contour || l.concealer || l.finish)), lids = all.some((l) => l?.liner || l?.kajal || l?.mascara), news = [lips && !wants.lips, face && !wants.skin, lids && !wants.eyes] as const;
       if (followed && news.includes(true)) anew(...news, followed), (followed = undefined); // (something new to be read from this picture)
       Object.assign(wants, { lips, skin: face, eyes: lids });
       mouth.put(look?.lips);

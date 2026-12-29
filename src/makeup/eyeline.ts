@@ -7,6 +7,7 @@ export const COLS = 72;
 const BEFORE = 3, PAST = 13; // mm of columns before the inner corner and past the outer one
 export const columns = (f: Frame) => Array.from({ length: COLS }, (_, i) => -BEFORE + ((f.wide + BEFORE + PAST) * i) / (COLS - 1));
 
+export const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** A line through its places, x growing, gone on straight past both ends (a Catmull-Rom curve). */
 export function through(x: number[], h: number[]): Arch {
   const n = x.length, m = x.map((_, i) => { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1); return (h[b] - h[a]) / (x[b] - x[a]); });
@@ -25,11 +26,12 @@ export function through(x: number[], h: number[]): Arch {
 export function upperLine(x: number[], h: number[], end: number): Arch {
   return { ...through(x, calmed(h)), from: 0, to: x[ALONG - 1] + end };
 }
-const JOINS = 15; // places: so far the lower line goes its own way; from there in one bend to the end of the upper one
-/** …and along the lower lid's rim, between the same ends. */
-export const lowerLine = (x: number[], h: number[], upper: Arch): Arch => ({ ...through([...x.slice(0, JOINS), upper.to], [...calmed(h).slice(0, JOINS), upper.at(upper.to)]), from: 0, to: upper.to });
+/** …and along the lower lid's rim, to the eye's corner, `wide`: from its middle on it bends to meet the upper one there. */
+export function lowerLine(x: number[], h: number[], upper: Arch, wide: number): Arch {
+  const to = Math.min(upper.to, wide + 1), more = upper.at(to) - through(x, h).at(to);
+  return { ...through(x, calmed(h.map((v, i) => v + more * smooth(0.4 * to, to, x[i])))), from: upper.from, to };
+}
 
-export const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** A paint's two edges at a column: heights, mm, and the cosines of their slopes. Where a paint has not begun or has ended they have changed
  * places, the further off the more: so nothing shows, and it goes out evenly between two columns. */
 export type Edges = { low: number; high: number; lowCos: number; highCos: number };
@@ -37,13 +39,14 @@ const cos = (slope: number) => 1 / Math.hypot(1, slope);
 const ENDS = 0.5; // mm they cross for a mm past the paint's end
 
 // A liner. inner, outer: how thick at either end of the lashes, mm; begins: from how far along them; a wing's tip: how long, how steep over the
-// eye's axis (degrees), how thick over the eye's corner; leaves: from where on its upper edge goes straight for it.
+// eye's axis (degrees); leaves: from where on its upper edge goes for it, and fills: how nearly straight (1), or down along the lashes first (0).
 export const LINER = {
-  thin: { inner: 0.35, outer: 0.85, begins: 0.1, long: 1.3, deg: 12, at: 0.45, leaves: 0.93 },
-  wing: { inner: 0.4, outer: 1.5, begins: 0.1, long: 6, deg: 33, at: 2.2, leaves: 0.6 },
-  bold: { inner: 0.6, outer: 2.6, begins: 0.08, long: 8.5, deg: 33, at: 3.3, leaves: 0.5 },
+  thin: { inner: 0.35, outer: 0.85, begins: 0.1, long: 1.3, deg: 12, leaves: 0.93, fills: 0.3 },
+  wing: { inner: 0.4, outer: 1.4, begins: 0.1, long: 7.5, deg: 22, leaves: 0.62, fills: 0.8 },
+  bold: { inner: 0.6, outer: 2.4, begins: 0.08, long: 10, deg: 24, leaves: 0.55, fills: 0.9 },
+  coat: { inner: 0.05, outer: 0.2, begins: 0.12, long: 0.4, deg: 0, leaves: 0.97, fills: 0 }, // mascara between the roots (eyes.ts)
 };
-const ROUND = 0.6, UNDER = 0.7; // mm: so far a liner reaches down over the roots of the lashes
+const ROUND = 1, UNDER = 0.7; // mm: so far a liner reaches down over the roots of the lashes
 /** wide: where the eye's corner lies; reach: how far a mm outwards on the temple goes in the picture (eyes.ts). */
 export function linerEdges(x: number, line: Arch, shape: keyof typeof LINER, wide: number, reach = 1): Edges {
   const L = LINER[shape], end = shape === 'thin' ? line.to : (wide + line.to) / 2, long = end - line.from, t = (x - line.from) / long, on = smooth(L.begins - 0.08, L.begins + 0.06, t), over = (t: number) => L.inner + (L.outer - L.inner) * smooth(0.1, 0.95, t);
@@ -51,8 +54,8 @@ export function linerEdges(x: number, line: Arch, shape: keyof typeof LINER, wid
   // under it: along the lashes, and round their end into the wing (the higher of the two, a little rounded)
   const rise = (up + UNDER) / (tip[0] - end), under = h - UNDER * on, wing = tip[1] - (tip[0] - x) * rise, d = (wing - under) / ROUND, low = d > 9 ? wing : under + ROUND * Math.log1p(Math.exp(d)), lowSlope = s + (rise - s) / (1 + Math.exp(-d));
   let high = h + over(t) * on, highSlope = s;
-  if (x > leave) { // one sweep from the lid to the tip (a parabola), over a point L.at above the corner
-    const h0 = line.at(leave) + over(L.leaves), u = Math.min(1, (x - leave) / (tip[0] - leave)), m = (end - leave) / (tip[0] - leave), k = (line.at(end) + L.at - h0 * (1 - m) ** 2 - tip[1] * m * m) / (2 * m * (1 - m));
+  if (x > leave) { // one sweep from the lid to the tip (a parabola)
+    const h0 = line.at(leave) + over(L.leaves), u = Math.min(1, (x - leave) / (tip[0] - leave)), m = (end - leave) / (tip[0] - leave), k = (line.at(end) + L.fills * (h0 + (tip[1] - h0) * m - line.at(end)) - h0 * (1 - m) ** 2 - tip[1] * m * m) / (2 * m * (1 - m));
     const sweep = h0 * (1 - u) ** 2 + 2 * k * u * (1 - u) + tip[1] * u * u;
     if (x > end || sweep > high) (high = sweep), (highSlope = (2 * (1 - u) * (k - h0) + 2 * u * (tip[1] - k)) / (tip[0] - leave));
   }
@@ -66,10 +69,14 @@ export const KAJAL = {
   smudged: { upper: 0.9, lower: [0.3, 1.6] }, // (and a haze round it, eyes.ts)
 };
 export function kajalEdges(x: number, upper: Arch, lower: Arch, shape: keyof typeof KAJAL): [upper: Edges | undefined, lower: Edges] {
-  const K = KAJAL[shape], long = upper.to - upper.from, t = (x - upper.from) / long, on = smooth(0.02, 0.3, t) * (1 - smooth(0.96, 1.06, t)), gone = Math.max(0, 0.02 - t, t - 1.06) * long * ENDS, h = upper.at(x), l = lower.at(x), [a, b] = [cos(upper.slope(x)), cos(lower.slope(x))];
-  const top = K.upper * (0.55 + 0.45 * smooth(0.2, 0.9, t)) * on, deep = K.lower[1] * (0.55 + 0.45 * smooth(0.2, 0.8, t)) * on;
+  const K = KAJAL[shape];
+  const along = (line: Arch) => { // where on it, how much of it has begun, how far past its ends, and how it lies
+    const long = line.to - line.from, t = (x - line.from) / long;
+    return { t, on: smooth(0.02, 0.3, t) * (1 - smooth(0.94, 1.06, t)), gone: Math.max(0, 0.02 - t, t - 1.06) * long * ENDS, h: line.at(x), c: cos(line.slope(x)) };
+  };
+  const u = along(upper), l = along(lower), top = K.upper * (0.55 + 0.45 * smooth(0.2, 0.9, u.t)) * u.on, deep = K.lower[1] * (0.55 + 0.45 * smooth(0.2, 0.8, l.t)) * l.on;
   return [
-    K.upper ? { low: h - 0.9 * on + gone, high: h + top - gone, lowCos: a, highCos: a } : undefined,
-    { low: l - deep + gone, high: Math.min(l + K.lower[0], h) - (1 - on) * K.lower[0] - gone, lowCos: b, highCos: b },
+    K.upper ? { low: u.h - 0.9 * u.on + u.gone, high: u.h + top - u.gone, lowCos: u.c, highCos: u.c } : undefined,
+    { low: l.h - deep + l.gone, high: Math.min(l.h + K.lower[0] * l.on, u.h) - l.gone, lowCos: l.c, highCos: l.c },
   ];
 }

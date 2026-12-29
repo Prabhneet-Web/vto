@@ -50,7 +50,7 @@ export const calmed = (h: number[]) => {
 };
 
 /** over, under: the upper lashes' line over the tracker's own at each place, mm, and the lower lid's rim over its; end: how far past the outer corner it goes, mm; soft: how blurred the picture is, mm (sd); open: lid gap ÷ width. */
-export type LidRead = { over: number[]; under: number[]; end: number; soft: number; open: number };
+export type LidRead = { over: number[]; under: number[]; end: number; soft: number; open: number; clear: number };
 
 const ROWS = Array.from({ length: 25 }, (_, i) => -3 + 0.25 * i); // mm over the tracker's line
 const NEAR = 0.045, BEND = 0.6; // what it costs to lie a mm off that; to go up or down by one from place to place
@@ -105,21 +105,22 @@ export function readLid({ data, width, height }: Picture, p: ArrayLike<number>[]
     return clamp(lid - dark, -0.1, 0.7) + (i < ALONG ? 0.45 : 0.9) * clamp(under - dark, -0.1, 0.5);
   }));
   const way = best(like, x, (i, r) => NEAR * (i < ALONG ? 1 : 0.35) * r * r), over = calmed(calmed(way.map((r, i) => h[i] + ROWS[r]))).map((v, i) => v - h[i]);
-  // The lower lid's rim: under it the roots of its lashes, darker than the skin below and than the white of the eye; under the iris it may be the
-  // lighter side. It is seen far worse than the upper line, so only a bow of two numbers is taken from it, none at the corners.
-  const low = places(LOWER[eye].map((i) => into(f, p[i])), f.wide).h, iris = into(f, p[[468, 473][eye]])[0];
+  // The lower lid's rim: under it the roots of its lashes, darker than the skin below and than the white of the eye. It is seen far worse than
+  // the upper line, and the tracker's own lies well but for wide open eyes, where white is left under it: so it only goes down, and only by a
+  // bow of two numbers, none at the corners.
+  const low = places(LOWER[eye].map((i) => into(f, p[i])), f.wide).h;
   const rim = x.slice(0, ALONG).map((X, i) => ROWS.map((r) => {
-    const H = low[i] + r, roots = seen(X, H - 0.5), eye = seen(X, H + 0.6);
-    return clamp((seen(X, H - 1.6) + seen(X, H - 2.1)) / 2 - roots, -0.1, 0.4) + 0.8 * clamp(eye - roots, -0.1, 0.6) + (Math.abs(X - iris) < 4.5 ? 0.5 * clamp(roots - eye, 0, 0.6) : 0);
+    const H = low[i] + r, roots = seen(X, H - 0.5);
+    return r > 0 ? -9 : clamp((seen(X, H - 1.6) + seen(X, H - 2.1)) / 2 - roots, -0.1, 0.4) + clamp(seen(X, H + 0.6) - roots, -0.1, 0.6);
   }));
-  const off = best(rim, x, (_, r) => 1.3 * NEAR * r * r).map((r) => ROWS[r]), bow = [0, 1].map((n) => x.map((X) => { const t = X / f.wide; return t > 1 ? 0 : 4 * t * (1 - t) * (n ? 2 * t - 1 : 1); }));
+  const off = best(rim, x, (_, r) => 2 * NEAR * r * r).map((r) => ROWS[r]), bow = [0, 1].map((n) => x.map((X) => { const t = X / f.wide; return t > 1 ? 0 : 4 * t * (1 - t) * (n ? 2 * t - 1 : 1); }));
   const dot = (a: number[], b: number[]) => off.reduce((s, _, i) => s + a[i] * b[i], 0), [aa, ab, bb, ao, bo] = [dot(bow[0], bow[0]), dot(bow[0], bow[1]), dot(bow[1], bow[1]), dot(bow[0], off), dot(bow[1], off)], det = aa * bb - ab * ab;
   const under = x.map((_, i) => ((ao * bb - bo * ab) * bow[0][i] + (bo * aa - ao * ab) * bow[1][i]) / det);
   // Past the corner it goes on as long as it is seen.
   const clear = way.map((r, i) => like[i][r]), usual = [...clear.slice(0, ALONG)].sort((a, b) => a - b)[ALONG >> 1];
   let end = 0, on = 1;
   for (let i = ALONG; i < PLACES; i++) end += (on *= smooth(0.35, 0.65, clear[i] / Math.max(usual, 0.2))) * (x[i] - x[i - 1]);
-  return { over, under, end, soft: softness(own, w, high) / mm, open: far(...(GAPS[eye] as XY)) / (f.wide * mm) };
+  return { over, under, end, soft: softness(own, w, high) / mm, open: far(...(GAPS[eye] as XY)) / (f.wide * mm), clear: usual };
 }
 
 const LIKE = 0.08, KEPT = 5, FREE = 0.6, GLIDE = [3, 0.4]; // openness apart; reads; s; mm a second, for so long and from then on
@@ -134,7 +135,7 @@ export function createLidLine() {
     const to = (goal: number, now?: number) => (now === undefined ? goal : now + clamp(goal - now, -step, step)), step = GLIDE[Number(age > FREE)] * dt;
     age = line ? age + dt : 0;
     const all = (of: 'over' | 'under') => like[0][of].map((_, i) => to(mid((r) => r[of][i]), line?.[of][i]));
-    return (line = { over: all('over'), under: all('under'), end: to(mid((r) => r.end), line?.end), soft: to(mid((r) => r.soft), line?.soft), open });
+    return (line = { over: all('over'), under: all('under'), end: to(mid((r) => r.end), line?.end), soft: to(mid((r) => r.soft), line?.soft), open, clear: mid((r) => r.clear) });
   };
 }
 

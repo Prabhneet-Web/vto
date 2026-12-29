@@ -443,6 +443,16 @@ export function hairPath(m: ArrayLike<number>, side: number, b: number, open: nu
   return ROWS.filter((r) => r > 0).map((r) => curlOffset(B, side, w, ...fallen(a, bend, w, from), r, 0, archAt(w) * lidUp(a, from)));
 }
 
+/** Where hairs rooted along an eye's lash line go on screen, as a strip's do: each its way (curlOf). eye: as followed (lids below);
+ * roots: px, inner end first; at: how far along the lid each is (0 the inner corner, 1 the outer); lean: more leant along it, radians. */
+export function hairWays({ turn, side, open }: { turn: number[][]; side: number; open: number }, roots: number[][], at: number[], lean: number[]) {
+  const [a, bend] = liftOf(open), from = CURL_DEG.C[0] * rad, raised = lidUp(a, from), tilt = tilts(roots, turn, side);
+  return at.map((f, i) => {
+    const wrap = wrapAt((f - TRIM) / (1 + OVER - TRIM));
+    return curlOf(turn, side, wrap, ...fallen(a, bend, wrap, from), tilt[i] + lean[i], archAt(wrap) * raised);
+  });
+}
+
 /** The longest hairs' length on this face, px: the product's own (mm, by the iris ruler: an iris is IRIS_MM across), or in
  * proportion to the band, the band spanning this lid (band: its 3D length, px). */
 export const hairPx = (look: Pick<LashLook, 'ratio' | 'lengthMm'>, band: number, irisRadius: number) =>
