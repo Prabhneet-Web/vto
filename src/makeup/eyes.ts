@@ -33,23 +33,23 @@ const vertex = /* glsl */ `
   ${picture}
   uniform vec3 uPupil[2], uBlack[2]; uniform float uShow[2], uBlur[2];
   attribute vec2 px; attribute vec3 at;
-  varying vec2 vPx, vAt; flat varying vec3 vFloor; flat varying vec2 vEye; flat varying int vWhich;
+  varying vec2 vPx, vAt; flat varying float vFloor; flat varying vec2 vEye; flat varying int vWhich;
   void begin() {
     vPx = px; vAt = at.yz;
     int k = int(at.x + 0.5);
     vWhich = k; vEye = vec2(uShow[k], uBlur[k]);
-    // the picture's own black there: the darkest dot in the pupil, with whatever haze or glare lies over that eye; its hue is held (a line went from red to green with that dot's noise)
+    // the picture's own black there: the darkest dot in the pupil, with whatever haze or glare lies over that eye; held (that dot's noise made a line that lay still tremble), and let go of where the light has changed since
     vec2 dots[${PUPIL.length}] = vec2[](${PUPIL.map((p) => `vec2(${p.map(f)})`).join(', ')});
-    vFloor = vec3(1.0);
-    for (int i = 0; i < ${PUPIL.length}; i++) { vec3 c = seen(uPupil[k].xy + uPupil[k].z * dots[i]); if (luma(c) < luma(vFloor)) vFloor = c; }
-    vFloor = luma(vFloor) * uBlack[k];
+    float now = 1.0;
+    for (int i = 0; i < ${PUPIL.length}; i++) now = min(now, luma(seen(uPupil[k].xy + uPupil[k].z * dots[i])));
+    vFloor = clamp(luma(uBlack[k]), now / 1.2, max(1.8 * now, 0.004));
     gl_Position = vEye.x > 0.0 ? placed(px) : vec4(2.0, 2.0, 2.0, 1.0);
   }`;
 const fragment = /* glsl */ `
   ${picture}
   ${lightGlsl} ${freeGlsl}
-  uniform vec3 uNose[2], uEdge[2]; uniform float uUnder[2];
-  varying vec2 vPx, vAt; flat varying vec3 vFloor; flat varying vec2 vEye; flat varying int vWhich;
+  uniform vec3 uNose[2], uEdge[2], uBlack[2]; uniform float uUnder[2];
+  varying vec2 vPx, vAt; flat varying float vFloor; flat varying vec2 vEye; flat varying int vWhich;
   float Phi(float x) { return 0.5 + 0.5 * tanh(0.851 * x); } // an edge, x in its own softness
   /** Two paints, the second over the first: their colours, and what they cover. */
   void lay(vec3 a, float ka, vec3 b, float kb) {
@@ -58,11 +58,15 @@ const fragment = /* glsl */ `
     if (show * max(ka, kb) > 0.004) show *= freeHere(vPx);
     if (show * max(ka, kb) < 0.004) discard;
     vec3 bare = seen(vPx), w = bare;
+    // A paint is seen in the picture's cast: a little of the skin's own hue is in it, the same for everybody; and in black half of that and half of the pupil's (by itself it was teal beside a green iris).
+    vec3 own = (bare + 0.01) / (luma(bare) + 0.01), light = pow(own, vec3(0.22)), dark = pow(own, vec3(0.6)) * pow(uBlack[vWhich] + 1e-3, vec3(0.3));
+    light *= uLit.rgb / luma(light); dark *= vFloor / luma(dark);
+    a *= light; b *= light; dark *= dark;
     // Bright as a white card, and far brighter than the skin under this eye: a lamp or a window in the wearer's own glasses, which lies over the paint.
     show *= 1.0 - smoothstep(0.5, 0.7, luma(bare) / min(luma(uLit.rgb), 1.0)) * smoothstep(2.5, 4.0, luma(bare) / uUnder[vWhich]);
     ka *= show; kb *= show;
-    w = mix(w, min(max(a * uLit.rgb, vFloor), w), ka); // (nowhere lighter than it was)
-    w = mix(w, min(max(b * uLit.rgb, vFloor), w), kb);
+    w = mix(w, min(sqrt(a * a + dark), w), ka); // (nowhere lighter than it was)
+    w = mix(w, min(sqrt(b * b + dark), w), kb);
     float stays = pow((1.0 - ka) * (1.0 - kb), 0.4545);
     gl_FragColor = vec4(max(sRGBTransferOETF(vec4(w, 1.0)).rgb - sRGBTransferOETF(vec4(bare, 1.0)).rgb * stays, 0.0), 1.0 - stays);
   }`;
@@ -71,7 +75,7 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
   const V = <T,>(make: () => T) => ({ value: [make(), make()] });
   const u = {
     ...ground.u,
-    uShow: { value: [0, 0] }, uBlur: { value: [0.25, 0.25] }, uUnder: { value: [1, 1] }, uBlack: V(() => new THREE.Vector3(1, 1, 1)), // (how bright the skin under each eye is; the hue of the picture's black in it, its luma 1)
+    uShow: { value: [0, 0] }, uBlur: { value: [0.25, 0.25] }, uUnder: { value: [1, 1] }, uBlack: V(() => new THREE.Vector3(1, 1, 1)), // (how bright the skin under each eye is; the picture's black in it)
     uPupil: V(() => new THREE.Vector3()), uNose: V(() => new THREE.Vector3(0, 0, 1)), uEdge: V(() => new THREE.Vector3(0, 0, 1)),
     uBrush: { value: new THREE.Vector4() }, uLiner: { value: new THREE.Vector4() }, uKajal: { value: new THREE.Vector4() }, uSmudge: { value: 0 },
   };
@@ -175,7 +179,7 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
       if (anew) (lids = [0, 1].map(createLidLine)), (openness = createOpenness()), shown.forEach((s) => s());
       if (news || anew) light.cues?.eyes.forEach(({ under, black }, k) => {
         if (under) u.uUnder.value[k] += (anew ? 1 : 0.3) * (Math.max(0.01, lum(under)) - u.uUnder.value[k]);
-        if (black) u.uBlack.value[k].lerp(new THREE.Vector3().fromArray(black.map((v) => (v + 1e-3) / (lum(black) + 1e-3))), anew ? 1 : 0.3);
+        if (black) u.uBlack.value[k].lerp(new THREE.Vector3().fromArray(black), anew ? 1 : 0.3);
       });
       // (Both of an eye's lines are followed though it is not drawn: a lid that opens again finds them ready.)
       const held = eyes.map((e, k) => lids[k](Math.hypot(e[4][0] - e[12][0], e[4][1] - e[12][1]) / Math.hypot(e[0][0] - e[8][0], e[0][1] - e[8][1]), dt, (live ? news : heard)?.[k], u.uShow.value[k] < 0.3));
