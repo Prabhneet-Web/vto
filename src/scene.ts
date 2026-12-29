@@ -1816,19 +1816,23 @@ float templeFade() {
     showMakeup(on: boolean) {
       makeup?.show(on);
     },
+    /** Some section of the picture has lipstick on: its own move at the lips is wanted (setEyes). */
+    get lipsWorn() {
+      return Boolean(makeup?.lipsWorn);
+    },
     /** (For tests.) */
     get makeup() {
       return makeup;
     },
 
     /** Eye landmarks for the contacts and lashes, and all of them for the makeup (normalised; undefined when no face). The lashes take the head's turn
-     * as last set (live: the frame before; a hair's direction barely moves in a frame). */
-    setEyes(points: { x: number; y: number; z?: number }[] | undefined) {
+     * as last set (live: the frame before; a hair's direction barely moves in a frame). lipMoves: how the picture moved at the lips since the last (flow.ts lipMotion). */
+    setEyes(points: { x: number; y: number; z?: number }[] | undefined, lipMoves?: number[]) {
       eyes = points ?? eyes;
       const [w, h] = sizeOf(source);
       contacts.update(points, scene.background as THREE.Texture, w, h, source !== still, head.matrix.elements);
       lashes.update(points, head.matrix.elements, scene.background as THREE.Texture, w, h, source !== still);
-      makeup?.update(points, head.matrix.elements, scene.background as THREE.Texture, w, h, source !== still);
+      makeup?.update(points, head.matrix.elements, scene.background as THREE.Texture, w, h, source !== still, lipMoves);
     },
 
     render,

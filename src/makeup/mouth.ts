@@ -1,8 +1,7 @@
 import * as THREE from 'three';
-import { holdStill } from '../lashes';
 import { type createLight, lightGlsl } from './eyelight';
 import { createHeld, lum } from './facelight';
-import type { createParts } from './parts';
+import { type createParts, HAND, ODD } from './parts';
 import { LOWER, LOWER_IN, PLACES, UPPER, UPPER_IN, widen } from './partsum';
 import { linear, LIT_SHARE, type Shade, shadeOf, wearGlsl } from './shade';
 
@@ -31,7 +30,6 @@ const FINISH = {
 };
 type P = { x: number; y: number };
 
-const LIPS = [...new Set([...UPPER, ...UPPER_IN, ...LOWER, ...LOWER_IN])];
 // Points that no mouth moves, and where they lie on MediaPipe's own model face (mm, y down): the head's own frame goes through them.
 export const RIGID = [
   [168, 0, -32.7], [6, 0, -24.7], [197, 0, -17.3], [195, 0, -10.6], [5, 0, -3.7], [4, 0, 4.6], [1, 0, 11.3], [2, 0, 20.9], [33, -44.5, -26.6], [133, -18.6, -25.9], [362, 18.6, -25.9], [263, 44.5, -26.6],
@@ -39,26 +37,6 @@ export const RIGID = [
   [297, 35.2, -80.1], [103, -51.3, -74.9], [332, 51.3, -74.9], [54, -62.8, -66.2], [284, 62.8, -66.2], [48, -16.1, 9.4], [278, 16.1, 9.4], [64, -15.9, 12.6], [294, 15.9, 12.6], [98, -14.1, 17.1], [327, 14.1, 17.1],
 ];
 const CORNERS = [[-25, 43], [25, 43]]; // about the mouth's, there
-const HOLD = { frame: 0.2, lips: 0.3 }; // mm: smaller moves than this are the tracker's own trembling
-
-const CALM = 2.5; // times the noise (one direction's): 95 of 100 trembles stay inside
-/** holdStill (lashes.ts) for points that tremble more than usual, in a dark or grainy picture. How much is told from themselves:
- * trembling turns round from one picture to the next, a move goes on, so minus the mean product of two steps on end is the noise's
- * variance (some 20 pictures' memory; steps over `most` are moves, and not asked). The dead band reaches as far as that noise. */
-export function holdCalm() {
-  const still = holdStill();
-  let was: number[] | undefined, step: number[] | undefined, noise = 0;
-  return (p: number[], dead: number, most: number) => {
-    if (was) {
-      const d = p.map((v, i) => v - was![i]);
-      if (step && Math.hypot(...d) < most && Math.hypot(...step) < most) noise += 0.05 * (-d.reduce((s, v, i) => s + v * step![i], 0) / d.length - noise);
-      step = d;
-    }
-    was = [...p];
-    return still(p, Math.max(dead, CALM * Math.sqrt(Math.max(0, noise) * (p.length / 2))));
-  };
-}
-
 /** x' = a x − b y + c, y' = b x + a y + d: the best through the pairs. */
 function frameOf(from: number[][], to: number[][]) {
   const mean = (l: number[][], k: number) => l.reduce((s, p) => s + p[k], 0) / l.length, [fx, fy, tx, ty] = [mean(from, 0), mean(from, 1), mean(to, 0), mean(to, 1)];
@@ -73,7 +51,6 @@ function frameOf(from: number[][], to: number[][]) {
   return [a, b, tx - a * fx + b * fy, ty - b * fx - a * fy];
 }
 const into = ([a, b, c, d]: number[], [x, y]: number[]) => [a * x - b * y + c, b * x + a * y + d];
-const back = ([a, b, c, d]: number[], [x, y]: number[]) => [(a * (x - c) + b * (y - d)) / (a * a + b * b), (a * (y - d) - b * (x - c)) / (a * a + b * b)];
 /** A smooth line through the points, PLACES evenly between the first and the last. */
 const line = (p: number[][]) =>
   Array.from({ length: PLACES }, (_, j) => {
@@ -92,23 +69,15 @@ function along(line: number[][], learnt: ArrayLike<number>, ends = 2) {
   });
 }
 
-/** The lips' lines held still, px of the picture: the head's own frame first, then each point within it. A face that jumps by 4 cm
- * starts afresh. */
-function holdMouth() {
-  let ends = CORNERS.map(holdCalm), held = LIPS.map(holdCalm), was: number[][] | undefined;
-  return (points: P[], w: number, h: number, live: boolean) => {
+/** The lips' lines, px of the picture (their points are steady as they come: ride.ts), how big the face is, and whether it is another one: it
+ * jumped by 4 cm. */
+function linesOf() {
+  let was: number[][] | undefined;
+  return (points: P[], w: number, h: number) => {
     const px = (i: number) => [points[i].x * w, points[i].y * h], raw = frameOf(RIGID.map((r) => [r[1], r[2]]), RIGID.map((r) => px(r[0]))), mm = Math.hypot(raw[0], raw[1]);
-    let at = CORNERS.map((p) => into(raw, p));
-    const jumped = !was || Math.hypot(at[0][0] - was[0][0], at[0][1] - was[0][1]) > 40 * mm;
+    const at = CORNERS.map((p) => into(raw, p)), jumped = !was || Math.hypot(at[0][0] - was[0][0], at[0][1] - was[0][1]) > 40 * mm;
     was = at;
-    if (jumped) [ends, held] = [CORNERS.map(holdCalm), LIPS.map(holdCalm)];
-    if (live) at = at.map((p, k) => ends[k](p, HOLD.frame * mm, 1.5 * mm));
-    const frame = frameOf(CORNERS, at), of: Record<number, number[]> = {};
-    LIPS.forEach((i, k) => {
-      const p = back(raw, px(i));
-      of[i] = into(frame, live ? held[k](p, HOLD.lips, 1.5) : p);
-    });
-    const [upper, upperIn, lower, lowerIn] = [UPPER, UPPER_IN, LOWER, LOWER_IN].map((l) => line(l.map((i) => of[i])));
+    const [upper, upperIn, lower, lowerIn] = [UPPER, UPPER_IN, LOWER, LOWER_IN].map((l) => line(l.map(px)));
     return { outer: [...upper, ...lower], inner: [...upperIn, ...lowerIn], mm, jumped };
   };
 }
@@ -532,15 +501,15 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
   scene.add(lips);
 
   // The sheet: what was last said of each place (lip or not, how sure) and what is shown, eased picture by picture.
-  const [said, sure, shown] = Array.from({ length: 3 }, () => new Float32Array(N * SHEET));
+  const [said, sure, shown, ...told] = Array.from({ length: 5 }, () => new Float32Array(N * SHEET)); // told: the last answer as it came, and the one before
   const asked = new Float32Array(N * 5), laid = new Float32Array(N * 5); // each column (its outer place, the way in, how thick) in the picture asked about, and in that of the last answer
   const closed = new Float32Array(PLACES); // where the mouth is shut, by the networks
   let read = -1, born = 0, late = false; // the last answer laid, and that the face network's word on it is still to come
   /** An answer laid on the lip as it lay in the picture that was asked about. */
   function lay(r: NonNullable<typeof parts.mouth>) {
     const first = read < 0, n = Math.sqrt(r.share.length), face = parts.face, m = face ? Math.sqrt(face.front.length) : 0;
-    if (r.no !== read) laid.set(asked);
-    [read, late] = [r.no, r.odd > 0.04 && !face];
+    if (r.no !== read) laid.set(asked), told.reverse();
+    [read, late] = [r.no, (r.odd > ODD || r.near > HAND) && !(face && face.no >= r.no)];
     const between = (map: Float32Array, n: number, B: number[], x: number, y: number) => {
       const a = Math.min(n - 1.001, Math.max(0, (B[0] * x + B[1] * y + B[2]) * n - 0.5)), b = Math.min(n - 1.001, Math.max(0, (B[3] * x + B[4] * y + B[5]) * n - 0.5)), p = a | 0, q = b | 0, f = a - p, g = b - q, z = q * n + p;
       return (1 - g) * ((1 - f) * map[z] + f * map[z + 1]) + g * ((1 - f) * map[z + n] + f * map[z + n + 1]);
@@ -554,8 +523,12 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         // How far a thing counts here: only where the face's network, too, sees something there, or a hand on the skin round the mouth
         // (the mouth's alone took a dark pursed mouth for a hand).
         const w = face ? Math.max(smoothstep(face.round, 0.05, 0.1), smoothstep(between(face.front, m, face.box, x, y), 0.3, 0.5)) : 1;
-        const v = w * of(r.share) + (1 - w) * of(r.bare), go = v - said[t];
-        said[t] += first ? go : (0.25 + 0.75 * smoothstep(Math.abs(go), 0.1, 0.4)) * go; // (a small change is the camera's grain: taken in slowly)
+        const v = w * of(r.share) + (1 - w) * of(r.bare), go = v - said[t], before = told[1][t] - said[t];
+        // A small change is the camera's grain: taken in slowly. A big one at once while the mouth moves; in one that keeps its shape only
+        // as far as two answers in a row say so (parts.ts): whole patches of a dark lip lost their paint and got it back by turns.
+        const quick = r.moved || (w > 0.5 && (r.near > HAND || r.odd > ODD)), by = quick ? go : go * before > 0 ? Math.sign(go) * Math.min(Math.abs(go), Math.abs(before)) : 0; // (at once, too, where a hand comes)
+        said[t] += first ? go : 0.25 * go + (0.75 * smoothstep(Math.abs(by), 0.1, 0.4)) * by;
+        told[0][t] = v;
         sure[t] = w * of(r.say) + (1 - w) * of(r.sayBare);
       }
       if (first) for (let t = i; t < said.length; t += N) shown[t] = said[t];
@@ -575,7 +548,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
       asked.set([c.x, c.y, ((c.z - c.x) / t) * mm, ((c.w - c.y) / t) * mm, t / mm], 5 * i);
     });
     if (parts.answered) note(); // a still picture: its answer lies on the lines as it has just moved them
-    if (r && (r.no !== read || (late && parts.face))) lay(r);
+    if (r && (r.no !== read || (late && parts.face && parts.face.no >= r.no))) lay(r);
     if (r) {
       born = once ? 1 : Math.min(1, born + dt / BORN);
       const back = 1 - Math.exp(-dt / BACK);
@@ -618,7 +591,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
     });
   }
 
-  let hold = holdMouth(), last = 0, seenFor = 0; // pictures of this face
+  let lined = linesOf(), last = 0, seenFor = 0; // pictures of this face
   const moved = u.uMoved.value, stood = new Float32Array(N); // the outer lines' steps, mm: how far they came since the last picture
   let held = createHeld(), heard = -1; // the mouth's shade, and the last answer it was told from
   let fresh = true, waiting = true; // nothing is known of this lip yet; a hand may lie on it
@@ -649,11 +622,11 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
     update(points: P[] | undefined, head: ArrayLike<number>, video: THREE.Texture, w: number, h: number, live: boolean) {
       seen = Boolean(points);
       show();
-      if (!points) return void (hold = holdMouth());
+      if (!points) return void (lined = linesOf());
       u.uVideo.value = video;
       u.uRaw.value = video instanceof THREE.VideoTexture;
       u.uVideoPx.value.set(w, h);
-      const lines = hold(points, w, h, live), { mm, jumped } = lines, last_ = PLACES - 1, said = parts.mouth;
+      const lines = lined(points, w, h), { mm, jumped } = lines, last_ = PLACES - 1, said = parts.mouth;
       const [outer, inner]: number[][][] = [lines.outer, lines.inner].map((l) => widen(l, lines.outer[0], lines.outer[last_], parts.corner, mm)); // (the corners as far out as they are seen)
       u.uMm.value = mm;
       if (jumped || !live) [held, heard] = [createHeld(), -1];
@@ -724,7 +697,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
       if (jumped || !live) seenFor = 0;
       u.uEdge.value = waiting ? 0 : 1;
       u.uFree.value.fromArray(free);
-      u.uHand.value = Number(Boolean(said && said.near > 0.02));
+      u.uHand.value = Number(Boolean(said && said.near > HAND));
       u.uLearn.value = !live || fresh ? 1 : Math.max(1 / (seenFor + 1), 1 - Math.exp(-dt / 1000 / KNOW_S));
       u.uSince.value = dt / 1000;
       u.uGo.value = !live ? 1 : Math.max(1 - (1 - LEARN) ** (dt / 33.3), seenFor < 7 ? 0.35 : 0);

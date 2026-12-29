@@ -1,5 +1,5 @@
-import { expect, test } from 'vitest';
-import { type Grey, shiftOf } from './flow';
+import { expect, test, vi } from 'vitest';
+import { eyeMotion, type Grey, LIP_PATCHES, lipMotion, shiftOf } from './flow';
 
 // A textured picture (sums of waves, like skin and brows at this scale), and the same picture moved by (dx, dy); in
 // less light (gain), with a camera's grain: white, or blotchy (one value per block of pixels, as JPEG blocks and a
@@ -92,4 +92,40 @@ test('shiftOf: its likely error is the real one, white grain or blotchy; grain a
     // two pictures of grain alone: whatever lines up by chance is not a move
     for (let t = 0; t < 40; t++) expect(shiftOf(picture(64, 48, 0, 0, 30, ++seed, 0, blotch), picture(64, 48, 0, 0, 30, ++seed, 0, blotch)).ok, `grain ${blotch}, ${t}`).toBe(false);
   }
+});
+
+test('lipMotion: each patch of either lip has its own move, also of a mouth far off from where it was; where there is nothing to see, none', () => {
+  type Pic = { width: number; height: number; at: (x: number, y: number) => number };
+  vi.stubGlobal('OffscreenCanvas', class {
+    canvas = { width: 0, height: 0 };
+    cut!: [Pic, number, number, number, number, number, number, number, number];
+    getContext = () => this;
+    drawImage = (...cut: typeof this.cut) => void (this.cut = cut);
+    getImageData = (_x: number, _y: number, w: number, h: number) => {
+      const [pic, x0, y0, sw, sh] = this.cut, data = new Uint8ClampedArray(w * h * 4);
+      for (let i = 0; i < w * h; i++) data.fill(pic.at(x0 + (((i % w) + 0.5) * sw) / w - 0.5, y0 + ((((i / w) | 0) + 0.5) * sh) / h - 0.5), 4 * i, 4 * i + 3);
+      return { data };
+    };
+  });
+  // A face 740 px high at 4 px a mm, its mouth 200 px wide about (400, 500); each lip moves by itself.
+  const points = (dx: number, dy: number, open: number) => {
+    const p = Array.from({ length: 478 }, () => ({ x: 400 + dx, y: 300 + dy })), put = (i: number, x: number, y: number) => (p[i] = { x: 400 + x + dx, y: 500 + y + dy });
+    put(234, -280, -200), put(454, 280, -200), put(10, 0, -520), put(152, 0, 220), put(61, -100, 0), put(291, 100, 0);
+    LIP_PATCHES.forEach(([o, i], k) => (put(o, 45 * ((k % 3) - 1), k < 3 ? -35 : 40 + open), put(i, 45 * ((k % 3) - 1), k < 3 ? -2 : 2 + open)));
+    return p;
+  };
+  const pic = (dx: number, dy: number, open: number, plain = false): Pic => ({ width: 800, height: 800, at: (x, y) => (plain ? 90 : waves((x - dx) / 4, (y - dy - (y - dy > 500 + open / 2 ? open : 0)) / 4)) });
+  const read = lipMotion(), of = (...q: [number, number, number, boolean?]) => read(pic(...q) as never, points(q[0], q[1], q[2]));
+  expect(of(0, 0, 0)).toBeUndefined();
+  const near = of(3, -2, 0)!, far = of(43, 28, 0)!, opened = of(43, 28, 8)!;
+  for (let k = 0; k < 6; k++) {
+    [3, -2].forEach((v, c) => expect(Math.abs(near[3 * k + c] - v)).toBeLessThan(0.3));
+    [40, 30].forEach((v, c) => expect(Math.abs(far[3 * k + c] - v)).toBeLessThan(0.3));
+    if (k > 2) expect(Math.abs(opened[3 * k + 1] - 8)).toBeLessThan(0.5);
+  }
+  expect(of(43, 28, 8, true)!.every(Number.isNaN)).toBe(true);
+  read(pic(0, 0, 0) as never, undefined);
+  expect(of(0, 0, 0)).toBeUndefined(); // the face was lost: nothing to go from
+  expect(eyeMotion()(pic(0, 0, 0) as never, undefined)).toBeUndefined();
+  vi.unstubAllGlobals();
 });

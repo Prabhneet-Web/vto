@@ -4,7 +4,7 @@ import { closeNow, createBridge, holder, inApp, type Message } from './bridge';
 import { type Contact, type Frame, keepTried, type Lash, loadCatalog, type Makeup } from './catalog';
 import { calmCut, EYES_MM, fits, GAP, GLASSES, LASHES, layout, LENSES, LIPS } from './compare';
 import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceShape, irisTrust, leanSize, nearPdMm, noteWidthMm, hairDown, levelVeiled, readSize, resize, steadyHead, veiledSize, type FitBand, fitBand, median, type P, project, type Size, TAN_HALF_FOV, tanHalfFov, turnPath, USUAL_SCALE } from './fit';
-import { eyeMotion } from './flow';
+import { eyeMotion, lipMotion } from './flow';
 import { at, compiled, onRuntime, type Runtime } from './runtime';
 import { createScene, type Sections, TINTS, type Tint, type Worn } from './scene';
 import type { Ask, Delegate, Masks, Result, Running } from './track.worker';
@@ -1241,6 +1241,7 @@ const next = (f: () => void) =>
 let lastSeen = -Infinity;
 let lastM: number[] | undefined;
 const steady = steadyHead(); // the head held steady (fit.ts); a lost face starts afresh
+const lipsMoved = lipMotion(); // …and at the lips: lipstick rides on it (makeup/ride.ts)
 const moved = eyeMotion(); // the picture's own move at the eyes, frame to frame (flow.ts): the glasses ride on it
 let moveOff = params.has('nomove'); // (?nomove: the points alone, as before, to compare the two on a device)
 let frameNo = 0;
@@ -1313,7 +1314,7 @@ function send(gen: number) {
           .finally(() => (cutting = false));
         win.copyMs += performance.now() - t; // (the second copy is this thread's work)
       }
-      return ask<Result>({ type: 'frame', image, w, h, bar: barFor(w, h), t: now, move: Boolean(onHead()) && !moveOff }, [image]).catch((e) => {
+      return ask<Result>({ type: 'frame', image, w, h, bar: barFor(w, h), t: now, move: Boolean(onHead()) && !moveOff, lips: view.lipsWorn && !moveOff }, [image]).catch((e) => {
         // A worker that fails on every picture (its WebGL context lost) would leave the picture still for good: after
         // a second of it, tracking comes back to this thread, as after a crash.
         if (++failed === 30) worker?.onerror?.call(worker, new ErrorEvent('error', { message: String(e) }));
@@ -1419,6 +1420,7 @@ function draw(taken: number, now: number, points: Point3[] | undefined, m: numbe
     const sinceMove = performance.now();
     const px = points && toPx(points, w, h), [mx, my, sd] = tracked?.move ?? [];
     const move = tracked ? (sd === undefined ? undefined : { x: mx!, y: my!, sd }) : moved(camFrame, onHead() && !moveOff ? px : undefined);
+    const lipMoves = tracked ? tracked.lips : lipsMoved(camFrame, view.lipsWorn && !moveOff ? px : undefined);
     win.moveMs += tracked ? tracked.moveMs : performance.now() - sinceMove;
     if (move) win.moved++;
     if (points && m) {
@@ -1455,7 +1457,7 @@ function draw(taken: number, now: number, points: Point3[] | undefined, m: numbe
         dot(b.x, b.y, '#f22');
       }
     }
-    view.setEyes(points);
+    view.setEyes(points, lipMoves);
     eyes = points && [points[33], points[263]];
     temples = points && [points[127], points[356]];
     mouth = points && atMouth(points);
