@@ -1255,11 +1255,11 @@ let lastSeen = -Infinity;
 let lastM: number[] | undefined;
 const steady = steadyHead(); // the head held steady (fit.ts); a lost face starts afresh
 const moved = eyeMotion(); // the picture's own move at the eyes, frame to frame (flow.ts): the glasses ride on it
-let lipsOff = false; // the lips' move alone (below: shedMove)
+let lipsOff = 0; // of makeup's moves (below: shedMove): 1 the lips' and what lies higher up, 2 the lids' too: a line shows a tremble first, and costs little
 let moveOff = params.has('nomove'); // (?nomove: the points alone, as before, to compare the two on a device)
-const lipsMove = () => Boolean(view.makeup?.lipsWorn) && !moveOff && !lipsOff; // the picture's move at the lips is read too: lipstick rides on it (makeup/ride.ts)
-const upperMove = () => Boolean(view.makeup?.littleWorn) && !moveOff && !lipsOff; // …and higher up, for a bindi and gems (makeup/little.ts)
-const lidsMove = () => Boolean(view.makeup?.lidsWorn) && !moveOff && !lipsOff; // …and at the lids, for what is drawn along the lashes (makeup/eyes.ts)
+const lipsMove = () => Boolean(view.makeup?.lipsWorn) && !moveOff && lipsOff < 1; // the picture's move at the lips is read too: lipstick rides on it (makeup/ride.ts)
+const upperMove = () => Boolean(view.makeup?.littleWorn) && !moveOff && lipsOff < 1; // …and higher up, for a bindi and gems (makeup/little.ts)
+const lidsMove = () => Boolean(view.makeup?.lidsWorn) && !moveOff && lipsOff < 2; // …and at the lids, for what is drawn along the lashes (makeup/eyes.ts)
 let frameNo = 0;
 let liveSince = 0;
 let since = 0; // ?stats' minutes and lowest rate are counted from here: the start, or another number of sections (Compare)
@@ -1681,7 +1681,7 @@ function report(now: number) {
         drops[level] = (drops[level] ?? 0) + 1;
         level++;
         detail();
-      } else if (lipsMove() || upperMove() || lidsMove()) lipsOff = true; // the glasses keep theirs, if that is enough
+      } else if (lipsMove() || upperMove() || lidsMove()) lipsOff = lipsMove() || upperMove() ? 1 : 2; // the glasses keep theirs, if that is enough
       else moveOff = true;
       goodSince = 0;
     } else if (level > 0 && workMs < 0.6 * BUDGET_MS && skipped < 0.05 && (drops[level - 1] ?? 0) < 2) {
