@@ -232,7 +232,7 @@ test("paint changes the lips' colour and leaves their own light, folds and shine
   await openLips(page, false);
   await wearing(page, 'Matte Lipstick · Cool Brown');
   await snap(page, 'on');
-  await page.getByRole('button', { name: 'No lipstick' }).click();
+  await page.locator('#makeup [data-here]').getByRole('button', { name: 'No lipstick' }).click();
   await wearing(page, 'nothing');
   await snap(page, 'off');
   const d = await page.evaluate((LIPS) => {
