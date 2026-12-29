@@ -83,16 +83,17 @@ export function kajalEdges(x: number, upper: Arch, lower: Arch, shape: keyof typ
 
 const RISE = 0.07; // s: paint comes back over this as an eye opens
 const FALL = [0.03, 0.07]; // of its openness (lid gap ÷ width) lost since the last picture: a lid that falls
-const OPEN = [0.1, 0.14]; // …from which a line stands
+const OPEN = [0.4, 0.54], WIDEST = 0.2, FORGET = 0.1; // …of its own widest lately, from which a line stands; which is this at least, and forgotten by so much a second (a shut eye that opens wide reads as open as a narrow one)
 const SETTLE = 3; // pictures an eye that has just come is only looked at
 /** How much of its paint an eye shows, 0–1, picture by picture: none while its lid falls, nor shut, where the points lie off the lid. open: how open it is
  * (none: it is gone, or somebody else's); seen: how clearly its lashes' line is seen, 0–1; live false: a photo, by itself. */
 export function createShown() {
-  let was: number | undefined, falls = 0, shown = 0, age = 0;
+  let was: number | undefined, falls = 0, shown = 0, age = 0, widest = WIDEST;
   return (open?: number, dt = 0, seen = 1, live = true) => {
-    if (open === undefined) return (was = undefined), (falls = shown = age = 0);
+    if (open === undefined) return (was = undefined), (widest = WIDEST), (falls = shown = age = 0);
     falls = Math.max((was ?? open) - open, 0.5 * falls);
     was = open;
-    return (shown = live ? Math.min(seen * (1 - smooth(FALL[0], FALL[1], falls)) * smooth(OPEN[0], OPEN[1], open) * Number(age++ >= SETTLE), shown + dt / RISE) : seen);
+    widest = Math.max(open, WIDEST, widest * (1 - FORGET * dt));
+    return (shown = live ? Math.min(seen * (1 - smooth(FALL[0], FALL[1], falls)) * smooth(OPEN[0], OPEN[1], open / widest) * Number(age++ >= SETTLE), shown + dt / RISE) : seen);
   };
 }

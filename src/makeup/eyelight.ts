@@ -4,13 +4,14 @@ import type { createParts } from './parts';
 
 // The one light that all makeup is drawn in (facelight.ts), read from the camera's picture by the networks' worker (a picture read back
 // here would hold the page's thread) and known a picture or two later: every picture in the first second and for half a second after
-// a lamp has changed, else five times a second. Held (createHeld); paint fades in over 0.13 s after the first reading.
+// a lamp has changed, else five times a second (and, where lines are drawn along the lashes, as soon as the eyes have opened or narrowed). Held (createHeld); paint fades in over 0.13 s after the first reading.
 export const lightGlsl = /* glsl */ `
   uniform vec4 uLit; // linear, soft above 1, half tinted; 1 = a white card is shown as white. a: how far paint has faded in
   uniform float uVeil; // the grey that lies over the whole picture, linear: paint has it too`;
 
 const EVERY = 200, EARLY = 1000, BURST = 500, FADE = 130; // ms
 const JUMP = 0.15; // ln
+const NARROWED = 0.08; // gap ÷ width, of both eyes together
 // The eye's part (ln) on a face whose eyes were never read (turned, looking down). A middling one made lips glow there.
 const UNREAD = -0.5;
 const LIDS = [27, 257], BROWS = [46, 53, 52, 65, 55, 107, 66, 105, 63, 70, 276, 283, 282, 295, 285, 336, 296, 334, 293, 300, 9]; // …the lids over them, and the brows and what is above them, for whom it is asked
@@ -28,7 +29,7 @@ export function createLight(parts: Pick<ReturnType<typeof createParts>, 'cues' |
     eyed: -1e9, met: -1e9, // …when, and when for the first time
     was: [NaN, NaN], // the two witnesses of a lamp (below), each its mean of the last two seconds
   });
-  let of = fresh(0), at: number[] | undefined, seen = NaN, burst = 0, told: Cues | undefined, now = NaN, photo: (() => void) | undefined; // photo: asks about the one in view
+  let of = fresh(0), at: number[] | undefined, seen = NaN, burst = 0, open = 0, told: Cues | undefined, now = NaN, photo: (() => void) | undefined; // photo: asks about the one in view
   function ask(from: CanvasImageSource, points: Points, t: number, live: boolean, w: number, h: number, brows: boolean, lids: boolean) {
     const round = [...EYES, ...(brows ? BROWS : []), ...(lids ? LIDS : [])], more = brows ? 0.14 * Math.hypot((points[33].x - points[263].x) * w, (points[33].y - points[263].y) * h) : 3; // (some 12 mm about them)
     const X = round.map((i) => points[i].x * w), Y = round.map((i) => points[i].y * h);
@@ -88,9 +89,10 @@ export function createLight(parts: Pick<ReturnType<typeof createParts>, 'cues' |
       const [a, b] = [px(33), px(263)], middle = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       if (!live || !(t - seen < 1000) || (at && Math.hypot(middle[0] - at[0], middle[1] - at[1]) > 0.6 * Math.hypot(a[0] - b[0], a[1] - b[1]))) [of, told] = [fresh(t), undefined]; // somebody else
       [at, seen] = [middle, t];
-      const look = () => ask(from, points, t, live, w, h, brows, lids);
+      const look = () => ask(from, points, t, live, w, h, brows, lids), far = (i: number, j: number) => Math.hypot(px(i)[0] - px(j)[0], px(i)[1] - px(j)[1]);
+      const gaps = lids ? far(159, 145) / far(33, 133) + far(386, 374) / far(263, 362) : open;
       photo = live ? undefined : look;
-      if (!parts.reading && (!(t - of.last < EVERY - 5) || t - of.first < EARLY || t < burst)) look();
+      if (!parts.reading && (!(t - of.last < EVERY - 5) || t - of.first < EARLY || t < burst || Math.abs(gaps - open) > NARROWED)) (open = gaps), look();
       if (live) uLit.value.w = Number.isNaN(of.first) ? 0 : Math.min(1, (t - of.first) / FADE); // (a photo's light comes with its answer; till then the last one's stays)
     },
   };

@@ -116,35 +116,39 @@ export function readLid({ data, width, height }: Picture, p: ArrayLike<number>[]
   const off = best(rim, x, (_, r) => 2 * NEAR * r * r).map((r) => ROWS[r]), bow = [0, 1].map((n) => x.map((X) => { const t = X / f.wide; return t > 1 ? 0 : 4 * t * (1 - t) * (n ? 2 * t - 1 : 1); }));
   const dot = (a: number[], b: number[]) => off.reduce((s, _, i) => s + a[i] * b[i], 0), [aa, ab, bb, ao, bo] = [dot(bow[0], bow[0]), dot(bow[0], bow[1]), dot(bow[1], bow[1]), dot(bow[0], off), dot(bow[1], off)], det = aa * bb - ab * ab;
   const under = x.map((_, i) => ((ao * bb - bo * ab) * bow[0][i] + (bo * aa - ao * ab) * bow[1][i]) / det);
+  const [floor, roof] = [Math.min(...low), Math.max(...h)]; // (at the eye itself: the rim of the wearer's own glasses is sharp where what lies behind their glass is not)
   // Past the corner it goes on as long as it is seen.
   const clear = way.map((r, i) => like[i][r]), usual = [...clear.slice(0, ALONG)].sort((a, b) => a - b)[ALONG >> 1];
   let end = 0, on = 1;
   for (let i = ALONG; i < PLACES; i++) end += (on *= smooth(0.35, 0.65, clear[i] / Math.max(usual, 0.2))) * (x[i] - x[i - 1]);
-  return { over, under, end, soft: softness(own, w, high) / mm, open: far(...(GAPS[eye] as XY)) / (f.wide * mm), clear: usual };
+  return { over, under, end, soft: softness(own, w, high, (i, j) => { const [X, H] = into(f, [x0 + i, y0 + j]); return X > -1 && X < f.wide + 1 && H > floor - 2 && H < roof + 2; }) / mm, open: far(...(GAPS[eye] as XY)) / (f.wide * mm), clear: usual };
 }
 
-const LIKE = [0.04, 0.08], KEPT = 5, FREE = 0.6, GLIDE = [3, 0.4]; // openness apart; reads; s; mm a second, for so long and from then on
+const LIKE = [0.04, 0.08], KEPT = 5, FREE = 0.4, GLIDE = [8, 0.4], CLEARS = 0.05; // openness apart; reads; s; mm a second, for so long and from then on; how much clearer or less so a second
 /** The line as the last reads have it: a single one lies up to half a mm beside the next, so the middle one of those of an eye as open as now
  * counts, and the line goes there slowly; quickly at first, and when the eye has opened or narrowed (the tracker's own line is then off by
- * as much again). open: gap ÷ width; read: a new one; dt: s since the last picture. */
+ * as much again). open: gap ÷ width; read: a new one; dt: s since the last picture; hidden: nothing
+ * is drawn along it now, so it may jump. */
 export function createLidLine() {
   let reads: LidRead[] = [], line: LidRead | undefined, age = 0, since = 0; // since: how open when it last set out
-  return (open: number, dt: number, read?: LidRead): LidRead | undefined => {
-    if (read) reads = [...reads.slice(-11), read];
-    const near = LIKE.map((d) => reads.filter((r) => Math.abs(r.open - open) < d)), like = (near[0].length ? near[0] : near[1]).slice(-KEPT), mid = (of: (r: LidRead) => number) => like.map(of).sort((a, b) => a - b)[like.length >> 1];
+  return (open: number, dt: number, read?: LidRead, hidden = false): LidRead | undefined => {
+    if (read) reads = [...reads.slice(-19), read];
+    const near = LIKE.map((d) => reads.filter((r) => Math.abs(r.open - open) < d)), like = (near[0].length ? near[0] : near[1]).slice(-KEPT), mid = (of: (r: LidRead) => number, from = like) => from.map(of).sort((a, b) => a - b)[from.length >> 1];
     if (!like.length) return line;
     if (Math.abs(open - since) > LIKE[0]) (since = open), (age = 0);
-    const to = (goal: number, now?: number) => (now === undefined ? goal : now + clamp(goal - now, -step, step)), step = GLIDE[Number(age > FREE)] * dt;
+    const to = (goal: number, now?: number) => (now === undefined ? goal : now + clamp(goal - now, -step, step)), step = hidden ? Infinity : GLIDE[Number(age > FREE)] * dt;
     age = line ? age + dt : 0;
     const all = (of: 'over' | 'under') => like[0][of].map((_, i) => to(mid((r) => r[of][i]), line?.[of][i]));
-    return (line = { over: all('over'), under: all('under'), end: to(mid((r) => r.end), line?.end), soft: to(mid((r) => r.soft), line?.soft), open, clear: mid((r) => r.clear) });
+    const goal = mid((r) => r.clear, reads.slice(-2 * KEPT)), clear = line ? line.clear + clamp(goal - line.clear, -CLEARS * dt, CLEARS * dt) : goal;
+    return (line = { over: all('over'), under: all('under'), end: to(mid((r) => r.end), line?.end), soft: to(mid((r) => r.soft), line?.soft), open, clear });
   };
 }
 
-/** How blurred this piece of the picture is, dots (sd): its steepest edges, how far they rise against how steeply. */
-function softness(own: Float32Array, w: number, h: number) {
+/** How blurred the picture is where `at` says, dots (sd): its steepest edges, how far they rise against how steeply. */
+function softness(own: Float32Array, w: number, h: number, at: (i: number, j: number) => boolean) {
   const v = own.map((c) => Math.sqrt(c)), steep = new Float32Array(w * h);
   for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) {
+    if (!at(i, j)) continue;
     const k = j * w + i, gx = v[k - w + 1] - v[k - w - 1] + 2 * (v[k + 1] - v[k - 1]) + v[k + w + 1] - v[k + w - 1], gy = v[k + w - 1] - v[k - w - 1] + 2 * (v[k + w] - v[k - w]) + v[k + w + 1] - v[k - w + 1];
     steep[k] = Math.hypot(gx, gy) / 8;
   }

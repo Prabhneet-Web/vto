@@ -58,8 +58,8 @@ const fragment = /* glsl */ `
     vec3 bare = seen(vPx), w = bare;
     show *= 1.0 - smoothstep(1.0, 1.7, luma(bare) / luma(uLit.rgb)); // brighter than a white card would be: a lamp or a window in the wearer's own glasses, which lies over the paint
     ka *= show; kb *= show;
-    w = mix(w, min(max(a * uLit.rgb, vFloor), max(w, vFloor)), ka);
-    w = mix(w, min(max(b * uLit.rgb, vFloor), max(w, vFloor)), kb);
+    w = mix(w, min(max(a * uLit.rgb, vFloor), w), ka); // (nowhere lighter than it was)
+    w = mix(w, min(max(b * uLit.rgb, vFloor), w), kb);
     float stays = pow((1.0 - ka) * (1.0 - kb), 0.4545);
     gl_FragColor = vec4(max(sRGBTransferOETF(vec4(w, 1.0)).rgb - sRGBTransferOETF(vec4(bare, 1.0)).rgb * stays, 0.0), 1.0 - stays);
   }`;
@@ -104,6 +104,7 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
       void main() {
         float s = vEye.y;
         float line = uLiner.a * between(vLiner, vec2(s), 0.0), kohl = max(between(vUpper, vec2(s, s + 0.2), 0.0), between(vLower, vec2(s + 0.3, s), 0.0)); // (a pencil's: rubbed out on the skin)
+        kohl = 1.0 - pow(1.0 - kohl, 1.5); // (gone over more than once: over the bright rim of the lid it was grey)
         if (uSmudge > 0.0) kohl = 1.0 - (1.0 - kohl) * (1.0 - uSmudge * max(between(vUpper, vec2(s, s + 0.9), 1.0), between(vLower, vec2(s + 1.0, s), 1.0)));
         lay(uKajal.rgb, uKajal.a * kohl, uLiner.rgb, line);
       }`,
@@ -116,8 +117,8 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
       uniform vec4 uBrush; uniform float uMm; varying float vAlong;
       void main() {
         float s = vEye.y, k = uBrush.a * (Phi((vAt.x + vAt.y) / s) - Phi((vAt.x - vAt.y) / s));
-        // A light rim of the wearer's own glasses, too thin for the network (parts.ts free): over the lid, much brighter than what is 3 mm above and below.
-        if (k > 0.004 && vAlong > 0.4) k *= 1.0 - smoothstep(0.4, 0.6, vAlong) * smoothstep(1.45, 1.9, luma(seen(vPx)) / max(luma(seen(vPx + vec2(0.0, 3.0 * uMm))), luma(seen(vPx - vec2(0.0, 3.0 * uMm)))));
+        // A light rim of the wearer's own glasses, too thin for the network (parts.ts free): over the lid, much brighter than what is 2 mm above and below.
+        if (k > 0.004 && vAlong > 0.4) k *= 1.0 - smoothstep(0.4, 0.6, vAlong) * smoothstep(1.6, 2.3, luma(seen(vPx)) / max(luma(seen(vPx + vec2(0.0, 2.0 * uMm))), luma(seen(vPx - vec2(0.0, 2.0 * uMm)))));
         lay(vec3(0.0), 0.0, uBrush.rgb, k);
       }`,
   }));
@@ -169,7 +170,7 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
       const dot = (i: number) => [points[i].x * w, points[i].y * h], read = light.cues?.lids, news = read !== heard ? (heard = read) : undefined;
       if (anew) (lids = [0, 1].map(createLidLine)), shown.forEach((s) => s());
       // (Both of an eye's lines are followed though it is not drawn: a lid that opens again finds them ready.)
-      const held = eyes.map((e, k) => lids[k](Math.hypot(e[4][0] - e[12][0], e[4][1] - e[12][1]) / Math.hypot(e[0][0] - e[8][0], e[0][1] - e[8][1]), dt, (live ? news : heard)?.[k]));
+      const held = eyes.map((e, k) => lids[k](Math.hypot(e[4][0] - e[12][0], e[4][1] - e[12][1]) / Math.hypot(e[0][0] - e[8][0], e[0][1] - e[8][1]), dt, (live ? news : heard)?.[k], u.uShow.value[k] < 0.3));
       const ready = found.every((e, k) => !e || held[k]), clear = Math.min(...found.map((e, k) => (e && held[k] ? smooth(CLEAR[0], CLEAR[1], held[k].clear) : 1))); // both eyes or none
       const seen = [0, 1].map((k) => {
         const e = found[k], r = held[k];

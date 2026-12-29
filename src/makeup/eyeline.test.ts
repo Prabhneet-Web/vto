@@ -49,6 +49,9 @@ test("the line held: the middle of the last reads of an eye as open as now, gone
   line(0.05, 0.033, read(-2, 0.05)), line(0.05, 0.033, read(-2, 0.05));
   const shut = line(0.05, 0.033, read(-2, 0.05))!.over[0];
   expect(line(0.3, 0.033)!.over[0]).toBeGreaterThanOrEqual(shut); // open again: towards what was read of it open
+  expect(line(0.3, 0.033, read(5), true)!.over[0]).toBeGreaterThan(1.5); // while nothing is drawn along it, it is there at once
+  const faint = createLidLine(), seen = [0.05, 0.12, 0.05, 0.12, 0.05, 0.12].map((clear) => faint(0.3, 0.033, { ...read(1), clear })!.clear);
+  for (let i = 1; i < seen.length; i++) expect(Math.abs(seen[i] - seen[i - 1])).toBeLessThan(0.005); // lashes hardly seen: the paint does not flicker
   const squint = createLidLine();
   for (let i = 0; i < 60; i++) squint(0.3, 0.033, read(1));
   for (let i = 0; i < 9; i++) now = squint(0.23, 0.033, i ? undefined : read(0.2, 0.23))!.over[0];
@@ -109,6 +112,11 @@ test('an eye that comes is looked at first; its paint is gone in the picture its
   expect(back[0]).toBeLessThan(0.5), expect(back[3]).toBe(1);
   expect(next(0.3, 0)).toBe(0); // its lashes are not seen (dark glass)
   eye();
-  expect(next(0.3)).toBe(0); // somebody else
+  expect(next(0.3)).toBe(0), eye(); // somebody else
+  for (let i = 0; i < 9; i++) next(0.15);
+  expect(next(0.15)).toBe(1), eye(); // a narrow eye's usual…
+  for (let i = 0; i < 9; i++) next(0.46);
+  for (let i = 0; i < 9; i++) next(0.14);
+  expect(next(0.14)).toBeLessThan(0.05); // …is what a wide one reads when it is shut
   expect(createShown()(0.02, 0, 1, false)).toBe(1); // a photo of a lowered lid is what it is
 });
