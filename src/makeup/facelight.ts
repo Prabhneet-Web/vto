@@ -3,6 +3,7 @@
 // (the white of the better eye, how open it is, the bright tenth and hundredth of the picture) and a plain sum. No skin goes
 // into it: that under the eyes only tells a lamp from a blink (eyelight.ts).
 // createHeld: a light that stands still at rest and follows a lamp. soft: paint in a burnt-out picture must not turn to cream.
+import { PUPIL } from '../lids';
 import type { LidRead } from './lidread';
 import type { Brows } from './brow';
 
@@ -51,7 +52,7 @@ function dots({ data, width: w, height: h }: Picture, places: XY[]) {
 }
 const mean = (v: RGB[]) => [0, 1, 2].map((k) => v.reduce((s, c) => s + c[k], 0) / v.length) as RGB;
 
-export type Eye = { open: number; white?: RGB; under?: RGB }; // open: lid gap ÷ width
+export type Eye = { open: number; white?: RGB; under?: RGB; black?: RGB }; // open: lid gap ÷ width; black: the darkest of its pupil
 export type Cues = { eyes: Eye[]; brows?: Brows; lids?: (LidRead | undefined)[]; pic: { p90: number; p99: number; g: RGB; veil: number } }; // brows: if they were asked for (brow.ts); lids: where the lashes grow, if that was (lidread.ts); the picture's bright tenth and hundredth, its mean colour, and the grey that lies over its darkest hundredth (a dusty or cheap lens, a lamp in view)
 /** small: the whole picture 48 dots wide. p: the 478 points in dots of `img`. */
 export function readCues(img: Picture, small: Picture, p: ArrayLike<number>[]): Cues {
@@ -69,6 +70,8 @@ export function readCues(img: Picture, small: Picture, p: ArrayLike<number>[]): 
       eye.white = mean(s.slice(i, Math.max(Math.floor(0.2 * n), i + 2)));
     }
     const u = dots(img, between(all(E.lower), all(E.under), 16, 5, 0.35, 0.85)).sort((x, y) => lum(x) - lum(y)), n = u.length;
+    const black = dots(img, PUPIL.map(([x, y]): XY => [cx + x * radius, cy + y * radius])).sort((x, y) => lum(x) - lum(y)).slice(0, 5);
+    if (black.length) eye.black = mean(black);
     if (n >= 8) eye.under = mean(u.slice(Math.floor(0.35 * n), Math.max(Math.floor(0.85 * n), Math.floor(0.35 * n) + 1)));
     return eye;
   });

@@ -10,3 +10,5 @@ export const LOWER = [
   [133, 155, 154, 153, 145, 144, 163, 7, 33],
   [362, 382, 381, 380, 374, 373, 390, 249, 263],
 ];
+/** Where the pupil is read, in iris radii from the iris's middle: there and on two rings. */
+export const PUPIL = [[0, 0], ...[0.25, 0.5].flatMap((r) => Array.from({ length: 8 }, (_, i) => [r * Math.cos((i * Math.PI) / 4), r * Math.sin((i * Math.PI) / 4)]))];

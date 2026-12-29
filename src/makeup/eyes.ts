@@ -31,17 +31,18 @@ const f = (x: number) => x.toFixed(4);
 const vertex = /* glsl */ `
   #include <colorspace_pars_fragment>
   ${picture}
-  uniform vec3 uPupil[2]; uniform float uShow[2], uBlur[2];
+  uniform vec3 uPupil[2], uBlack[2]; uniform float uShow[2], uBlur[2];
   attribute vec2 px; attribute vec3 at;
   varying vec2 vPx, vAt; flat varying vec3 vFloor; flat varying vec2 vEye; flat varying int vWhich;
   void begin() {
     vPx = px; vAt = at.yz;
     int k = int(at.x + 0.5);
     vWhich = k; vEye = vec2(uShow[k], uBlur[k]);
-    // the picture's own black there: the darkest dot in the pupil, with whatever haze or glare lies over that eye
+    // the picture's own black there: the darkest dot in the pupil, with whatever haze or glare lies over that eye; its hue is held (a line went from red to green with that dot's noise)
     vec2 dots[${PUPIL.length}] = vec2[](${PUPIL.map((p) => `vec2(${p.map(f)})`).join(', ')});
     vFloor = vec3(1.0);
     for (int i = 0; i < ${PUPIL.length}; i++) { vec3 c = seen(uPupil[k].xy + uPupil[k].z * dots[i]); if (luma(c) < luma(vFloor)) vFloor = c; }
+    vFloor = luma(vFloor) * uBlack[k];
     gl_Position = vEye.x > 0.0 ? placed(px) : vec4(2.0, 2.0, 2.0, 1.0);
   }`;
 const fragment = /* glsl */ `
@@ -70,7 +71,7 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
   const V = <T,>(make: () => T) => ({ value: [make(), make()] });
   const u = {
     ...ground.u,
-    uShow: { value: [0, 0] }, uBlur: { value: [0.25, 0.25] }, uUnder: { value: [1, 1] }, // (how bright the skin under each eye is)
+    uShow: { value: [0, 0] }, uBlur: { value: [0.25, 0.25] }, uUnder: { value: [1, 1] }, uBlack: V(() => new THREE.Vector3(1, 1, 1)), // (how bright the skin under each eye is; the hue of the picture's black in it, its luma 1)
     uPupil: V(() => new THREE.Vector3()), uNose: V(() => new THREE.Vector3(0, 0, 1)), uEdge: V(() => new THREE.Vector3(0, 0, 1)),
     uBrush: { value: new THREE.Vector4() }, uLiner: { value: new THREE.Vector4() }, uKajal: { value: new THREE.Vector4() }, uSmudge: { value: 0 },
   };
@@ -172,7 +173,10 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
       if (iris) mm = age && Math.abs(iris / 5.85 / mm - 1) < 0.15 ? mm + 0.1 * (iris / 5.85 - mm) : iris / 5.85;
       const dot = (i: number) => [points[i].x * w, points[i].y * h], read = light.cues?.lids, news = read !== heard ? (heard = read) : undefined;
       if (anew) (lids = [0, 1].map(createLidLine)), shown.forEach((s) => s());
-      if (news || anew) light.cues?.eyes.forEach(({ under }, k) => under && (u.uUnder.value[k] += (anew ? 1 : 0.3) * (Math.max(0.01, lum(under)) - u.uUnder.value[k])));
+      if (news || anew) light.cues?.eyes.forEach(({ under, black }, k) => {
+        if (under) u.uUnder.value[k] += (anew ? 1 : 0.3) * (Math.max(0.01, lum(under)) - u.uUnder.value[k]);
+        if (black) u.uBlack.value[k].lerp(new THREE.Vector3().fromArray(black.map((v) => (v + 1e-3) / (lum(black) + 1e-3))), anew ? 1 : 0.3);
+      });
       // (Both of an eye's lines are followed though it is not drawn: a lid that opens again finds them ready.)
       const held = eyes.map((e, k) => lids[k](Math.hypot(e[4][0] - e[12][0], e[4][1] - e[12][1]) / Math.hypot(e[0][0] - e[8][0], e[0][1] - e[8][1]), dt, (live ? news : heard)?.[k], u.uShow.value[k] < 0.3));
       const ready = found.every((e, k) => !e || held[k]), clear = Math.min(...found.map((e, k) => (e && held[k] ? smooth(CLEAR[0], CLEAR[1], held[k].clear) : 1))); // both eyes or none

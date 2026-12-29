@@ -148,6 +148,16 @@ test('the grey that lies over a whole picture is read from its darkest dots, and
   expect(veil(160, 160)).toBe(0.03);
 });
 
+test("the picture's black is read in the pupil: what is darkest there, not the iris round it nor a lamp in it", () => {
+  const p = Array.from({ length: 478 }, () => [0, 0]), at = [50, 40], small = { width: 48, height: 4, data: new Uint8ClampedArray(48 * 4 * 4) };
+  for (const [i, x, y] of [[468, 0, 0], [469, 12, 0], [470, 0, -12], [471, -12, 0], [472, 0, 12], [33, -30, 0], [133, 30, 0]]) p[i] = [at[0] + x, at[1] + y];
+  const img = { width: 100, height: 80, data: Uint8ClampedArray.from({ length: 100 * 80 * 4 }, (_, i) => {
+    const x = ((i >> 2) % 100) + 0.5 - at[0], y = Math.floor((i >> 2) / 100) + 0.5 - at[1];
+    return (Math.hypot(x - 2, y - 2) < 2 ? [250, 250, 250, 255] : Math.hypot(x, y) < 5 ? [30, 18, 12, 255] : [120, 80, 40, 255])[i & 3];
+  }) };
+  expect(readCues(img, small, p).eyes[0].black!.map((v, k) => v / linear('#1e120c')[k])).toEqual([1, 1, 1].map((v) => expect.closeTo(v, 1)));
+});
+
 test('an eye that shuts hands the light over to the other one without a jump', () => {
   const p = Array.from({ length: 478 }, () => [0, 0]), white = (v: number) => ({ white: [v, v, v] as RGB });
   [p[234], p[454]] = [[-10, 0], [10, 0]];

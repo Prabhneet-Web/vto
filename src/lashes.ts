@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { again } from './again';
 import { EYES, irisShape, smooth } from './contacts';
 import { IRIS_MM } from './fit';
-import { LIDS, LOWER } from './lids';
+import { LIDS, LOWER, PUPIL } from './lids';
 
 // Strip lashes, drawn straight onto the camera image like the coloured lenses (src/contacts.ts), from nothing but the
 // product photo (as tools/import-lashes.mjs straightened it: x inner end → outer end, y band → hair tips):
@@ -15,7 +15,7 @@ import { LIDS, LOWER } from './lids';
 // The far eye of a turned head goes behind the nose. After the lenses and the Rx view through the glasses, before the
 // frame: glasses sit in front of lashes.
 
-export { LIDS };
+export { LIDS, PUPIL };
 /** Where a turned head's face ends beside each eye, at the lashes' height: the brow's end above them, the temple below, two
  * points each, the outermost counting (farEdge). */
 export const EDGES = [
@@ -546,9 +546,6 @@ const picture = /* glsl */ `
   vec3 rooted(vec3 c, vec2 px, vec2 root) {
     return mix(min(c, picture(px)), c, smoothstep(uRoots, uRoots + 1.0, dot(px - root, uUp.xy)));
   }`;
-
-// Where the pupil is read, in iris radii from the iris's middle: there and on two rings.
-export const PUPIL = [[0, 0], ...[0.25, 0.5].flatMap((r) => Array.from({ length: 8 }, (_, i) => [r * Math.cos((i * Math.PI) / 4), r * Math.sin((i * Math.PI) / 4)]))];
 
 // Glare on glasses: it lies over all behind them, lifting the darkest things there: the pupil and the lid's edge along the
 // lash line. Hairs behind it get as much, read at their root: drawn black over it, they sat on the glasses like a sticker;
