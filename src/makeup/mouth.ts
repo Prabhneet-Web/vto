@@ -26,7 +26,7 @@ const FINISH = {
   stain: { strength: 0.35, film: 0, glow: 0, tight: 0, keep: 0.9, relief: 1, metal: 0, glitter: 0 },
   balm: { strength: 0.18, film: 0, glow: 0.08, tight: 0.6, keep: 1.1, relief: 1, metal: 0, glitter: 0 },
   metal: { strength: 0.88, film: 0.01, glow: 0.05, tight: 0.3, keep: 0.7, relief: 1.15, metal: 1, glitter: 0 },
-  glitter: { strength: 0.86, film: 0.01, glow: 0.05, tight: 0.3, keep: 0.7, relief: 1.15, metal: 0, glitter: 0.55 },
+  glitter: { strength: 0.86, film: 0.01, glow: 0.05, tight: 0.3, keep: 0.7, relief: 1.15, metal: 0, glitter: 0.45 },
 };
 // Paint takes a little of the lip under it, and of the picture's own cast, by this power of the lip's colour (brightness left as it is):
 // without it a nude lay grey on a pink picture and purple on a yellow one, like a cut-out. A knob: 0.6 turned nude to coral, brown to red.
@@ -426,7 +426,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
             vec2 j = i + vec2(a, b);
             float h1 = rough(j), h2 = rough(j + 3.1), h3 = rough(j + 5.7), h4 = rough(j + 9.2), R = 0.17 * (0.6 + 0.8 * h1) * (l == 0 ? 1.0 : 0.7), big = R * R + blur * blur;
             vec2 q = (p - j - 0.5 - 0.6 * (vec2(h1, h2) - 0.5)) * cell, w = (vec2(h3, h4) * 2.0 - 1.0) * 60.0 - uGlitter.yz, k = abs(mod(w + 23.0, 46.0) - 23.0);
-            s += mix(uSheen, vec3(1.0), 0.1 + 0.4 * h4) * exp(-1.4 * dot(q, q) / big) * R * R / big * (4.4 * exp(-dot(k, k) / 45.0) + 0.14) * step(h2, 0.68);
+            s += mix(uSheen, vec3(1.0), 0.1 + 0.4 * h4) * exp(-1.4 * dot(q, q) / big) * R * R / big * (4.4 * exp(-dot(k, k) / 45.0) + 0.05) * step(h2, 0.5);
           }
         }
         return s;
