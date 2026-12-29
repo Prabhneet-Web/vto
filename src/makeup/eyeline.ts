@@ -45,7 +45,7 @@ export const LINER = {
   thin: { inner: 0.32, outer: 1.15, begins: 0.1, long: 2.4, deg: 9, leaves: 0.8, fills: 0.75 },
   wing: { inner: 0.4, outer: 1.4, begins: 0.1, long: 7.5, deg: 22, leaves: 0.62, fills: 0.8 },
   bold: { inner: 0.6, outer: 2.4, begins: 0.08, long: 10, deg: 24, leaves: 0.55, fills: 0.9 },
-  coat: { inner: 0.05, outer: 0.2, begins: 0.12, long: 0.4, deg: 0, leaves: 0.97, fills: 0 }, // mascara between the roots (eyes.ts)
+  coat: { inner: 0.1, outer: 0.4, begins: 0.12, long: 0.4, deg: 0, leaves: 0.97, fills: 0 }, // mascara between the roots (eyes.ts)
 };
 const ROUND = 1.8, UNDER = 0.7; // mm: so far a liner reaches down over the roots of the lashes
 const HIDDEN = 0.45, MET = 0.55; // so much more of it is seen on a shut lid: over an open eye the lid's fold lies on its upper edge; so much less of a kajal below: what is on the rim lies between the lids

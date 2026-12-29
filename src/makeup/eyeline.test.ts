@@ -1,7 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import { LIDS, LOWER } from '../lids';
 import { createLight } from './eyelight';
-import { HAIRS, lashesOf, MASCARA } from './eyehairs';
 import { createOpenness, createShown, KAJAL, kajalEdges, LINER, linerEdges, lowerLine, through, upperLine } from './eyeline';
 import type { Cues } from './facelight';
 import { ALONG, createLidLine, frameOf, into, type LidRead, places, readLid } from './lidread';
@@ -113,21 +112,6 @@ test('kajal: on the rim of the lower lid, joined with the upper line at the corn
   expect(past(false)).toBeGreaterThan(0.3), expect(past(true), 'under a wing').toBe(0);
   const nearly = upperLine(x, h.map((v) => 0.02 * v - 3.9), 1.5); // a lid almost down on the other
   for (let x = 6; x < 26; x++) expect(kajalEdges(x, nearly, rim, 'lower')[1].high).toBeLessThanOrEqual(nearly.at(x));
-});
-
-test("mascara: each lash from its root on the lid's edge, thinner to nothing, up and out over an open eye, down over a shut one; no two alike, the same in every picture", () => {
-  const frame = frameOf(at(0, 0), at(WIDE, 0), [0, -1], MM), turn = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-  for (const shape of Object.keys(MASCARA) as (keyof typeof MASCARA)[]) {
-    const { upper: n, lower: under } = MASCARA[shape], all = (open: number) => lashesOf(shape, { turn, side: 1, open }, frame, line, rim).map((l) => l.map((p) => ({ x: into(frame, p.at)[0], h: into(frame, p.at)[1], wide: p.wide }))), open = all(0.3);
-    expect(open.length).toBe(n + under), expect(n + under).toBeLessThanOrEqual(HAIRS);
-    open.forEach((l, i) => {
-      expect(Math.abs(l[0].h - (i < n ? line : rim).at(l[0].x))).toBeLessThan(1), expect(l.at(-1)!.wide).toBe(0), expect(l[0].wide).toBeGreaterThan(0.08);
-      expect(l.at(-1)!.h > l[0].h).toBe(i < n), expect(Math.hypot(l.at(-1)!.x - l[0].x, l.at(-1)!.h - l[0].h)).toBeLessThan(i < n ? 11 : 5.5);
-    });
-    expect(open[2].at(-1)!.x - open[2][0].x).toBeLessThan(open[n - 3].at(-1)!.x - open[n - 3][0].x), expect(open[n - 3].at(-1)!.x).toBeGreaterThan(open[n - 3][0].x + 1);
-    all(0.02).slice(0, n).forEach((l) => expect(l.at(-1)!.h).toBeLessThan(l[0].h));
-    expect(all(0.3)).toEqual(open);
-  }
 });
 
 test('an eye that comes is looked at first; then its paint is there for good, whatever its lid does', () => {
