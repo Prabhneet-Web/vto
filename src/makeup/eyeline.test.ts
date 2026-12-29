@@ -109,6 +109,8 @@ test('kajal: on the rim of the lower lid, joined with the upper line at the corn
     expect(Boolean(kajalEdges(15, line, rim, shape)[0])).toBe(shape !== 'lower');
   }
   expect(Math.abs(rim.at(WIDE + 1) - line.at(WIDE + 1))).toBeLessThan(0.6);
+  const long = upperLine(x, h, 5), past = (winged: boolean) => thick(kajalEdges(WIDE + 3, long, lowerLine(x, x.map(lower), long, WIDE), 'both', winged)[0]!); // lashes that go on past the corner
+  expect(past(false)).toBeGreaterThan(0.3), expect(past(true), 'under a wing').toBe(0);
   const nearly = upperLine(x, h.map((v) => 0.02 * v - 3.9), 1.5); // a lid almost down on the other
   for (let x = 6; x < 26; x++) expect(kajalEdges(x, nearly, rim, 'lower')[1].high).toBeLessThanOrEqual(nearly.at(x));
 });

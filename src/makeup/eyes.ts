@@ -201,7 +201,7 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
           const pic = (h: number[]) => x.flatMap((x, i) => [0, 1].map((c) => frame.o[c] + (frame.A[c] * x + frame.N[c] * h[i]) * frame.mm));
           lines[k] = { up: pic(up), low: pic(down) };
           x.forEach((x, i) => {
-            const l = L && linerEdges(x, line, L.shape, frame.wide, reach), [a, b] = K ? kajalEdges(x, line, under, K.shape) : [];
+            const l = L && linerEdges(x, line, L.shape, frame.wide, reach), [a, b] = K ? kajalEdges(x, line, under, K.shape, Boolean(L && L.shape !== 'thin')) : [];
             span.forEach((h, j) => {
               const v = 2 * (k * COLS + i) + j, q = [0, 1].map((c) => frame.o[c] + (frame.A[c] * x + frame.N[c] * h) * frame.mm);
               px.setXY(v, q[0], q[1]);
