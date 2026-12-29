@@ -115,7 +115,7 @@ export function createBrows(scene: THREE.Scene, ground: ReturnType<typeof create
         if (uFill > 0.0) { // how much hair lies about here, mostly along the brow
           float all = 0.0, n = 0.0;
           for (int i = -3; i <= 3; i++) for (int j = -1; j <= 1; j++) { float g = exp(-0.16 * float(i * i) - 0.5 * float(j * j)); all += g * clamp(hairAt(vec2(float(i) * 0.9, float(j) * 0.8)), 0.0, 1.0); n += g; }
-          a = max(a, uFill * vHair.z * (0.3 + 0.7 * smoothstep(0.15, 0.6, all / n)) * smoothstep(lo - 0.6, lo + 0.5, y) * (1.0 - smoothstep(up - 0.7, up + 0.4, y)) * smoothstep(0.0, 0.35, s));
+          a = max(a, uFill * (0.3 * vHair.y + 0.7 * vHair.z * smoothstep(0.15, 0.6, all / n)) * smoothstep(lo - 0.6, lo + 0.5, y) * (1.0 - smoothstep(up - 0.7, up + 0.4, y)) * smoothstep(0.0, 0.35, s));
         }
         a *= open * uCover;
         if (a < 0.004) discard;

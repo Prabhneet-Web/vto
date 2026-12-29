@@ -79,7 +79,7 @@ function readBrow(at: ReturnType<typeof reader>, p: ArrayLike<number>[], side: n
     deep.unshift(Math.max(...cols[c].l.slice(a, b).map((v, i) => under + ((over - under) * i) / (b - a) - v)));
   }
   const K = [1, 2, 3, 2, 1], smooth = (v: number[]) => v.map((_, c) => K.reduce((s, w, i) => s + (w * v[clamp(c + i - 2, 0, N - 1)]) / 9, 0));
-  return { lo: smooth(lo), up: smooth(top), sure, deep: Math.max(0, high(deep.slice(2, N - 3), 0.6)) };
+  return { lo: smooth(lo), up: smooth(top), sure: smooth(sure), deep: Math.max(0, high(deep.slice(2, N - 3), 0.6)) };
 }
 
 /** How blurred the picture is, px (sd): across its steepest edges, at the lids, how far they rise beside how steeply. */
@@ -104,9 +104,7 @@ const RAYS = Array.from({ length: 12 }, (_, i) => [Math.cos((i * Math.PI) / 6), 
 export function readMark(at: ReturnType<typeof reader>, p: ArrayLike<number>[]): Mark | undefined {
   const mm = sizeOf(p), down = [p[8][0] - p[151][0], p[8][1] - p[151][1]], long = Math.hypot(down[0], down[1]) || 1, U = [-down[0] / long, -down[1] / long], R = [-U[1], U[0]];
   const log = (x: number, y: number) => [0, 1, 2].map((k) => Math.log(at(p[9][0] + (R[0] * x + U[0] * y) * mm, p[9][1] + (R[1] * x + U[1] * y) * mm, k) + DARK)); // mm right and up of 9
-  let best: Mark | undefined, most = 0, rough = 0;
-  for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) rough += Math.abs(log(x, y)[1] - (log(x + 1, y)[1] + log(x - 1, y)[1] + log(x, y + 1)[1] + log(x, y - 1)[1]) / 4) / 81;
-  if (rough > 0.2) return { x: 0, y: 0, r: 99 }; // no skin is that rough, nor wrinkled or shiny: a jewel hangs there, and nothing covers it
+  let best: Mark | undefined, most = 0;
   for (let y = -8; y <= 16; y += 1.5)
     for (let x = -7.5; x <= 7.5; x += 1.5) { // (on a turned head the points lie beside it)
       const own = log(x, y), far = RAYS.filter((_, i) => i % 2 === 0).map(([c, s]) => log(x + 8 * c, y + 8 * s)), k = [0, 1, 2].reduce((b, i) => (Math.abs(own[i] - far[0][i]) > Math.abs(own[b] - far[0][b]) ? i : b), 0);
@@ -121,7 +119,10 @@ export function readMark(at: ReturnType<typeof reader>, p: ArrayLike<number>[]):
       most = least;
       best = { x: x + RAYS.reduce((s, [c], i) => s + (c * r[i]) / 6, 0), y: y + RAYS.reduce((s, [, v], i) => s + (v * r[i]) / 6, 0), r: size };
     }
-  return best;
+  if (best) return best;
+  let rough = 0;
+  for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) rough += Math.abs(log(x, y)[1] - (log(x + 1, y)[1] + log(x - 1, y)[1] + log(x, y + 1)[1] + log(x, y - 1)[1]) / 4) / 81;
+  return rough > 0.2 ? { x: 0, y: 0, r: 99 } : undefined; // no skin is that rough, nor wrinkled or shiny: a jewel hangs there, and nothing covers it
 }
 
 export function readBrows(img: Picture, p: ArrayLike<number>[]): Brows {

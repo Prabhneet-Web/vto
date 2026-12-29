@@ -22,7 +22,7 @@ const SIZE = { bindi: 8, gems: 2.6 }; // mm
 // The points each place goes by: between the brows; beside each eye (the patches of lipmotion.ts, in their order).
 const RINGS = [[9, 8, 107, 336, 55, 285, 108, 337, 151, 168], [33, 130, 226, 35, 31, 111, 143, 117, 228, 124, 113, 156], [263, 359, 446, 265, 261, 340, 372, 346, 448, 353, 342, 383]];
 const MOST = 1 + 2 * Math.max(...Object.values(SETS).map((s) => s.length));
-const SURE = 3; // answers on end, a fifth of a second apart, that say there is a bindi already, or none any more
+const SURE = 3; // answers on end, a fifth of a second apart, that say there is a bindi already, or none any more (of a new face the first)
 
 /** Where a bindi goes that would lie over one that is worn: right on that one if it hides it whole; nowhere (undefined) if it can't. r: its radius, mm. */
 export const over = (mark: Mark | undefined, r: number): number[] | undefined => (!mark ? [0, 0] : mark.r + 0.4 <= r ? [mark.x, mark.y] : undefined);
@@ -39,13 +39,15 @@ const cutGlsl = /* glsl */ `
   }
   vec3 stone(vec2 p, float seed, vec3 body, vec3 to) {
     vec3 s = vec3(0.0);
-    for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) { // (as soft as the picture is, and no facet that comes and goes between two dots)
-      float k;
-      vec2 q = p + vec2(i - 1, j - 1) * 0.8 * uSoft / vWhat.x;
+    float all = 0.0;
+    for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) { // (as soft as the picture is, and no facet that comes and goes between two dots)
+      float k, g = exp(-0.18 * float(i * i + j * j));
+      vec2 q = p + vec2(i, j) * 0.6 * uSoft / vWhat.x;
       vec3 f = facet(q, seed, k), n = normalize(vX * f.x + vY * f.y + vN), m = normalize(vX * (rough(vec2(k, 3.0)) * 1.3 - 0.65) + vY * (rough(vec2(k, 8.0)) * 1.3 - 0.65) + vN);
-      s += 0.04 * room(reflect(vec3(0.0, 0.0, -1.0), n), to) + body * room(reflect(vec3(0.0, 0.0, -1.0), m), to); // off its face; and out of its depth, in its colour
+      all += g;
+      s += g * (0.04 * room(reflect(vec3(0.0, 0.0, -1.0), n), to) + body * room(reflect(vec3(0.0, 0.0, -1.0), m), to)); // off its face; and out of its depth, in its colour
     }
-    return s / 9.0;
+    return s / all;
   }`;
 
 /** at: where each point of the face's mesh lies on it, cm. */
@@ -97,12 +99,12 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
         vec2 lean = vec2(dot(vTo, vX), dot(vTo, vY)) / max(dot(vTo, vN), 0.4) * thick;
         float shade = 0.36 * (1.0 - smoothstep(-0.4 * thick - soft, 0.8 * thick + soft, outside(vQ + lean, r)));
         if (show * max(a, shade) < 0.004) discard;
-        vec3 body = uBody[kind == 3 ? 1 : 0], c;
+        vec3 body = uBody[kind == 3 ? 1 : 0], c = vec3(0.0);
         float flat_ = 0.4 + 0.6 * max(dot(vN, vTo), 0.0);
         vec2 e = vQ / max(length(vQ), 1e-3);
         #define LEANT(t) ((0.4 + 0.6 * max(dot(normalize(vN + (t) * (vX * e.x + vY * e.y)), vTo), 0.0)) / flat_)
         if (kind == 0) c = vLamp * body * LEANT(1.1 * smoothstep(-0.8, 0.0, d)) * (1.0 + 0.3 * (grain(vQ / 0.27 + 9.0) - 0.5) * smoothstep(0.5, 1.2, 0.27 * uMm)) + 0.012 * vLamp; // felt: no shine, a rounded edge
-        else {
+        else if (a > 0.004) {
           float rim = kind == 3 ? 0.0 : 0.12 * r + 0.25;
           vec2 p = vQ - vec2(0.0, kind == 2 ? 0.3 * r : 0.0);
           vec3 lamp = mix(vLamp, uLit.rgb, 0.2); // (it has the room in it, also in a shade)
@@ -126,6 +128,7 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
   const rings = RINGS.map((ring) => [0, 1, 2].map((k) => ring.reduce((s, i) => s + at[3 * i + k] / ring.length, 0)));
   let bindi: Jewel | undefined, gems: Jewel | undefined, off = false;
   let held: { at: XY; seen: XY; pull: ReturnType<typeof follower> }[] | undefined, looked: Brows | undefined, mark: Mark | undefined, says: (Mark | undefined)[] = [];
+  let turned: number[] | undefined; // how the face is turned, steadied: a degree is a third of a mm where a stone lies farthest from its place's middle, and the tracker's trembles by as much
   let view: { places: NonNullable<typeof held>; mm: number; turn: THREE.Vector3[] } | undefined; // the face in the last picture
   const show = () => (paint.visible = Boolean((bindi || gems) && view) && !off);
 
@@ -185,10 +188,13 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
       if (!p) return void ([held, looked, mark, says, view] = [undefined, undefined, undefined, [], undefined], show());
       if (read && read !== looked) {
         [looked, says] = [read, [...says, read.mark].slice(-SURE)];
-        if (once || (says.length === SURE && says.every((m) => Boolean(m) !== Boolean(mark)))) mark = read.mark;
+        if (once || says.every((m) => Boolean(m) !== Boolean(mark))) mark = read.mark;
         else if (mark && read.mark) mark = { x: mark.x + 0.3 * (read.mark.x - mark.x), y: mark.y + 0.3 * (read.mark.y - mark.y), r: Math.max(mark.r, read.mark.r) };
       }
-      view = { places: ride(p, mm, dt, moves, once), mm, turn: [0, 4, 8].map((c) => new THREE.Vector3(head[c], head[c + 1], head[c + 2]).normalize()) };
+      const to = [0, 4, 8].flatMap((c) => new THREE.Vector3(head[c], head[c + 1], head[c + 2]).normalize().toArray()), was = turned, off = was ? Math.hypot(...to.map((v, i) => v - was[i])) : 0;
+      const g = once || !held || !was ? 1 : 1 - (1 - Math.min(1, (off / 0.085) ** 2)) ** Math.min(4, dt * 30); // (it goes at once from some 3.5 degrees on)
+      const now = (turned = was && g < 1 ? was.map((v, i) => v + g * (to[i] - v)) : to);
+      view = { places: ride(p, mm, dt, moves, once), mm, turn: [0, 3, 6].map((c) => new THREE.Vector3().fromArray(now, c).normalize()) };
       lay();
       show();
     },
