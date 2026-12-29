@@ -11,9 +11,18 @@ import { createSkin, type Finishing, type Powder } from './skin';
 // answer to what is lip or skin and what is not (parts.ts), and a drawing for the lips (mouth.ts) and one for the skin (skin.ts).
 
 export type { Finishing, Lipstick, Powder, Sold };
-export type Place = 'lips' | 'blush' | 'highlighter' | 'contour' | 'concealer' | 'finish';
+export type Place = 'lips' | 'blush' | 'highlighter' | 'contour' | 'concealer' | 'finish' | 'liner' | 'kajal' | 'mascara' | 'brows' | 'bindi' | 'gems';
+export type Line = { color: string; shape: 'thin' | 'wing' | 'bold'; strength?: number };
+export type Kohl = { color: string; shape: 'lower' | 'both' | 'smudged'; strength?: number };
+export type Brush = { color: string; shape: 'natural' | 'volume' | 'length'; strength?: number };
+export type Brow = { color: string; shape: 'tint' | 'pencil'; strength?: number };
+/** size: mm. Of gems the shape is the name of a set: where they lie. */
+export type Jewel = { color: string; shape: string; size?: number };
 /** What is worn, by its place: one of each. */
-export type Look = { lips?: Lipstick; blush?: Powder; highlighter?: Powder; contour?: Powder; concealer?: Powder; finish?: Finishing };
+export type Look = {
+  lips?: Lipstick; blush?: Powder; highlighter?: Powder; contour?: Powder; concealer?: Powder; finish?: Finishing;
+  liner?: Line; kajal?: Kohl; mascara?: Brush; brows?: Brow; bindi?: Jewel; gems?: Jewel;
+};
 type Picture = { points: { x: number; y: number; z?: number }[]; head: ArrayLike<number>; video: THREE.Texture; w: number; h: number; live: boolean; moves?: number[]; ridden?: Picture['points'] };
 
 /** index, at: the face's mesh, its triangles and where each point lies on it (cm). */

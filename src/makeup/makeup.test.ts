@@ -485,14 +485,14 @@ describe('the page asks its worker', () => {
     return p;
   };
   const shared = new WebAssembly.Module(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]));
-  const start = async (sold: Sold = { lips: true, skin: false }, wasm: object = {}) => { // (a runtime that can't be shared: one network alone)
+  const start = async (sold: Partial<Sold> = { lips: true }, wasm: object = {}) => { // (a runtime that can't be shared: one network alone)
     const asked: { type: string; id: number }[] = [], nets: string[] = [], w = { onmessage: (_: object) => {}, terminate() {}, postMessage: (m: { type: string; id: number; nets?: object }) => (m.type === 'init' ? (nets.push(...Object.keys(m.nets!)), queueMicrotask(() => w.onmessage({ data: { type: 'ready' } }))) : void asked.push(m)) };
     vi.stubGlobal('OffscreenCanvas', class { getContext = () => ({ setTransform() {}, fillRect() {}, drawImage() {} }); transferToImageBitmap = () => ({}); });
     vi.stubGlobal('Worker', function () { return w; });
     vi.stubGlobal('fetch', async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(1) }));
     const parts = createParts();
     parts.wants.lips = true;
-    await parts.start('', wasm as never, sold, () => {});
+    await parts.start('', wasm as never, { lips: false, skin: false, eyes: false, ...sold }, () => {});
     let now = 0;
     vi.spyOn(performance, 'now').mockImplementation(() => now);
     return {

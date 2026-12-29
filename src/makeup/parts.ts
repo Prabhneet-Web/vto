@@ -23,7 +23,7 @@ export const ODD = 0.04; // of the lips under a thing: more, or a hand near, and
 const HEARD = 8; // pictures: so long its last answer stands, until the next, unless clearly more is seen by then: a dark pout passed for a hand with each answer of the mouth's, and lost its paint until the face's came
 const MORE = [0.2, 0.3]; // …so much of the crop, or of the lips: a hand that comes covers half of them, a dark mouth's false one goes to and fro by less
 /** What a shop has any of: lipsticks; any of the kinds that go on the skin. */
-export type Sold = { lips: boolean; skin: boolean };
+export type Sold = { lips: boolean; skin: boolean; eyes: boolean };
 type Seen = { near: number; odd: number }; // what the mouth's network saw of a thing when the face's was asked
 type Said<T> = T & { box: Box; no: number; moved: boolean }; // …of which picture; moved: the mouth has another shape than in the one asked about before, or the face has just come
 
