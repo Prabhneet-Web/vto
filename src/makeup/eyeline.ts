@@ -41,12 +41,12 @@ const ENDS = 0.5; // mm they cross for a mm past the paint's end
 // A liner. inner, outer: how thick at either end of the lashes, mm; begins: from how far along them; a wing's tip: how long, how steep over the
 // eye's axis (degrees); leaves: from where on its upper edge goes for it, and fills: how nearly straight (1), or down along the lashes first (0).
 export const LINER = {
-  thin: { inner: 0.35, outer: 0.85, begins: 0.1, long: 1.3, deg: 12, leaves: 0.93, fills: 0.3 },
+  thin: { inner: 0.3, outer: 0.85, begins: 0.1, long: 2.4, deg: 9, leaves: 0.84, fills: 0.5 },
   wing: { inner: 0.4, outer: 1.4, begins: 0.1, long: 7.5, deg: 22, leaves: 0.62, fills: 0.8 },
   bold: { inner: 0.6, outer: 2.4, begins: 0.08, long: 10, deg: 24, leaves: 0.55, fills: 0.9 },
   coat: { inner: 0.05, outer: 0.2, begins: 0.12, long: 0.4, deg: 0, leaves: 0.97, fills: 0 }, // mascara between the roots (eyes.ts)
 };
-const ROUND = 1, UNDER = 0.7; // mm: so far a liner reaches down over the roots of the lashes
+const ROUND = 1.8, UNDER = 0.7; // mm: so far a liner reaches down over the roots of the lashes
 /** wide: where the eye's corner lies; reach: how far a mm outwards on the temple goes in the picture (eyes.ts). */
 export function linerEdges(x: number, line: Arch, shape: keyof typeof LINER, wide: number, reach = 1): Edges {
   const L = LINER[shape], end = shape === 'thin' ? line.to : (wide + line.to) / 2, long = end - line.from, t = (x - line.from) / long, on = smooth(L.begins - 0.08, L.begins + 0.06, t), over = (t: number) => L.inner + (L.outer - L.inner) * smooth(0.1, 0.95, t);
