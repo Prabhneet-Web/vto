@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { smooth } from '../contacts';
 import { type createLashes, EDGES, farEdge, HIDING_DEG, NOSE_SIDE, noseEdge, PUPIL } from '../lashes';
 import { HAIRS, lashesOf, STEPS } from './eyehairs';
-import { COLS, columns, type Edges, kajalEdges, linerEdges, lowerLine, upperLine } from './eyeline';
+import { COLS, columns, createShown, type Edges, kajalEdges, linerEdges, lowerLine, upperLine } from './eyeline';
 import { type createGround, freeGlsl } from './brows';
 import { type createLight, lightGlsl } from './eyelight';
 import { createLidLine, frameOf, into, places } from './lidread';
@@ -21,10 +21,6 @@ export type Kohl = { color: string; shape: 'lower' | 'both' | 'smudged'; strengt
 export type Brush = { color: string; shape: 'natural' | 'volume' | 'length'; strength?: number };
 export type EyesLook = { liner?: Line; kajal?: Kohl; mascara?: Brush };
 
-const RISE = 0.07; // s: paint comes back over this as an eye opens
-const FALL = [0.03, 0.07]; // of its openness lost since the last picture: a lid that falls
-const OPEN = [0.1, 0.14]; // openness (own, lashes.ts) from which a line stands
-const SETTLE = 3; // pictures a face that has just come is only looked at
 const CLEAR = [0.04, 0.09]; // how clearly the lashes' line is to be seen (lidread.ts): not through dark lenses, nor behind a full reflection
 const LIMIT = 0.94; // the most a paint covers
 const ROOTS = 0.8; // of the lash line that mascara darkens between the roots
@@ -125,7 +121,7 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
   const both = [paint, hairs];
   for (const m of both) (m.frustumCulled = m.visible = false), scene.add(m);
 
-  const ride = createLidRide(), was = [0, 0], falls = [0, 0], shown = [0, 0];
+  const ride = createLidRide(), shown = [0, 1].map(createShown);
   let strip = false, look: EyesLook = {}, off = false, there = false, age = 0, last = 0, mm = 0, laid: (() => void) | undefined, lids = [0, 1].map(createLidLine), heard = light.cues?.lids;
   const lines: ({ up: number[]; low: number[] } | undefined)[] = []; // both of an eye's lines as last laid, px of the picture (tests)
   // Mascara is not worn under a strip lash. The roots are darkened by it as by the thinnest liner, where none is worn.
@@ -159,27 +155,24 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
     /** Every camera picture, with its points (normalised; none: no face); moves: how it moved at the lids (lipmotion.ts lidMotion). */
     update(points?: { x: number; y: number; z?: number }[], w = 0, h = 0, live = false, moves?: ArrayLike<number>) {
       there = Boolean(points);
-      if (!points) return void (ride(undefined, w, h, 0), (age = 0), shown.fill(0), visible());
+      if (!points) return void (ride(undefined, w, h, 0), (age = 0), shown.forEach((s) => s()), visible());
       const now = performance.now(), dt = Math.min(0.2, (now - last) / 1000), { eyes, anew } = (live || ride(undefined, w, h, 0), ride(points, w, h, now, moves)!), found = lashes.lids();
       last = now;
       age = anew ? 0 : age + 1;
       const iris = found.find(Boolean)?.iris.radii[1];
       if (iris) mm = age && Math.abs(iris / 5.85 / mm - 1) < 0.15 ? mm + 0.1 * (iris / 5.85 - mm) : iris / 5.85;
       const dot = (i: number) => [points[i].x * w, points[i].y * h], read = light.cues?.lids, news = read !== heard ? (heard = read) : undefined;
-      if (anew) lids = [0, 1].map(createLidLine);
+      if (anew) (lids = [0, 1].map(createLidLine)), shown.forEach((s) => s());
       // (Both of an eye's lines are followed though it is not drawn: a lid that opens again finds them ready.)
       const held = eyes.map((e, k) => lids[k](Math.hypot(e[4][0] - e[12][0], e[4][1] - e[12][1]) / Math.hypot(e[0][0] - e[8][0], e[0][1] - e[8][1]), dt, (live ? news : heard)?.[k]));
       const ready = found.every((e, k) => !e || held[k]), clear = Math.min(...found.map((e, k) => (e && held[k] ? smooth(CLEAR[0], CLEAR[1], held[k].clear) : 1))); // both eyes or none
       const seen = [0, 1].map((k) => {
         const e = found[k], r = held[k];
         lines[k] = undefined;
-        if (!e || !r || !ready) return void (shown[k] = 0);
-        const open = e.iris.open;
-        falls[k] = age ? Math.max(was[k] - open, 0.5 * falls[k]) : 0;
-        was[k] = open;
-        const calm = clear * (live ? (1 - smooth(FALL[0], FALL[1], falls[k])) * smooth(OPEN[0], OPEN[1], open) * Number(age >= SETTLE) : 1);
-        shown[k] = Math.min(calm, live ? shown[k] + dt / RISE : 1);
-        u.uShow.value[k] = shown[k] * e.facing;
+        if (!e) return void shown[k](); // (turned away)
+        const { open } = e.iris, show = shown[k](open, dt, ready ? clear : 0, live);
+        if (!r || !ready) return;
+        u.uShow.value[k] = show * e.facing;
         u.uBlur.value[k] = Math.hypot(r.soft, 0.1);
         u.uPupil.value[k].set(e.iris.center[0], e.iris.center[1], open > 0.1 ? e.iris.radii[0] : 0);
         const up = [e.turn[1][0], -e.turn[1][1]], hides = e.away > Math.sin((HIDING_DEG * Math.PI) / 180);
