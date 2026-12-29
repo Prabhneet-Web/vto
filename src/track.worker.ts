@@ -44,6 +44,10 @@ const padCtx = padded.getContext('2d', { alpha: false })!; // opaque: bars are b
 // it to keep up, and it is what keeps the glasses still on a hand-held phone (owner's iPhone, 19 Dec 2026: dropped
 // within seconds, the glasses hopped 0.45 px a picture against the face; 0.10 with it).
 const moved = eyeMotion(), lipsMoved = lipMotion(), upperMoved = upperMotion(), lidsMoved = lidMotion();
+// Makeup on the lips, the lids and higher up at once: the picture is fetched once for the three (each of their cuts
+// fetched the whole of it from the graphics card again).
+const copy = new OffscreenCanvas(1, 1);
+const copyCtx = copy.getContext('2d', { alpha: false, willReadFrequently: true })!;
 
 /** On the GPU, or on the CPU when this browser gives a worker no GPU (then for every model after). */
 async function make<T>(create: (delegate: Delegate) => Promise<T>): Promise<T> {
@@ -113,9 +117,15 @@ function track({ image, w, h, bar, move, lips, upper, lids }: Frame): [Result, T
   const px = p && (move || lips || upper || lids) ? Array.from({ length: p.length / 3 }, (_, i) => ({ x: p[3 * i] * w, y: p[3 * i + 1] * h })) : undefined;
   const mv = moved(image, move ? px : undefined);
   if (mv) out.move = [mv.x, mv.y, mv.sd];
-  out.lips = lipsMoved(image, lips ? px : undefined);
-  out.upper = upperMoved(image, upper ? px : undefined);
-  out.lids = lidsMoved(image, lids ? px : undefined);
+  let from: ImageBitmap | OffscreenCanvas = image;
+  if ([lips, upper, lids].filter(Boolean).length > 1) {
+    if (copy.width !== image.width || copy.height !== image.height) [copy.width, copy.height] = [image.width, image.height];
+    copyCtx.drawImage(image, 0, 0);
+    from = copy;
+  }
+  out.lips = lipsMoved(from, lips ? px : undefined);
+  out.upper = upperMoved(from, upper ? px : undefined);
+  out.lids = lidsMoved(from, lids ? px : undefined);
   out.moveMs = performance.now() - t0 - out.trackMs;
   return [out, transfer];
 }
