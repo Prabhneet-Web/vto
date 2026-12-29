@@ -603,9 +603,14 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
     put(l: Lipstick | undefined) {
       worn = Boolean(l);
       if (l) {
-        const f = FINISH[l.finish], shade = shadeOf(l.color, l.strength ?? f.strength);
-        u.uT.value.fromArray(shade.T);
-        u.uS.value.fromArray(shade.S);
+        const f = FINISH[l.finish], cover = l.strength ?? f.strength, { T, S } = shadeOf(l.color, cover);
+        // The sum lets far more red through than green or blue, and lays a pale shade greyer than it is: brown turned to brick on pale
+        // lips, peach to grey on dark ones. So what comes through is evened out, the more the layer hides, and what is laid has the shade's
+        // own hue: as bright as the sum says, and what comes through the less (as over a middling lip, 0.2), or a red went brown.
+        const paint = linear(l.color), grey = lum(T), through = T.map((v) => v + cover * (v > grey ? 0.8 : 1 - cover) * (grey - v));
+        const bright = Math.min(1, (lum(S) + 0.2 * (grey - lum(through))) / Math.max(lum(paint), 1e-3));
+        u.uT.value.fromArray(through);
+        u.uS.value.fromArray(paint.map((v) => v * bright));
         u.uSheen.value.fromArray(linear(l.sheen ?? l.color));
         u.uFinish.value.set(f.film, f.glow, f.keep, f.relief);
         [u.uTight.value, u.uMetal.value, u.uGlitter.value.x] = [f.tight, f.metal, f.glitter];
