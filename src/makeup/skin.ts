@@ -19,8 +19,8 @@ export type SkinLook = { blush?: Powder; highlighter?: Powder; contour?: Powder;
 
 const OPENS = { blush: 0.6, contour: 0.8, highlighter: 0.8, concealer: 0.5 };
 // The most of each at its strongest place: of blush and highlighter an amount, of contour and concealer how much of a black and white card the layer hides.
-const FULL = { blush: 1.1, highlighter: 1.6, contour: 0.68, concealer: 0.75 };
-const FINISH = { matte: -0.65, dewy: 1.3 };
+const FULL = { blush: 1.1, highlighter: 1.6, contour: 0.95, concealer: 0.75 };
+const FINISH = { matte: -0.65, dewy: 1 };
 
 /** A blush as fixed numbers: skin × T^a × (1 − THIN a) + THIN a × the light × C. */
 export function blushOf(color: string) {
@@ -201,7 +201,9 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
       if (most < 0.004) discard; // the camera's own dot is there already
 
       vec2 f = inFace(vPx);
-      vec3 c = seen(vPx), o = c, around = opened(texture2D(uWide, f));
+      vec3 c = seen(vPx), o = c;
+      vec4 far = texture2D(uWide, f); // (its alpha: how much skin there is round here)
+      vec3 around = opened(far);
       vec4 s = texture2D(uSoft, f);
       float own = luma(c), Y1 = s.g / max(s.a, 1e-4), Y9 = max(luma(around), 1e-4), relief = clamp(own / max(Y1, 1e-4), 0.3, 1.8);
       vec3 hue = around / Y9;
@@ -223,7 +225,7 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
       float mirror = (0.2 + 0.8 * pow(max(dot(normalize(vOut), vMirror), 0.0), 4.0)) * (0.05 * luma(uLit.rgb) * min(share, 1.0) + 0.4 * Y9) + min(shine, 0.4) * Y9;
       vec3 sheen = mix(lamp / luma(lamp), hue, 0.5) * Y9 * (1.0 - smoothstep(0.35, 0.95, own)) * min(relief, 1.2) * (1.0 - smoothstep(1.2, 1.6, relief));
       #define GLINT(a) (1.0 - exp(-(a) * mirror / Y9)) * sheen
-      if (uFinish > 0.0) o += GLINT(uFinish * all * (0.35 + 0.65 * min(1.0, bone + ridge + bell(p, vec3(0.0, 5.8, 5.2), 2.4))));
+      if (uFinish > 0.0) o += GLINT(uFinish * all * smoothstep(0.2, 1.0, far.a) * (0.35 + 0.65 * min(1.0, bone + ridge + bell(p, vec3(0.0, 5.8, 5.2), 2.4)))); // (it thins out towards the eyes: a hard end there was a dark ring)
       else if (uFinish < 0.0) {
         vec2 e = 0.6 / vec2(${FRAME.w}.0, ${FRAME.h}.0);
         vec4 n = texture2D(uNear, f + e) + texture2D(uNear, f - e) + texture2D(uNear, f + vec2(e.x, -e.y)) + texture2D(uNear, f + vec2(-e.x, e.y));
