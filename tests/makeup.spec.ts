@@ -99,7 +99,7 @@ test('a lipstick by its SKU: red on both lips, no tooth and nothing else touched
   await expect(page.locator('#kinds [aria-pressed="true"]')).toHaveText('Makeup');
   await wearing(page, 'Matte Lipstick · Classic Red');
   await snap(page, 'on');
-  await page.getByRole('button', { name: 'No lipstick' }).click();
+  await page.locator('#makeup [data-here]').getByRole('button', { name: 'No lipstick' }).click();
   await wearing(page, 'nothing');
   await expect(page.locator('#name')).toHaveText('No lipstick');
   await snap(page, 'off');
@@ -110,7 +110,7 @@ test('a lipstick by its SKU: red on both lips, no tooth and nothing else touched
   expect(d.teeth).toBeGreaterThan(200);
   expect(d.bitten).toBeLessThan(0.03);
   // Held to compare: the bare face, and the lipstick again.
-  await page.getByRole('button', { name: 'Classic Red' }).click();
+  await page.locator('#makeup [data-here]').getByRole('button', { name: 'Classic Red' }).click();
   await wearing(page, 'Matte Lipstick · Classic Red');
   await page.locator('#compare').hover();
   await page.mouse.down();
@@ -134,9 +134,9 @@ test('worn beside glasses, a lens and lashes; each group has its shades; the car
   await kind('Lashes');
   await kind('Makeup');
   await expect(page.locator('#canvas')).toHaveAttribute('aria-label', /Rect.* and .*lashes and Satin Lipstick · Deep Red$/i, { timeout: 30_000 });
-  await page.locator('#groups').getByRole('button', { name: 'Lip Gloss' }).click();
+  await pick(page, 'Lip Gloss');
   await expect(page.locator('#name')).toHaveText('Pink');
-  await expect(page.locator('#makeup button:visible')).toHaveCount(5); // "No lipstick" and its four
+  await expect(page.locator('#makeup [data-here] button')).toHaveCount(5); // "No lipstick" and its four
   await page.locator('#zoom-slider').fill('2'); // about the mouth: whole again where the eyes are looked at
   await kind('Contacts'); // (a lens takes the glasses' place, as ever; the rest stays)
   await expect(page.locator('#canvas')).toHaveAttribute('aria-label', /^Camera view, wearing Hazel and .*lashes and Lip Gloss · Pink$/);
@@ -156,7 +156,7 @@ test('on another face, with lashes and glasses, then a lens: only the lips chang
   await expect(page.locator('#canvas')).toHaveAttribute('aria-label', /^Camera view, wearing Rect.* lashes$/, { timeout: 30_000 });
   for (const beside of [/^Camera view, wearing Rect.* lashes and Matte Lipstick · Classic Red$/, /^Camera view, wearing Hazel and .* lashes and Matte Lipstick · Classic Red$/]) {
     if (`${beside}`.includes('Hazel')) {
-      await page.getByRole('button', { name: 'No lipstick' }).click();
+      await page.locator('#makeup [data-here]').getByRole('button', { name: 'No lipstick' }).click();
       await page.getByRole('button', { name: 'Contacts', exact: true }).click();
       await expect(page.locator('#canvas')).toHaveAttribute('aria-label', /^Camera view, wearing Hazel and .* lashes$/, { timeout: 30_000 });
     }
@@ -164,8 +164,8 @@ test('on another face, with lashes and glasses, then a lens: only the lips chang
     await page.waitForTimeout(1000); // (their picture and light are in)
     await snap(page, 'without');
     await page.getByRole('button', { name: 'Makeup', exact: true }).click();
-    await page.locator('#groups').getByRole('button', { name: 'Matte Lipstick' }).click();
-    await page.locator('#makeup').getByRole('button', { name: 'Classic Red' }).locator('visible=true').click();
+    await pick(page, 'Matte Lipstick');
+    await page.locator('#makeup [data-here]').getByRole('button', { name: 'Classic Red' }).click();
     await wearing(page, beside);
     await snap(page, 'with');
     const d = await changed(page, 'with', 'without');
@@ -194,10 +194,10 @@ test('the colour goes to the edge of the lips and not past it; lips folded in lo
   const painted: number[] = [];
   for (const folded of [false, true]) {
     await openLips(page, folded);
-    await page.locator('#makeup').getByRole('button', { name: 'Wine' }).locator('visible=true').click();
+    await page.locator('#makeup [data-here]').getByRole('button', { name: 'Wine' }).click();
     await wearing(page, 'Matte Lipstick · Wine');
     await snap(page, 'on');
-    await page.getByRole('button', { name: 'No lipstick' }).click();
+    await page.locator('#makeup [data-here]').getByRole('button', { name: 'No lipstick' }).click();
     await wearing(page, 'nothing');
     await snap(page, 'off');
     const d = await page.evaluate((LIPS) => {
@@ -232,7 +232,7 @@ test('Compare: each section its own shade, on the same mouth', async ({ page }) 
   await page.locator('#split').click();
   await expect(page.locator('#sections button')).toHaveCount(2);
   await page.locator('#sections button').nth(1).click();
-  await page.locator('#makeup button:visible').nth(3).click();
+  await page.locator('#makeup [data-here] button').nth(3).click();
   await expect(page.locator('#sections button').nth(1)).toHaveText(/Wine/);
   await wearing(page, 'Satin Lipstick · Wine');
   await snap(page, 'two');
@@ -255,7 +255,7 @@ test('Compare with 4: a red in two ranges says which is which, each section has 
   await wearing(page, 'Satin Lipstick · Deep Red');
   await page.locator('#split').click();
   await expect(page.locator('#views button').nth(3)).toBeEnabled();
-  const section = (i: number) => page.locator('#sections button').nth(i), range = (name: string) => page.locator('#groups').getByRole('button', { name }).click();
+  const section = (i: number) => page.locator('#sections button').nth(i), range = (name: string) => pick(page, name);
   const names = () => page.locator('#sections button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')));
   await section(1).click();
   await range('Matte Lipstick');
@@ -297,7 +297,7 @@ test('Save picture holds the lipstick, and its name', async ({ page }) => {
   };
   const [name, on] = await save('saved-lips.jpg');
   expect(name).toBe('Matte Lipstick · Classic Red.jpg');
-  await page.getByRole('button', { name: 'No lipstick' }).click();
+  await page.locator('#makeup [data-here]').getByRole('button', { name: 'No lipstick' }).click();
   await wearing(page, 'nothing');
   const [, off] = await save('saved-no-lips.jpg');
   const reds = await page.evaluate((files) => Promise.all(files.map(async (s) => { // dots of a clear red, of a thousand of the picture (its foot, in the shop's colour, left out)
@@ -323,7 +323,7 @@ test('in Arabic: the tab, the shade, its range and whom it suits', async ({ page
   await page.emulateMedia({ forcedColors: 'active' });
   expect(await look()).toBe(own);
   await page.emulateMedia({ forcedColors: null });
-  await expect(page.locator('#groups button:visible').first()).toHaveText('أحمر شفاه ساتان');
+  await expect(page.locator('#sorts button:visible').first()).toHaveText('أحمر شفاه ساتان');
   await expect(page.locator('#canvas')).toHaveAttribute('aria-label', /أحمر شفاه ساتان · كستنائي$/, { timeout: 30_000 });
   for (const width of [320, 390]) { // whom it suits: whole beside the name, or not in sight
     await page.setViewportSize({ width, height: 844 });
@@ -353,7 +353,7 @@ test('a shop with one lipstick and nothing else, asked for a SKU it does not hav
   await wearing(page, 'Matte Lipstick · Classic Red');
   await expect(page.locator('#kinds')).toBeHidden();
   await expect(page.locator('#groups')).toBeHidden();
-  await expect(page.locator('#makeup button:visible')).toHaveCount(2); // "No lipstick" and it
+  await expect(page.locator('#makeup [data-here] button')).toHaveCount(2); // "No lipstick" and it
   expect(asked.filter((u) => /^\/(frames|contacts|lashes)\//.test(u))).toEqual([]);
   await page.unroute('**/c/makeup/catalog.json');
   await shopWith(page, () => ({ makeup: [] }));
@@ -376,7 +376,7 @@ test("in a shop's page: a button for a lipstick's SKU, a link with ?tryon=, and 
   await page.goto('http://localhost:4321/?tryon=MU-LIP-08');
   const vto = page.frameLocator('iframe[title="Virtual try-on"]');
   await expect(vto.locator('#name')).toHaveText('Classic Red', { timeout: 60_000 });
-  await expect(vto.locator('#makeup button')).toHaveCount(3); // "No lipstick" and the two of data-vto-only
+  await expect(vto.locator('#makeup [style*="--shade"]')).toHaveCount(2); // those of data-vto-only
   await vto.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
   await vto.locator('#cart').click({ timeout: 60_000 });
   await expect.poll(() => page.evaluate(() => (window as unknown as { got?: object }).got)).toEqual({ sku: 'MU-LIP-08' });
@@ -389,7 +389,7 @@ test("the makeup part lost on the line: the glasses go on, and a tap once it is 
   await expect(page.locator('#prompt')).toHaveText("This product couldn't be loaded. Check your connection, then tap it again.", { timeout: 30_000 });
   await expect(page.locator('#canvas')).toHaveAttribute('aria-label', /^Camera view, wearing [^·]*round[^·]*$/i);
   await page.unroute('**/assets/makeup-*.js');
-  await page.locator('#makeup button:visible').nth(2).click();
+  await page.locator('#makeup [data-here] button').nth(2).click();
   await expect(page.locator('#canvas')).toHaveAttribute('aria-label', /round.* and Satin Lipstick · Classic Red$/i, { timeout: 30_000 });
   await expect(page.locator('#prompt')).toBeHidden();
 });
@@ -421,9 +421,9 @@ test("the worker's graphics lost while it looks at a photo: another worker, and 
   await openPhoto(page, '&sku=MU-LIP-08');
   await wearing(page, 'Matte Lipstick · Classic Red');
   await expect.poll(() => workers, { timeout: 30_000 }).toBe(2);
-  await page.getByRole('button', { name: 'No lipstick' }).click();
+  await page.locator('#makeup [data-here]').getByRole('button', { name: 'No lipstick' }).click();
   await snap(page, 'off');
-  await page.getByRole('button', { name: 'Classic Red' }).click();
+  await page.locator('#makeup [data-here]').getByRole('button', { name: 'Classic Red' }).click();
   await wearing(page, 'Matte Lipstick · Classic Red');
   await expect.poll(async () => (await snap(page, 'on'), (await changed(page, 'on', 'off')).mouth), { timeout: 60_000 }).toBeGreaterThan(0.08);
 });
@@ -445,7 +445,7 @@ test('the networks lost while two kinds are on their way and Compare is opened: 
   await page.route('**/makeup/*/*.tflite', async (r) => (await lost, r.abort()));
   await openPhoto(page, '&sku=MU-RECT');
   await page.getByRole('button', { name: 'Makeup', exact: true }).click();
-  await pill(page, 'Blush').click();
+  await pick(page, 'Blush');
   await page.locator('#split').click();
   lose();
   await expect(page.locator('#prompt')).toHaveText(/couldn't be loaded/, { timeout: 30_000 });
@@ -463,7 +463,7 @@ test("a browser that can't share the runtime (Safari before 18): lipstick as eve
   });
   await openPhoto(page, '&sku=MU-LIP-08');
   await wearing(page, 'Matte Lipstick · Classic Red');
-  await pill(page, 'Blush').click();
+  await pick(page, 'Blush');
   await expect(page.locator('#prompt')).toHaveText(/too old to show this/, { timeout: 30_000 });
   await expect(page.locator('#name')).toHaveText('No blush');
   await expect(page.locator('#canvas')).toHaveAttribute('aria-label', 'Camera view, wearing Matte Lipstick · Classic Red');
@@ -490,10 +490,16 @@ test('a shop without makeup sees no tab of it and loads nothing of it; one with 
 // ---------- all kinds of makeup ----------
 
 const PHOTO = [540, 360]; // head-shot.jpg, px
-const PILLS = ['Satin Lipstick', 'Matte Lipstick', 'Lip Gloss', 'Stain and Balm', 'Metal and Glitter', 'Blush', 'Highlighter', 'Contour', 'Concealer', 'Skin finish'];
+const NAMES = ['Satin Lipstick', 'Matte Lipstick', 'Lip Gloss', 'Stain and Balm', 'Metal and Glitter', 'Blush', 'Highlighter', 'Contour', 'Concealer', 'Skin finish']; // (the kinds after them: makeup-shelf.spec.ts)
 const KINDS = [['Blush', 'No blush', 'Rose', 'BL-01'], ['Highlighter', 'No highlighter', 'Champagne', 'HI-01'], ['Contour', 'No contour', 'Light', 'CT-01'], ['Concealer', 'No concealer', 'Light', 'CO-01'], ['Skin finish', 'Natural skin', 'Matte Powder', 'FI-01']];
-const pill = (page: Page, name: string) => page.locator('#groups button', { hasText: name });
-const onFace = (page: Page) => page.locator('#groups button').evaluateAll((all) => all.filter((b) => b.getAttribute('aria-label')!.endsWith(', on your face')).map((b) => b.textContent));
+/** The name of a kind, or of a range: along the top of its area's row. */
+const nameOf = (page: Page, name: string) => page.locator('#sorts button', { hasText: name });
+/** …tapped, its area opened first if need be. */
+async function pick(page: Page, name: string) {
+  if (!(await nameOf(page, name).isVisible())) await page.locator('#groups button', { hasText: /Lip|Stain|Metal/.test(name) ? 'Lips' : 'Face' }).click();
+  await nameOf(page, name).click();
+}
+const onFace = (page: Page) => page.locator('#sorts button').evaluateAll((all) => all.filter((b) => b.getAttribute('aria-label')!.endsWith(', on your face')).map((b) => b.textContent));
 const inCart = (page: Page) => page.evaluate(() => (window as unknown as Page_).sent.filter((m) => m.type === 'vto:addToCart').at(-1));
 /** The shop asks for a product while the try-on is open (an app's call; a page's comes the same way). */
 const asked = (page: Page, sku: string) => page.evaluate((sku) => (window as unknown as { vto: { receive(m: object): void } }).vto.receive({ type: 'vto:setFrame', sku }), sku);
@@ -506,43 +512,45 @@ const inApp = (page: Page) =>
   });
 const all = 'Satin Lipstick · Deep Red and Blush · Rose and Highlighter · Champagne and Contour · Light and Concealer · Light and Skin finish · Matte Powder';
 
-test('one of each kind, all at once: each pill puts its first shade on or shows what is worn, its first disc takes only that off, and the cart gets the one in view', async ({ page }) => {
+test('one of each kind, all at once: each name puts its first shade on or shows what is worn, its first disc takes only that off, and the cart gets the one in view', async ({ page }) => {
   await inApp(page);
   await openPhoto(page, '&sku=MU-ROUND');
   await page.getByRole('button', { name: 'Makeup', exact: true }).click();
-  await expect(page.locator('#groups button')).toHaveText(PILLS);
+  await expect(page.locator('#groups button')).toHaveText(['Lips', 'Face', 'Eyes', 'Brows', 'Bindi & gems']);
+  expect((await page.locator('#sorts button').allTextContents()).slice(0, NAMES.length)).toEqual(NAMES);
   await expect(page.locator('#name')).toHaveText('Deep Red');
   for (const [name, off, first, sku] of KINDS) {
-    await pill(page, name).click();
+    await pick(page, name);
     await expect(page.locator('#name')).toHaveText(first);
-    await expect(pill(page, name)).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.locator('#groups [aria-pressed="true"]')).toHaveCount(1);
-    await expect(page.locator('#makeup button:visible').first()).toHaveAttribute('aria-label', off);
+    await expect(nameOf(page, name)).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#sorts [aria-pressed="true"]')).toHaveCount(1);
+    await expect(page.locator('#groups [aria-pressed="true"]')).toHaveText('Face');
+    await expect(page.locator('#makeup [data-here] button').first()).toHaveAttribute('aria-label', off);
     await page.locator('#cart').click();
     expect(await inCart(page)).toMatchObject({ sku: `MU-${sku}` });
   }
   await wearing(page, `Round gold and ${all}`);
   expect(await onFace(page)).toEqual(['Satin Lipstick', ...KINDS.map(([name]) => name)]);
-  // Its own shades in each row; what is worn stays when its pill is tapped.
-  await pill(page, 'Contour').click();
-  await expect(page.locator('#makeup button:visible')).toHaveCount(4);
-  await page.locator('#makeup button:visible').nth(2).click();
-  await pill(page, 'Satin Lipstick').click();
+  // Its own shades in each row; what is worn stays when its name is tapped.
+  await pick(page, 'Contour');
+  await expect(page.locator('#makeup [data-here] button')).toHaveCount(4);
+  await page.locator('#makeup [data-here] button').nth(2).click();
+  await pick(page, 'Satin Lipstick');
   await expect(page.locator('#name')).toHaveText('Deep Red');
-  await pill(page, 'Contour').click();
+  await pick(page, 'Contour');
   await expect(page.locator('#name')).toHaveText('Medium');
-  await expect(page.locator('#makeup [aria-pressed="true"]')).toHaveCount(1);
+  await expect(page.locator('#makeup [data-here] [aria-pressed="true"]')).toHaveCount(1);
   // Another range of a kind that is worn: its first shade, as ever; still one lipstick.
-  await pill(page, 'Lip Gloss').click();
+  await pick(page, 'Lip Gloss');
   await expect(page.locator('#name')).toHaveText('Pink');
   expect((await onFace(page)).slice(0, 2)).toEqual(['Lip Gloss', 'Blush']);
   // One kind off, the rest on; to another tab and back it is as it was left.
-  await pill(page, 'Blush').click();
+  await pick(page, 'Blush');
   await page.getByRole('button', { name: 'No blush' }).click();
   const rest = 'Lip Gloss · Pink and Highlighter · Champagne and Contour · Medium and Concealer · Light and Skin finish · Matte Powder';
   await wearing(page, `Round gold and ${rest}`);
   await expect(page.locator('#cart')).toBeDisabled();
-  await expect(pill(page, 'Blush')).toHaveAttribute('aria-pressed', 'true'); // its row is still in view
+  await expect(nameOf(page, 'Blush')).toHaveAttribute('aria-pressed', 'true'); // its row is still in view
   await page.getByRole('button', { name: 'Contacts', exact: true }).click();
   await expect(page.locator('#groups')).toBeHidden();
   await page.getByRole('button', { name: 'Makeup', exact: true }).click();
@@ -559,19 +567,19 @@ test('one of each kind, all at once: each pill puts its first shade on or shows 
 test('a skin finish says matte or dewy on its disc, whatever its name and colour', async ({ page }) => {
   await shopWith(page, (c) => ({ makeup: c.makeup.map((m) => (m.kind === 'finish' ? { ...m, name: 'Ultra Long Wearing Velvet Setting Powder 01', color: '#3d2a25' } : m)) }));
   await openPhoto(page, '&sku=MU-FI-02');
-  await expect(page.locator('#makeup button:visible')).toHaveText(['Natural skin', 'Matte', 'Dewy']);
+  await expect(page.locator('#makeup [data-here] button')).toHaveText(['Natural skin', 'Matte', 'Dewy']);
   await wearing(page, 'Skin finish · Ultra Long Wearing Velvet Setting Powder 01');
-  for (const b of await page.locator('#makeup button:visible').all()) expect(await b.evaluate((b) => b.scrollWidth <= b.clientWidth + 1)).toBe(true);
+  for (const b of await page.locator('#makeup [data-here] button').all()) expect(await b.evaluate((b) => b.scrollWidth <= b.clientWidth + 1)).toBe(true);
 });
 
 test("opened on a shade of any kind; the last tried first in each kind's row; the shop's own call for another kind; a cut-down list", async ({ page }) => {
   await openPhoto(page, '&sku=mu-co-05');
   await expect(page.locator('#kinds [aria-pressed="true"]')).toHaveText('Makeup');
-  await expect(pill(page, 'Concealer')).toHaveAttribute('aria-pressed', 'true');
-  await expect(pill(page, 'Concealer')).toBeInViewport();
+  await expect(nameOf(page, 'Concealer')).toHaveAttribute('aria-pressed', 'true');
+  await expect(nameOf(page, 'Concealer')).toBeInViewport();
   await wearing(page, 'Concealer · Deep');
-  await pill(page, 'Blush').click();
-  await page.locator('#makeup').getByRole('button', { name: 'Plum' }).click();
+  await pick(page, 'Blush');
+  await page.locator('#makeup [data-here]').getByRole('button', { name: 'Plum' }).click();
   await wearing(page, 'Blush · Plum and Concealer · Deep');
   await asked(page, 'MU-HI-02');
   await wearing(page, 'Blush · Plum and Highlighter · Gold and Concealer · Deep');
@@ -582,11 +590,12 @@ test("opened on a shade of any kind; the last tried first in each kind's row; th
   await page.goto('/c/makeup/?stats&delegate=CPU&only=MU-LIP-02,mu-bl-02,MU-BL-04,MU-FI-01&sku=MU-BL-04');
   await page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
   await wearing(page, 'Blush · Berry');
-  await expect(page.locator('#groups button')).toHaveText(['Satin Lipstick', 'Blush', 'Skin finish']);
-  await expect(page.locator('#makeup button:visible')).toHaveCount(3);
+  await expect(page.locator('#groups button')).toHaveText(['Lips', 'Face']);
+  await expect(page.locator('#sorts button')).toHaveText(['Satin Lipstick', 'Blush', 'Skin finish']);
+  await expect(page.locator('#makeup [data-here] button')).toHaveCount(3);
 });
 
-test('swiped over and with the keys: along the row in view, and along the pills of all kinds', async ({ page }) => {
+test('swiped over and with the keys: along the row in view, and along the names of the kinds', async ({ page }) => {
   await openPhoto(page, '&sku=MU-BL-01');
   await wearing(page, 'Blush · Rose');
   const swipe = async (dx: number) => {
@@ -602,18 +611,18 @@ test('swiped over and with the keys: along the row in view, and along the pills 
   await expect(page.locator('#name')).toHaveText('No blush');
   await swipe(120); // (nothing before it: no other kind's)
   await expect(page.locator('#name')).toHaveText('No blush');
-  await pill(page, 'Blush').focus();
+  await nameOf(page, 'Blush').focus();
   await page.keyboard.press('ArrowRight');
-  await expect(pill(page, 'Highlighter')).toBeFocused();
+  await expect(nameOf(page, 'Highlighter')).toBeFocused();
   await page.keyboard.press('Enter');
   await wearing(page, 'Highlighter · Champagne');
   await page.keyboard.press('Tab');
-  await expect(page.locator('#makeup').getByRole('button', { name: 'Champagne' })).toBeFocused(); // one Tab stop for each row
+  await expect(page.locator('#makeup [data-here]').getByRole('button', { name: 'Champagne' })).toBeFocused(); // one Tab stop for each row
 });
 
 test('Compare goes by the kind in view: its shades in the sections, both cheeks and the eyes in the cut, the lipstick on all of them', async ({ page }) => {
   await openPhoto(page, '&sku=MU-LIP-08');
-  await pill(page, 'Blush').click();
+  await pick(page, 'Blush');
   await wearing(page, 'Matte Lipstick · Classic Red and Blush · Rose');
   await page.evaluate(() => { // what the scene is given to draw
     const { vtoView: v } = window as unknown as { vtoView: { setSections(s?: object): void } }, w = window as unknown as { sections?: object }, set = v.setSections;
@@ -621,11 +630,12 @@ test('Compare goes by the kind in view: its shades in the sections, both cheeks 
   });
   await page.locator('#split').click();
   await page.locator('#sections button').nth(1).click();
-  await expect(page.locator('#groups')).toBeHidden(); // the other kinds' pills are away, and one alone is no choice
-  await page.locator('#makeup').getByRole('button', { name: 'Berry' }).click();
+  await expect(page.locator('#groups')).toBeHidden(); // the areas are away, and the other kinds
+  await expect(page.locator('#sorts button:visible')).toHaveText('Blush');
+  await page.locator('#makeup [data-here]').getByRole('button', { name: 'Berry' }).click();
   for (const n of [3, 4]) {
     await page.locator('#views button').nth(n - 1).click();
-    await page.locator('#makeup button:visible').nth(n).click();
+    await page.locator('#makeup [data-here] button').nth(n).click();
   }
   await expect(page.locator('#sections button')).toHaveText([/Rose/, /Berry/, /Peach/, /Berry/]);
   await wearing(page, 'Matte Lipstick · Classic Red and Blush · Berry');
@@ -641,11 +651,11 @@ test('Compare goes by the kind in view: its shades in the sections, both cheeks 
     expect(looks).toEqual(reds);
     for (const [what, room, least] of [['sides', sides, 0.95], ['up', up, 0.2], ['down', down, 1]] as const) expect(room, `${width} x ${height}: ${what}`).toBeGreaterThan(least); // (63 mm: a cheek ends 65 to 70 to the side, the mouth is 65 below)
   }
-  // 1: the marked one's blush, the lipstick, and every pill again.
+  // 1: the marked one's blush, the lipstick, and every area again.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('#views button').first().click();
   await wearing(page, 'Matte Lipstick · Classic Red and Blush · Berry');
-  await expect(page.locator('#groups button:visible')).toHaveCount(PILLS.length);
+  await expect(page.locator('#groups button:visible')).toHaveCount(5);
   // The shop asks for another kind meanwhile: the usual view, with both.
   await page.locator('#split').click();
   await asked(page, 'MU-CT-02');
@@ -674,7 +684,7 @@ test('Save picture with everything on: each name whole in a foot of several line
   expect(two.lines.map(([text]) => text)).toEqual(['Round gold and Natural lashes', expect.stringContaining('Makeup Studio (test)')]);
   expect(two.foot).toBeCloseTo(0.12, 2);
   await page.getByRole('button', { name: 'Makeup', exact: true }).click();
-  for (const [name] of KINDS) await pill(page, name).click();
+  for (const [name] of KINDS) await pick(page, name);
   await wearing(page, `Round gold and Natural lashes and ${all}`);
   const full = await save();
   expect(full.lines.slice(0, -1).map(([text]) => text).join(' and ')).toBe(`Round gold and Natural lashes and ${all}`);
@@ -690,57 +700,60 @@ test('a shop without lipsticks; one whose blushes come in ranges; 400 shades of 
   await wearing(page, 'Blush · Rose');
   await expect(page.locator('#kinds')).toBeHidden();
   await expect(page.locator('#groups')).toBeHidden(); // (one kind, no ranges: nothing to choose)
-  await expect(page.locator('#makeup button:visible')).toHaveCount(7);
+  await expect(page.locator('#makeup [data-here] button')).toHaveCount(7);
   await page.unroute('**/c/makeup/catalog.json');
   await shopWith(page, (c) => ({ makeup: c.makeup.filter((m) => m.kind === 'blush' || m.kind === 'finish').map((m, i) => (m.kind === 'blush' ? { ...m, group: i % 2 ? 'Cream Blush' : 'Powder Blush', name: `${i % 2 ? 'Cream Blush' : 'Powder Blush'} ${m.name}` } : m)) }));
   await openPhoto(page, '&sku=MU-BL-02');
-  await expect(page.locator('#groups button')).toHaveText(['Powder Blush', 'Cream Blush', 'Skin finish']);
+  await expect(page.locator('#groups')).toBeHidden(); // (one area)
+  await expect(page.locator('#sorts button')).toHaveText(['Powder Blush', 'Cream Blush', 'Skin finish']);
   await wearing(page, 'Cream Blush · Coral');
   await expect(page.locator('#name')).toHaveText('Coral'); // (its range is marked above it)
-  await pill(page, 'Powder Blush').click();
+  await pick(page, 'Powder Blush');
   await wearing(page, 'Powder Blush · Rose');
   await page.unroute('**/c/makeup/catalog.json');
   await shopWith(page, (c) => ({ makeup: Array.from({ length: 400 }, (_, i) => ({ ...c.makeup[i % c.makeup.length], sku: `M-${i}`, name: `Shade ${i}` })) }));
   await openPhoto(page, '&sku=M-399');
   await expect(page.locator('#makeup button:visible [aria-pressed]')).toHaveCount(0);
-  await expect(page.locator('#makeup [aria-pressed="true"]')).toBeInViewport();
+  await expect(page.locator('#makeup [data-here] [aria-pressed="true"]')).toBeInViewport();
   const took = await page.evaluate(async () => { // from one kind to another and back
-    const [a, b] = ['Blush', 'Contour'].map((name) => [...document.querySelectorAll<HTMLElement>('#groups button')].find((e) => e.textContent === name)!), t = performance.now();
+    const [a, b] = ['Blush', 'Contour'].map((name) => [...document.querySelectorAll<HTMLElement>('#sorts button')].find((e) => e.textContent === name)!), t = performance.now();
     for (let i = 0; i < 10; i++) for (const e of [a, b]) e.click(), await new Promise(requestAnimationFrame);
     return (performance.now() - t) / 20;
   });
   expect(took).toBeLessThan(process.env.CI ? 200 : 60); // ms, a frame's wait included
 });
 
-test('many pills and six kinds on every screen: nothing over anything else, all in sight or a swipe away', async ({ page }) => {
+test('every area on every screen: nothing over anything else, all in sight or a swipe away', async ({ page }) => {
   test.slow();
   for (const lang of ['', '/ar']) {
     await openPhoto(page, '&sku=MU-CT-02', `makeup${lang}`);
     for (const [width, height] of [[375, 667], [390, 844], [320, 568], [320, 640], [667, 375], [844, 390], [1366, 657]]) {
       await page.setViewportSize({ width, height });
-      for (const n of [0, 5, 9]) {
+      for (const n of [0, 1, 2, 3, 4]) {
         await page.locator('#groups button').nth(n).click();
+        await page.locator('#sorts button:visible').last().click();
         await page.waitForTimeout(500);
         const wrong = await page.evaluate(() => {
           const box = (s: string) => document.querySelector(s)!.getBoundingClientRect(), out: string[] = [];
           const over = (a: string, b: string) => { const [p, q] = [box(a), box(b)]; if (p.width && q.width && p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1) out.push(`${a} over ${b}`); };
-          const pressed = '#groups [aria-pressed="true"]', shade = '#makeup [aria-pressed="true"]';
-          for (const [a, b] of [['#zoom', '#groups'], ['#rail', '#groups'], ['#groups', '#makeup'], ['#makeup', '#info'], ['#info', '#actions'], ['#kinds', '#rail'], ['#name', '#best']]) over(a, b);
-          for (const s of [pressed, shade, '#name', '#save', '#cart', '#shop'].filter((s) => box(s).width)) {
+          const pressed = '#groups [aria-pressed="true"]', name = '#sorts [aria-pressed="true"]', shade = '#makeup [data-here] [aria-pressed="true"]';
+          for (const [a, b] of [['#zoom', '#groups'], ['#rail', '#groups'], ['#groups', '#sorts'], ['#sorts', '#makeup'], ['#makeup', '#info'], ['#info', '#actions'], ['#kinds', '#rail'], ['#name', '#best']]) over(a, b);
+          for (const s of [pressed, name, shade, '#name', '#save', '#cart', '#shop'].filter((s) => box(s).width)) {
             const r = box(s);
             if (r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1) out.push(`${s} out of sight: ${[r.left, r.top, r.right, r.bottom].map(Math.round)}`);
           }
           if (document.documentElement.scrollWidth > innerWidth) out.push('the page is wider than the screen');
           return out;
         });
-        expect(wrong, `${lang} ${width} x ${height}, pill ${n}`).toEqual([]);
+        expect(wrong, `${lang} ${width} x ${height}, area ${n}`).toEqual([]);
       }
     }
     await page.setViewportSize({ width: 390, height: 844 });
   }
-  // Windows' contrast themes: the dot on a pill keeps its shade.
-  await page.locator('#groups button').nth(5).click();
-  const dot = () => page.locator('#groups button').nth(5).evaluate((b) => getComputedStyle(b, '::before').backgroundColor);
+  // Windows' contrast themes: the dot on a name keeps its shade.
+  await page.locator('#groups button').nth(1).click();
+  await page.locator('#sorts button:visible').first().click();
+  const dot = () => page.locator('#sorts button:visible').first().evaluate((b) => getComputedStyle(b, '::before').backgroundColor);
   await expect.poll(dot).toBe('rgb(198, 83, 102)');
   await page.emulateMedia({ forcedColors: 'active' });
   expect(await dot()).toBe('rgb(198, 83, 102)');
@@ -785,9 +798,9 @@ test.describe('the paint of the new kinds', () => {
       await wearing(page, 'nothing');
       await snap(page, 'bare');
       for (const [name, off] of KINDS) {
-        await pill(page, name).click();
+        await pick(page, name);
         for (const [i, b] of (name === 'Skin finish' ? [1, 2] : [1]).entries()) {
-          await page.locator('#makeup button:visible').nth(b).click();
+          await page.locator('#makeup [data-here] button').nth(b).click();
           await arrived(page);
           await snap(page, 'on');
           const at = await places(page, 'on', 'bare'), said = `${name} ${b}: ${JSON.stringify(at)}`, light = (d: number[]) => 0.3 * d[0] + 0.6 * d[1] + 0.1 * d[2];
@@ -810,16 +823,16 @@ test.describe('the paint of the new kinds', () => {
     await openPhoto(page, '&sku=MU-LIP-08');
     await wearing(page, 'Matte Lipstick · Classic Red');
     await snap(page, 'lips');
-    for (const name of ['Blush', 'Highlighter', 'Contour', 'Concealer']) await pill(page, name).click();
+    for (const name of ['Blush', 'Highlighter', 'Contour', 'Concealer']) await pick(page, name);
     await wearing(page, /Classic Red and Blush · Rose and Highlighter .* and Contour .* and Concealer · Light$/);
     await snap(page, 'all');
     const both = await places(page, 'all', 'lips');
     expect(both.lips.share, JSON.stringify(both)).toBeLessThan(0.05);
     expect(both.cheeks.by[0] - both.cheeks.by[1], JSON.stringify(both)).toBeGreaterThan(5);
-    await pill(page, 'Blush').click();
+    await pick(page, 'Blush');
     await page.locator('#split').click();
     await page.locator('#sections button').nth(1).click();
-    await page.locator('#makeup').getByRole('button', { name: 'No blush' }).click();
+    await page.locator('#makeup [data-here]').getByRole('button', { name: 'No blush' }).click();
     await expect(page.locator('#sections button').nth(1)).toHaveText(/No blush/);
     await snap(page, 'two');
     const redder = await page.evaluate(() => { // the first section less the second, on the same dots

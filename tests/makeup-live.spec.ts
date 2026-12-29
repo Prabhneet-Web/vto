@@ -16,7 +16,7 @@ test('the lips’ move comes with every live picture while a lipstick is on, and
   });
   const last = () => page.evaluate(() => (window as never as { came: (number[] | undefined)[] }).came.splice(0).slice(-3).map((m) => m?.filter((v) => Math.abs(v) < 1).length ?? 0));
   await expect.poll(last, { timeout: 60_000, intervals: [1000] }).toEqual([18, 18, 18]); // six patches, [x, y, likely error] each; the film is one picture
-  await page.getByRole('button', { name: 'No lipstick' }).click();
+  await page.locator('#makeup [data-here]').getByRole('button', { name: 'No lipstick' }).click();
   await expect.poll(last, { timeout: 30_000, intervals: [1000] }).toEqual([0, 0, 0]);
 });
 
