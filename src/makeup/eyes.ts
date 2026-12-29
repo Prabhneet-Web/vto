@@ -68,6 +68,7 @@ const fragment = /* glsl */ `
     a *= light; b *= light; dark *= dark;
     // Bright as a white card, and far brighter than the skin under this eye: a lamp or a window in the wearer's own glasses, which lies over the paint.
     show *= 1.0 - smoothstep(0.5, 0.7, luma(bare) / min(luma(uLit.rgb), 1.0)) * smoothstep(2.5, 4.0, luma(bare) / uUnder[vWhich]);
+    show *= 1.0 - smoothstep(0.6, 0.8, min(bare.r, min(bare.g, bare.b))); // (and white itself, however bright the face)
     ka *= show; kb *= show;
     w = mix(w, min(sqrt(a * a + dark), w), ka); // (nowhere lighter than it was)
     w = mix(w, min(sqrt(b * b + dark), w), kb);
