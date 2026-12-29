@@ -28,8 +28,8 @@ const FINISH = {
   metal: { strength: 0.88, film: 0.01, glow: 0.05, tight: 0.3, keep: 0.7, relief: 1.15, metal: 1, glitter: 0 },
   glitter: { strength: 0.86, film: 0.01, glow: 0.05, tight: 0.3, keep: 0.7, relief: 1.15, metal: 0, glitter: 0.45 },
 };
-// Paint takes a little of the lip under it, and of the picture's own cast, by this power of the lip's colour (brightness left as it is):
-// without it a nude lay grey on a pink picture and purple on a yellow one, like a cut-out. A knob: 0.6 turned nude to coral, brown to red.
+// A little of the lips' own hue shows in the paint, the same for everyone: this power of their colour (brightness left as it is). It is
+// mostly their red, and hardly takes a picture's cast. A knob: 0.32 turned nude to orange on some, 0.6 to coral, and brown to red.
 const SHOWS = 0.22;
 const LIPS_DARKEST = 0.09; // paint is never lit as if the lips under it threw back less than this, or it glows in a dark picture. A knob, by eye: the darkest do throw back less (0.055), but there peach and red glowed
 type P = { x: number; y: number };
@@ -224,7 +224,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         float g = exp(-0.12 * float(j * j));
         for (int k = 1; k < 5; k++) { vec3 d = seen(mix(c.xy, c.zw, 0.2 * float(k))); s += g / (vec4(luma(d), d) + 0.004); n += g; }
       }
-      gl_FragColor = n / s - 0.004; // brightness, colour
+      gl_FragColor = n / s - 0.004; // brightness, and colour (for SHOWS)
     }`, whole);
   // What each lip and its cheek look like: their middles and how they scatter, in rounds that leave strangers out (hair, shine, a tooth).
   const knowPass = pass(/* glsl */ `
@@ -484,7 +484,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         float tight = lower ? mix(0.2, 0.1, uTight) : 0.12, spread = length(vec2(tight, mouth.z / thick)); // (no sharper than the picture)
         float off = (lower ? way - 0.52 - 0.16 * (grain(vec2(vOn.x * 14.0, 7.0)) - 0.5) : way - 0.12) / spread;
         float glow = tight / spread * exp(-off * off) * (1.0 - smoothstep(0.1, 0.65, abs(x))) * (0.3 + 1.1 * grain(vec2(vOn.x * 11.0, 3.0))) * min(relief, 1.3) * (lower ? mix(1.0, 1.5 * smoothstep(0.2, 0.8, fold), 0.4 + 0.35 * uTight) : 0.25);
-        vec3 S = uS * pow(max(about.yzw, 1e-3), vec3(${SHOWS}));
+        vec3 S = uS * pow(about.yzw, vec3(${SHOWS}));
         S *= luma(uS) / max(luma(S), 1e-4);
         vec3 worn = wear(c * (body / max(k, 1e-4)), lit * relief, uT, S, 1.0);
         // metal: the folds' light and dark drawn apart, in the glint's colour, with a soft grain that lies on the lip
