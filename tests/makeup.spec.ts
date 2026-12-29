@@ -335,6 +335,25 @@ test('a lower lip pale in the sun, under the dark of an open mouth, is painted: 
   expect(bare).toBeLessThan(0.1); // (0.37 when what is bright was taken for shine beside the dark)
 });
 
+test('a spot of sun across the lower lip is painted; teeth that come to sight between the lips are not, before the networks have seen them', async ({ page }) => {
+  await openFilm(page);
+  const n = await page.evaluate(async () => {
+    const { reel } = window as unknown as Reel, bare = (p: ImageData, from: number, to: number, top: number, end: number) => { let n = 0; for (let v = top; v < end; v++) for (let u = from; u < to; u++) n += Number(p.data[4 * (v * 540 + u)] < 2.2 * p.data[4 * (v * 540 + u) + 1]); return n / (end - top) / (to - from); };
+    const sun = (x: CanvasRenderingContext2D) => { x.filter = 'blur(1px)', x.fillStyle = 'rgba(238,226,232,0.85)', x.fillRect(293, 239, 9, 16); };
+    let p!: ImageData;
+    for (let i = 0; i < 10; i++) p = await reel(sun);
+    const spot = bare(p, 294, 301, 242, 247);
+    for (let i = 0; i < 10; i++) p = await reel();
+    const teeth = (top: number, height: number) => (x: CanvasRenderingContext2D) => { x.fillStyle = '#f0e6c8', x.fillRect(272, top, 20, height); };
+    const upper = bare(await reel(teeth(234, 4)), 274, 290, 235, 238);
+    for (let i = 0; i < 10; i++) p = await reel();
+    return { spot, upper, lower: bare(await reel(teeth(238, 6)), 274, 290, 240, 243) };
+  });
+  expect(n.spot, JSON.stringify(n)).toBeLessThan(0.1);
+  expect(n.upper, JSON.stringify(n)).toBeGreaterThan(0.9);
+  expect(n.lower, JSON.stringify(n)).toBeGreaterThan(0.9);
+});
+
 test('lips that fold in, or come out again, faster than the networks answer: no paint on the skin in their place, and no shreds of it on them', async ({ page }) => {
   await openFilm(page);
   const red = await page.evaluate(async () => {

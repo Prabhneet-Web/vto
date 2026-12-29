@@ -447,6 +447,8 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         return s;
       }
       vec2 lipAt(float col, float way) { int i = int(col); vec4 c = mix(uCol[i], uCol[min(i + 1, ${N - 1})], fract(col)); return mix(c.xy, c.zw, way); }
+      // How much a dot looks like a tooth, or the wall behind a face, rather than a lip so red and so bright: 0–1. near: how little it takes.
+      float paler(vec3 it, float red, float light, float near) { return smoothstep(mix(0.35, 0.18, near), mix(0.65, 0.32, near), 1.0 - it.x / max(red, 0.12)) * smoothstep(0.08, mix(0.25, 0.16, near), red - it.x) * smoothstep(0.1, mix(0.4, 0.22, near), it.z - light); }
       void main() {
         bool lower = vCol > ${PLACES - 1}.5;
         vec4 mouth = texelFetch(uOwn, ivec2(0), 0); // the lips' own brightness, their share of the light, how soft the picture is, and, ln, that brightness held for longer (what caps the light may not jump as a mouth opens)
@@ -467,11 +469,14 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         float said = 0.2 * textureLod(uSheet, vSheet, 0.0).r;
         for (int i = 0; i < 4; i++) { float o = float(i % 2 * 2 - 1); said += 0.2 * textureLod(uSheet, i < 2 ? vec2(clamp(vSheet.x + wide.x * o, ends.x, ends.y), vSheet.y) : vSheet + vec2(0.0, wide.y * o), 0.0).r; }
         said = mix(said, 1.0, uSprung * smoothstep(0.0, 0.5, min(vOn.y, -vOn.z)));
-        // Is it lip: the network's share, and where that is in doubt the dot itself: brighter and less red than this lip is a tooth.
+        // Is it lip: the network's share, and the dot itself, the more where that is in doubt: brighter and less red than this lip is a tooth.
         vec3 it = told(sRGBTransferOETF(vec4(even, 1.0)).rgb), lip = texelFetch(uKnown, ivec2(lower ? 3 : 0, 0), 0).xyz, by = mix(texelFetch(uBody, ivec2(int(vCol), 1), 0), texelFetch(uBody, ivec2(int(vCol) + 1, 1), 0), fract(vCol)).xyz;
         float doubt = 1.0 - smoothstep(0.65, 0.95, said), red = mix(lip.x, max(lip.x, texelFetch(uKnown, ivec2(lower ? 0 : 3, 0), 0).x), doubt);
         red = mix(red, min(red, by.x), smoothstep(-0.1, 0.1, by.z - lip.z)); // (a dark one, under hair, is no measure)
-        float tooth = smoothstep(mix(0.35, 0.18, doubt), mix(0.65, 0.32, doubt), 1.0 - it.x / max(red, 0.12)) * smoothstep(0.08, mix(0.25, 0.16, doubt), red - it.x) * smoothstep(0.1, mix(0.4, 0.22, doubt), it.z - max(lip.z, by.z)) * smoothstep(0.4, 0.7, way) * mix(0.4, 0.6, doubt);
+        // Its answer is some pictures old, so the dot has more say than that where it can be no lip: the upper one's inner half looks down, never
+        // as bright and pale as that; the lower one's may shine, or lie in the sun, but then it is no yellower than its outer part, as a tooth is.
+        float sure = lower ? smoothstep(0.03, 0.08, by.y - it.y) : 1.0;
+        float tooth = paler(it, red, max(lip.z, by.z), lower ? max(doubt, 0.5 * sure) : 1.0) * mix(mix(0.4, 0.6, doubt), 1.0, sure) * smoothstep(0.4, 0.7, way);
         float isLip = smoothstep(0.16 + tooth, 0.62 + tooth, said);
         vec2 along = uCol[${PLACES - 1}].xy - uCol[0].xy;
         float across = length(along) / uMm, from0 = dot(vPx - uCol[0].xy, along) / (across * uMm * uMm);
