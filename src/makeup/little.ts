@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Brows, Mark } from './brow';
 import { type createGround, lampGlsl, shownBy, trusted } from './brows';
 import { lightGlsl } from './eyelight';
+import { lum } from './facelight';
 import { picture } from './mouth';
 import type { XY } from './partsum';
 import { follower, RIDE } from './ride';
@@ -27,6 +28,7 @@ type Spot = { ring: number; s: number[]; no: number }; // no: its own, over all 
 let count = 1;
 const BINDI: Spot = { ring: 0, s: KNOT, no: 0 }, SIDES = Object.fromEntries(Object.entries(SETS).map(([name, set]) => [name, [1, -1].map((side) => set.map(([x, y, z, a, b, c, big]): Spot => ({ ring: side > 0 ? 1 : 2, s: [side * x, y, z, side * a, b, c, big], no: count++ })))]));
 const RIDGE = [168, 6, 197, 195, 5, 4]; // down the nose
+const FELT = { pure: 0.9, light: 0.85 }; // as felt is in a camera's picture: a shade less pure and bright than its swatch, or it shone out of the face
 const SURE = 3; // answers on end, a fifth of a second apart, that say there is a bindi already, or none any more (of a new face the first)
 
 /** Where a bindi goes that would lie over one that is worn: right on that one if it hides it whole; nowhere (undefined) if it can't. r: its radius, mm. */
@@ -50,7 +52,7 @@ const cutGlsl = /* glsl */ `
       vec2 q = p + vec2(i, j) * 0.5 * uSoft / vWhat.x;
       vec3 f = facet(q, seed, k), n = normalize(vX * f.x + vY * f.y + vN), m = normalize(vX * (rough(vec2(k, 3.0)) * 1.3 - 0.65) + vY * (rough(vec2(k, 8.0)) * 1.3 - 0.65) + vN);
       all += g;
-      s += g * (0.04 * room(reflect(vec3(0.0, 0.0, -1.0), n), to) + body * room(reflect(vec3(0.0, 0.0, -1.0), m), to)); // off its face; and out of its depth, in its colour
+      s += g * (0.04 * room(reflect(vec3(0.0, 0.0, -1.0), n), to) + body * min(room(reflect(vec3(0.0, 0.0, -1.0), m), to), 4.0)); // off its face; and out of its depth, in its colour
     }
     return s / all;
   }`;
@@ -73,7 +75,7 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
       ${picture} ${lightGlsl} ${lampGlsl}
       uniform float uMm;
       attribute vec2 mid, corner; attribute vec3 across, upward; attribute vec4 what; // mid: px; across, upward: its own axes as the camera sees them; corner: mm; what: radius, kind, seed, how far it is turned to the camera
-      varying vec2 vPx, vQ; varying vec3 vX, vY, vN, vLamp, vRoom, vTo; flat varying vec4 vWhat;
+      varying vec2 vPx, vQ; varying vec3 vX, vY, vN, vLamp, vRoom, vTo, vOwn; flat varying vec4 vWhat;
       void main() {
         vX = across; vY = upward; vN = cross(across, upward); vQ = corner; vWhat = what;
         vWhat.w *= uLit.a;
@@ -81,8 +83,9 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
         float d = (what.x + 2.0) * uMm;
         vec3 skin = (skinAt(mid - vec2(d, 0.0), 0.5 * uMm) + skinAt(mid + vec2(d, 0.0), 0.5 * uMm) + skinAt(mid - vec2(0.0, d), 0.5 * uMm) + skinAt(mid + vec2(0.0, d), 0.5 * uMm)) / 4.0;
         float lit = max(luma(uLit.rgb), 1e-3), dim = min(1.0, max(smoothstep(0.4, 0.9, lit), 4.0 * luma(skin) / lit)); // a dark room leaves them dim, also where the picture has some white in it; but no stone is darker than the skin it lies on: that is a mole
-        vLamp = dim * lampAt(skin, uMm);
-        vRoom = mix(vLamp, dim * uLit.rgb, 0.2); // (what a stone mirrors is in it also in a shade)
+        vOwn = hueOf(skin, 0.3); // (a little of the picture's cast, the same for everybody: without, black felt was green and a clear stone blue on warm skin)
+        vLamp = dim * lampAt(skin, uMm) * vOwn;
+        vRoom = mix(vLamp, dim * uLit.rgb * vOwn, 0.2); // (what a stone mirrors is in it also in a shade)
         float l = luma(skinAt(uSpots[0], 3.0 * uMm)), r = luma(skinAt(uSpots[1], 3.0 * uMm)); // the way to the lamp: to the brighter cheek's side, and up, as lamps hang
         vTo = normalize(vec3(1.2 * (r - l) / max(r + l, 1e-4), 0.55, 1.0));
         gl_Position = placed(vPx);
@@ -90,7 +93,7 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
     fragmentShader: /* glsl */ `
       ${lightGlsl}
       uniform float uMm, uSoft; uniform vec3 uBody[2];
-      varying vec2 vPx, vQ; varying vec3 vX, vY, vN, vLamp, vRoom, vTo; flat varying vec4 vWhat;
+      varying vec2 vPx, vQ; varying vec3 vX, vY, vN, vLamp, vRoom, vTo, vOwn; flat varying vec4 vWhat;
       ${grainGlsl}
       ${cutGlsl}
       float outside(vec2 q, float r) { // mm past the edge; a drop: round below, a point above
@@ -110,7 +113,7 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
         float flat_ = 0.4 + 0.6 * max(dot(vN, vTo), 0.0);
         vec2 e = vQ / max(length(vQ), 1e-3);
         #define LEANT(t) ((0.4 + 0.6 * max(dot(normalize(vN + (t) * (vX * e.x + vY * e.y)), vTo), 0.0)) / flat_)
-        if (kind == 0) c = vLamp * body * LEANT(1.1 * smoothstep(-0.8, 0.0, d)) * (1.0 + 0.3 * (grain(vQ / 0.27 + 9.0) - 0.5) * smoothstep(0.5, 1.2, 0.27 * uMm)) + 0.012 * vLamp; // felt: no shine, a rounded edge
+        if (kind == 0) c = vLamp * body * LEANT(1.1 * smoothstep(-0.8, 0.0, d)) * (1.0 + 0.3 * (grain(vQ / 0.27 + 9.0) - 0.5) * smoothstep(0.5, 1.2, 0.27 * uMm)) + 0.01 * vLamp; // felt: no shine, a rounded edge
         else if (a > 0.004) {
           float rim = kind == 3 ? 0.0 : 0.12 * r + 0.25;
           vec2 p = vQ - vec2(0.0, kind == 2 ? 0.3 * r : 0.0);
@@ -124,7 +127,7 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
             c = mix(c, vRoom * vec3(0.78, 0.5, 0.17) * (0.35 + 0.75 * seen.rgb / seen.a), smoothstep(-rim - 0.7 * soft, -rim + 0.7 * soft, d));
           } else c *= 1.0 - 0.35 * smoothstep(-0.25 * r, 0.0, d);
         }
-        c = (kind == 0 ? c : 1.0 - exp(-1.2 * c)) + uVeil; // (a flash goes to white, no further)
+        c = (kind == 0 ? c : 1.0 - exp(-1.2 * c)) + uVeil * vOwn; // (a flash goes to white, no further)
         float k = a * show;
         gl_FragColor = vec4(sRGBTransferOETF(vec4(clamp(c, 0.0, 1.0), 1.0)).rgb * k, (1.0 - k) * (1.0 - show * shade));
       }`,
@@ -201,7 +204,10 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
     put(b: Jewel | undefined, g: Jewel | undefined) {
       const same = b === bindi && g === gems;
       [bindi, gems] = [b, g];
-      if (b) u.uBody.value[0].fromArray(linear(b.color));
+      if (b) {
+        const own = linear(b.color), felt = own.map((v) => (v + 0.01) ** FELT.pure);
+        u.uBody.value[0].fromArray(b.shape === 'dot' ? felt.map((v) => (FELT.light * v * lum(own)) / lum(felt)) : own);
+      }
       if (g) u.uBody.value[1].fromArray(linear(g.color));
       if (!same) lay();
       show();
