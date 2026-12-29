@@ -83,18 +83,29 @@ export function kajalEdges(x: number, upper: Arch, lower: Arch, shape: keyof typ
 }
 
 const RISE = 0.07; // s: paint comes back over this as an eye opens
-const FALL = [0.03, 0.07]; // of its openness (lid gap ÷ width) lost since the last picture: a lid that falls
-const OPEN = [0.4, 0.54], WIDEST = 0.2, FORGET = 0.1; // …of its own widest lately, from which a line stands; which is this at least, and forgotten by so much a second (a shut eye that opens wide reads as open as a narrow one)
+const FALL = [0.12, 0.22], WIDE = 0.85; // of its widest lost since the last picture: a lid that falls, if it is not as good as wide open still (that is the tracker's grain)
+const SHUT = 0.34, OPEN = 0.46; // of its widest: under the one a line goes, over the other it stands again
+const WIDEST = 0.2, FORGET = 0.1; // an eye's widest is this at least, and forgotten by so much a second (a shut eye that opens wide reads as open as a narrow one)
+const WINK = 0.45; // two eyes that differ by more are not doing the same
 const SETTLE = 3; // pictures an eye that has just come is only looked at
-/** How much of its paint an eye shows, 0–1, picture by picture: none while its lid falls, nor shut, where the points lie off the lid. open: how open it is
- * (none: it is gone, or somebody else's); seen: how clearly its lashes' line is seen, 0–1; live false: a photo, by itself. */
+/** How open each eye is (lid gap ÷ width; none: it is gone, or somebody else's) beside its own widest lately, picture by picture. Two that do the same
+ * have one answer: each by itself, a line came and went at one eye with the tracker's grain. */
+export function createOpenness() {
+  const widest = [WIDEST, WIDEST];
+  return (open: (number | undefined)[], dt: number) => {
+    const [a, b] = open.map((o, k) => ((widest[k] = o === undefined ? WIDEST : Math.max(o, WIDEST, widest[k] * (1 - FORGET * dt))), o === undefined ? o : o / widest[k]));
+    return a !== undefined && b !== undefined && Math.abs(a - b) < WINK ? [(a + b) / 2, (a + b) / 2] : [a, b];
+  };
+}
+/** How much of its paint an eye shows, 0–1, picture by picture: none while its lid falls, nor shut, where the points lie off the lid. open: as above;
+ * seen: how clearly its lashes' line is seen, 0–1; live false: a photo, by itself. */
 export function createShown() {
-  let was: number | undefined, falls = 0, shown = 0, age = 0, widest = WIDEST;
+  let was: number | undefined, falls = 0, shown = 0, age = 0, up = false;
   return (open?: number, dt = 0, seen = 1, live = true) => {
-    if (open === undefined) return (was = undefined), (widest = WIDEST), (falls = shown = age = 0);
-    falls = Math.max((was ?? open) - open, 0.5 * falls);
+    if (open === undefined) return (was = undefined), (up = false), (falls = shown = age = 0);
+    falls = open < WIDE ? Math.max((was ?? open) - open, 0.5 * falls) : 0;
     was = open;
-    widest = Math.max(open, WIDEST, widest * (1 - FORGET * dt));
-    return (shown = live ? Math.min(seen * (1 - smooth(FALL[0], FALL[1], falls)) * smooth(OPEN[0], OPEN[1], open / widest) * Number(age++ >= SETTLE), shown + dt / RISE) : seen);
+    up = open > (up ? SHUT : OPEN);
+    return (shown = live ? Math.min(seen * (1 - smooth(FALL[0], FALL[1], falls)) * Number(up && age++ >= SETTLE), shown + dt / RISE) : seen);
   };
 }

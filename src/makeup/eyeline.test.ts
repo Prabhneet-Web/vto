@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest';
 import { LIDS, LOWER } from '../lids';
 import { createLight } from './eyelight';
 import { HAIRS, lashesOf, MASCARA } from './eyehairs';
-import { createShown, KAJAL, kajalEdges, LINER, linerEdges, lowerLine, upperLine } from './eyeline';
+import { createOpenness, createShown, KAJAL, kajalEdges, LINER, linerEdges, lowerLine, upperLine } from './eyeline';
 import type { Cues } from './facelight';
 import { ALONG, createLidLine, frameOf, into, type LidRead, places, readLid } from './lidread';
 import type { XY } from './partsum';
@@ -131,21 +131,29 @@ test("mascara: each lash from its root on the lid's edge, thinner to nothing, up
 });
 
 test('an eye that comes is looked at first; its paint is gone in the picture its lid falls in, stays off while it is shut, and is back in a few', () => {
-  const eye = createShown(), next = (open: number, seen = 1) => eye(open, 1 / 30, seen);
+  const open = createOpenness(), eye = createShown(), next = (gap: number, seen = 1) => eye(open([gap, gap], 1 / 30)[0], 1 / 30, seen);
   expect([1, 2, 3].map(() => next(0.3))).toEqual([0, 0, 0]);
   const comes = [1, 2, 3].map(() => next(0.3));
   expect(comes[0]).toBeGreaterThan(0), expect(comes[0]).toBeLessThan(0.6), expect(comes[2]).toBe(1);
-  for (const open of [0.29, 0.31, 0.28, 0.3]) expect(next(open)).toBe(1); // the tracker's grain
+  for (const gap of [0.29, 0.31, 0.27, 0.3]) expect(next(gap)).toBe(1); // the tracker's grain
   expect([next(0.22), next(0.08), next(0.05), next(0.05), next(0.05)]).toEqual([0, 0, 0, 0, 0]);
   const back = [0.12, 0.2, 0.28, 0.3].map((v) => next(v));
-  expect(back[0]).toBeLessThan(0.5), expect(back[3]).toBe(1);
+  expect(back[0]).toBe(0), expect(back[3]).toBe(1);
   expect(next(0.3, 0)).toBe(0); // its lashes are not seen (dark glass)
-  eye();
-  expect(next(0.3)).toBe(0), eye(); // somebody else
+  eye(), open([undefined, undefined], 0);
+  expect(next(0.3)).toBe(0), eye(), open([undefined, undefined], 0); // somebody else
   for (let i = 0; i < 9; i++) next(0.15);
-  expect(next(0.15)).toBe(1), eye(); // a narrow eye's usual…
+  expect(next(0.15)).toBe(1); // a narrow eye's usual…
   for (let i = 0; i < 9; i++) next(0.46);
   for (let i = 0; i < 9; i++) next(0.14);
-  expect(next(0.14)).toBeLessThan(0.05); // …is what a wide one reads when it is shut
+  expect(next(0.14)).toBe(0); // …is what a wide one reads when it is shut
   expect(createShown()(0.02, 0, 1, false)).toBe(1); // a photo of a lowered lid is what it is
+});
+test('narrowed eyes keep their paint, both or neither, whatever grain the tracker gives each; in a wink one goes alone', () => {
+  const open = createOpenness(), eyes = [createShown(), createShown()], next = (a: number, b: number) => open([a, b], 1 / 30).map((v, k) => eyes[k](v, 1 / 30));
+  for (let i = 0; i < 9; i++) next(0.3, 0.32);
+  const narrow = (i: number) => next(0.15 + (i % 3 ? 0.02 : -0.02), 0.15 + (i % 4 ? 0.02 : -0.02)).map(Boolean);
+  for (let i = 0; i < 40; i++) i > 5 ? expect(narrow(i)).toEqual([true, true]) : narrow(i); // (while they narrow it goes)
+  for (let i = 0; i < 9; i++) next(0.3, 0.32);
+  expect(next(0.05, 0.3)).toEqual([0, 1]);
 });

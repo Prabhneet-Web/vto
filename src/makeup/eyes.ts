@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { smooth } from '../contacts';
 import { type createLashes, EDGES, farEdge, HIDING_DEG, NOSE_SIDE, noseEdge, PUPIL } from '../lashes';
 import { HAIRS, lashesOf, STEPS } from './eyehairs';
-import { COLS, columns, createShown, type Edges, kajalEdges, linerEdges, lowerLine, upperLine } from './eyeline';
+import { COLS, columns, createOpenness, createShown, type Edges, kajalEdges, linerEdges, lowerLine, upperLine } from './eyeline';
 import { type createGround, freeGlsl } from './brows';
 import { type createLight, lightGlsl } from './eyelight';
 import { lum } from './facelight';
@@ -132,7 +132,7 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
   for (const m of both) (m.frustumCulled = m.visible = false), scene.add(m);
 
   const ride = createLidRide(), shown = [0, 1].map(createShown);
-  let strip = false, look: EyesLook = {}, off = false, there = false, age = 0, last = 0, mm = 0, laid: (() => void) | undefined, lids = [0, 1].map(createLidLine), heard = light.cues?.lids;
+  let strip = false, look: EyesLook = {}, off = false, there = false, age = 0, last = 0, mm = 0, laid: (() => void) | undefined, lids = [0, 1].map(createLidLine), openness = createOpenness(), heard = light.cues?.lids;
   const lines: ({ up: number[]; low: number[] } | undefined)[] = []; // both of an eye's lines as last laid, px of the picture (tests)
   // Mascara is not worn under a strip lash. The roots are darkened by it as by the thinnest liner, where none is worn.
   const brush = () => (strip ? undefined : look.mascara), line = () => look.liner ?? (brush() && { ...brush()!, shape: 'coat' as const, strength: ROOTS * (brush()!.strength ?? 1) });
@@ -172,7 +172,7 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
       const iris = found.find(Boolean)?.iris.radii[1];
       if (iris) mm = age && Math.abs(iris / 5.85 / mm - 1) < 0.15 ? mm + 0.1 * (iris / 5.85 - mm) : iris / 5.85;
       const dot = (i: number) => [points[i].x * w, points[i].y * h], read = light.cues?.lids, news = read !== heard ? (heard = read) : undefined;
-      if (anew) (lids = [0, 1].map(createLidLine)), shown.forEach((s) => s());
+      if (anew) (lids = [0, 1].map(createLidLine)), (openness = createOpenness()), shown.forEach((s) => s());
       if (news || anew) light.cues?.eyes.forEach(({ under, black }, k) => {
         if (under) u.uUnder.value[k] += (anew ? 1 : 0.3) * (Math.max(0.01, lum(under)) - u.uUnder.value[k]);
         if (black) u.uBlack.value[k].lerp(new THREE.Vector3().fromArray(black.map((v) => (v + 1e-3) / (lum(black) + 1e-3))), anew ? 1 : 0.3);
@@ -180,11 +180,12 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
       // (Both of an eye's lines are followed though it is not drawn: a lid that opens again finds them ready.)
       const held = eyes.map((e, k) => lids[k](Math.hypot(e[4][0] - e[12][0], e[4][1] - e[12][1]) / Math.hypot(e[0][0] - e[8][0], e[0][1] - e[8][1]), dt, (live ? news : heard)?.[k], u.uShow.value[k] < 0.3));
       const ready = found.every((e, k) => !e || held[k]), clear = Math.min(...found.map((e, k) => (e && held[k] ? smooth(CLEAR[0], CLEAR[1], held[k].clear) : 1))); // both eyes or none
+      const wide = openness(found.map((e) => e?.iris.open), dt);
       const seen = [0, 1].map((k) => {
         const e = found[k], r = held[k];
         lines[k] = undefined;
         if (!e) return void shown[k](); // (turned away)
-        const { open } = e.iris, show = shown[k](open, dt, ready ? clear : 0, live);
+        const { open } = e.iris, show = shown[k](wide[k], dt, ready ? clear : 0, live);
         if (!r || !ready) return;
         u.uShow.value[k] = show * e.facing;
         u.uBlur.value[k] = Math.hypot(r.soft, 0.1);
