@@ -457,6 +457,25 @@ test('the light: a photo that comes while the camera is still being read is read
   vi.unstubAllGlobals();
 });
 
+test.each([[1, 13], [4, 40]])("the light read every %i. picture, and of an eye for the first time at the %i.: that comes in over a third of a second, never in one picture; a lamp is answered as ever", (every, first) => {
+  vi.stubGlobal('OffscreenCanvas', class { getContext = () => ({ drawImage() {} }); transferToImageBitmap = () => ({}); });
+  let now = 1000, n = 0, eyes: Cues['eyes'] = [], room = 0.5;
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  const light = createLight({ get reading() { return n % every > 0; }, cues: (_image, _eyes, _p, done) => done({ eyes, pic: { p90: room / 2, p99: room, g: [0.1, 0.1, 0.1], veil: 0 } }) });
+  const points = Object.assign(Array.from({ length: 478 }, (_, i) => ({ x: 0.3 + 0.4 * ((i % 20) / 20), y: 0.3 + i / 1200 })), { 168: { x: 0.5, y: 0.4 }, 234: { x: 0.3, y: 0.4 }, 454: { x: 0.7, y: 0.4 } });
+  const film = (pictures: number) => Array.from({ length: pictures }, () => ((now += 1000 / 30), n++, light.update(points, { image: {} } as never, 300, 400, true), Math.log(light.uLit.value.y)));
+  const before = film(first).at(-1)!;
+  eyes = [{ open: 0.3, white: [0.02, 0.02, 0.02] }];
+  const eased = [before, ...film(75)], after = eased[75];
+  expect(before - after, `${eased}`).toBeGreaterThan(0.6); // half as bright by the eye
+  expect(Math.max(...eased.slice(1).map((v, i) => Math.abs(v - eased[i]))), `${eased}`).toBeLessThan(0.15); // (0.56 when it came in at once)
+  expect(Math.abs(eased[18] - after), `${eased}`).toBeLessThan(0.06); // (up to 0.2 s of these 0.6 went by before it was read)
+  [eyes, room] = [[{ open: 0.3, white: [0.2, 0.2, 0.2] }], 1];
+  const lamp = film(45);
+  expect(lamp[15] - after, `${lamp}`).toBeGreaterThan(0.8 * (lamp[44] - after));
+  vi.restoreAllMocks(), vi.unstubAllGlobals();
+});
+
 test("the lips' move reaches the paint: it goes where the picture went at the lips, though the points have not said so yet", () => {
   vi.stubGlobal('OffscreenCanvas', class { getContext = () => ({ setTransform() {}, fillRect() {}, drawImage() {} }); });
   let now = 1000, mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | undefined; // the lips': made first
