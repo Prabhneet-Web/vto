@@ -1819,21 +1819,13 @@ float templeFade() {
     setMakeup(look: Look | undefined) {
       makeup?.put(look);
     },
-    /** Off while holding to compare. */
-    showMakeup(on: boolean) {
-      makeup?.show(on);
-    },
-    /** Some section of the picture has lipstick on: its own move at the lips is wanted (setEyes). */
-    get lipsWorn() {
-      return Boolean(makeup?.lipsWorn);
-    },
-    /** (For tests.) */
+    /** It, once it is here (startMakeup). */
     get makeup() {
       return makeup;
     },
 
     /** Eye landmarks for the contacts and lashes, and all of them for the makeup (normalised; undefined when no face). The lashes take the head's turn
-     * as last set (live: the frame before; a hair's direction barely moves in a frame). lipMoves: how the picture moved at the lips since the last (flow.ts lipMotion). */
+     * as last set (live: the frame before; a hair's direction barely moves in a frame). lipMoves: how the picture moved at the lips since the last (makeup/lipmotion.ts). */
     setEyes(points: { x: number; y: number; z?: number }[] | undefined, lipMoves?: number[]) {
       eyes = points ?? eyes;
       const [w, h] = sizeOf(source);

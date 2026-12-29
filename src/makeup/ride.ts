@@ -1,8 +1,8 @@
 import { LIPS, LOWER, LOWER_IN, UPPER, UPPER_IN, type XY } from './partsum';
 
 // The lips' points tremble by 0.2 to 0.3 mm from one picture to the next, each by itself and all together, and any hold or filter that
-// averages it out trails the shake of a hand-held phone: the paint shivered on the lips (owner's iPhone, 29 Dec 2026). The picture's own
-// move at the lips (flow.ts lipMotion) has neither fault: the points ride on it, and where the tracker sees them only corrects that:
+// averages it out trails the shake of a hand-held phone: the paint shivered on the lips. The picture's own
+// move at the lips (lipmotion.ts) has neither fault: the points ride on it, and where the tracker sees them only corrects that:
 // slowly for a point by itself, at once where a whole row or a corner of the mouth has gone somewhere, as lips that open or fold do.
 
 const ROWS = [UPPER, UPPER_IN, LOWER_IN, LOWER], isUpper = new Set([...UPPER, ...UPPER_IN]), isLower = new Set([...LOWER, ...LOWER_IN]), isTop = new Set(UPPER);

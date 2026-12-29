@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import type { Runtime } from '../runtime';
 import { createLight } from './eyelight';
+import { lipMotion } from './lipmotion';
 import { createMouth, type Lipstick, turnOf } from './mouth';
 import { createParts, type Sold } from './parts';
 import { createRide } from './ride';
@@ -72,11 +73,12 @@ export function createMakeup(scene: THREE.Scene, place: THREE.IUniform, index: A
       mouth.show(on);
       skin.show(on);
     },
+    /** Some section of the picture has lipstick on: its own move at the lips is wanted (update). */
     get lipsWorn() {
       return wants.lips;
     },
     /** Every camera picture, with its points (normalised; none: no face), the head's matrix as last set, and how the picture moved at the lips
-     * since the last (flow.ts lipMotion). */
+     * since the last (lipMotion). */
     update(points: Picture['points'] | undefined, head: ArrayLike<number>, video: THREE.Texture, w: number, h: number, live: boolean, moves?: number[]) {
       picture = points && { points, head, video, w, h, live, moves };
       picture ? follow() : forget();
@@ -91,6 +93,8 @@ export function createMakeup(scene: THREE.Scene, place: THREE.IUniform, index: A
       return parts.blind;
     },
     painted: skin.painted,
+    /** That move, read in the page, where the tracker has not read it (main.ts). */
+    lipsMoved: lipMotion(),
     /** The graphics were taken and given back. */
     restored() {
       mouth.restored();

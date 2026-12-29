@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest';
-import { eyeMotion, type Grey, LIP_PATCHES, lipMotion, shiftOf } from './flow';
+import { eyeMotion, type Grey, shiftOf } from './flow';
+import { LIP_PATCHES, lipMotion } from './makeup/lipmotion';
 
 // A textured picture (sums of waves, like skin and brows at this scale), and the same picture moved by (dx, dy); in
 // less light (gain), with a camera's grain: white, or blotchy (one value per block of pixels, as JPEG blocks and a

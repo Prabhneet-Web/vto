@@ -1,6 +1,7 @@
 import './no-statistics'; // first: before any of MediaPipe's code
 import { FaceLandmarker, FilesetResolver, ImageSegmenter, type ImageSegmenterResult } from '@mediapipe/tasks-vision';
-import { eyeMotion, lipMotion } from './flow';
+import { eyeMotion } from './flow';
+import { lipMotion } from './makeup/lipmotion';
 import { at, compiled, onRuntime, type Runtime } from './runtime';
 
 // Face tracking, and the hair and person masks, off the main thread (main.ts getTracker): MediaPipe runs on its own
@@ -24,7 +25,7 @@ export type Ask =
   | { type: 'masks'; image: ImageBitmap } // a picture's small copy (main.ts askMasks), which ends here
   | Frame;
 /** The picture back, 478 points (x, y normalized to the picture, z) and the head matrix when a face was found, the
- * picture's move at the eyes ([x, y, its likely error] px) and at the lips (flow.ts lipMotion) when they could be read. */
+ * picture's move at the eyes ([x, y, its likely error] px) and at the lips (makeup/lipmotion.ts) when they could be read. */
 export type Result = { image: ImageBitmap; points?: Float32Array; matrix?: Float32Array; move?: [x: number, y: number, sd: number]; lips?: number[]; trackMs: number; moveMs: number };
 /** A picture's hair and person masks, and what their run took. */
 export type Masks = { hair?: Mask; person?: Mask; ms: number };
