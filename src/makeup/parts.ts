@@ -22,8 +22,8 @@ export const HAND = 0.02; // of the crop: one is near the mouth
 export const ODD = 0.04; // of the lips under a thing: more, or a hand near, and the face's network is asked as well
 const HEARD = 8; // pictures: so long its last answer stands, until the next, unless clearly more is seen by then: a dark pout passed for a hand with each answer of the mouth's, and lost its paint until the face's came
 const MORE = [0.2, 0.3]; // …so much of the crop, or of the lips: a hand that comes covers half of them, a dark mouth's false one goes to and fro by less
-/** What a shop has any of: lipsticks; any of the kinds that go on the skin. */
-export type Sold = { lips: boolean; skin: boolean };
+/** What a shop has any of: lipsticks; any of the kinds that go on the skin; any of those round the eyes. */
+export type Sold = { lips: boolean; skin: boolean; eyes: boolean };
 type Seen = { near: number; odd: number }; // what the mouth's network saw of a thing when the face's was asked
 type Said<T> = T & { box: Box; no: number; moved: boolean }; // …of which picture; moved: the mouth has another shape than in the one asked about before, or the face has just come
 
@@ -97,7 +97,7 @@ export function createParts() {
 
   const api = {
     /** What is worn, and so who is asked (index.ts). */
-    wants: { lips: false, skin: false },
+    wants: { lips: false, skin: false, eyes: false },
     /** After each answer (a photo is drawn again then). */
     onAnswer: undefined as (() => void) | undefined,
     /** The worker and the networks, up; fails where they can't be had, and can be asked again. sold: what the shop has any of; lost: one that
@@ -176,7 +176,7 @@ export function createParts() {
     cues(image: ImageBitmap, eyes: number[], p: number[][], done: (c: Cues) => void) {
       const points = Float32Array.from(p.flat());
       lit = done;
-      worker!.postMessage({ type: 'light', image, eyes, p: points } satisfies Ask, [image, points.buffer]);
+      worker!.postMessage({ type: 'light', image, eyes, p: points, lids: api.wants.eyes } satisfies Ask, [image, points.buffer]);
     },
     /** It can't be asked about the light now: not up, or not yet done with the last picture. */
     get reading() {

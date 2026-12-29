@@ -1809,7 +1809,7 @@ float templeFade() {
     async startMakeup(mp: string, wasm: Runtime, sold: Sold, lost: () => void) {
       if (!makeup) {
         const [{ createMakeup }] = await Promise.all([import('./makeup'), faceReady()]);
-        makeup = createMakeup(scene, place, faceMesh!.geometry.index!.array, canonical!);
+        makeup = createMakeup(scene, place, faceMesh!.geometry.index!.array, canonical!, lashes);
         makeup.onAnswer = () => void (source === still && render());
         if (source === still && eyes) makeup.update(eyes, head.matrix.elements, scene.background as THREE.Texture, ...(sizeOf(source) as [number, number]), false); // (a photo's points come once)
       }
@@ -1825,13 +1825,13 @@ float templeFade() {
     },
 
     /** Eye landmarks for the contacts and lashes, and all of them for the makeup (normalised; undefined when no face). The lashes take the head's turn
-     * as last set (live: the frame before; a hair's direction barely moves in a frame). lipMoves: how the picture moved at the lips since the last (makeup/lipmotion.ts). */
-    setEyes(points: { x: number; y: number; z?: number }[] | undefined, lipMoves?: number[]) {
+     * as last set (live: the frame before; a hair's direction barely moves in a frame). lipMoves, lidMoves: how the picture moved at the lips and at the lids since the last (makeup/lipmotion.ts). */
+    setEyes(points: { x: number; y: number; z?: number }[] | undefined, lipMoves?: number[], lidMoves?: number[]) {
       eyes = points ?? eyes;
       const [w, h] = sizeOf(source);
       contacts.update(points, scene.background as THREE.Texture, w, h, source !== still, head.matrix.elements);
       lashes.update(points, head.matrix.elements, scene.background as THREE.Texture, w, h, source !== still);
-      makeup?.update(points, head.matrix.elements, scene.background as THREE.Texture, w, h, source !== still, lipMoves);
+      makeup?.update(points, head.matrix.elements, scene.background as THREE.Texture, w, h, source !== still, lipMoves, lidMoves);
     },
 
     render,
