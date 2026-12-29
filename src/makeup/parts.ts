@@ -22,7 +22,7 @@ export const HAND = 0.02; // of the crop: one is near the mouth
 export const ODD = 0.04; // of the lips under a thing: more, or a hand near, and the face's network is asked as well
 const HEARD = 8; // pictures: so long its last answer stands, until the next, unless clearly more is seen by then: a dark pout passed for a hand with each answer of the mouth's, and lost its paint until the face's came
 const MORE = [0.2, 0.3]; // …so much of the crop, or of the lips: a hand that comes covers half of them, a dark mouth's false one goes to and fro by less
-/** What a shop has any of: lipsticks; any of the kinds that go on the skin; any of those round the eyes. */
+/** What a shop has any of: lipsticks; any of the kinds that go on the skin; any for the eyes, the brows and what is stuck on beside them. */
 export type Sold = { lips: boolean; skin: boolean; eyes: boolean };
 type Seen = { near: number; odd: number }; // what the mouth's network saw of a thing when the face's was asked
 type Said<T> = T & { box: Box; no: number; moved: boolean }; // …of which picture; moved: the mouth has another shape than in the one asked about before, or the face has just come
@@ -87,7 +87,7 @@ export function createParts() {
     askFace();
     // A photo, or a frame of the 180° view, that came while one before it was being looked at: nothing else asks about it.
     if (shown && !shown.live && !out.mouth && asked !== no && api.wants.lips) ask('mouth');
-    if (shown && !shown.live && !out.face && askedFace !== no && api.wants.skin && has.face) ask('face');
+    if (shown && !shown.live && !out.face && askedFace !== no && (api.wants.skin || api.wants.eyes) && has.face) ask('face');
     answered();
   }
   function answered() {
@@ -154,7 +154,7 @@ export function createParts() {
       due -= gapOf(shown).some((g, i) => Math.abs(g - gap[i]) > 0.5) ? 2 : 1; // (twice as often while the mouth opens or shuts, or lips fold in: paint laid by an old answer left a bare strip, or lay on skin)
       const early = !live || no - from <= EAGER;
       if (up && !out.mouth && api.wants.lips && (early || due <= 0)) ask('mouth');
-      if (up && !out.face && api.wants.skin && has.face && (early || dueFace <= 0)) ask('face');
+      if (up && !out.face && (api.wants.skin || api.wants.eyes) && has.face && (early || dueFace <= 0)) ask('face');
       if (mouth && live) {
         const pictures = Math.min(0.2, Math.max(0.001, (t - last) / 1000)) * 30, [go, calm, slow] = [LEARN, CALM, ENDS].map((k) => 1 - k ** pictures), quick = mouth.moved || (mouth.near > HAND && !(api.face && api.face.round < 0.08));
         for (let i = 0; i < steps.length; i++) {
@@ -173,10 +173,10 @@ export function createParts() {
       last = t;
     },
     /** What the light is read from (facelight.ts readCues), out of an image of the eyes and the whole picture (eyelight.ts). Only when not `reading`. */
-    cues(image: ImageBitmap, eyes: number[], p: number[][], done: (c: Cues) => void) {
+    cues(image: ImageBitmap, eyes: number[], p: number[][], done: (c: Cues) => void, brows: boolean, lids: boolean) {
       const points = Float32Array.from(p.flat());
       lit = done;
-      worker!.postMessage({ type: 'light', image, eyes, p: points, lids: api.wants.eyes } satisfies Ask, [image, points.buffer]);
+      worker!.postMessage({ type: 'light', image, eyes, p: points, brows, lids } satisfies Ask, [image, points.buffer]);
     },
     /** It can't be asked about the light now: not up, or not yet done with the last picture. */
     get reading() {
@@ -202,7 +202,11 @@ export function createParts() {
     get skin() {
       return face && face.no > since ? face.skin : undefined;
     },
-    /** Lipstick, or paint for the skin, is put on (again) beside the other: what was said before is not to be drawn. */
+    /** …and where nothing lies before the skin, a brow or an eye. */
+    get free() {
+      return face && face.no > since ? face.free : undefined;
+    },
+    /** Lipstick, or paint for the skin or the eyes, is put on (again) beside the other: what was said before is not to be drawn. */
     anew(lips: boolean, skin: boolean) {
       if (lips) [mouth, due] = [undefined, 0], steps.fill(0);
       if (skin) [since, dueFace] = [no, 0];

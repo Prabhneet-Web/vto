@@ -13,7 +13,8 @@ const EVERY = 200, EARLY = 1000, BURST = 500, FADE = 130; // ms
 const JUMP = 0.15; // ln
 // The eye's part (ln) on a face whose eyes were never read (turned, looking down). A middling one made lips glow there.
 const UNREAD = -0.5;
-const EYES = [33, 133, 159, 145, 160, 144, 158, 153, 263, 362, 386, 374, 385, 380, 387, 373, 246, 157, 163, 154, 466, 384, 249, 381, 226, 446, 230, 450, 27, 257]; // round both eyes, with the lids over them
+const LIDS = [27, 257], BROWS = [46, 53, 52, 65, 55, 107, 66, 105, 63, 70, 276, 283, 282, 295, 285, 336, 296, 334, 293, 300, 9]; // …the lids over them, and the brows and what is above them, for whom it is asked
+const EYES = [33, 133, 159, 145, 160, 144, 158, 153, 263, 362, 386, 374, 385, 380, 387, 373, 246, 157, 163, 154, 466, 384, 249, 381, 226, 446, 230, 450]; // round both eyes
 
 type Points = { x: number; y: number; z?: number }[];
 
@@ -27,13 +28,14 @@ export function createLight(parts: Pick<ReturnType<typeof createParts>, 'cues' |
     eyed: -1e9, met: -1e9, // …when, and when for the first time
     was: [NaN, NaN], // the two witnesses of a lamp (below), each its mean of the last two seconds
   });
-  let lids: Cues['lids'], of = fresh(0), at: number[] | undefined, seen = NaN, burst = 0, now = NaN, photo: (() => void) | undefined; // photo: asks about the one in view
-  function ask(from: CanvasImageSource, points: Points, t: number, live: boolean, w: number, h: number) {
-    const X = EYES.map((i) => points[i].x * w), Y = EYES.map((i) => points[i].y * h);
+  let of = fresh(0), at: number[] | undefined, seen = NaN, burst = 0, told: Cues | undefined, now = NaN, photo: (() => void) | undefined; // photo: asks about the one in view
+  function ask(from: CanvasImageSource, points: Points, t: number, live: boolean, w: number, h: number, brows: boolean, lids: boolean) {
+    const round = [...EYES, ...(brows ? BROWS : []), ...(lids ? LIDS : [])], more = brows ? 0.14 * Math.hypot((points[33].x - points[263].x) * w, (points[33].y - points[263].y) * h) : 3; // (some 12 mm about them)
+    const X = round.map((i) => points[i].x * w), Y = round.map((i) => points[i].y * h);
     // (Eyes off the picture, a phone held close to the lips: a few dots at its edge, and the room alone is read.)
     const [[x0, x1], [y0, y1]] = [[X, w] as const, [Y, h] as const].map(([v, end]) => {
-      const from = Math.min(end - 9, Math.max(0, Math.floor(Math.min(...v)) - 3));
-      return [from, Math.max(from + 9, Math.min(end, Math.ceil(Math.max(...v)) + 3))];
+      const from = Math.min(end - 9, Math.max(0, Math.floor(Math.min(...v) - more)));
+      return [from, Math.max(from + 9, Math.min(end, Math.ceil(Math.max(...v) + more)))];
     });
     const eyes = [x1 - x0, y1 - y0], high = Math.max(1, Math.round((48 * h) / w)), p = points.map((q) => [q.x * w - x0, q.y * h - y0]), who = of;
     [cut.width, cut.height] = [Math.max(48, eyes[0]), eyes[1] + high];
@@ -41,12 +43,11 @@ export function createLight(parts: Pick<ReturnType<typeof createParts>, 'cues' |
     draw.drawImage(from, x0, y0, eyes[0], eyes[1], 0, 0, eyes[0], eyes[1]);
     draw.drawImage(from, 0, 0, w, h, 0, eyes[1], 48, high);
     parts.cues(cut.transferToImageBitmap(), eyes, p, (cues) => {
-      if (who === of) read(cues, p, t, live);
+      if (who === of) read(cues, p, t, live), (told = cues);
       else photo?.(); // (it, or another frame of the 180° view, came meanwhile: nothing else asks about it)
-    });
+    }, brows, lids);
   }
   function read(cues: Cues, p: number[][], t: number, live: boolean) {
-    lids = cues.lids;
     // No eye to read (turned far, shut, laughing): for half a second what was read last stays; then the room's two numbers go on
     // alone, beside the eye's part as last read. Without them a lamp switched on was never seen on a face with narrow eyes.
     const room = roomLight(cues.pic), eye = readLight(cues, p);
@@ -75,19 +76,19 @@ export function createLight(parts: Pick<ReturnType<typeof createParts>, 'cues' |
   return {
     uLit,
     uVeil,
-    /** Where the lashes of both eyes grow, as last read on this face (lidread.ts). */
-    get lids() {
-      return lids;
+    /** What it was last read from on this face. */
+    get cues() {
+      return told;
     },
-    /** Every camera picture with a face, with its points (normalised); live false: a photo, read by itself. */
-    update(points: Points, video: THREE.Texture, w: number, h: number, live: boolean) {
+    /** Every camera picture with a face, with its points (normalised); live false: a photo, read by itself. brows, lids: they are to be read too. */
+    update(points: Points, video: THREE.Texture, w: number, h: number, live: boolean, brows = false, lids = false) {
       const from = video.image as CanvasImageSource | undefined;
       if (!from) return;
       const t = performance.now(), px = (i: number) => [points[i].x * w, points[i].y * h];
       const [a, b] = [px(33), px(263)], middle = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-      if (!live || !(t - seen < 1000) || (at && Math.hypot(middle[0] - at[0], middle[1] - at[1]) > 0.6 * Math.hypot(a[0] - b[0], a[1] - b[1]))) [of, lids] = [fresh(t), undefined]; // somebody else
+      if (!live || !(t - seen < 1000) || (at && Math.hypot(middle[0] - at[0], middle[1] - at[1]) > 0.6 * Math.hypot(a[0] - b[0], a[1] - b[1]))) [of, told] = [fresh(t), undefined]; // somebody else
       [at, seen] = [middle, t];
-      const look = () => ask(from, points, t, live, w, h);
+      const look = () => ask(from, points, t, live, w, h, brows, lids);
       photo = live ? undefined : look;
       if (!parts.reading && (!(t - of.last < EVERY - 5) || t - of.first < EARLY || t < burst)) look();
       if (live) uLit.value.w = Number.isNaN(of.first) ? 0 : Math.min(1, (t - of.first) / FADE); // (a photo's light comes with its answer; till then the last one's stays)

@@ -1,0 +1,176 @@
+import * as THREE from 'three';
+import { type Brow as Read, type Brows, browLine, N } from './brow';
+import { type createLight, lightGlsl } from './eyelight';
+import { picture } from './mouth';
+import { faceBox, type XY } from './partsum';
+import { linear } from './shade';
+import { createVeil, DOTS } from './veil';
+
+// Brows: the shop's colour on what is hair in this very picture, darker than the skin right under and over it, so it lies where the hair
+// is, moves with it, and leaves the light and dark of single hairs as they are. A pencil fills what is thin between them as well, within
+// the brow. The brow's edges (brow.ts) only say how far to look.
+/** strength 0–1: how much of the hair the colour hides; if not said, as KIND has it. */
+export type Brow = { color: string; shape: 'tint' | 'pencil'; strength?: number };
+const KIND = { tint: { strength: 0.55, fill: 0 }, pencil: { strength: 0.78, fill: 0.75 } };
+const HAIR = 0.7; // hair shades itself: the light on a colour there, beside a flat card's. A calibration knob
+const GLIDE = 0.4; // s: how fast the edges go to where they were last read
+const SPOTS = [50, 280, 117, 346, 151, 9]; // skin on the cheeks and the brow: the whole face's light
+
+/** For a shader: the light at one place by the skin there beside the whole face's (its own tone falls out of it): a lamp may light one half alone, and in
+ * its own colour. */
+export const lampGlsl = /* glsl */ `
+  uniform vec2 uSpots[${SPOTS.length}];
+  vec3 skinAt(vec2 px, float r) { vec3 c = 0.2 * seen(px); for (int i = 0; i < 4; i++) c += 0.2 * seen(px + r * vec2(i < 2 ? -1.0 : 1.0, i % 2 == 0 ? -1.0 : 1.0)); return c; }
+  vec3 lampAt(vec3 skin, float mm) {
+    vec3 all = vec3(1e-4);
+    for (int i = 0; i < ${SPOTS.length}; i++) all += skinAt(uSpots[i], 2.0 * mm) / ${SPOTS.length}.0;
+    float Y = max(luma(skin), 1e-4), whole = luma(all);
+    return uLit.rgb * clamp(skin / Y / max(all / whole, 0.02), 0.5, 2.0) * clamp(Y / whole, 0.1, 1.3);
+  }`;
+/** …and how surely nothing lies before the face there (parts.ts free). */
+export const freeGlsl = /* glsl */ `
+  uniform vec3 uFreeAt[2]; uniform sampler2D uFree;
+  float freeHere(vec2 px) {
+    vec3 p = vec3(px, 1.0);
+    vec2 at = vec2(dot(uFreeAt[0], p), dot(uFreeAt[1], p)), d = vec2(0.6, -0.6) / ${DOTS}.0;
+    return smoothstep(0.35, 0.9, 0.25 * (textureLod(uFree, at + d.xx, 0.0).r + textureLod(uFree, at + d.xy, 0.0).r + textureLod(uFree, at + d.yx, 0.0).r + textureLod(uFree, at + d.yy, 0.0).r));
+  }`;
+
+/** What brows, bindi and gems all go by: the picture, the light, what is free. */
+export function createGround(place: THREE.IUniform, light: ReturnType<typeof createLight>) {
+  const free = createVeil();
+  let soft = 0, was: XY | undefined;
+  const u = {
+    uVideo: { value: null as THREE.Texture | null }, uRaw: { value: false }, uVideoPx: { value: new THREE.Vector2(1, 1) }, uPlace: place, uLit: light.uLit, uVeil: light.uVeil,
+    uSpots: { value: SPOTS.map(() => new THREE.Vector2()) }, uFree: free.uMap, uFreeAt: free.uMapAt, uMm: { value: 1 }, uSoft: { value: 0.3 },
+  };
+  return {
+    u,
+    /** p: the points, px; said: parts.ts free; read: what was last read of the brows. */
+    lay(p: XY[], mm: number, video: THREE.Texture, w: number, h: number, said: Float32Array | undefined, read: Brows | undefined, dt: number, once: boolean) {
+      u.uVideo.value = video;
+      u.uRaw.value = video instanceof THREE.VideoTexture;
+      u.uVideoPx.value.set(w, h);
+      u.uMm.value = mm;
+      SPOTS.forEach((i, k) => u.uSpots.value[k].set(p[i][0], p[i][1]));
+      // As soft as the picture: in a quick move that is smeared, and so is what is stuck on in it.
+      if (read) soft = soft && !once ? soft + (1 - Math.exp(-dt)) * (read.soft - soft) : read.soft;
+      u.uSoft.value = Math.hypot((soft || 1) / mm, was && !once ? (0.18 * Math.hypot(p[168][0] - was[0], p[168][1] - was[1])) / mm : 0);
+      was = p[168];
+      free.lay(faceBox(p));
+      free.ease(said, dt, once);
+    },
+    forget() {
+      [soft, was] = [0, undefined];
+      free.ease(undefined, 0, false);
+    },
+  };
+}
+
+export function createBrows(scene: THREE.Scene, ground: ReturnType<typeof createGround>) {
+  const geo = new THREE.BufferGeometry(), COUNT = 2 * N * 2; // each brow a band, from under it to over it
+  const attribute = (name: string, size: number) => {
+    const a = new THREE.BufferAttribute(new Float32Array(COUNT * size), size);
+    geo.setAttribute(name, a);
+    return a;
+  };
+  attribute('position', 3); // (three wants one)
+  const px = attribute('px', 2), at = attribute('at', 4), beside = attribute('beside', 4), way = attribute('way', 4), hair = attribute('hair', 3);
+  geo.setIndex(Array.from({ length: 2 * N }, (_, i) => i).filter((i) => i % N < N - 1).flatMap((i) => [2 * i, 2 * i + 2, 2 * i + 1, 2 * i + 1, 2 * i + 2, 2 * i + 3]));
+  const u = { ...ground.u, uColor: { value: new THREE.Vector3() }, uCover: { value: 0 }, uFill: { value: 0 } };
+  const paint = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+    uniforms: u, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+    vertexShader: /* glsl */ `
+      #include <colorspace_pars_fragment>
+      ${picture} ${lightGlsl} ${lampGlsl}
+      uniform float uMm;
+      attribute vec2 px; attribute vec3 hair; attribute vec4 at, beside, way; // at: mm over the points' line, the brow's lower and upper edge there, 0–1 along it; beside: the skin under it and over it, px; way: along it and up, px for a mm; hair: how much darker it is; 0–1, that there is some right there, and in the brow at all
+      varying vec2 vPx; varying vec4 vAt, vWay; varying vec3 vHair, vUnder, vOver, vLamp;
+      vec3 strip(vec2 p) { return (skinAt(p - 1.8 * way.xy, 0.7 * uMm) + skinAt(p, 0.7 * uMm) + skinAt(p + 1.8 * way.xy, 0.7 * uMm)) / 3.0; }
+      void main() {
+        vPx = px; vAt = at; vWay = way; vHair = hair;
+        vUnder = strip(beside.xy);
+        vOver = strip(beside.zw);
+        float a = luma(vUnder), b = luma(vOver); // (a rim or a fringe beside the brow is no skin)
+        vUnder = a < 0.5 * b ? vOver * 0.5 : vUnder;
+        vOver = b < 0.5 * a ? vUnder * 0.5 : vOver;
+        vLamp = lampAt(0.5 * (vUnder + vOver), uMm);
+        gl_Position = placed(px);
+      }`,
+    fragmentShader: /* glsl */ `
+      ${picture} ${lightGlsl} ${freeGlsl}
+      uniform float uMm, uCover, uFill; uniform vec3 uColor;
+      varying vec2 vPx; varying vec4 vAt, vWay; varying vec3 vHair, vUnder, vOver, vLamp;
+      float skinHere(float y) { return max(mix(luma(vUnder), luma(vOver), smoothstep(vAt.y - 1.0, vAt.z + 1.0, y)), 1e-4); }
+      float hairAt(vec2 o) { float skin = skinHere(vAt.x + o.y); return (skin - luma(seen(vPx + o.x * vWay.xy + o.y * vWay.zw))) / max(skin - uVeil, 1e-4) / vHair.x; } // 1 where it is thickest
+      void main() {
+        float y = vAt.x, lo = vAt.y, up = vAt.z, s = vAt.w, H = max(up - lo, 1.5);
+        float open = smoothstep(-0.12, 0.3, s) * (1.0 - smoothstep(1.0, 1.1, s)) * freeHere(vPx) * uLit.a;
+        float band = smoothstep(lo - 1.8, lo + 0.6, y) * (1.0 - smoothstep(up - 0.6, up + 1.6, y));
+        if (open * band < 0.004) discard;
+        vec3 c = seen(vPx);
+        float near = 0.36 * hairAt(vec2(0.0));
+        for (int i = 0; i < 4; i++) near += 0.16 * hairAt(0.45 * vec2(i < 2 ? -1.0 : 1.0, i % 2 == 0 ? -1.0 : 1.0));
+        float a = clamp(near, 0.0, 1.0) * vHair.y * band; // (no steeper than the hair's own edge: a soft picture's stays soft)
+        if (uFill > 0.0) { // how much hair lies about here, mostly along the brow
+          float all = 0.0, n = 0.0;
+          for (int i = -3; i <= 3; i++) for (int j = -1; j <= 1; j++) { float g = exp(-0.16 * float(i * i) - 0.5 * float(j * j)); all += g * clamp(hairAt(vec2(float(i) * 0.9, float(j) * 0.8)), 0.0, 1.0); n += g; }
+          a = max(a, uFill * vHair.z * (0.3 + 0.7 * smoothstep(0.15, 0.6, all / n)) * smoothstep(lo - 0.6, lo + 0.5, y) * (1.0 - smoothstep(up - 0.7, up + 0.4, y)) * smoothstep(0.0, 0.35, s));
+        }
+        a *= open * uCover;
+        if (a < 0.004) discard;
+        float about = 0.0;
+        for (int i = 0; i < 8; i++) { float t = 0.7854 * float(i); about += 0.125 * luma(seen(vPx + 0.9 * uMm * vec2(cos(t), sin(t)))); }
+        float relief = clamp(luma(c) / max(about, 1e-3), 0.4, 1.7), solid = smoothstep(0.0, 0.25, a);
+        vec3 paint = ${HAIR} * vLamp * relief * (0.88 * uColor + 0.012) + uVeil; // (hair has a sheen)
+        paint *= min(1.0, luma(c) / max(luma(paint), 1e-4)); // (it makes no hair lighter)
+        vec3 worn = mix(c, paint, a / max(solid, a)); // (as hairs that are coated lie before the skin: a film over it all turned a thin brow orange)
+        gl_FragColor = vec4(sRGBTransferOETF(vec4(clamp(worn, 0.0, 1.0), 1.0)).rgb, solid);
+      }`,
+  }));
+  paint.frustumCulled = paint.visible = false;
+  paint.renderOrder = -3.5; // on the skin's paint, under all else
+  scene.add(paint);
+
+  let worn = false, off = false, seen = false, held: Read[] | undefined;
+  const show = () => (paint.visible = worn && !off && seen);
+  return {
+    put(l: Brow | undefined) {
+      worn = Boolean(l);
+      if (l) {
+        const { strength, fill } = KIND[l.shape];
+        u.uColor.value.fromArray(linear(l.color)), ([u.uCover.value, u.uFill.value] = [l.strength ?? strength, fill]);
+      }
+      show();
+    },
+    show(on: boolean) {
+      off = !on;
+      show();
+    },
+    /** Every camera picture, after createGround's lay. p: the points, px (none: no face); read: what was last read of the brows. */
+    update(p: XY[] | undefined, read: Brows | undefined, dt: number, once: boolean) {
+      if (!p || !read) return void ([held, seen] = [undefined, false], show());
+      const g = once || !held ? 1 : 1 - Math.exp(-dt / GLIDE);
+      held = read.each.map((b, side) => {
+        const h = held?.[side] ?? b, to = (a: number[], v: number[]) => a.map((x, i) => x + g * (v[i] - x));
+        return { lo: to(h.lo, b.lo), up: to(h.up, b.up), sure: to(h.sure, b.sure), deep: h.deep + g * (b.deep - h.deep) };
+      });
+      held.forEach((b, side) => {
+        const { long, along, up, foot, places } = browLine(p, side), sure = b.sure.reduce((s, v) => s + v / N, 0);
+        const there = THREE.MathUtils.smoothstep(sure, 0.3, 0.55) * THREE.MathUtils.smoothstep(long, 16, 24), deep = 1 - Math.exp(-Math.max(b.deep, 0.35));
+        foot.forEach((q, c) => {
+          const on = (y: number) => [q[0] + up[0] * y, q[1] + up[1] * y], [lo, top] = [b.lo[c], Math.max(b.up[c], b.lo[c] + 1)];
+          for (const [k, y] of [lo - 2.5, top + 2.5].entries()) {
+            const v = 2 * (side * N + c) + k;
+            px.setXY(v, ...(on(y) as XY)), at.setXYZW(v, y, lo, top, places[c]), beside.setXYZW(v, ...(on(lo - 2.2) as XY), ...(on(top + 2.2) as XY));
+            way.setXYZW(v, along[0], along[1], up[0], up[1]), hair.setXYZ(v, deep, there * b.sure[c], there);
+          }
+        });
+      });
+      for (const a of [px, at, beside, way, hair]) a.needsUpdate = true;
+      seen = true;
+      show();
+    },
+    mesh: paint,
+  };
+}

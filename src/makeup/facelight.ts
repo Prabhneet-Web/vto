@@ -4,6 +4,7 @@
 // into it: that under the eyes only tells a lamp from a blink (eyelight.ts).
 // createHeld: a light that stands still at rest and follows a lamp. soft: paint in a burnt-out picture must not turn to cream.
 import type { LidRead } from './lidread';
+import type { Brows } from './brow';
 
 export type Picture = { data: ArrayLike<number>; width: number; height: number }; // as getImageData gives it
 export type RGB = [number, number, number];
@@ -51,7 +52,7 @@ function dots({ data, width: w, height: h }: Picture, places: XY[]) {
 const mean = (v: RGB[]) => [0, 1, 2].map((k) => v.reduce((s, c) => s + c[k], 0) / v.length) as RGB;
 
 export type Eye = { open: number; white?: RGB; under?: RGB }; // open: lid gap ÷ width
-export type Cues = { lids?: (LidRead | undefined)[]; eyes: Eye[]; pic: { p90: number; p99: number; g: RGB; veil: number } }; // the picture's bright tenth and hundredth, its mean colour, and the grey that lies over its darkest hundredth (a dusty or cheap lens, a lamp in view); lids: where the lashes grow, if that was asked too (lidread.ts)
+export type Cues = { eyes: Eye[]; brows?: Brows; lids?: (LidRead | undefined)[]; pic: { p90: number; p99: number; g: RGB; veil: number } }; // brows: if they were asked for (brow.ts); lids: where the lashes grow, if that was (lidread.ts); the picture's bright tenth and hundredth, its mean colour, and the grey that lies over its darkest hundredth (a dusty or cheap lens, a lamp in view)
 /** small: the whole picture 48 dots wide. p: the 478 points in dots of `img`. */
 export function readCues(img: Picture, small: Picture, p: ArrayLike<number>[]): Cues {
   const all = (l: number[]) => l.map((i): XY => [p[i][0], p[i][1]]);

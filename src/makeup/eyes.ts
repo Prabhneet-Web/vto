@@ -3,6 +3,7 @@ import { smooth } from '../contacts';
 import { type createLashes, EDGES, farEdge, HIDING_DEG, NOSE_SIDE, noseEdge, PUPIL } from '../lashes';
 import { HAIRS, lashesOf, STEPS } from './eyehairs';
 import { COLS, columns, type Edges, kajalEdges, linerEdges, lowerLine, upperLine } from './eyeline';
+import { type createGround, freeGlsl } from './brows';
 import { type createLight, lightGlsl } from './eyelight';
 import { createLidLine, frameOf, into, places } from './lidread';
 import { picture } from './mouth';
@@ -33,13 +34,13 @@ const f = (x: number) => x.toFixed(4);
 const vertex = /* glsl */ `
   #include <colorspace_pars_fragment>
   ${picture}
-  uniform vec3 uPupil[2]; uniform float uShow[2], uSoft[2];
+  uniform vec3 uPupil[2]; uniform float uShow[2], uBlur[2];
   attribute vec2 px; attribute vec3 at;
   varying vec2 vPx, vAt; flat varying vec3 vFloor; flat varying vec2 vEye; flat varying int vWhich;
   void begin() {
     vPx = px; vAt = at.yz;
     int k = int(at.x + 0.5);
-    vWhich = k; vEye = vec2(uShow[k], uSoft[k]);
+    vWhich = k; vEye = vec2(uShow[k], uBlur[k]);
     // the picture's own black there: the darkest dot in the pupil, with whatever haze or glare lies over that eye
     vec2 dots[${PUPIL.length}] = vec2[](${PUPIL.map((p) => `vec2(${p.map(f)})`).join(', ')});
     vFloor = vec3(1.0);
@@ -48,7 +49,7 @@ const vertex = /* glsl */ `
   }`;
 const fragment = /* glsl */ `
   ${picture}
-  ${lightGlsl}
+  ${lightGlsl} ${freeGlsl}
   uniform vec3 uNose[2], uEdge[2];
   varying vec2 vPx, vAt; flat varying vec3 vFloor; flat varying vec2 vEye; flat varying int vWhich;
   float Phi(float x) { return 0.5 + 0.5 * tanh(0.851 * x); } // an edge, x in its own softness
@@ -56,6 +57,7 @@ const fragment = /* glsl */ `
   void lay(vec3 a, float ka, vec3 b, float kb) {
     vec3 p = vec3(vPx, 1.0);
     float show = vEye.x * uLit.a * clamp(dot(uNose[vWhich], p) + 0.5, 0.0, 1.0) * clamp(dot(uEdge[vWhich], p) + 0.5, 0.0, 1.0);
+    if (show * max(ka, kb) > 0.004) show *= freeHere(vPx);
     if (show * max(ka, kb) < 0.004) discard;
     vec3 bare = seen(vPx), w = bare;
     show *= 1.0 - smoothstep(1.0, 1.7, luma(bare) / luma(uLit.rgb)); // brighter than a white card would be: a lamp or a window in the wearer's own glasses, which lies over the paint
@@ -65,11 +67,12 @@ const fragment = /* glsl */ `
     float stays = pow((1.0 - ka) * (1.0 - kb), 0.4545);
     gl_FragColor = vec4(max(sRGBTransferOETF(vec4(w, 1.0)).rgb - sRGBTransferOETF(vec4(bare, 1.0)).rgb * stays, 0.0), 1.0 - stays);
   }`;
-export function createEyes(scene: THREE.Scene, place: THREE.IUniform, light: ReturnType<typeof createLight>, lashes: Pick<ReturnType<typeof createLashes>, 'lids' | 'worn'>) {
+/** ground: the picture, the light, and what lies before the face (brows.ts). */
+export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createGround>, light: ReturnType<typeof createLight>, lashes: Pick<ReturnType<typeof createLashes>, 'lids' | 'worn'>) {
   const V = <T,>(make: () => T) => ({ value: [make(), make()] });
   const u = {
-    uVideo: { value: null as THREE.Texture | null }, uRaw: { value: false }, uVideoPx: { value: new THREE.Vector2(1, 1) }, uPlace: place, uLit: light.uLit,
-    uShow: { value: [0, 0] }, uSoft: { value: [0.25, 0.25] }, uPupil: V(() => new THREE.Vector3()), uNose: V(() => new THREE.Vector3(0, 0, 1)), uEdge: V(() => new THREE.Vector3(0, 0, 1)),
+    ...ground.u,
+    uShow: { value: [0, 0] }, uBlur: { value: [0.25, 0.25] }, uPupil: V(() => new THREE.Vector3()), uNose: V(() => new THREE.Vector3(0, 0, 1)), uEdge: V(() => new THREE.Vector3(0, 0, 1)),
     uBrush: { value: new THREE.Vector4() }, uLiner: { value: new THREE.Vector4() }, uKajal: { value: new THREE.Vector4() }, uSmudge: { value: 0 },
   };
   /** A mesh for both eyes of rows × 2 corners, each with its index in the row; its attributes by name: how many numbers. */
@@ -123,7 +126,7 @@ export function createEyes(scene: THREE.Scene, place: THREE.IUniform, light: Ret
   for (const m of both) (m.frustumCulled = m.visible = false), scene.add(m);
 
   const ride = createLidRide(), was = [0, 0], falls = [0, 0], shown = [0, 0];
-  let look: EyesLook = {}, off = false, there = false, age = 0, last = 0, mm = 0, laid: (() => void) | undefined, lids = [0, 1].map(createLidLine), heard = light.lids;
+  let look: EyesLook = {}, off = false, there = false, age = 0, last = 0, mm = 0, laid: (() => void) | undefined, lids = [0, 1].map(createLidLine), heard = light.cues?.lids;
   const lines: ({ up: number[]; low: number[] } | undefined)[] = []; // both of an eye's lines as last laid, px of the picture (tests)
   // Mascara is not worn under a strip lash. The roots are darkened by it as by the thinnest liner, where none is worn.
   const brush = () => (lashes.worn ? undefined : look.mascara), line = () => look.liner ?? (brush() && { ...brush()!, shape: 'coat' as const, strength: ROOTS * (brush()!.strength ?? 1) });
@@ -149,7 +152,7 @@ export function createEyes(scene: THREE.Scene, place: THREE.IUniform, light: Ret
       visible();
     },
     /** Every camera picture, with its points (normalised; none: no face); moves: how it moved at the lids (lipmotion.ts lidMotion). */
-    update(points: { x: number; y: number; z?: number }[] | undefined, video: THREE.Texture, w: number, h: number, live: boolean, moves?: ArrayLike<number>) {
+    update(points?: { x: number; y: number; z?: number }[], w = 0, h = 0, live = false, moves?: ArrayLike<number>) {
       there = Boolean(points);
       if (!points) return void (ride(undefined, w, h, 0), (age = 0), shown.fill(0), visible());
       const now = performance.now(), dt = Math.min(0.2, (now - last) / 1000), { eyes, anew } = (live || ride(undefined, w, h, 0), ride(points, w, h, now, moves)!), found = lashes.lids();
@@ -157,10 +160,7 @@ export function createEyes(scene: THREE.Scene, place: THREE.IUniform, light: Ret
       age = anew ? 0 : age + 1;
       const iris = found.find(Boolean)?.iris.radii[1];
       if (iris) mm = age && Math.abs(iris / 5.85 / mm - 1) < 0.15 ? mm + 0.1 * (iris / 5.85 - mm) : iris / 5.85;
-      u.uVideo.value = video;
-      u.uRaw.value = video instanceof THREE.VideoTexture;
-      u.uVideoPx.value.set(w, h);
-      const dot = (i: number) => [points[i].x * w, points[i].y * h], news = light.lids !== heard ? (heard = light.lids) : undefined;
+      const dot = (i: number) => [points[i].x * w, points[i].y * h], read = light.cues?.lids, news = read !== heard ? (heard = read) : undefined;
       if (anew) lids = [0, 1].map(createLidLine);
       // (Both of an eye's lines are followed though it is not drawn: a lid that opens again finds them ready.)
       const held = eyes.map((e, k) => lids[k](Math.hypot(e[4][0] - e[12][0], e[4][1] - e[12][1]) / Math.hypot(e[0][0] - e[8][0], e[0][1] - e[8][1]), dt, (live ? news : heard)?.[k]));
@@ -175,7 +175,7 @@ export function createEyes(scene: THREE.Scene, place: THREE.IUniform, light: Ret
         const calm = clear * (live ? (1 - smooth(FALL[0], FALL[1], falls[k])) * smooth(OPEN[0], OPEN[1], open) * Number(age >= SETTLE) : 1);
         shown[k] = Math.min(calm, live ? shown[k] + dt / RISE : 1);
         u.uShow.value[k] = shown[k] * e.facing;
-        u.uSoft.value[k] = Math.hypot(r.soft, 0.1);
+        u.uBlur.value[k] = Math.hypot(r.soft, 0.1);
         u.uPupil.value[k].set(e.iris.center[0], e.iris.center[1], open > 0.1 ? e.iris.radii[0] : 0);
         const up = [e.turn[1][0], -e.turn[1][1]], hides = e.away > Math.sin((HIDING_DEG * Math.PI) / 180);
         u.uNose.value[k].fromArray(hides ? noseEdge([dot(168), dot(6)], dot(NOSE_SIDE[k]), e.inner, e.outer, up, e.line.band) : [0, 0, 1]);
@@ -204,7 +204,7 @@ export function createEyes(scene: THREE.Scene, place: THREE.IUniform, light: Ret
             });
           });
           if (!M) return;
-          const all = lashesOf(M.shape, eye, frame, line, under), side = 3 * u.uSoft.value[k];
+          const all = lashesOf(M.shape, eye, frame, line, under), side = 3 * u.uBlur.value[k];
           for (let i = 0; i < HAIRS; i++) for (let j = 0; j < STEPS; j++) {
             const lash = all[i], v = 2 * ((k * HAIRS + i) * STEPS + j);
             if (!lash) (hair.px.setXY(v, 0, 0), hair.px.setXY(v + 1, 0, 0)); // (this mascara has fewer)
@@ -223,15 +223,6 @@ export function createEyes(scene: THREE.Scene, place: THREE.IUniform, light: Ret
       };
       lay();
     },
-    /** Its shaders compiled ahead. */
-    warm(renderer: THREE.WebGLRenderer) {
-      const before = both.map((m) => m.visible);
-      return Promise.all(both.map((m, i) => {
-        m.visible = true;
-        const done = renderer.compileAsync(m, new THREE.Camera(), scene);
-        m.visible = before[i];
-        return done;
-      }));
-    },
+    meshes: both,
   };
 }
