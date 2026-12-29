@@ -323,6 +323,20 @@ test('a mouth turned to the side: the far half of the lips, which bulges out pas
   expect(bare.bare / bare.all, JSON.stringify(bare)).toBeLessThan(0.1);
 });
 
+test('a head nearly in profile: no paint on the wall behind it, where the far half of the lips would lie', async ({ page }) => {
+  await openFilm(page);
+  const n = await page.evaluate(async () => {
+    const { reel, vtoView: v } = window as unknown as Reel & Film, head = v.at[0] as number[], red = (p: ImageData, from: number, to: number) => { let n = 0; for (let y = 240; y < 246; y++) for (let x = from; x < to; x++) n += Number(p.data[4 * (y * 540 + x)] > 2.2 * p.data[4 * (y * 540 + x) + 1]); return n / 6 / (to - from); };
+    const move = (x: number, y: number) => [x > 290 && x < 350 ? 290 + (x - 290) * (x < 320 ? 0.5 : 1.5) - (x < 320 ? 0 : 30) : x, y]; // the far half half as long
+    head[8] = head[10] = Math.SQRT1_2; // turned by 45 degrees
+    for (let i = 0; i < 10; i++) await reel(undefined, move, true);
+    const p = await reel((x) => { x.fillStyle = '#d5dcda', x.fillRect(292, 150, 100, 200); }, move);
+    return { wall: red(p, 293, 302), lip: red(p, 270, 290) };
+  });
+  expect(n.wall, JSON.stringify(n)).toBeLessThan(0.05);
+  expect(n.lip, JSON.stringify(n)).toBeGreaterThan(0.95);
+});
+
 test('a lower lip pale in the sun, under the dark of an open mouth, is painted: it is neither tooth nor shine', async ({ page }) => {
   await openFilm(page);
   const bare = await page.evaluate(async () => {

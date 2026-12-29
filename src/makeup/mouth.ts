@@ -485,6 +485,14 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         int end = vOn.x < 0.5 ? 0 : ${PLACES - 1};
         vec2 middle = uCol[${PLACES >> 1}].xy;
         isLip *= smoothstep(-1.5, 1.5, mix(min(from0, across - from0), distance(vPx, uCol[end].xy) / uMm, smoothstep(0.0, 2.0, min(vOn.x, 1.0 - vOn.x) * ${PLACES - 1}.0)) * max(1.0, 25.0 * uMm / distance(uCol[end].xy, middle)));
+        // Nearly in profile the points' far half runs out past the face: no paint on the wall behind it, by this very picture.
+        // ponytail: a wall that is no paler than the lips keeps it, as a dark one hardly shows it; the face's own outline would tell, had a network learnt it.
+        float aside = smoothstep(30.0, 38.0, abs(uGlitter.y)) * smoothstep(0.3, 0.5, distance(uCol[0].xy, middle) > distance(uCol[${PLACES - 1}].xy, middle) ? vOn.x : 1.0 - vOn.x);
+        if (aside > 0.0) {
+          vec3 bare = 2.0 * seen(vPx);
+          for (int i = 0; i < 4; i++) bare += seen(vPx + uMm * vec2(i < 2 ? -0.3 : 0.3, i % 2 == 0 ? -0.3 : 0.3));
+          isLip *= 1.0 - aside * paler(told(sRGBTransferOETF(vec4(bare / 6.0, 1.0)).rgb), lip.x, lip.z, 0.5);
+        }
         int col = int(vCol);
         vec4 about = mix(texelFetch(uBody, ivec2(col, 0), 0), texelFetch(uBody, ivec2(col + 1, 0), 0), fract(vCol)) + 0.004;
         float here = about.x - 0.004; // the lip's own brightness hereabouts
