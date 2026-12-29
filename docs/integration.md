@@ -60,7 +60,7 @@ product list, each product can carry its own, which comes first (`group`: a lens
 ```
 What has neither is shown in English. The events you receive are the same in every language.
 
-**Compare.** Your shoppers can see 2 to 4 pairs of glasses, coloured lenses, lash styles or shades of makeup on themselves at once: makeup by its kind, lipstick beside lipstick, blush beside blush. Nothing changes for your page: "Add to cart" sends the one they marked, as always, a pair with its lens colour. What your page sends goes the same way: `vto:setFrame` with a product of the kind they compare, and `vto:setLens`, go on the marked one (another kind ends Compare); `vto:setRx` and `vto:setPd` are for all of them.
+**Compare.** Your shoppers can see 2 to 4 pairs of glasses, coloured lenses, lash styles or shades of makeup on themselves at once: makeup by its kind, lipstick beside lipstick, kajal beside kajal. Nothing changes for your page: "Add to cart" sends the one they marked, as always, a pair with its lens colour. What your page sends goes the same way: `vto:setFrame` with a product of the kind they compare, and `vto:setLens`, go on the marked one (another kind ends Compare); `vto:setRx` and `vto:setPd` are for all of them.
 
 Other events on `window`:
 - `vto:ready`: the try-on loaded.
@@ -332,9 +332,9 @@ The try-on shows its own consent screen before the camera starts.
 The shopper's browser remembers which products they tried on (the SKUs, nothing about the face) until your page's tab is closed, so that the try-on opened again has them beside the product. Neither you nor we get that list.
 
 ## Makeup
-Lipsticks, blushes, highlighters, contours, concealers and matte or dewy finishes. A shopper can wear one of each at once, beside glasses or a lens, and lashes; the cart gets the one in view.
+Lipsticks, blushes, highlighters, contours, concealers, matte or dewy finishes, eyeliners, kajals, mascaras, brow tints and pencils, bindis and face stones. A shopper can wear one of each at once, beside glasses or a lens, and lashes; the cart gets the one in view.
 
-Makeup needs no pictures: each shade's SKU, name, kind and colour (the maker's `#rrggbb`, or a photo of a swatch), and for a lipstick its finish. What to send for each kind, and how to photograph a swatch: [upload-guide.md](upload-guide.md#makeup).
+Makeup needs no pictures: each shade's SKU, name, kind and colour (the maker's `#rrggbb`, or a photo of a swatch), and for a lipstick its finish, for a line, a brow or a bindi its shape. What to send for each kind, and how to photograph a swatch: [upload-guide.md](upload-guide.md#makeup).
 
 The colour, and how much of it, come from your list only. The try-on never reads a shopper's skin to choose a shade, and never tells them which one they need: that is for your own words (`best`).
 
