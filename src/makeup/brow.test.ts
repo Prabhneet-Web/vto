@@ -33,7 +33,7 @@ const middle = (v: number[]) => v.slice(4, 13).reduce((s, x) => s + x / 9, 0);
 type Mesh = THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
 const light = { uLit: { value: 0 }, uVeil: { value: 0 } } as never, read = (each: Partial<Brows['each'][0]>, mark?: Brows['mark']): Brows => {
   const b = { lo: Array(N).fill(-1), up: Array(N).fill(7), sure: Array(N).fill(1), deep: 1, ...each };
-  return { each: [b, b], soft: 1, mark };
+  return { each: [b, b], soft: 1, dark: 0.3, mark };
 };
 
 /** What brows, bindi and stones go by; free: what the network says of each dot of the face, by its place (0–1 across and down it). */
@@ -55,9 +55,17 @@ test("a brow's edges are where its hair ends, on every skin, also where the poin
   expect(middle(readBrows(drawn(() => 0.5), face()).each[0].sure)).toBe(0);
   // A lock that hangs over it at one place moves no edge there; a fold in the forehead close over a thin brow is no part of it.
   const lock = readBrows(drawn((x, y) => 0.5 * (1 - 0.4 * hair(x, y, -1, 7) - 0.45 * ramp(5 - Math.abs(Math.abs(x) - 34)) * ramp(-1 - y))), face()).each[0];
-  expect(Math.max(...lock.up.map((v) => Math.abs(v - 7)))).toBeLessThan(0.6);
+  expect(Math.max(...lock.up.slice(0, 13).map((v) => Math.abs(v - 7)))).toBeLessThan(0.6); // (a brow so tall to its very end is none)
   const fold = readBrows(drawn((x, y) => 0.5 * (1 - 0.12 * hair(x, y, 0, 6)) * (1 - 0.3 * ramp(1 - Math.abs(y + 4)))), face()).each[0];
   expect(Math.abs(middle(fold.up) - 6)).toBeLessThan(1);
+});
+
+test('a brow as light as the skin round it is found by its hairs; one that ends short is none in the shade past it', () => {
+  const fair = (x: number, y: number) => 0.4 + 0.2 * hair(x, y, -1, 7) * Math.sin(0.8 * x + 4.5 * y); // each hair a little lighter or darker than the skin
+  expect(middle(readBrows(drawn(fair), face()).each[0].sure)).toBeGreaterThan(0.9);
+  const short = readBrows(drawn((x, y) => 0.5 * (1 - 0.8 * hair(x, y, -1, 7) * ramp(40 - Math.abs(x))) * (1 - 0.12 * ramp(Math.abs(x) - 40) * ramp(y + 4) * ramp(12 - y))), face()).each[0].sure;
+  expect(Math.min(...short.slice(4, 9))).toBeGreaterThan(0.9);
+  expect(Math.max(...short.slice(-3))).toBeLessThan(0.1);
 });
 
 test('how soft the picture is, is read from the edges in it, px', () => {
@@ -103,22 +111,39 @@ test("a stone lies where the face turns it, but does not tremble with the tracke
   expect(mesh.visible).toBe(true);
 });
 
-test('a set of stones is whole or gone on a side: not one or two of it left beside a fringe; hair said for a moment takes none', () => {
+test('of a face that looks at us both sides have their stones or none, but where hair hangs over a whole cheek; of one that is turned, either; never two or three of a set, nor any change for what is said a moment', () => {
   let mesh!: Mesh, hairy = 1; // of the face's width, from where on the network says hair
   const p = face(), ground = grounded((x) => Number(x < hairy)), little = createLittle({ add: (m: Mesh) => void (mesh = m) } as never, ground, new Float32Array(3 * 478));
+  [[143, 116, 50], [372, 345, 280]].forEach((c, side) => c.forEach((i, k) => (p[i] = [300 + (side ? 1 : -1) * MM * (30 + 10 * k), 290])));
   little.put(undefined, { color: '#eef3ff', shape: 'under' });
-  const after = (pictures: number) => {
-    for (let i = 0; i < pictures; i++) ground.say(p), little.update(p, MM, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], read({}), 0.033, false, Array(9).fill(0));
+  const after = (pictures: number, turn = 0) => {
+    const c = Math.cos(turn), s = Math.sin(turn);
+    for (let i = 0; i < pictures; i++) ground.say(p), little.update(p, MM, [c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1], read({}), 0.033, false, Array(9).fill(0));
     const drawn = Array.from({ length: 10 }, (_, i) => mesh.geometry.getAttribute('what').array[16 * i + 3]);
     return [drawn.slice(0, 5), drawn.slice(5)].map((s) => s.filter((v) => v > 0.5).length);
   };
   expect(after(20)).toEqual([5, 5]);
-  const x = little.places.slice(5).map(([x]) => x), to = ground.u.uFreeAt.value[0]; // the right side's, from the nose outwards
-  hairy = (to.x * (x[1] + x[2])) / 2 + to.y * p[10][1] + to.z; // three of its five under hair
+  const to = ground.u.uFreeAt.value[0], from = (mm: number) => (hairy = to.x * (300 + MM * mm) + to.y * p[10][1] + to.z);
+  from(43); // three of the right side's five under hair, its cheek half seen
   expect(after(6)).toEqual([5, 5]);
-  expect(after(40)).toEqual([5, 0]);
+  expect(after(60)).toEqual([0, 0]);
   hairy = 1;
-  expect(after(10)).toEqual([5, 5]);
+  expect(after(40)).toEqual([5, 5]);
+  from(20);
+  expect(after(60)).toEqual([5, 0]);
+  hairy = 1, after(40, -0.4);
+  const [, a, b] = little.places.slice(5).map(([x]) => (x - 300) / MM);
+  from((a + b) / 2);
+  expect(after(60, -0.4)).toEqual([4, 0]); // (the outermost is past the face's edge)
+});
+
+test('in deep shade the skin of the nose is taken for hair or a hand, and the bindi is worn all the same; in light neither is painted over', () => {
+  let mesh!: Mesh;
+  const p = face(), ground = grounded(() => 0), little = createLittle({ add: (m: Mesh) => void (mesh = m) } as never, ground, new Float32Array(3 * 478));
+  little.put({ color: '#a8121c', shape: 'dot', size: 8 }, undefined);
+  ground.say(p);
+  const shown = (dark: number) => (little.update(p, MM, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], { ...read({}), dark }, 0.033, true), mesh.geometry.getAttribute('what').array[3]);
+  expect([0.3, 0.01, 0.3].map(shown)).toEqual([0, 1, 0]);
 });
 
 test('nothing lies before a brow, an eye or skin; hair, cloth and a hand do, but not the bit of one that is seen in a frown', () => {
