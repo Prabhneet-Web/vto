@@ -153,12 +153,12 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
   const brush = () => (strip ? undefined : look.mascara), line = () => look.liner ?? (brush() && { ...brush()!, shape: 'coat' as const, strength: ROOTS * (brush()!.strength ?? 1) });
   const visible = () => ((paint.visible = there && !off && Boolean(line() || look.kajal)), (hairs.visible = there && !off && Boolean(brush())));
 
-  /** The mesh of both eyes for what is worn, from the lines last found. */
-  function lay() {
+  /** The mesh of both eyes for what is worn, from the lines last found. shapes: they are not as they were laid. */
+  function lay(shapes = true) {
     const kohl = look.kajal;
     for (const [to, p] of [[u.uLiner, line()], [u.uKajal, kohl], [u.uBrush, brush()]] as const) p ? to.value.set(...(linear(p.color) as [number, number, number]), LIMIT * (p.strength ?? 1)) : to.value.setW(0);
     u.uSmudge.value = kohl?.shape === 'smudged' ? 0.75 : 0;
-    laid?.();
+    if (shapes) laid?.();
     visible();
   }
   /** Before a drawing: a strip lash may have come or gone since (in Compare from one section to the next). */
@@ -170,8 +170,9 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
   return {
     u, lines, prepare,
     put(l: EyesLook | undefined) {
+      const was = look, kinds = ['liner', 'kajal', 'mascara'] as const;
       look = l ?? {};
-      lay();
+      if (kinds.some((k) => look[k] !== was[k])) lay(kinds.some((k) => look[k]?.shape !== was[k]?.shape)); // (in Compare a section after the other, at every drawing)
     },
     show(on: boolean) {
       off = !on;
