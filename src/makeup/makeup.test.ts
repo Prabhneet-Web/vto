@@ -234,6 +234,17 @@ describe('what the mouth network says of a mouth 50 mm wide, 4 px a mm', () => {
     expect(steps[2 * (4 * PLACES + middle)]).toBeGreaterThan(-1);
   });
 
+  test('in a beard the paint thins out where a lip fades towards its corners, on a clean face it goes right to them', () => {
+    const p = pointsOf(1), share = (round: number, x: number) => {
+      const said = answer(p, (u, y) => (y < -9 || y > 11 || Math.abs(u) > 25 ? round : y < 0 ? UP : LOW)), a = said[0], unit = mm * n * Math.hypot(said[2][0], said[2][1]);
+      for (let i = 0; i < n * n; i++) if (a[i * 7 + LOW]) a.set([0.4, 0, 0.6, 0, 0, 0, 0], i * 7);
+      return readMouth(...said).share[n * Math.round(n / 2 + 2 * unit) + Math.round(n / 2 + x * unit)];
+    };
+    expect(share(HAIR, 21)).toBeLessThan(0.5);
+    expect(share(HAIR, 4)).toBeGreaterThan(0.95);
+    expect(share(SKIN, 21)).toBeGreaterThan(0.95);
+  });
+
   test('lips drawn wide are followed to their corners, those of a mouth at rest stay where the points have them', () => {
     const p = pointsOf(0), corners = (half: number) => [...readMouth(...answer(p, (x, y) => (Math.abs(x) < half && Math.abs(y) < 6 ? (y < 0 ? UP : LOW) : SKIN))).steps.slice(2 * CORNER)].filter((_, i) => i % 2 === 0);
     expect(corners(25).every((v) => Math.abs(v) < 0.5)).toBe(true);

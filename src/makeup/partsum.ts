@@ -426,10 +426,19 @@ export function readMouth(a: Float32Array, n: number, B: Box, mm: number, p: XY[
   const [share, say, bare, sayBare] = Array.from({ length: 4 }, () => new Float32Array(n * n));
   const big = B[0] ** 2 + B[1] ** 2; // (the way back from the crop to the picture)
   const seam = mid(p[13], p[14]), level = B[3] * seam[0] + B[4] * seam[1] + B[5]; // (the crop lies level: above it is the upper lip)
+  // In a beard a lip runs out sooner than the points say, into hair, shade and skin: towards the corners the skin counts there, twofold,
+  // and the paint thins out as the network grows unsure. (Not on a clean face: there lipstick goes right to the corners.)
+  let hairy = 0;
+  for (let i = 5; i < n * n * C; i += C) hairy += a[i] / n / n;
+  const mouth = sub(p[291], p[61]), wide = Math.max(len(mouth), 1e-6) / mm, beard = 2 * soft(hairy, 0.1, 0.25);
+  const tip = (x: number, y: number) => { // mm along the mouth from its nearer corner
+    const s = ((x - p[61][0]) * mouth[0] + (y - p[61][1]) * mouth[1]) / wide / mm ** 2;
+    return Math.min(s + corner[0], wide - s + corner[2]);
+  };
   for (let i = 0; i < n * n; i++) {
     const z = i * C, u = (((i % n) + 0.5) / n - B[2]) / big, v = ((((i / n) | 0) + 0.5) / n - B[5]) / big;
     const teeth = Math.max(a[z + 4], hint?.[i] ?? 0) < 0.01 ? 9 : tooth(B[0] * u + B[3] * v, B[1] * u + B[4] * v);
-    const lip = a[z + 1] + a[z + 2], no = folds[Number(((i / n) | 0) > level * n)] * a[z] + a[z + 3] + Math.max(teeth * a[z + 4], hint ? 0.22 * teeth * Math.min(0.25, hint[i]) : 0) + a[z + 5] + side * a[z + 6], thing = 0.7 * (1 - side) * a[z + 6];
+    const lip = a[z + 1] + a[z + 2], no = Math.max(folds[Number(((i / n) | 0) > level * n)], beard && beard * (1 - soft(tip(B[0] * u + B[3] * v, B[1] * u + B[4] * v), 4, 13))) * a[z] + a[z + 3] + Math.max(teeth * a[z + 4], hint ? 0.22 * teeth * Math.min(0.25, hint[i]) : 0) + a[z + 5] + side * a[z + 6], thing = 0.7 * (1 - side) * a[z + 6];
     share[i] = lip / Math.max(lip + no + thing, 0.02);
     say[i] = told(share[i]) * Math.min(1, (lip + no + thing) / 0.35);
     bare[i] = lip / Math.max(lip + no, 0.02);
