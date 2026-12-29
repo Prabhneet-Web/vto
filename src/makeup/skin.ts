@@ -17,7 +17,7 @@ export type Powder = { color: string; strength?: number };
 export type Finishing = { finish: 'matte' | 'dewy'; strength?: number };
 export type SkinLook = { blush?: Powder; highlighter?: Powder; contour?: Powder; concealer?: Powder; finish?: Finishing };
 
-const OPENS = { blush: 0.6, contour: 0.8, highlighter: 0.8, concealer: 0.6 };
+const OPENS = { blush: 0.6, contour: 0.8, highlighter: 0.8, concealer: 0.5 };
 // The most of each at its strongest place: of blush and highlighter an amount, of contour and concealer how much of a black and white card the layer hides.
 const FULL = { blush: 1.1, highlighter: 1.6, contour: 0.68, concealer: 0.75 };
 const FINISH = { matte: -0.65, dewy: 0.6 };
@@ -162,7 +162,7 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
   const paint = still(new THREE.Mesh(geo, material(
     // the whole face's colour, the mean of the wide picture; and where a mirror on it throws the lamp back to the camera: half way
     // to the side of the face that is the brighter one, and somewhat up, as lamps hang
-    mesh(laid(0), 'uniform sampler2D uWide; flat varying vec3 vWhole, vMirror;', `
+    mesh(laid(0), 'uniform sampler2D uWide; uniform vec4 uLit; flat varying vec3 vWhole, vMirror, vLamp;', `
     vec4 all = vec4(0.0), right = vec4(0.0);
     for (int i = 0; i < 6; i++) for (int j = 0; j < 8; j++) {
       vec4 t = textureLod(uWide, (vec2(i, j) + 0.5) / vec2(6.0, 8.0), 0.0);
@@ -170,13 +170,15 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
       if (i > 2) right += t;
     }
     vWhole = opened(all);
+    // No skin throws back more blue than some .9 of its green: where it seems to, the light is that much bluer than it was read.
+    vLamp = uLit.rgb * vec3(1.0, 1.0, max(1.0, vWhole.b * uLit.g / max(0.9 * vWhole.g * uLit.b, 1e-4)));
     float r = right.g / max(right.a, 1e-4), l = (all.g - right.g) / max(all.a - right.a, 1e-4);
     vMirror = normalize(vec3(1.2 * (r - l) / max(r + l, 1e-4), 0.3, 1.0));`), /* glsl */ `
     ${picture} ${small} ${varyings}
     ${lightGlsl} ${wearGlsl}
     uniform sampler2D uNear, uSoft, uWide;
     uniform vec3 uBlush[2], uContour[2], uConceal[2], uGlint; uniform float uOn[4], uFinish, uTurned;
-    flat varying vec3 vWhole, vMirror;
+    flat varying vec3 vWhole, vMirror, vLamp;
     float bell(vec3 p, vec3 c, float wide) { vec3 d = (p - c) / wide; return exp(-dot(d, d)); }
     float along(vec3 p, vec3 a, vec3 b, float wide) { vec3 d = b - a; return bell(p, a + d * clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0), wide); }
     float oval(vec3 p, vec3 c, vec3 to, float longer, float wide) { vec3 d = p - c; float k = dot(d, to); d -= k * to; return exp(-k * k / (longer * longer) - dot(d, d) / (wide * wide)); } // (without an end that is seen)
@@ -208,7 +210,7 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
       // The light that falls here, by this place beside the whole face, in brightness and colour (the skin's own tone falls out of it): a
       // lamp may light one cheek alone, and in its own colour.
       float whole = max(luma(vWhole), 1e-4), share = Y9 / whole, shine = max(Y1 / Y9 - 1.0, 0.0);
-      vec3 lamp = uLit.rgb * clamp(hue / max(vWhole / whole, 0.02), 0.5, 2.0), lit = lamp * clamp(share, 0.1, 1.3) * relief;
+      vec3 lamp = vLamp * clamp(hue / max(vWhole / whole, 0.02), 0.5, 2.0), lit = lamp * clamp(share, 0.1, 1.3) * relief;
       // concealer: a layer of its own colour; a real shadow stays one
       if (under > 0.0) o = wear(o, lit, uConceal[0], uConceal[1], under * (1.0 - smoothstep(1.8, 3.5, Y9 / max(Y1, 1e-4))));
       // Tiny mirrors, a layer of a: light half in the skin's own colour, more of it where the face is turned half way to the lamp and
@@ -220,7 +222,7 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
       else if (uFinish < 0.0) {
         vec2 e = 0.6 / vec2(${FRAME.w}.0, ${FRAME.h}.0);
         vec4 n = texture2D(uNear, f + e) + texture2D(uNear, f - e) + texture2D(uNear, f + vec2(e.x, -e.y)) + texture2D(uNear, f + vec2(-e.x, e.y));
-        float Y = max(n.g / max(n.a, 1e-4), 1e-4), glare = max(Y - 1.04 * Y9, 0.0) * smoothstep(0.55, 0.85, own / Y) * (1.0 - smoothstep(0.75, 0.95, own)); // what is brighter than its neighbourhood; not the dark dots in it, nor what is burnt out
+        float Y = max(n.g / max(n.a, 1e-4), 1e-4), glare = max(Y - 1.04 * Y9, 0.0) * smoothstep(0.55, 0.85, own / Y) * (1.0 - smoothstep(0.7, 0.9, Y1)); // what is brighter than its neighbourhood; not the dark dots in it, nor where all is burnt out
         o = max(1.0 + uFinish * all * glare / Y, 0.35) * mix(o, hue * luma(o), all * min(1.5 * glare / Y, 0.5)); // less of it, and what stays takes the colour of the skin round it (a burnt-out patch was left yellow)
       }
       if (w[0] > 0.002) o = min(o, wear(o, lit, uContour[0], uContour[1], w[0] * (1.0 - 0.5 * smoothstep(1.0, 1.5, share)))); // (a shadow never lightens, and lies thinner where the lamp falls: there it was a dirty mark)

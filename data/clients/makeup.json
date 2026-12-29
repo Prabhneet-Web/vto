@@ -414,42 +414,42 @@
       "sku": "MU-CO-01",
       "name": "Light",
       "kind": "concealer",
-      "color": "#e1c0ad",
+      "color": "#e9bea4",
       "best": "Best on light skin"
     },
     {
       "sku": "MU-CO-02",
       "name": "Beige",
       "kind": "concealer",
-      "color": "#cca693",
+      "color": "#d4a48a",
       "best": "Best on light to medium skin"
     },
     {
       "sku": "MU-CO-03",
       "name": "Medium",
       "kind": "concealer",
-      "color": "#b48e7c",
+      "color": "#bb8c73",
       "best": "Best on medium skin"
     },
     {
       "sku": "MU-CO-04",
       "name": "Tan",
       "kind": "concealer",
-      "color": "#997463",
+      "color": "#a0725b",
       "best": "Best on medium to dark skin"
     },
     {
       "sku": "MU-CO-05",
       "name": "Deep",
       "kind": "concealer",
-      "color": "#7b594c",
+      "color": "#815744",
       "best": "Best on dark skin"
     },
     {
       "sku": "MU-CO-06",
       "name": "Rich",
       "kind": "concealer",
-      "color": "#573b33",
+      "color": "#5d392b",
       "best": "Best on deep skin"
     },
     {
