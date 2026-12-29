@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { type createLight, lightGlsl } from './eyelight';
 import { picture, turnOf } from './mouth';
 import type { createParts } from './parts';
-import { blurred, FACE_PX, faceBox, LOWER, OVAL, UPPER, type XY } from './partsum';
+import { faceBox, LOWER, OVAL, UPPER, type XY } from './partsum';
 import { linear, type Shade, shadeOf, wearGlsl } from './shade';
+import { createVeil, DOTS } from './veil';
 
 // Cheeks and skin: concealer, a matte or dewy finish, contour, blush, highlighter, in this order, in one drawing of the face's own
 // mesh straight onto the camera's picture, under lens, lashes, lips and glasses.
@@ -40,8 +41,6 @@ export const contourOf = (color: string) => linear(color).map((v) => 0.87 * Math
 const STILL = 0.65; // mm: smaller moves than this are the tracker's own trembling; the mesh follows that far behind
 const SNAP = 5; // times that: it goes there at once
 const TURN = [58, 70]; // degrees of the head's turn over which cheek paint goes
-const DOTS = FACE_PX / 2; // the network's answer, a side
-const GONE = 0.05, BACK = 0.1, CLEAR = 0.35, BORN = 0.25; // s: how quickly paint goes from what is no skin; comes back (where a hand lay, once it has been away for CLEAR: a quick one made it blink); comes at first
 const FRAME = { w: 180, h: 225, chin: 120 }; // mm: the small pictures' piece of the picture, upright on the face; chin: how much of it lies under the face's middle
 const NEAR = [256, 320], SOFT = [128, 160], WIDE = [72, 90]; // dots
 const BLUR = { soft: 1.7, wide: 8.8 }; // mm
@@ -99,13 +98,11 @@ const varyings = 'varying vec2 vPx; varying vec3 vAt, vMarks, vOut; varying floa
 export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: ReturnType<typeof createLight>, parts: ReturnType<typeof createParts>, index: ArrayLike<number>, at: ArrayLike<number>) {
   const map = ([w, h]: number[]) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false });
   const near = map(NEAR), soft = [map(SOFT), map(SOFT)], wide = [map(WIDE), map(WIDE)], flat = new THREE.Camera();
-  const skin = new THREE.DataTexture(new Uint8Array(DOTS * DOTS), DOTS, DOTS, THREE.RedFormat);
-  skin.minFilter = skin.magFilter = THREE.LinearFilter;
-  skin.unpackAlignment = 1;
+  const skin = createVeil();
   const V3 = (n: number) => ({ value: Array.from({ length: n }, () => new THREE.Vector3()) });
   const u = {
     uVideo: { value: null as THREE.Texture | null }, uRaw: { value: false }, uVideoPx: { value: new THREE.Vector2(1, 1) }, uPlace: place, uLit: light.uLit, uMm: { value: 1 },
-    uHead: { value: new THREE.Matrix4() }, uFace: V3(2), uSkin: { value: skin }, uSkinAt: V3(2), uUnderEye: { value: [new THREE.Vector4(), new THREE.Vector4()] },
+    uHead: { value: new THREE.Matrix4() }, uFace: V3(2), uSkin: skin.uMap, uSkinAt: skin.uMapAt, uUnderEye: { value: [new THREE.Vector4(), new THREE.Vector4()] },
     uNear: { value: near.texture }, uSoft: { value: soft[1].texture }, uWide: { value: wide[1].texture },
     uOn: { value: [0, 0, 0, 0] }, uTurned: { value: 1 }, uFinish: { value: 0 }, // uOn: contour, blush, highlighter, concealer
     uBlush: V3(2), uContour: { value: new THREE.Vector3(1, 1, 1) }, uConceal: V3(2), uGlint: { value: new THREE.Vector3(1, 1, 1) }, // (a layer's T and S: shade.ts)
@@ -252,9 +249,8 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
   paint.add(hides);
   scene.add(paint);
 
-  const held: Record<number, XY> = {}, shown = new Float32Array(DOTS * DOTS), clear = new Float32Array(DOTS * DOTS), away = new Float32Array(DOTS * DOTS).fill(1); // clear: s since a hand lay there; away: 0 while one lies there or just did, 1 long after
-  let thin = away; // …and with soft edges
-  let was = false, last = 0, born = 0, heard = false; // was: a face in the picture before; heard: the network has spoken of this one
+  const held: Record<number, XY> = {};
+  let was = false, last = 0; // was: a face in the picture before
   let worn = false, off = false, seen = false, news = false;
   let copy: THREE.FramebufferTexture | undefined, wanted = false;
   paint.onAfterRender = (renderer) => {
@@ -280,34 +276,8 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
     y.set(up[0] / fh, up[1] / fh, FRAME.chin / FRAME.h - (up[0] * mid[0] + up[1] * mid[1]) / fh);
     const inFrame = ([a, b]: XY) => [(x.x * a + x.y * b + x.z) * FRAME.w, (y.x * a + y.y * b + y.z) * FRAME.h];
     ([[228, 232], [448, 452]] as const).forEach(([i, j], k) => u.uUnderEye.value[k].fromArray([...inFrame(held[i]), ...inFrame(held[j])]));
-    const box = faceBox(held as unknown as XY[]);
-    [box.slice(0, 3), box.slice(3)].forEach((v, k) => u.uSkinAt.value[k].fromArray(v));
+    skin.lay(faceBox(held as unknown as XY[]));
   }
-  /** What is skin, eased picture by picture. */
-  function ease(dt: number, once: boolean) {
-    const said = parts.skin, to = skin.image.data as Uint8Array;
-    if (said && !heard) shown.set(said.map((v) => Math.max(v, 0))), clear.fill(1), (born = 0);
-    heard = Boolean(said);
-    if (said) {
-      born = once ? 1 : Math.min(1, born + dt / BORN);
-      const gone = once ? 1 : 1 - Math.exp(-dt / GONE), back = once ? 1 : 1 - Math.exp(-dt / BACK);
-      let moved = false;
-      for (let i = 0; i < shown.length; i++) {
-        const s = said[i], v = s < 0 ? 0 : s, d = v - shown[i], c = (clear[i] = s < 0 ? 0 : once ? 1 : clear[i] + dt), a = c < CLEAR ? 0 : Math.min(1, (c - CLEAR) / BACK);
-        if (Math.abs(a - away[i]) > 0.01) (away[i] = a), (moved = true);
-        if (once) shown[i] = v;
-        else if (d) { // (most dots are as they were)
-          const much = Math.abs(d) - 0.12 * (1 - Math.abs(2 * v - 1)); // (a small change where the network is in two minds is grain)
-          if (much > 0 && (d < 0 || c >= CLEAR)) shown[i] += (d < 0 ? -gone : back) * much;
-        }
-      }
-      // Beside a hand paint thins out over some 8 mm: the network draws a hand's edge now here, now there, and a cheek half painted showed it.
-      if (moved) thin = blurred(away, DOTS, 2).map((v) => Math.max(0, 2 * v - 1));
-      for (let i = 0; i < shown.length; i++) to[i] = shown[i] * thin[i] * born * 255 + 0.5;
-    } else to.fill(0);
-    skin.needsUpdate = true;
-  }
-
   return {
     /** What is worn at the next drawing, or none of it. */
     put(l: SkinLook | undefined) {
@@ -336,7 +306,7 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
     update(points: { x: number; y: number }[] | undefined, head: ArrayLike<number>, video: THREE.Texture, w: number, h: number, live: boolean) {
       seen = Boolean(points);
       show();
-      if (!points) return void (was = heard = false);
+      if (!points) return void ((was = false), skin.ease(undefined, 0, false));
       const now = performance.now(), dt = Math.min(0.2, (now - last) / 1000);
       last = now;
       u.uVideo.value = video;
@@ -345,7 +315,7 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
       u.uHead.value.fromArray(head as number[]);
       u.uTurned.value = 1 - THREE.MathUtils.smoothstep(Math.abs(turnOf(head)), TURN[0], TURN[1]);
       lay(points, w, h, live);
-      ease(dt, !live);
+      skin.ease(parts.skin, dt, !live);
       was = news = true;
     },
     /** The next drawing's picture with the paint on it, w × h px, for what is drawn from the picture again (scene.ts: a prescription lens): it is
