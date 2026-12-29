@@ -20,7 +20,7 @@ export type SkinLook = { blush?: Powder; highlighter?: Powder; contour?: Powder;
 const OPENS = { blush: 0.6, contour: 0.8, highlighter: 0.8, concealer: 0.5 };
 // The most of each at its strongest place: of blush and highlighter an amount, of contour and concealer how much of a black and white card the layer hides.
 const FULL = { blush: 1.1, highlighter: 1.6, contour: 0.68, concealer: 0.75 };
-const FINISH = { matte: -0.65, dewy: 0.6 };
+const FINISH = { matte: -0.65, dewy: 1.3 };
 
 /** A blush as fixed numbers: skin × T^a × (1 − THIN a) + THIN a × the light × C. */
 export function blushOf(color: string) {
