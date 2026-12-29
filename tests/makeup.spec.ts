@@ -176,14 +176,15 @@ test('on another face, with lashes and glasses, then a lens: only the lips chang
   }
 });
 
-/** head-shot.jpg × 3: its lips as they are, or folded in, the skin above and below them drawn over them up to the seam. */
-async function openLips(page: Page, folded: boolean) {
-  const png = await page.evaluate(async ([jpg, folded]) => {
+/** head-shot.jpg × 3: its lips as they are, or folded in, the skin above and below them drawn over them up to the seam; haze: how much grey lies over it all. */
+async function openLips(page: Page, folded: boolean, haze = 0) {
+  const png = await page.evaluate(async ([jpg, folded, haze]) => {
     const img = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${jpg}`)).blob()), c = Object.assign(document.createElement('canvas'), { width: 1620, height: 1080 }), x = c.getContext('2d')!;
     x.drawImage(img, 0, 0, 1620, 1080);
     if (folded) for (const [from, high, to, tall] of [[218, 8, 218, 19.6], [256, 14, 238.4, 31.6]]) x.drawImage(img, 246, from, 74, high, 738, 3 * to, 222, 3 * tall);
+    x.fillStyle = `rgba(205,205,205,${haze})`, x.fillRect(0, 0, 1620, 1080);
     return c.toDataURL('image/png').split(',')[1];
-  }, [readFileSync('tests/fixtures/head-shot.jpg').toString('base64'), folded] as const);
+  }, [readFileSync('tests/fixtures/head-shot.jpg').toString('base64'), folded, haze] as const);
   await page.locator('#photo-input').setInputFiles({ name: 'lips.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
   await page.locator('#live').waitFor();
   await page.locator('#prompt').waitFor({ state: 'hidden', timeout: 30_000 });
@@ -249,6 +250,29 @@ test("paint changes the lips' colour and leaves their own light, folds and shine
   expect(d.alike).toBeGreaterThan(0.9);
   expect(d.spread, `${d.spread}`).toBeLessThan(0.9); // (a matte: less shine than the lips have; 1.0 with too much of it)
   expect(d.spread, `${d.spread}`).toBeGreaterThan(0.81); // (0.79 when both lips came out equally light: flat)
+});
+
+test('in a hazy picture a strong red is less pure than the haze alone would leave it; a brown is not, and in a clear picture neither is', async ({ page }) => {
+  await page.goto('/c/makeup/?stats&delegate=CPU&sku=MU-LIP-08');
+  const pure: number[] = [];
+  for (const haze of [0, 0.25]) {
+    await openLips(page, false, haze);
+    for (const shade of ['Classic Red', 'Cool Brown']) {
+      await page.locator('#makeup').getByRole('button', { name: shade }).locator('visible=true').click();
+      await wearing(page, `Matte Lipstick · ${shade}`);
+      await snap(page, 'on');
+      pure.push(await page.evaluate(() => { // the lower lip's middle: how far its least colour lies under its most, linear
+        const { on: p } = (window as unknown as Page_).snaps!, k = p.width / 540, sum = [0, 0, 0];
+        for (let v = Math.round(243 * k); v < 249 * k; v++) for (let u = Math.round(270 * k); u < 294 * k; u++) for (let c = 0; c < 3; c++) sum[c] += (p.data[4 * (v * p.width + u) + c] / 255) ** 2.2;
+        return 1 - Math.min(...sum) / Math.max(...sum);
+      }));
+    }
+  }
+  const [red, brown, hazyRed, hazyBrown] = pure;
+  expect(hazyRed, `${pure}`).toBeLessThan(0.88); // (0.85; the haze alone: 0.90)
+  expect(hazyBrown, `${pure}`).toBeGreaterThan(0.68); // (0.69; the haze alone: 0.70)
+  expect(red, `${pure}`).toBeGreaterThan(0.93); // (0.95, and 0.79)
+  expect(brown, `${pure}`).toBeGreaterThan(0.78);
 });
 
 /** The photo of openLips as a film, ten pictures a second, its head and points kept. window.reel shows one picture of it: drawn over (draw),
@@ -354,17 +378,17 @@ test('a spot of sun across the lower lip is painted; teeth that come to sight be
   await openFilm(page);
   const n = await page.evaluate(async () => {
     const { reel, red } = window as unknown as Reel;
-    const sun = (x: CanvasRenderingContext2D) => { x.filter = 'blur(1px)', x.fillStyle = 'rgba(238,226,232,0.85)', x.fillRect(293, 239, 9, 16); };
+    const sun = (x: CanvasRenderingContext2D) => { x.filter = 'blur(1px)', x.fillStyle = 'rgb(229,192,187)', x.fillRect(272, 239, 20, 6.5); }; // on its inner half alone, as pale as it was in a film
     let p!: ImageData;
-    for (let i = 0; i < 10; i++) p = await reel(sun);
-    const spot = red(p, 294, 301, 242, 247);
+    for (let i = 0; i < 22; i++) p = await reel(i < 10 ? undefined : sun);
+    const spot = red(p, 274, 290, 241, 245);
     for (let i = 0; i < 10; i++) p = await reel();
     const teeth = (top: number, height: number) => (x: CanvasRenderingContext2D) => { x.fillStyle = '#f0e6c8', x.fillRect(272, top, 20, height); };
     const upper = red(await reel(teeth(234, 4)), 274, 290, 235, 238);
     for (let i = 0; i < 10; i++) p = await reel();
     return { spot, upper, lower: red(await reel(teeth(238, 6)), 274, 290, 240, 243) };
   });
-  expect(n.spot, JSON.stringify(n)).toBeGreaterThan(0.9);
+  expect(n.spot, JSON.stringify(n)).toBeGreaterThan(0.8); // (0.98; 0.56 when the lip's outer half beside it was not asked, 0.17 when that it is no yellower than that was not)
   expect(n.upper, JSON.stringify(n)).toBeLessThan(0.1);
   expect(n.lower, JSON.stringify(n)).toBeLessThan(0.1);
 });
