@@ -18,7 +18,9 @@ const SHAPE = 1; // mm more or less between the lips, or between their outer lin
 const AREA = [0.25, 0.025]; // …and so is this share more or less of lip in view (of that, or of the crop at least): lips fold in and come out again while the points hardly move. In a trembling pout it is 7 of 100
 export const HAND = 0.02; // of the crop: one is near the mouth
 export const ODD = 0.04; // of the lips under a thing: more, or a hand near, and the face's network is asked as well
-const HEARD = 8; // pictures: so long its last answer stands, until the next: a dark pout passed for a hand with each answer of the mouth's, and lost its paint until the face's came
+const HEARD = 8; // pictures: so long its last answer stands, until the next, unless clearly more is seen by then: a dark pout passed for a hand with each answer of the mouth's, and lost its paint until the face's came
+const MORE = [0.2, 0.3]; // …so much of the crop, or of the lips: a hand that comes covers half of them, a dark mouth's false one goes to and fro by less
+type Seen = { near: number; odd: number }; // what the mouth's network saw of a thing when the face's was asked
 type Said<T> = T & { box: Box; no: number; moved: boolean }; // …of which picture; moved: the mouth has another shape than in the one asked about before, or the face has just come
 
 export function createParts() {
@@ -27,28 +29,31 @@ export function createParts() {
   let worker: Worker | undefined, up = false, alone = false, id = 0; // alone: the mouth's (start); id: of the face asked about, for an answer about the last one is dropped
   let hold = holdPoints(), last = 0, no = 0, from = 0, due = 0, takes = 0, gap = [0, 0]; // gap: between the lips, and between their outer lines, mm, in the picture last asked about
   let shown: { image: CanvasImageSource; p: XY[]; mm: number; live: boolean; side: number } | undefined; // the picture as it is now
-  const out: Partial<Record<Net, { box: Box; no: number; p: XY[]; moved: boolean }>> = {}; // asked, and not answered yet
-  let mouth: Said<MouthRead & { skin: number }> | undefined, lip = 0, was: Float32Array | undefined, face: Said<FaceRead> | undefined, asked = 0;
+  const out: Partial<Record<Net, { box: Box; no: number; p: XY[]; moved: boolean } & Seen>> = {}; // asked, and not answered yet
+  let mouth: Said<MouthRead & { skin: number }> | undefined, lip = 0, was: Float32Array | undefined, face: Said<FaceRead & Seen> | undefined, asked = 0;
   let lit: ((c: Cues) => void) | undefined; // who asked about the light, and is not answered yet
   let idle: (() => void)[] = [];
 
   /** The picture shown now to a network, cut and turned level. */
   function ask(net: Net) {
-    const { image, p, mm, side } = shown!, box = net === 'mouth' ? mouthBox(p) : faceBox(p), c = cuts[net], n = c.width, x = c.getContext('2d', { alpha: false })!;
+    const { image, p, mm, side, live } = shown!, box = net === 'mouth' ? mouthBox(p) : faceBox(p), c = cuts[net], n = c.width, x = c.getContext('2d', { alpha: false })!;
     x.setTransform(1, 0, 0, 1, 0, 0);
     x.fillStyle = '#7f7f7f'; // past the picture's edge
     x.fillRect(0, 0, n, n);
     x.setTransform(box[0] * n, box[3] * n, box[1] * n, box[4] * n, box[2] * n, box[5] * n);
     x.imageSmoothingQuality = 'medium';
     x.drawImage(image, 0, 0);
-    out[net] = { box, no, p, moved: no - from <= EAGER || gapOf(shown!).some((g, i) => Math.abs(g - gap[i]) > SHAPE) };
+    out[net] = { box, no, p, near: mouth?.near ?? 0, odd: mouth?.odd ?? 0, moved: !live || no - from <= EAGER || gapOf(shown!).some((g, i) => Math.abs(g - gap[i]) > SHAPE) };
     if (net === 'mouth') [asked, due, gap] = [no, Math.min(5, Math.max(1, Math.ceil(takes / (33 * SHARE)))), gapOf(shown!)];
     const crop = c.transferToImageBitmap(), points = Float32Array.from(p.flat());
     worker!.postMessage({ type: net, id, image: crop, box, mm, p: points, side } satisfies Ask, [crop, points.buffer]);
   }
   /** Something on the mouth? The face's network is asked too: of the picture shown now, which is the same or a newer one. */
   const odd = () => Boolean(mouth && (mouth.odd > ODD || mouth.near > HAND));
-  const askFace = () => !alone && mouth && odd() && !out.face && shown && (!face || face.no < mouth.no) && ask('face');
+  /** What it last said holds for the mouth's last answer: about the same picture or a newer one, or, live, a little older and no more is seen of a thing since. */
+  const stands = (within = HEARD) => face && mouth && (face.no >= mouth.no || (shown?.live && face.no >= mouth.no - within && mouth.near <= face.near + MORE[0] && mouth.odd <= face.odd + MORE[1]));
+  // (It said "nothing there" a moment ago: every other time will do. A dark or moustached mouth has it asked at each answer, and it takes as long again.)
+  const askFace = () => !alone && mouth && odd() && !out.face && shown && (!face || face.no < mouth.no) && !(face && face.round < 0.05 && stands(HEARD / 2)) && ask('face');
 
   function hear(m: Answer) {
     if (m.type === 'ready' || m.type === 'error') return;
@@ -58,7 +63,7 @@ export function createParts() {
       done(m.cues);
       return answered();
     }
-    const { box, no: of, moved } = out[m.type]!;
+    const { box, no: of, moved, near, odd: over } = out[m.type]!;
     out[m.type] = undefined;
     if (m.id === id) {
       if (m.type === 'mouth') {
@@ -67,7 +72,7 @@ export function createParts() {
         if (more) due = 0;
         [was, mouth, takes, lip] = [mouth?.steps, { ...m, box, no: of, moved: moved || more }, m.ms, now];
         if (first) steps.forEach((_, i) => (steps[i] = m.steps[2 * i] * m.steps[2 * i + 1]));
-      } else face = { ...m, box, no: of, moved };
+      } else face = { ...m, box, no: of, moved, near, odd: over };
     }
     askFace();
     // A photo, or a frame of the 180° view, that came while one before it was being looked at: nothing else asks about it.
@@ -172,7 +177,7 @@ export function createParts() {
       return mouth;
     },
     get face() {
-      return mouth && odd() && face && face.no >= mouth.no - HEARD ? face : undefined;
+      return odd() && stands() ? face : undefined;
     },
     /** This picture was asked about: its lines are the ones its answer will be laid on. */
     get askedNow() {

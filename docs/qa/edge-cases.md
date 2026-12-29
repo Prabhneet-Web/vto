@@ -225,6 +225,10 @@ First M1, M2, M6, M9, M11, M16, M18, M24, M29 and M54 to M64, on your own iPhone
 | M66 | The same with a moustache, and with a hand resting on your chin | As M65: neither is taken for something in front of the lips | Preview |
 | M67 | Fold your lips in and let them come out half way, and hold them there | The strip you see gets its colour within a moment, and keeps it | Preview |
 | M68 | Say "ah", close, and smile, quickly one after the other, with a red shade | The colour is with the lips all the while; no red on the teeth after the first moment | Preview |
+| M69 | Wave a hand quickly across your mouth, a few times, with a red shade | No lips are painted on the hand for longer than a blink | Preview |
+| M70 | Hold the phone so high that your chin is cut off by the picture's lower edge, and let the hand shake | The colour sits still on what is seen of the lips | Preview |
+| M71 | Tilt the phone slowly to one side and back, lips closed | Both corners of the mouth keep their colour in place, one as well as the other | Preview |
+| M72 | 180° view with a lipstick: slide through all of it, then tap about on the slider | Every picture has its lips wholly painted, also the one you come back to | Preview |
 
 ## W. Choosing and switching
 

@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import { describe, expect, test, vi } from 'vitest';
 import { createLight } from './eyelight';
 import { createHeld, type Cues, dimmed, readCues, readLight, type RGB } from './facelight';
+import { createMakeup } from '.';
 import { createMouth, darkest, RIGID } from './mouth';
 import { createParts } from './parts';
 import { CORNER, LEAN, LIPS, LOWER, LOWER_IN, MOUTH_PX, mouthBox, OVAL, PLACES, readMouth, skinBeside, STEPS, TEETH as TOOTH, UPPER, UPPER_IN, weigh, widen, type XY } from './partsum';
@@ -63,10 +64,37 @@ test('lips that only tremble hardly move, are carried with the picture, and are 
     for (let i = 1; i <= 3; i++) shown = ride(seen((5 * i) / 3, x, y), 1000, 1000, 2970 + i * 33, moves(0, 0))!;
     expect(off(shown, face(5, x, y))).toBeLessThan(0.6);
   }
+  // A mouth opens more in its middle than its rows do on the whole: the paint is off the teeth there in the same picture, but for a hair.
+  const talk = createRide(), still = (open: number) => face(open).map(({ x, y }) => ({ x: x / 1000, y: y / 1000 }));
+  for (let i = 0; i < 20; i++) talk(still(0), 1000, 1000, i * 33);
+  for (const [i, open] of [1.7, 3.4, 5].entries()) {
+    const now = talk(still(open), 1000, 1000, (20 + i) * 33)!;
+    expect(open - (now[14].y - now[13].y) * 250).toBeLessThan(0.55); // mm
+  }
   const ride = createRide();
   ride(seen(), 1000, 1000, 0);
   ride(undefined, 1000, 1000, 33); // nobody: the next face starts anew
   expect(off(ride(face(3, 9, 9).map(({ x, y }) => ({ x: x / 1000, y: y / 1000 })), 1000, 1000, 66)!, face(3, 9, 9))).toBeLessThan(1e-6);
+  ride(still(0).map((p, i) => (i === 13 ? { x: NaN, y: NaN } : p)), 1000, 1000, 99); // one point that is none: so for that picture only
+  ride(still(0), 1000, 1000, 132);
+  expect(off(ride(still(0), 1000, 1000, 165)!, face(0))).toBeLessThan(1e-6);
+});
+
+test("each part of the lips goes with the picture where it lies; after a pause or a jump they begin where they are seen", () => {
+  const seen = (dx = 0, dy = 0) => face(0, dx, dy).map(({ x, y }) => ({ x: x / 1000, y: y / 1000 })), start = () => {
+    const ride = createRide();
+    return ride(seen(), 1000, 1000, 0), ride;
+  };
+  const down = (...dy: number[]) => { // how far each of these points goes, px, when the six patches go down so far and the points say nothing of it
+    const now = start()(seen(), 1000, 1000, 33, dy.flatMap((v) => [0, v, 0.1]))!, was = face(0);
+    return [61, 0, 17, 291].map((i) => now[i].y * 1000 - was[i].y);
+  };
+  const jaw = down(0, 0, 0, 4, 4, 4), roll = down(-0.8, 0, 0.8, -0.8, 0, 0.8);
+  expect(Math.abs(jaw[1])).toBeLessThan(1); // (the points see none of it, and are heard a little)
+  expect(jaw[2]).toBeGreaterThan(3);
+  expect(Math.max(roll[0], -roll[3])).toBeLessThan(-0.6);
+  expect(Math.max(Math.abs(roll[1]), Math.abs(roll[2]))).toBeLessThan(0.1);
+  for (const [ms, dx] of [[1000, 3], [33, 200]]) expect(start()(seen(dx), 1000, 1000, ms, Array(18).fill(0))![17].x).toBeCloseTo(0.5 + dx / 1000, 6);
 });
 
 test("the held light: an eye that opens moves it slowly, a lamp switched on at once, and its trembling not at all", () => {
@@ -393,6 +421,25 @@ test('the light: a photo that comes while the camera is still being read is read
   vi.unstubAllGlobals();
 });
 
+test("the lips' move reaches the paint: it goes where the picture went at the lips, though the points have not said so yet", () => {
+  vi.stubGlobal('OffscreenCanvas', class { getContext = () => ({ setTransform() {}, fillRect() {}, drawImage() {} }); });
+  let now = 1000, mesh!: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  const makeup = createMakeup({ add: (m: typeof mesh) => void (mesh = m) } as never, { value: 0 }), points = face(4).map(({ x, y }) => ({ x: x / 1000, y: y / 1000 }));
+  const at = (moves?: number[]) => {
+    now += 33;
+    makeup.update(points, new Float32Array(16), { image: {} } as never, 1000, 1000, true, moves);
+    const [c] = mesh.material.uniforms.uCol.value.slice(middle);
+    return [c.x, c.y] as number[];
+  };
+  expect(makeup.lipsWorn).toBe(false);
+  makeup.put({ lips: { color: '#861019', finish: 'satin' } as never });
+  expect(makeup.lipsWorn).toBe(true);
+  const [x, y] = at(), [u, v] = at(Array.from({ length: 6 }, () => [5, -4, 0.1]).flat());
+  expect(Math.hypot(u - x - 5, v - y + 4)).toBeLessThan(0.6);
+  vi.restoreAllMocks(), vi.unstubAllGlobals();
+});
+
 describe('the page asks its worker', () => {
   /** A face 300 px high with its mouth `open` px, and a worker that answers when told to. */
   const face = (open: number) => {
@@ -402,19 +449,20 @@ describe('the page asks its worker', () => {
     put(13, 200, 260 - open / 2), put(14, 200, 260 + open / 2), put(0, 200, 252 - open / 2), put(17, 200, 270 + open / 2);
     return p;
   };
-  const start = async () => {
-    const asked: { id: number }[] = [], w = { onmessage: (_: object) => {}, terminate() {}, postMessage: (m: { type: string; id: number }) => (m.type === 'init' ? queueMicrotask(() => w.onmessage({ data: { type: 'ready' } })) : void asked.push(m)) };
+  const start = async (wasm: object = {}) => { // (a runtime that can't be shared: the mouth's network alone)
+    const asked: { type: string; id: number }[] = [], w = { onmessage: (_: object) => {}, terminate() {}, postMessage: (m: (typeof asked)[0]) => (m.type === 'init' ? queueMicrotask(() => w.onmessage({ data: { type: 'ready' } })) : void asked.push(m)) };
     vi.stubGlobal('OffscreenCanvas', class { getContext = () => ({ setTransform() {}, fillRect() {}, drawImage() {} }); transferToImageBitmap = () => ({}); });
     vi.stubGlobal('Worker', function () { return w; });
     vi.stubGlobal('fetch', async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(1) }));
     const parts = createParts();
-    await parts.start('', {} as never, () => {});
+    await parts.start('', wasm as never, () => {});
     let now = 0;
     vi.spyOn(performance, 'now').mockImplementation(() => now);
     return {
       parts, asked,
       see: (open: number, live = true) => ((now += 33), parts.update(face(open), 0, { image: {} } as never, 400, 400, live)),
       say: (step = 0, near = 0, lip = 0.1) => w.onmessage({ data: { type: 'mouth', id: asked.at(-1)!.id, ms: 80, near, odd: 0, share: new Float32Array(9).fill(lip), steps: Float32Array.from({ length: 2 * STEPS }, (_, i) => (i % 2 ? 1 : step)) } }),
+      sayFace: (round = 0) => w.onmessage({ data: { type: 'face', id: asked.at(-1)!.id, ms: 80, round, front: new Float32Array(9) } }),
     };
   };
   const done = () => (vi.restoreAllMocks(), vi.unstubAllGlobals());
@@ -450,6 +498,24 @@ describe('the page asks its worker', () => {
     done();
   });
 
+  test("that no hand is there holds for a while, for a dark mouth looks like one in every answer; not once much more of one is seen, nor for a still picture", async () => {
+    const { parts, asked, see, say, sayFace } = await start(new WebAssembly.Module(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])));
+    see(1), say(0, 0.1);
+    expect(asked.at(-1)!.type).toBe('face');
+    expect(parts.face).toBeUndefined();
+    sayFace();
+    for (let i = 0; i < 3; i++) {
+      see(1), say(0, 0.1 + 0.05 * i);
+      expect([asked.at(-1)!.type, parts.face?.round]).toEqual(['mouth', 0]); // nor asked again yet
+    }
+    see(1), say(0, 0.5);
+    expect([asked.at(-1)!.type, parts.face]).toEqual(['face', undefined]);
+    sayFace();
+    see(1, false), say(0, 0.1);
+    expect([asked.at(-1)!.type, parts.face]).toEqual(['face', undefined]);
+    done();
+  });
+
   test('in a mouth at rest an edge that one answer alone tells elsewhere stays, unless much more or less of the lips is seen', async () => {
     const { parts, asked, see, say } = await start(), outer = () => parts.outer[0][9], rest = (pictures: number, ...of: Parameters<typeof say>) => {
       for (let i = 0; i < pictures; i++) {
@@ -476,7 +542,7 @@ describe("the lips as drawn, where the points' lines lie wrong", () => {
   RIGID.forEach(([i, x, y]) => (p[i] = [400 + x * mm, 400 + (y - 43) * mm]));
   const share = Float32Array.from({ length: n * n }, (_, i) => Number(Math.abs(((i / n) | 0) - n / 2) > 0.09 * n)), sure = new Float32Array(n * n).fill(1); // lip, from 9 mm up and down
   /** After so many pictures: the network's edge lies so far beyond the upper line, the lower one, and either corner, mm. */
-  const drawn = (live: boolean, pictures: number, edge: [number, number, number], is = share, seam = 0) => {
+  const drawn = (live: boolean, pictures: number, edge: [number, number, number], is: Float32Array | ((picture: number) => Float32Array) = share, seam = 0) => {
     let no = 0, of = -1, it!: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>, now = 0;
     vi.spyOn(performance, 'now').mockImplementation(() => (now += 33));
     const outer = [places(), places()], corner = new Float32Array(4), parts = { step: places(), more: [places().fill(seam), places().fill(-seam)], outer, teeth: places(), corner, mouth: undefined as object | undefined, hurry() {}, askedNow: true, get answered() { return of === no; } };
@@ -486,7 +552,8 @@ describe("the lips as drawn, where the points' lines lie wrong", () => {
       mouth.update(p.map(([x, y]) => ({ x: x / 800, y: y / 800 })), new Float32Array(16), {} as never, 800, 800, live);
       outer.forEach((o, k) => o.fill(edge[k]));
       corner.set([edge[2], 0, edge[2], 0]);
-      [parts.mouth, of] = [{ no, share: is, say: sure, bare: is, sayBare: sure, box, skin: NaN, near: 0, odd: 0 }, no];
+      const now = typeof is === 'function' ? is(i) : is;
+      [parts.mouth, of] = [{ no, share: now, say: sure, bare: now, sayBare: sure, box, skin: NaN, near: 0, odd: 0 }, no];
     }
     vi.restoreAllMocks();
     return it;
@@ -522,6 +589,18 @@ describe("the lips as drawn, where the points' lines lie wrong", () => {
     };
     expect(step(0)).toBeGreaterThan(0);
     for (const seam of [-0.6, 0.6]) expect(step(seam)).toBeLessThan(0.6 * step(0));
+  });
+
+  test('in a mouth that keeps its shape, paint does not go for one answer, nor come: two say so', () => {
+    const none = new Float32Array(n * n), shown = (pictures: number, is: (picture: number) => Float32Array) => {
+      const { data, width } = drawn(true, pictures, [0, 0, 0], is).material.uniforms.uSheet.value.image;
+      return data[2 * width + middle] / 255;
+    };
+    expect(shown(40, () => sure)).toBeGreaterThan(0.95);
+    for (let after = 42; after < 48; after++) expect(shown(after, (i) => (i === 40 ? none : sure))).toBeGreaterThan(0.7);
+    expect(shown(60, (i) => (i % 2 ? none : sure))).toBeGreaterThan(0.4); // by turns, on and on
+    expect(shown(48, (i) => (i >= 40 ? none : sure))).toBeLessThan(0.1);
+    expect(shown(46, (i) => (i === 40 ? sure : none))).toBeLessThan(0.3);
   });
 
   test("a photo's answer is laid on its lips' lines as that answer moved them, as the camera's next picture has it", () => {

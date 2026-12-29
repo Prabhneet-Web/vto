@@ -94,8 +94,9 @@ test('shiftOf: its likely error is the real one, white grain or blotchy; grain a
   }
 });
 
-test('lipMotion: each patch of either lip has its own move, also of a mouth far off from where it was; where there is nothing to see, none', () => {
-  type Pic = { width: number; height: number; at: (x: number, y: number) => number };
+/** A camera picture told dot by dot, as the canvas the reading is made on sees it. */
+type Pic = { width: number; height: number; at: (x: number, y: number) => number };
+const canvasOf = () =>
   vi.stubGlobal('OffscreenCanvas', class {
     canvas = { width: 0, height: 0 };
     cut!: [Pic, number, number, number, number, number, number, number, number];
@@ -107,6 +108,30 @@ test('lipMotion: each patch of either lip has its own move, also of a mouth far 
       return { data };
     };
   });
+
+test('eyeMotion: the move of both eyes together, a glance left out of it; where one of them shows nothing, none', () => {
+  canvasOf();
+  // Two eyes 100 px wide about (300, 300) and (500, 300); their insides look `glance` px aside.
+  const points = (dx: number, dy: number) => {
+    const p = Array.from({ length: 478 }, () => ({ x: 400 + dx, y: 300 + dy })), put = (i: number, x: number, y: number) => (p[i] = { x: x + dx, y: y + dy });
+    put(33, 250, 300), put(133, 350, 300), put(159, 300, 280), put(145, 300, 320), put(263, 550, 300), put(362, 450, 300), put(386, 500, 280), put(374, 500, 320);
+    return p;
+  };
+  const pic = (dx: number, dy: number, glance = 0, flat = Infinity): Pic => ({ width: 800, height: 600, at: (x, y) => {
+    const [u, v] = [x - dx, y - dy], inside = [300, 500].some((c) => ((u - c) / 50) ** 2 + ((v - 300) / 22) ** 2 < 1);
+    return u > flat ? 90 : waves((u - (inside ? glance : 0)) / 4, v / 4);
+  } });
+  const read = eyeMotion();
+  expect(read(pic(0, 0) as never, points(0, 0))).toBeUndefined();
+  const { x, y, sd } = read(pic(4, -3, 12) as never, points(4, -3))!;
+  expect(Math.hypot(x - 4, y + 3)).toBeLessThan(0.2);
+  expect(sd).toBeLessThan(0.3);
+  expect(read(pic(4, -3, 12, 400) as never, points(4, -3))).toBeUndefined();
+  vi.unstubAllGlobals();
+});
+
+test('lipMotion: each patch of either lip has its own move, also of a mouth far off from where it was; where there is nothing to see, none', () => {
+  canvasOf();
   // A face 740 px high at 4 px a mm, its mouth 200 px wide about (400, 500); each lip moves by itself.
   const points = (dx: number, dy: number, open: number) => {
     const p = Array.from({ length: 478 }, () => ({ x: 400 + dx, y: 300 + dy })), put = (i: number, x: number, y: number) => (p[i] = { x: 400 + x + dx, y: 500 + y + dy });
@@ -124,6 +149,9 @@ test('lipMotion: each patch of either lip has its own move, also of a mouth far 
     if (k > 2) expect(Math.abs(opened[3 * k + 1] - 8)).toBeLessThan(0.5);
   }
   expect(of(43, 28, 8, true)!.every(Number.isNaN)).toBe(true);
+  of(0, 250, 0); // the chin past the picture's edge: the upper lip is read as ever
+  const cut = of(3, 248, 0)!;
+  for (let k = 0; k < 6; k++) k < 3 ? [3, -2].forEach((v, c) => expect(Math.abs(cut[3 * k + c] - v)).toBeLessThan(0.3)) : expect(cut[3 * k]).toBeNaN();
   read(pic(0, 0, 0) as never, undefined);
   expect(of(0, 0, 0)).toBeUndefined(); // the face was lost: nothing to go from
   expect(eyeMotion()(pic(0, 0, 0) as never, undefined)).toBeUndefined();

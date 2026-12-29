@@ -174,7 +174,8 @@ type Point = { x: number; y: number };
  * next, px each, with their likely error (sd: px, both directions together); ok: something to match on (shiftOf). Undefined: the
  * first frame, or patches at the picture's edge. Keeps the last frame's patches. One small cut of the picture a frame, around all
  * of them (each cut from a camera's GPU canvas can cost a copy of the whole frame on a phone); the patches are sampled from it. Call
- * with no points when the face is lost. led: each is looked for where its own box went, so that a move of any size is found. */
+ * with no points when the face is lost. led: each is looked for where its own box went, so that a move of any size is found; and one that
+ * lies past the picture's edge is not ok, by itself. */
 function patchMotion(boxesOf: (p: readonly Point[]) => { box: Box; scale: number }[], leaveOut?: typeof eyesOut, led = false) {
   // (a canvas of the page's where there is one: Safari < 16.4 has no OffscreenCanvas; in the tracking worker, its own)
   const canvas = typeof document === 'undefined' ? new OffscreenCanvas(1, 1) : document.createElement('canvas');
@@ -187,12 +188,14 @@ function patchMotion(boxesOf: (p: readonly Point[]) => { box: Box; scale: number
     if (!p) return void (last = undefined);
     const boxes = boxesOf(p);
     if (!boxes.every((e) => e.scale < 8)) return void (last = undefined); // eyes under 5 px wide: nothing to cut
+    const within = ({ x, y, w, h }: Box) => x >= 1 && y >= 1 && x + w <= src.width - 1 && y + h <= src.height - 1;
+    if (led && !boxes.some((e) => within(e.box))) return void (last = undefined);
     // the cut: around this frame's and the last frame's boxes, at the finest of their scales
     const cutFor = (all: typeof boxes) => {
       const [x0, y0] = [Math.min(...all.map((e) => e.box.x)) - 2, Math.min(...all.map((e) => e.box.y)) - 2];
       const [x1, y1] = [Math.max(...all.map((e) => e.box.x + e.box.w)) + 2, Math.max(...all.map((e) => e.box.y + e.box.h)) + 2];
-      const k = Math.max(...all.map((e) => e.scale));
-      return { x0, y0, x1, y1, k, w: Math.ceil((x1 - x0) * k), h: Math.ceil((y1 - y0) * k) };
+      const k = Math.max(...all.map((e) => e.scale)), to = led ? [Math.max(0, x0), Math.max(0, y0), Math.min(src.width, x1), Math.min(src.height, y1)] : [x0, y0, x1, y1];
+      return { x0: to[0], y0: to[1], x1: to[2], y1: to[3], k, w: Math.ceil((to[2] - to[0]) * k), h: Math.ceil((to[3] - to[1]) * k) };
     };
     // No cut over 60 000 px (two eyes side by side: about 150 × 55 px). Over it: the eyes far from where they were, or
     // another size altogether (another face found, a whip of the phone), nothing to match there; or, with this frame's
@@ -221,7 +224,7 @@ function patchMotion(boxesOf: (p: readonly Point[]) => { box: Box; scale: number
     const moves = last?.map(({ a, use, box, scale }, i) => {
       const [x, y] = led ? [boxes[i].box.x + (boxes[i].box.w - box.w) / 2 - box.x, boxes[i].box.y + (boxes[i].box.h - box.h) / 2 - box.y] : [0, 0];
       const m = shiftOf(a, patch({ ...box, x: box.x + x, y: box.y + y }, scale), use);
-      return { x: x + m.dx / scale, y: y + m.dy / scale, sd: m.sd / scale, ok: m.ok };
+      return { x: x + m.dx / scale, y: y + m.dy / scale, sd: m.sd / scale, ok: m.ok && (!led || (within(box) && within(boxes[i].box))) };
     });
     last = boxes.map(({ box, scale }) => {
       const a = patch(box, scale);
