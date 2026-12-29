@@ -1,4 +1,4 @@
-import { IRIS_MM, median } from './fit';
+import { IRIS_MM, median } from './sums';
 
 // Compare (main.ts): 2 to 4 sections of the same camera picture at the same moment, each with a lens, lashes, a lipstick or glasses of its own. Here only its
 // arithmetic: how the sections lie on the screen, and which part of the picture all of them show.

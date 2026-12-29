@@ -477,6 +477,8 @@ test('a shop without makeup sees no tab of it and loads nothing of it; one with 
   await page.waitForTimeout(3000);
   await expect(page.locator('#kinds').getByText('Makeup')).toBeHidden();
   expect(ours()).toEqual([]);
+  // (what both of makeup's files reach is made a file of its own, unless it is in the page's: three.js once was)
+  expect([...new Set(asked.filter((u) => /^\/assets\/.*\.js$/.test(u)).map((u) => u.replace(/-[\w-]{8}\.js$/, '')))].sort()).toEqual(['/assets/index', '/assets/track.worker']);
   asked.length = 0;
   await page.goto('/c/makeup/?stats&delegate=CPU');
   await expect(page.locator('#start')).toBeEnabled();

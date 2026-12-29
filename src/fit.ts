@@ -1,8 +1,10 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
+import { IRIS_MM, median } from './sums';
+
+export { IRIS_MM, median };
 
 // Size maths. Points are video pixels (x * videoWidth, y * videoHeight); m is MediaPipe's head matrix
 // (column-major, rigid: it renders every head at the canonical face's size, so the iris supplies real scale).
-export const IRIS_MM = 11.7; // calibration knob: tune against a PD meter on real people (M5)
 
 export const TAN_HALF_FOV = Math.tan((63 / 2) * (Math.PI / 180)); // MediaPipe's virtual camera: 63° vertical
 // Calibration knob: the real camera's diagonal field of view. Laptop webcams are 65–78°. Check on real laptops (M5):
@@ -230,8 +232,6 @@ export function fitBand(size: { total: number; temple: number }, faceMm: number,
   };
   return was && [-KEEP_MM, KEEP_MM].some((d) => at(faceMm + d) === was) ? was : at(faceMm);
 }
-
-export const median = (a: number[]) => [...a].sort((x, y) => x - y)[a.length >> 1];
 
 /**
  * This person's face in canonical head space (cm, 468 points), from one frame's landmarks. MediaPipe's z is depth in
