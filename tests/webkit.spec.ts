@@ -103,6 +103,22 @@ test('WebKit: a lipstick on a photo, no errors', async ({ page }) => {
   await expect.poll(red, { timeout: 30_000 }).toBeGreaterThan(0.002); // (0.0045; bare lips 0.00015)
   await page.locator('#makeup [data-here]').getByRole('button', { name: 'No lipstick' }).click();
   await expect.poll(red).toBeLessThan(0.0005);
+  // …and what lies along the lashes, on the brows and on the skin: each changes the picture where it lies, and hardly elsewhere.
+  const changed = (look: object) => page.evaluate(async (look) => {
+    const v = (window as unknown as { vtoView: { render(): void; setMakeup(l?: object): void; makeup: { idle(): Promise<void> } } }).vtoView, c = document.querySelector('canvas')!;
+    const [a, b] = await [undefined, look].reduce(async (all, l) => {
+      const before = await all, x = Object.assign(document.createElement('canvas'), { width: c.width, height: c.height }).getContext('2d')!;
+      v.setMakeup(l), await v.makeup.idle(), v.render(), x.drawImage(c, 0, 0);
+      return [...before, x.getImageData(0, 0, c.width, c.height).data];
+    }, Promise.resolve([] as Uint8ClampedArray[]));
+    let n = 0;
+    for (let i = 0; i < a.length; i += 4) n += Number(Math.max(...[0, 1, 2].map((k) => Math.abs(a[i + k] - b[i + k]))) > 8);
+    return n / (c.width * c.height);
+  }, look);
+  for (const look of [{ liner: { color: '#0e0d0d', shape: 'wing' } }, { brows: { color: '#3a271d', shape: 'pencil' } }, { gems: { color: '#ebe8e6', shape: 'under' } }]) {
+    const share = await changed(look);
+    expect([share > 0.0002, share < 0.03], `${JSON.stringify(look)}: ${share}`).toEqual([true, true]);
+  }
   expect(errors).toEqual([]);
 });
 
