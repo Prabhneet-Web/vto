@@ -1,38 +1,28 @@
 import { expect, test } from 'vitest';
 import { type Box, type Person, readFace, type XY } from './partsum';
-import { linear } from './shade';
-import { liftOf, powderOf } from './skin';
+import { linear, shadeOf } from './shade';
+import { blushOf, glintOf } from './skin';
 
 const luma = (c: number[]) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 
-test('contour only takes light away, and never leaves skin greyer or bluer than it was, whatever shade a shop calls one', () => {
-  for (const color of ['#93694a', '#7a5038', '#4f3022', '#6a4a42', '#6a6a80', '#e8d0c0']) {
-    const { T, c } = powderOf(color, 'contour');
-    expect(c).toBe(0); // nothing of its own is laid on
-    expect(Math.max(...T)).toBeLessThanOrEqual(1);
-    expect(T[1]).toBeLessThanOrEqual(T[0]);
-    expect(T[2]).toBeLessThanOrEqual(T[1]);
-  }
+test("a contour's and a concealer's colour is the shop's own: a darker shade comes out darker on the same skin, and one as the skin is changes nothing", () => {
+  const skin = linear('#b48e7c'), on = (color: string) => {
+    const { T, S } = shadeOf(color, 0.45);
+    return luma(skin.map((v, k) => v * T[k] + S[k]));
+  };
+  const [light, same, deep] = ['#e1c0ad', '#b48e7c', '#7b594c'].map(on);
+  expect(light).toBeGreaterThan(1.1 * luma(skin));
+  expect(same / luma(skin)).toBeCloseTo(1, 1);
+  expect(deep).toBeLessThan(0.85 * luma(skin));
 });
 
-test("a powder's film leaves the light of its own hue through, and a glint has that hue but not the pan's darkness", () => {
-  const rose = powderOf('#c65366', 'blush'), gold = powderOf('#e0b070', 'highlighter'), black = powderOf('#000000', 'blush');
+test("a blush lets the light of its own hue through, and a glint has that hue but not the pan's darkness", () => {
+  const rose = blushOf('#c65366'), gold = glintOf('#e0b070'), black = blushOf('#000000');
   expect(rose.T[0]).toBe(1);
   expect(rose.T[1]).toBeLessThan(rose.T[2]);
-  for (const g of [gold.G, powderOf('#5a3a24', 'highlighter').G]) expect(luma(g)).toBeCloseTo(1, 5);
-  expect(gold.G[0]).toBeGreaterThan(gold.G[2]);
-  expect([...black.T, ...black.G].every(Number.isFinite)).toBe(true);
-});
-
-test("a concealer's own colour is only a hint: as bright as the skin beside the eye whatever its shade, and each step so much lighter", () => {
-  const bare = linear('#b08c70'), bright = (l: number[]) => luma(l.map((v, i) => v * bare[i])) / luma(bare);
-  for (const color of ['#f0d8c0', '#c9a084', '#5a3828']) {
-    expect(bright(liftOf({ color }))).toBeCloseTo(1, 5);
-    expect(bright(liftOf({ color, lighter: 2 })) / bright(liftOf({ color, lighter: 1 }))).toBeCloseTo(1.16, 5);
-  }
-  const peach = liftOf({ color: '#e0a080' });
-  expect(peach[0]).toBeGreaterThan(peach[2]);
-  expect(peach[0] / peach[2]).toBeLessThan(1.25);
+  for (const g of [gold, glintOf('#5a3a24')]) expect(luma(g)).toBeCloseTo(1, 5);
+  expect(gold[0]).toBeGreaterThan(gold[2]);
+  expect([...black.T, ...black.C, ...glintOf('#000000')].every(Number.isFinite)).toBe(true);
 });
 
 test('where cheek paint may lie: not on a hand nor right beside it, on a shaded chin but not on a beard, on a cheek behind glasses but not on their rims', () => {

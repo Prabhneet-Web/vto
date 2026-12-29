@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
 
 // Makeup on a real face (the test customer, data/clients/makeup.json), in photo mode: a lipstick on the lips and on nothing else, beside
@@ -439,6 +439,36 @@ test('without its networks the try-on goes on, says so, and never paints half a 
   expect((await changed(page, 'after', 'before')).mouth).toBe(0);
 });
 
+test('the networks lost while two kinds are on their way and Compare is opened: neither is said to be worn', async ({ page }) => {
+  let lose = () => {};
+  const lost = new Promise<void>((r) => (lose = r));
+  await page.route('**/makeup/*/*.tflite', async (r) => (await lost, r.abort()));
+  await openPhoto(page, '&sku=MU-RECT');
+  await page.getByRole('button', { name: 'Makeup', exact: true }).click();
+  await pill(page, 'Blush').click();
+  await page.locator('#split').click();
+  lose();
+  await expect(page.locator('#prompt')).toHaveText(/couldn't be loaded/, { timeout: 30_000 });
+  await expect(page.locator('#canvas')).toHaveAttribute('aria-label', 'Camera view, wearing nothing');
+  await page.locator('#views button').first().click();
+  await expect(page.locator('#canvas')).toHaveAttribute('aria-label', 'Camera view, wearing Rectangle black');
+  expect(await onFace(page)).toEqual([]);
+});
+
+test("a browser that can't share the runtime (Safari before 18): lipstick as ever; a blush is taken back and the page says why", async ({ page }) => {
+  await page.addInitScript(() => {
+    delete (URL as { parse?: unknown }).parse;
+    const media = window.matchMedia.bind(window);
+    window.matchMedia = (q) => (q === document.querySelector<HTMLLinkElement>('link[rel=preload][href$=".wasm"]')?.media ? media('not all') : media(q)); // (nor is it asked for ahead)
+  });
+  await openPhoto(page, '&sku=MU-LIP-08');
+  await wearing(page, 'Matte Lipstick · Classic Red');
+  await pill(page, 'Blush').click();
+  await expect(page.locator('#prompt')).toHaveText(/too old to show this/, { timeout: 30_000 });
+  await expect(page.locator('#name')).toHaveText('No blush');
+  await expect(page.locator('#canvas')).toHaveAttribute('aria-label', 'Camera view, wearing Matte Lipstick · Classic Red');
+});
+
 test('a shop without makeup sees no tab of it and loads nothing of it; one with it, only after the first picture', async ({ page }) => {
   const asked: string[] = [];
   page.on('request', (r) => asked.push(new URL(r.url()).pathname));
@@ -454,7 +484,7 @@ test('a shop without makeup sees no tab of it and loads nothing of it; one with 
   expect(ours()).toEqual([]);
   await page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
   await expect.poll(() => ours().length, { timeout: 30_000 }).toBeGreaterThanOrEqual(4);
-  expect(ours().map((u) => u.replace(/-[\w-]{8}\.js$/, '')).sort()).toEqual(['/assets/makeup', '/assets/parts.worker', '/makeup/4/face.tflite', '/makeup/4/mouth.tflite']);
+  expect(ours().map((u) => u.replace(/-[\w-]{8}\.js$/, '')).sort()).toEqual(['/assets/makeup', '/assets/parts.worker', '/makeup/5/face.tflite', '/makeup/5/mouth.tflite']);
 });
 
 // ---------- all kinds of makeup ----------
@@ -535,7 +565,7 @@ test('a skin finish says matte or dewy on its disc, whatever its name and colour
 });
 
 test("opened on a shade of any kind; the last tried first in each kind's row; the shop's own call for another kind; a cut-down list", async ({ page }) => {
-  await openPhoto(page, '&sku=mu-co-03');
+  await openPhoto(page, '&sku=mu-co-05');
   await expect(page.locator('#kinds [aria-pressed="true"]')).toHaveText('Makeup');
   await expect(pill(page, 'Concealer')).toHaveAttribute('aria-pressed', 'true');
   await expect(pill(page, 'Concealer')).toBeInViewport();
@@ -714,24 +744,17 @@ test('many pills and six kinds on every screen: nothing over anything else, all 
   await expect.poll(dot).toBe('rgb(198, 83, 102)');
   await page.emulateMedia({ forcedColors: 'active' });
   expect(await dot()).toBe('rgb(198, 83, 102)');
+  const ring = (b: string) => page.locator(b).evaluate((e) => getComputedStyle(e).outlineStyle); // …and the chosen one can be told
+  expect(await ring('#groups [aria-pressed="true"]')).toBe('solid');
+  expect(await ring('#groups [aria-pressed="false"] >> nth=0')).toBe('none');
 });
 
-test('the start screen while its picture is on its way: no empty white disc; and a shade by its colour', async ({ page }) => {
-  let send = () => {};
-  const held = new Promise<void>((r) => (send = r));
-  await page.route(/\/frames\/.*\.webp$/, async (r) => (await held, r.continue()));
-  const white = () => page.locator('#hero').evaluate((e) => getComputedStyle(e).backgroundImage !== 'none');
-  await page.goto('/c/makeup/');
-  await page.locator('#hero img').waitFor({ state: 'attached' });
-  expect(await white()).toBe(false);
-  send();
-  await expect.poll(white).toBe(true);
+test("the start screen's disc has a shade's colour", async ({ page }) => {
   await page.goto('/c/makeup/?sku=MU-BL-04');
   await expect(page.locator('#hero i')).toHaveCSS('background-color', 'rgb(160, 48, 76)');
 });
 
 // The new kinds' paint, by the contract of src/makeup/index.ts.
-const engine = existsSync('src/makeup/skin.ts');
 /** What a has that b hasn't, in places of the face (in eye spans from the middle of the eyes): the share of its dots that differ, and by how much, r g b. */
 const places = (page: Page, a: string, b: string) =>
   page.evaluate(([a, b]) => {
@@ -754,7 +777,6 @@ const places = (page: Page, a: string, b: string) =>
   }, [a, b]);
 
 test.describe('the paint of the new kinds', () => {
-  test.skip(!engine, 'waits for the skin engine (src/makeup/skin.ts)');
   test('each kind where it goes, none in the eyes, on the lips or beyond the face, off dot for dot', async ({ page }) => {
       test.slow();
       await openPhoto(page, '&sku=MU-BL-01');

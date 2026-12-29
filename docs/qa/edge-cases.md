@@ -206,7 +206,7 @@ First M1, M2, M6, M9, M11, M16, M18, M24, M29 and M54 to M64, on your own iPhone
 | M47 | If you see "The display was reset", live or on a photo, tap it | The try-on is back with everything you wore, the lipstick too | Preview |
 | M48 | Close the try-on and open it again | The start screen; the shades you wore are the first in the row of their kind | Preview |
 | M49 | 10 minutes with a lipstick on a phone, with `?stats` on | It stays smooth and gets no hotter than with a lens (**not yet on a real phone**) | Preview |
-| M50 | An iPhone on iOS 16.4 to 16.7, and one on 17 | 16: the message of M44 on the Makeup tab, everything else as usual. 17: the lipstick is there, its edge a little less exact | Preview |
+| M50 | An iPhone on iOS 16.4 to 16.7, and one on 17 | 16: the message of M44 on the Makeup tab, everything else as usual. 17: the lipstick is there, its edge a little less exact; the kinds for cheeks and skin are not (B42) | Preview |
 | M51 | With the keys only, and with VoiceOver or TalkBack, go along the discs | Each says the name of its shade and whether it is worn; the arrows go along the row, Enter puts one on | Preview |
 | M52 | In the phone's settings turn on "Reduce Motion" | Nothing slides or grows; the lipstick changes at once | Preview |
 | M53 | Then open PRIMZEE's try-on and our demo page | No Makeup tab, and nothing about them has changed | Preview |
@@ -234,7 +234,7 @@ First B2, B3, B5, B9, B13, B14, B16, B20 and B25, on your own iPhone.
 | B3 | Go through the six blushes, in daylight | Each is a soft patch on the cheeks, stronger in its middle, in the colour of its disc: no edge you can see, no stripe, and it looks like powder on your own skin, with its pores and shine | Preview |
 | B4 | Go through the highlighters, and turn your head a little under a lamp | A soft glow on top of the cheekbones that is brighter where the light falls; no white or grey patch, in flat light either | Preview |
 | B5 | Go through the contours | A soft shade under the cheekbones. It is never lighter than your skin, and never grey or a dirty mark | Preview |
-| B6 | Go through the concealers | The shadow under your eyes is lighter and more even. No pale rings, nothing in the eye or on the lashes | Preview |
+| B6 | Go through the six concealers, light to deep | With the one that says it is for you the shadow under your eyes is lighter and more even: no pale rings, nothing in the eye or on the lashes. One for another depth of skin shows as a paler or a darker patch, as the real one would | Preview |
 | B7 | **Skin finish**: **Matte**, then **Dewy** | Matte takes the shine off forehead, nose and cheeks; dewy adds a soft one. The colour of your skin stays, and so do its marks: never a mask | Preview |
 | B8 | The first disc of each: **No blush**, **No highlighter**, **No contour**, **No concealer**, **Natural skin** | Only that one goes, with no trace of it; all the others stay | Preview |
 | B9 | Wear one of each with a lipstick, then glasses, then lashes; then a lens | All of it at once, each in its place. A lens takes the place of the glasses, as ever | Preview |
@@ -265,9 +265,12 @@ First B2, B3, B5, B9, B13, B14, B16, B20 and B25, on your own iPhone.
 | B34 | With the keys only, and with VoiceOver or TalkBack, go along the pills | Each says its name, whether its row is in view, and "on your face" if you wear something of it; the arrows go along the row, Enter opens it | Preview |
 | B35 | The address with a SKU: `?sku=MU-BL-04`, then `?sku=MU-CO-03` | It opens on that shade, on the Makeup tab, with its pill in sight; the start screen shows a disc of its colour | Preview |
 | B36 | From a shop's page: **Try on** beside a blush; a page that shows only some of its products | The try-on opens on it. Only the kinds that page has are among the pills; one kind alone has none | Preview |
-| B37 | Slow internet, first visit: look at the start screen, then go straight to a blush | The round place of the picture is a quiet grey until it is there, never an empty white disc. The colour comes by itself a little later | Preview |
+| B37 | Slow internet, first visit: look at the start screen, then go straight to a blush | The round place of the picture is white until it is there, a second or two. The colour comes by itself a little later | Preview |
 | B38 | Flight mode just before you tap **Makeup** for the first time, then tap **Blush** | As M44: it says that it could not be loaded, no pill has a dot, and with the internet back a tap puts it on | Preview |
 | B39 | 10 minutes with one of each on, on a phone, with `?stats` on | It stays smooth, and gets little hotter than with a lipstick alone (**not yet on a real phone**) | Preview |
+| B40 | Wear glasses, a blush and a concealer, then choose a prescription (**No Rx**, −4.00) | The eyes get a little smaller behind the lens, and blush and concealer stay on under it | Preview |
+| B41 | **Use a photo** with your hand on a cheek; then another photo of you without it | On the second one both cheeks have their colour at once | Preview |
+| B42 | An iPhone or iPad with iOS 17: a lipstick, then a blush | The lipstick is on as ever. The blush is not put on, and the page says that the browser is too old for it and how to mend that | Preview |
 
 ## W. Choosing and switching
 
@@ -606,11 +609,12 @@ These are known, so they don't need a report unless they look worse than describ
 - A tongue put out far over the lower lip gets some of its colour.
 - As a hand leaves the mouth the colour comes back in a moment (about a tenth of a second), one part before the other.
 - A letter of the four tabs is cut on a screen 280 px wide (they scroll), and on a very small phone on its side a photo's lips lie close to the pills.
-- An iPhone before iOS 18 finds the lips' edge a little less exactly; before iOS 17 it can't show lipsticks.
+- An iPhone before iOS 18 finds the lips' edge a little less exactly, and shows no blush, contour, highlighter, concealer or skin finish: it can't tell skin from
+  hair, a beard, cloth or a hand, and colour would lie on all of them. The page says so; every iPhone with iOS 17 can be updated. Before iOS 17 it can't show lipsticks either.
 - Where the phone's letters are very large, the words on whom a shade suits are left out.
 
 **Cheeks and skin**
-- One contour or highlighter doesn't suit every skin: too dark or too pale a one can look like a smudge or a pale patch. Each says whom it is for.
+- One contour, concealer or highlighter doesn't suit every skin: too dark or too pale a one can look like a smudge or a pale patch. Each says whom it is for.
 - The try-on doesn't pick a shade for you and doesn't read your skin to do so: the colours are the shop's own.
 - With many kinds the row of pills is longer than a phone is wide: **Blush** and the rest are to the side of the lipstick pills.
 - In Compare the pills of the other kinds are away: go back to **1** to change what else you wear.

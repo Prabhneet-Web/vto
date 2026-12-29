@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { createLight } from './eyelight';
 import { createHeld, type Cues, dimmed, readCues, readLight, type RGB } from './facelight';
 import { createMouth, darkest, holdCalm, RIGID } from './mouth';
-import { createParts } from './parts';
+import { createParts, type Sold } from './parts';
 import { CORNER, LEAN, MOUTH_PX, mouthBox, OVAL, PLACES, readMouth, skinBeside, STEPS, TEETH as TOOTH, weigh, widen, type XY } from './partsum';
 import { linear, LIT_SHARE, shadeOf } from './shade';
 
@@ -360,18 +360,18 @@ describe('the page asks its worker', () => {
     put(13, 200, 260 - open / 2), put(14, 200, 260 + open / 2), put(0, 200, 252 - open / 2), put(17, 200, 270 + open / 2);
     return p;
   };
-  const start = async () => {
-    const asked: { id: number }[] = [], w = { onmessage: (_: object) => {}, terminate() {}, postMessage: (m: { type: string; id: number }) => (m.type === 'init' ? queueMicrotask(() => w.onmessage({ data: { type: 'ready' } })) : void asked.push(m)) };
+  const start = async (sold: Sold = { lips: true, skin: false }, wasm: object = new WebAssembly.Module(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]))) => {
+    const asked: { id: number }[] = [], nets: string[] = [], w = { onmessage: (_: object) => {}, terminate() {}, postMessage: (m: { type: string; id: number; nets?: object }) => (m.type === 'init' ? (nets.push(...Object.keys(m.nets!)), queueMicrotask(() => w.onmessage({ data: { type: 'ready' } }))) : void asked.push(m)) };
     vi.stubGlobal('OffscreenCanvas', class { getContext = () => ({ setTransform() {}, fillRect() {}, drawImage() {} }); transferToImageBitmap = () => ({}); });
     vi.stubGlobal('Worker', function () { return w; });
     vi.stubGlobal('fetch', async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(1) }));
     const parts = createParts();
     parts.wants.lips = true;
-    await parts.start('', {} as never, () => {});
+    await parts.start('', wasm as never, sold, () => {});
     let now = 0;
     vi.spyOn(performance, 'now').mockImplementation(() => now);
     return {
-      parts, asked,
+      parts, asked, nets,
       see: (open: number, live = true) => ((now += 33), parts.update(face(open), 0, { image: {} } as never, 400, 400, live)),
       say: (step = 0, near = 0) => w.onmessage({ data: { type: 'mouth', id: asked.at(-1)!.id, ms: 80, near, odd: 0, steps: Float32Array.from({ length: 2 * STEPS }, (_, i) => (i % 2 ? 1 : step)) } }),
     };
@@ -395,6 +395,19 @@ describe('the page asks its worker', () => {
     of(10, () => 1, 0.1);
     expect(of(10, () => 1, 0.1)).toBe(10);
     done();
+  });
+
+  test("only the networks a shop has a use for; where the runtime can't be shared one alone, and nothing on the skin beside lipstick", async () => {
+    const both = { lips: true, skin: true }, skin = { lips: false, skin: true }, old = 'blob:runtime' as never as object;
+    const has = async (...how: Parameters<typeof start>) => {
+      const { nets, parts } = await start(...how);
+      done();
+      return [...nets, parts.blind];
+    };
+    expect(await has(both)).toEqual(['mouth', 'face', false]);
+    expect(await has(skin)).toEqual(['face', false]);
+    expect(await has(both, old)).toEqual(['mouth', true]);
+    expect(await has(skin, old)).toEqual(['face', false]);
   });
 
   test('a lip that folds in takes its line with it within a tenth of a second; further into the mouth only at the second word', async () => {

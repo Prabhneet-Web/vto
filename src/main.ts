@@ -6,7 +6,7 @@ import { calmCut, EYES_MM, fits, GAP, GLASSES, LASHES, layout, LENSES, LIPS, SKI
 import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceShape, irisTrust, leanSize, nearPdMm, noteWidthMm, hairDown, levelVeiled, readSize, resize, steadyHead, veiledSize, type FitBand, fitBand, median, type P, project, type Size, TAN_HALF_FOV, tanHalfFov, turnPath, USUAL_SCALE } from './fit';
 import { eyeMotion } from './flow';
 import { at, compiled, onRuntime, type Runtime } from './runtime';
-import type { Look, Place } from './makeup';
+import type { Look, Place, Sold } from './makeup';
 import { createScene, type Sections, TINTS, type Tint, type Worn } from './scene';
 import type { Ask, Delegate, Masks, Result, Running } from './track.worker';
 import { rtl, t, type Word } from './words';
@@ -594,7 +594,7 @@ catalog.then(
     $('groups').replaceChildren(...ranges.keys());
     [frames, atOnce] = [c.frames, c.compare ?? 0];
     const kinds = { frame: c.frames.length, contact: contacts.length, lash: lashes.length, makeup: makeup.length };
-    sellsMakeup = makeup.length > 0;
+    sellsMakeup = makeup.length ? { lips: makeup.some((m) => m.kind === 'lips'), skin: makeup.some((m) => m.kind !== 'lips') } : undefined;
     $('kinds').querySelectorAll('button').forEach((b) => (b.hidden = !kinds[b.dataset.kind as Kind]));
     $('kinds').hidden = Object.values(kinds).filter(Boolean).length < 2;
     $('brand').textContent = c.name;
@@ -749,8 +749,8 @@ async function wear(layer: Layer, load: () => Promise<unknown>, off?: () => void
   let error: Word | '' = '';
   try {
     await load();
-  } catch {
-    error = NOT_LOADED;
+  } catch (e) {
+    error = e === TOO_OLD ? TOO_OLD : NOT_LOADED;
   }
   clearTimeout(slow);
   if (mine !== layer.pick) return !error;
@@ -781,6 +781,7 @@ const MAKEUP: Record<Place, [Word, Word]> = {
 const none = (kind: Kind) => t(kind === 'makeup' ? MAKEUP[place][1] : ({ frame: 'No glasses', contact: 'No lenses', lash: 'No lashes' } as const)[kind]);
 const LOADING: Word = 'Loading…';
 const NOT_LOADED: Word = "This product couldn't be loaded. Check your connection, then tap it again.";
+const TOO_OLD: Word = "This browser is too old to show this. Update your device's software, then try again.";
 let loadError: Word | '' = '';
 /** What could not be loaded is asked for once more, as the camera starts or a photo is picked. */
 function askLost() {
@@ -852,26 +853,32 @@ async function wearMakeup(kind: Place, m?: Makeup) {
   lastMade[kind] = m ?? lastMade[kind];
   showTab('makeup', kind);
   const pick = layers.makeup.pick + 1, on = await wear(layers.makeup, async () => {
-    if (lookOf(made)) await getMakeup();
-    view.setMakeup(lookOf((onSkin = { ...made }))); // (all that was chosen while the engine was on its way)
+    if (lookOf(made)) await makeupFor(m ? kind : 'lips');
+    view.setMakeup(lookOf((onSkin = view.makeup?.lipsOnly ? { lips: made.lips } : { ...made }))); // (all that was chosen while the engine was on its way)
   });
-  if (!on && pick === layers.makeup.pick) (made = { ...onSkin }), showTab(tab); // (as wearLash)
+  // As wearLash. In Compare too, opened meanwhile: what the others were to have is not on; the marked section's own is its own matter.
+  if (!on && (parts.length || pick === layers.makeup.pick)) (made = { ...onSkin, ...(parts.length && tab === 'makeup' && { [place]: made[place] }) }), showTab(tab);
 }
 /** What is worn, for the scene; nothing: no look. */
 const lookOf = (m: Made) => (Object.values(m).some(Boolean) ? (m as Look) : undefined);
 // Makeup's engine (scene.ts startMakeup), its worker and two small networks (0.3 MB): for a shop that sells it, once a shade is
 // chosen or the first picture is up (makeupAhead), and after the tracker, whose compiled runtime its worker shares.
-let sellsMakeup = false;
+let sellsMakeup: Sold | undefined;
 let makeupPromise: Promise<void> | undefined;
 let makeupLost: number[] = []; // when its worker crashed, or lost its graphics
 const getMakeup = () =>
   (makeupPromise ??= getTracker()
     .then(getRuntime)
-    .then((wasm) => view.startMakeup(MP, wasm, lostMakeup))
+    .then((wasm) => view.startMakeup(MP, wasm, sellsMakeup!, lostMakeup))
     .catch((e) => {
       makeupPromise = undefined; // the next tap asks again
       throw e;
     }));
+/** …with what this kind needs of it: a browser that can't share the runtime (Safari before 18) has lipstick only (makeup/parts.ts). */
+const makeupFor = (kind: Place) =>
+  getMakeup().then(() => {
+    if (kind !== 'lips' && view.makeup!.lipsOnly) throw TOO_OLD;
+  });
 /** A crash: started again, twice in a minute; then the lips stay bare until a shade is tapped. */
 function lostMakeup() {
   makeupPromise = undefined;
@@ -2190,7 +2197,7 @@ async function dress(s: Section, product: Product | undefined) {
   mark(marked);
 }
 const pictureOf = async (p: Product): Promise<Picture> =>
-  'glb' in p ? { frame: await view.getFrame(p.glb), ...p.fit, tint: 'clear' } : 'ratio' in p ? view.lashStyle(p) : 'kind' in p ? getMakeup().then(() => p) : view.lensPicture(p.texture);
+  'glb' in p ? { frame: await view.getFrame(p.glb), ...p.fit, tint: 'clear' } : 'ratio' in p ? view.lashStyle(p) : 'kind' in p ? makeupFor(p.kind).then(() => p) : view.lensPicture(p.texture);
 /** The lens colour of a section's glasses, those on it or on their way to it. */
 function dye(s: Section, name: Tint) {
   s.tint = name;

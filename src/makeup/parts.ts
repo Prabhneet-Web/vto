@@ -9,7 +9,7 @@ import type { Answer, Ask, Net } from './parts.worker';
 // they said is kept in their crop's own dots, and laid on the lip as it lay in the picture they were asked about (mouth.ts), so it
 // neither trails nor trembles. Never draw a network's edge as it comes.
 
-const FILES = '/makeup/4/'; // (kept for a year: a new network goes into a folder of its own)
+const FILES = '/makeup/5/'; // (kept for a year: a new network goes into a folder of its own)
 const gapOf = ({ p, mm }: { p: XY[]; mm: number }) => [[13, 14], [0, 17]].map(([a, b]) => Math.hypot(p[a][0] - p[b][0], p[a][1] - p[b][1]) / mm);
 const EAGER = 15; // a face's first pictures: asked about as often as the worker can
 const SHARE = 0.25; // of a processor: how often the mouth's is asked goes by what it takes. (Not less than every fifth picture: on a phone where it takes over 40 ms it is more)
@@ -17,12 +17,14 @@ const OFTEN = { least: 9, most: 3 }; // pictures between two questions to the fa
 const HAND = 300; // mm² of a hand near the face: then the face's network is asked twice as often as that, or it leaves paint on the fingers
 const LEARN = 0.7; // of the learnt steps is kept from one picture (at 30 a second) to the next
 const ODD = 0.04; // of the lips under a thing: more, and the face's network is asked as well
+/** What a shop has any of: lipsticks; any of the kinds that go on the skin. */
+export type Sold = { lips: boolean; skin: boolean };
 type Said<T> = T & { box: Box; no: number }; // …of which picture
 
 export function createParts() {
   const cuts = { mouth: new OffscreenCanvas(MOUTH_PX, MOUTH_PX), face: new OffscreenCanvas(FACE_PX, FACE_PX) };
   const steps = new Float32Array(STEPS);
-  let worker: Worker | undefined, up = false, alone = false, id = 0; // alone: the mouth's (start); id: of the face asked about, for an answer about the last one is dropped
+  let worker: Worker | undefined, up = false, has: Partial<Record<Net, unknown>> = {}, id = 0; // has: which are here (start); id: of the face asked about, for an answer about the last one is dropped
   let hold = holdPoints(), last = 0, no = 0, from = 0, due = 0, takes = 0, dueFace = 0, takesFace = 0, gap = [0, 0]; // gap: between the lips, and between their outer lines, mm, in the picture last asked about
   let shown: { image: CanvasImageSource; p: XY[]; mm: number; live: boolean; side: number } | undefined; // the picture as it is now
   const out: Partial<Record<Net, { box: Box; no: number; p: XY[] }>> = {}; // asked, and not answered yet
@@ -46,7 +48,7 @@ export function createParts() {
     worker!.postMessage({ type: net, id, image: crop, box, mm, p: points, side } satisfies Ask, [crop, points.buffer]);
   }
   /** Something on the mouth? The face's network is asked too: of the picture shown now, which is the same or a newer one. */
-  const askFace = () => !alone && mouth && mouth.odd > ODD && !out.face && shown && (!face || face.no < mouth.no) && ask('face');
+  const askFace = () => has.face && mouth && mouth.odd > ODD && !out.face && shown && (!face || face.no < mouth.no) && ask('face');
 
   function hear(m: Answer) {
     if (m.type === 'ready' || m.type === 'error') return;
@@ -72,7 +74,7 @@ export function createParts() {
     askFace();
     // A photo, or a frame of the 180° view, that came while one before it was being looked at: nothing else asks about it.
     if (shown && !shown.live && !out.mouth && asked !== no && api.wants.lips) ask('mouth');
-    if (shown && !shown.live && !out.face && askedFace !== no && api.wants.skin && !alone) ask('face');
+    if (shown && !shown.live && !out.face && askedFace !== no && api.wants.skin && has.face) ask('face');
     answered();
   }
   function answered() {
@@ -85,18 +87,19 @@ export function createParts() {
     wants: { lips: false, skin: false },
     /** After each answer (a photo is drawn again then). */
     onAnswer: undefined as (() => void) | undefined,
-    /** The worker and both networks, up; fails where they can't be had, and can be asked again. lost: one that ran has crashed. */
-    async start(mp: string, wasm: Runtime, lost: () => void) {
+    /** The worker and the networks, up; fails where they can't be had, and can be asked again. sold: what the shop has any of; lost: one that
+     * ran has crashed. */
+    async start(mp: string, wasm: Runtime, sold: Sold, lost: () => void) {
       const load = (net: Net) =>
         again(`${FILES}${net}.tflite`, async (at) => {
           const r = await fetch(at);
           if (!r.ok) throw new Error(`${at}: ${r.status}`);
           return r.arrayBuffer();
         });
-      // Where the runtime can't be shared (Safari before 18) each network has a copy of it, 140 MB: there the mouth's goes alone,
-      // and is taken at its word about what lies on it.
-      alone = !(wasm instanceof WebAssembly.Module);
-      const [m, f] = await Promise.all([load('mouth'), alone ? undefined : load('face')]);
+      // Where the runtime can't be shared (Safari before 18) each network has a copy of it, 140 MB: there one goes alone. The
+      // mouth's is taken at its word about what lies on it; and nothing goes on the skin (blind).
+      const alone = !(wasm instanceof WebAssembly.Module);
+      const [m, f] = await Promise.all([sold.lips ? load('mouth') : undefined, sold.lips && alone ? undefined : load('face')]);
       const w = new Worker(new URL('./parts.worker.ts', import.meta.url)); // classic, not a module: see track.worker.ts
       const stop = () => {
         w.terminate();
@@ -118,7 +121,8 @@ export function createParts() {
           [worker, up] = [w, true];
           resolve();
         };
-        const nets = f ? { mouth: m, face: f } : { mouth: m };
+        const nets = { ...(m && { mouth: m }), ...(f && { face: f }) };
+        has = { ...nets };
         w.postMessage({ type: 'init', mp, wasm, nets } satisfies Ask, Object.values(nets));
       });
     },
@@ -137,7 +141,7 @@ export function createParts() {
       due -= gapOf(shown).some((g, i) => Math.abs(g - gap[i]) > 0.5) ? 2 : 1; // (twice as often while the mouth opens or shuts, or lips fold in: paint laid by an old answer left a bare strip, or lay on skin)
       const early = !live || no - from <= EAGER;
       if (up && !out.mouth && api.wants.lips && (early || due <= 0)) ask('mouth');
-      if (up && !out.face && api.wants.skin && !alone && (early || dueFace <= 0)) ask('face');
+      if (up && !out.face && api.wants.skin && has.face && (early || dueFace <= 0)) ask('face');
       if (mouth && live) {
         const go = 1 - LEARN ** (Math.min(0.2, Math.max(0.001, (t - last) / 1000)) * 30);
         for (let i = 0; i < steps.length; i++) {
@@ -175,12 +179,13 @@ export function createParts() {
     get face() {
       return mouth && mouth.odd > ODD && face && face.no >= mouth.no ? face : undefined;
     },
-    /** Where cheek paint may lie, by the face network's last answer; blind: it can't be had here. */
+    /** Where cheek paint may lie, by the face network's last answer; blind: it can't be had here, and
+     * without it paint would lie on hair, beard, cloth and hands: there is none. */
     get skin() {
       return face?.skin;
     },
     get blind() {
-      return up && alone;
+      return up && !has.face;
     },
     /** This picture was asked about: its lines are the ones its answer will be laid on. */
     get askedNow() {

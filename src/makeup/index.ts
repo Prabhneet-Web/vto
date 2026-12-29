@@ -2,16 +2,16 @@ import type * as THREE from 'three';
 import type { Runtime } from '../runtime';
 import { createLight } from './eyelight';
 import { createMouth, type Lipstick, turnOf } from './mouth';
-import { createParts } from './parts';
-import { type Concealer, createSkin, type Finishing, type Powder } from './skin';
+import { createParts, type Sold } from './parts';
+import { createSkin, type Finishing, type Powder } from './skin';
 
 // Makeup, drawn on the camera's picture. Loaded by scene.ts for a shop that sells it, and for no other. One light (eyelight.ts), one
 // answer to what is lip or skin and what is not (parts.ts), and a drawing for the lips (mouth.ts) and one for the skin (skin.ts).
 
-export type { Concealer, Finishing, Lipstick, Powder };
+export type { Finishing, Lipstick, Powder, Sold };
 export type Place = 'lips' | 'blush' | 'highlighter' | 'contour' | 'concealer' | 'finish';
 /** What is worn, by its place: one of each. */
-export type Look = { lips?: Lipstick; blush?: Powder; highlighter?: Powder; contour?: Powder; concealer?: Concealer; finish?: Finishing };
+export type Look = { lips?: Lipstick; blush?: Powder; highlighter?: Powder; contour?: Powder; concealer?: Powder; finish?: Finishing };
 type Picture = { points: { x: number; y: number; z?: number }[]; head: ArrayLike<number>; video: THREE.Texture; w: number; h: number; live: boolean };
 
 /** index, at: the face's mesh, its triangles and where each point lies on it (cm). */
@@ -42,11 +42,11 @@ export function createMakeup(scene: THREE.Scene, place: THREE.IUniform, index: A
     each(undefined, was);
   };
   const api = {
-    /** Its worker and networks, up, and its shaders compiled; fails where they can't be had, and can be asked again. lost: they were, and
-     * have crashed since: nothing is drawn until this is asked again. */
-    async start(renderer: THREE.WebGLRenderer, mp: string, wasm: Runtime, lost: () => void) {
+    /** Its worker and networks, up, and its shaders compiled, for what the shop has (sold); fails where they can't be had, and can be asked
+     * again. lost: they were, and have crashed since: nothing is drawn until this is asked again. */
+    async start(renderer: THREE.WebGLRenderer, mp: string, wasm: Runtime, sold: Sold, lost: () => void) {
       if (!['EXT_color_buffer_float', 'EXT_color_buffer_half_float'].some((e) => renderer.extensions.has(e))) throw new Error('no float targets');
-      await Promise.all([parts.start(mp, wasm, lost), mouth.warm(renderer), skin.warm(renderer)]);
+      await Promise.all([parts.start(mp, wasm, sold, lost), sold.lips && mouth.warm(renderer), sold.skin && skin.warm(renderer)]);
       followed = undefined; // after a crash: the new worker knows nothing of the photo in view, and no other picture comes
       follow();
     },
@@ -74,6 +74,11 @@ export function createMakeup(scene: THREE.Scene, place: THREE.IUniform, index: A
       mouth.prepare(renderer);
       skin.prepare(renderer);
     },
+    /** Nothing can go on the skin here (parts.ts): lipstick only. */
+    get lipsOnly() {
+      return parts.blind;
+    },
+    painted: skin.painted,
     /** The graphics were taken and given back. */
     restored() {
       mouth.restored();

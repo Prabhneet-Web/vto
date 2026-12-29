@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { again } from './again';
 import { createContacts } from './contacts';
 import { createLashes, type LashStyle } from './lashes';
-import type { createMakeup, Look } from './makeup';
+import type { createMakeup, Look, Sold } from './makeup';
 import { backlit, fitLight, shadeFresh, shadeLook, SKIN } from './light';
 import type { Runtime } from './runtime';
 import { type Arm, armSeen, cameraElevationDeg, coverEither, coverFresh, coverLook, coverStart, CHEEK, cheekSkin, EAR_OUTLINE, earInPicture, earMoves, glassesEdges, glassesOnFace, HAIR, hairAtTemple, hairSeen, hairShown, hairSlot, noHairSide, sideOn, skinHue, skinTest, tanHalfFov, veilHides, ycc } from './fit';
@@ -822,16 +822,17 @@ float templeFade() {
   let rx = 0;
   const refractMaterial = () =>
     new THREE.ShaderMaterial({
-      uniforms: { ...onCanvas, uBg: { value: null }, uVideo: { value: false }, uCenter: { value: new THREE.Vector2() }, uHalf: { value: new THREE.Vector2(1, 1) }, uScale: { value: 1 }, uRing: { value: 0 } },
+      uniforms: { ...onCanvas, uBg: { value: null }, uWhere: { value: new THREE.Vector4(0, 0, 1, 1) }, uVideo: { value: false }, uCenter: { value: new THREE.Vector2() }, uHalf: { value: new THREE.Vector2(1, 1) }, uScale: { value: 1 }, uRing: { value: 0 } },
       vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: /* glsl */ `
         uniform sampler2D uBg;
+        uniform vec4 uWhere; // of uBg, the picture's lower left corner and its size
         uniform vec2 uFrom, uRes, uCenter, uHalf;
         uniform float uScale, uRing;
         uniform bool uVideo; // three keeps video textures sRGB-encoded (decoding them in its own shaders); stills decode on the GPU
         void main() {
           vec2 uv = (gl_FragCoord.xy - uFrom) / uRes;
-          vec4 c = texture2D(uBg, uCenter + (uv - uCenter) * uScale);
+          vec4 c = texture2D(uBg, uWhere.xy + uWhere.zw * (uCenter + (uv - uCenter) * uScale));
           if (!uVideo) c = sRGBTransferOETF(c); // back to the canvas's sRGB, like the background itself
           float r = length((uv - uCenter) / uHalf); // 1 at the lens's outline
           c.rgb *= 1.0 + uRing * smoothstep(0.82, 0.97, r);
@@ -854,6 +855,8 @@ float templeFade() {
   const aimLenses = () => {
     const lenses: THREE.Vector2[] = []; // each lens's centre and half size on screen (canvas uv)
     head.updateMatrixWorld(true);
+    const painted = glasses.visible && makeup?.painted(canvas.width, canvas.height); // makeup under the lens: the picture is taken with it, off the canvas
+    const [from, res] = [onCanvas.uFrom.value, onCanvas.uRes.value];
     glasses.traverse((o) => {
       const r = o.userData.refract as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | undefined;
       if (!r?.visible) return;
@@ -865,8 +868,10 @@ float templeFade() {
         Math.max(1e-4, Math.abs(toUv(c.clone().setX(c.x + half.x), o).x - u.uCenter.value.x)),
         Math.max(1e-4, Math.abs(toUv(c.clone().setY(c.y + half.y), o).y - u.uCenter.value.y)),
       );
-      u.uBg.value = scene.background;
-      u.uVideo.value = scene.background instanceof THREE.VideoTexture;
+      u.uBg.value = painted || scene.background;
+      if (painted) u.uWhere.value.set(from.x / canvas.width, from.y / canvas.height, res.x / canvas.width, res.y / canvas.height);
+      else u.uWhere.value.set(0, 0, 1, 1);
+      u.uVideo.value = Boolean(painted) || scene.background instanceof THREE.VideoTexture;
       u.uScale.value = 1 - 0.015 * rx; // 1/M
       u.uRing.value = Math.max(0, -rx) / 8 * 0.12;
       if (glasses.visible) lenses.push(u.uCenter.value, u.uHalf.value);
@@ -1771,6 +1776,7 @@ float templeFade() {
       maskWait = undefined;
       this.setHair();
       coverInfo = '';
+      makeup?.update(undefined, head.matrix.elements, scene.background as THREE.Texture, 0, 0, false); // (a photo's paint, laid by the photo before it, lay on teeth and cloth until its own answer came)
     },
 
     hideHead() {
@@ -1799,15 +1805,15 @@ float templeFade() {
     },
 
     /** The makeup engine (src/makeup): its script, its worker, which starts from the compiled runtime (main.ts getRuntime), and two small
-     * networks. Fails where any of it can't be had, and can be asked again. lost: they ran, and have crashed since. */
-    async startMakeup(mp: string, wasm: Runtime, lost: () => void) {
+     * networks. Fails where any of it can't be had, and can be asked again. sold: what the shop has any of; lost: they ran, and have crashed since. */
+    async startMakeup(mp: string, wasm: Runtime, sold: Sold, lost: () => void) {
       if (!makeup) {
         const [{ createMakeup }] = await Promise.all([import('./makeup'), faceReady()]);
         makeup = createMakeup(scene, place, faceMesh!.geometry.index!.array, canonical!);
         makeup.onAnswer = () => void (source === still && render());
         if (source === still && eyes) makeup.update(eyes, head.matrix.elements, scene.background as THREE.Texture, ...(sizeOf(source) as [number, number]), false); // (a photo's points come once)
       }
-      await makeup.start(renderer, mp, wasm, lost);
+      await makeup.start(renderer, mp, wasm, sold, lost);
     },
     /** Makeup to wear (or none), beside all else. */
     setMakeup(look: Look | undefined) {

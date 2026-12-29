@@ -253,7 +253,7 @@ const NEAR = Array.from({ length: 7 }, (_, j) => Math.exp(-0.5 * ((j - 3) / 1.2)
 export const OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109]; // the face's edge
 const SURE = 0.55, TOOTH = [4, 0.2]; // `more`: of a lip; mm short of a tooth that follows, upper lip and lower
 const LAST = 1; // mm: so far beyond the points' corners a mouth is usually seen: nobody paints into the very corners (drawn wide, they are seen further out, and wear it)
-export const LEAN = [0.2, 0.55]; // mm: so far out the network sees the upper lip's edge and the lower one's, by lines drawn by eye on 77 mouths: the shade under a lip looks much like it
+export const LEAN = [0.2, 0.55]; // mm: so far out the network sees the upper lip's edge and the lower one's: the shade under a lip looks much like it
 const told = (share: number) => soft(Math.abs(share - 0.5), 0.03, 0.2); // one half: torn
 const C = 7; // its shares: skin, upper lip, lower lip, inside, teeth, hair, thing
 /** The mouth network's answer `a` (n × n × C), read at the points p of the picture it was asked about. side (0–1): the head is turned
@@ -489,10 +489,6 @@ export function skinBeside(a: Float32Array, n: number, B: Box, mm: number, p: XY
 export type FaceRead = { front: Float32Array; round: number; skin: Float32Array; hand: number };
 /** What is known of this person: mm² of beard, of glasses (dt: s since the last answer; none: the first). */
 export type Person = { beard?: number; glasses?: number };
-const smooth = (x: number, a: number, b: number) => {
-  const t = clamp((x - a) / (b - a), 0, 1);
-  return t * t * (3 - 2 * t);
-};
 /** A plane blurred by a dot either way, `times` over. */
 export function blurred(v: Float32Array, n: number, times: number) {
   for (let k = 0; k < 2 * times; k++) {
@@ -515,12 +511,12 @@ export function readFace(a: Float32Array, glasses: Float32Array, rims: Float32Ar
   }
   who.beard = (who.beard ?? beard) + (1 - Math.exp(-dt / 1.5)) * (beard - (who.beard ?? beard));
   who.glasses = (who.glasses ?? wide) + (1 - Math.exp(-dt / 1.5)) * (wide - (who.glasses ?? wide));
-  const bearded = smooth(who.beard, 500, 1000), wears = smooth(who.glasses, 2900, 3500);
+  const bearded = soft(who.beard, 500, 1000), wears = soft(who.glasses, 2900, 3500);
   // A hand is taken a dot wider than it was seen: it has moved on since, and a quick one's edge is a blur that passes for skin.
   const hands = blurred(Float32Array.from({ length: n * n }, (_, i) => a[i * 11 + 9]), n, 2);
   for (let i = 0; i < n * n; i++) {
     const z = i * 11, yes = a[z + 1] + a[z + 10] + (1 - bearded) * a[z + 6], no = a[z] + a[z + 5] + bearded * a[z + 6] + a[z + 7] + a[z + 8] + Math.max(a[z + 9], 4 * hands[i]);
-    skin[i] = hands[i] > 0.125 ? -1 : smooth(yes / Math.max(yes + no, 0.1), 0.35, 0.65) * (1 - wears * smooth(rims[i], 0.3, 0.6));
+    skin[i] = hands[i] > 0.125 ? -1 : soft(yes / Math.max(yes + no, 0.1), 0.35, 0.65) * (1 - wears * soft(rims[i], 0.3, 0.6));
   }
   const front = new Float32Array(n * n), hand = (x: number, y: number) => a[(clamp(Math.round((B[3] * x + B[4] * y + B[5]) * n - 0.5), 0, n - 1) * n + clamp(Math.round((B[0] * x + B[1] * y + B[2]) * n - 0.5), 0, n - 1)) * 11 + 9];
   for (let i = 0; i < n * n; i++) front[i] = a[i * 11 + 7] + a[i * 11 + 8] + a[i * 11 + 9];

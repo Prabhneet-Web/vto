@@ -74,7 +74,7 @@ export function readCues(img: Picture, small: Picture, p: ArrayLike<number>[]): 
   return { eyes, pic: { p90: y[Math.floor(0.9 * n)], p99: y[Math.floor(0.99 * n)], g: [0, 1, 2].map((k) => Math.exp(d.reduce((s, c) => s + Math.log(c[k] + 0.003), 0) / n)) as RGB, veil: Math.min(0.03, 0.8 * Math.min(...mean(dark))) } }; // (0.03: a picture may have nothing dark in it)
 }
 
-const K = { one: 0.662, white: 0.317, p90: 0.208, p99: 0.12, open: -0.265 }; // weights, fitted over 45 people in known light
+const K = { one: 0.662, white: 0.317, p90: 0.208, p99: 0.12, open: -0.265 }; // weights, fitted to faces in known light
 const EYE_WHITE: RGB = [0.608, 0.579, 0.538]; // what the white of an eye throws back
 /** The light as the whole picture tells it, ln: K without the eye. */
 export const roomLight = ({ p90, p99 }: Cues['pic']) => K.one + K.p90 * Math.log(p90 + 1e-3) + K.p99 * Math.log(p99 + 1e-3);
