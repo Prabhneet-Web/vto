@@ -11,7 +11,7 @@ import { createVeil, DOTS } from './veil';
 // the brow. The brow's edges (brow.ts) only say how far to look.
 /** strength 0–1: how much of the hair the colour hides; if not said, as KIND has it. */
 export type Brow = { color: string; shape: 'tint' | 'pencil'; strength?: number };
-const KIND = { tint: { strength: 0.55, fill: 0 }, pencil: { strength: 0.78, fill: 0.75 } };
+const KIND = { tint: { strength: 0.55, fill: 0 }, pencil: { strength: 0.68, fill: 0.7 } };
 const HAIR = 0.7; // hair shades itself: the light on a colour there, beside a flat card's. A calibration knob
 const SHOWS = 0.35; // …and how much of the brow's own hue shows in it, the same for everybody: without, a dark brown was olive in a warm room and brown in a blue one
 const GLIDE = 0.4; // s: how fast the edges go to where they were last read
@@ -98,7 +98,7 @@ export function createBrows(scene: THREE.Scene, ground: ReturnType<typeof create
       }`,
     fragmentShader: /* glsl */ `
       ${picture} ${lightGlsl} ${freeGlsl}
-      uniform float uMm, uCover, uFill; uniform vec3 uColor;
+      uniform float uMm, uCover, uFill, uSoft; uniform vec3 uColor;
       varying vec2 vPx; varying vec4 vAt, vWay; varying vec3 vHair, vUnder, vOver, vLamp;
       float skinHere(float y) { return max(mix(luma(vUnder), luma(vOver), smoothstep(vAt.y - 1.0, vAt.z + 1.0, y)), 1e-4); }
       float hairAt(vec2 o) { float skin = skinHere(vAt.x + o.y); return (skin - luma(seen(vPx + o.x * vWay.xy + o.y * vWay.zw))) / max(skin - uVeil, 1e-4) / vHair.x; } // 1 where it is thickest
@@ -114,7 +114,7 @@ export function createBrows(scene: THREE.Scene, ground: ReturnType<typeof create
         if (uFill > 0.0) { // how much hair lies about here, mostly along the brow
           float all = 0.0, n = 0.0;
           for (int i = -3; i <= 3; i++) for (int j = -1; j <= 1; j++) { float g = exp(-0.16 * float(i * i) - 0.5 * float(j * j)); all += g * clamp(hairAt(vec2(float(i) * 0.9, float(j) * 0.8)), 0.0, 1.0); n += g; }
-          a = max(a, uFill * (0.3 * vHair.y + 0.7 * vHair.z * smoothstep(0.15, 0.6, all / n)) * smoothstep(lo - 0.6, lo + 0.5, y) * (1.0 - smoothstep(up - 0.7, up + 0.4, y)) * smoothstep(0.0, 0.35, s));
+          a = max(a, uFill * (0.3 * vHair.y + 0.7 * vHair.z * smoothstep(0.15, 0.6, all / n)) * smoothstep(lo - 0.5 - uSoft, lo + 0.4 + uSoft, y) * (1.0 - smoothstep(up - 1.1 - uSoft, up + 0.5 + uSoft, y)) * smoothstep(0.0, 0.35, s)); // (its edges as soft as the picture, the upper one softer)
         }
         a *= open * uCover;
         if (a < 0.004) discard;
@@ -162,7 +162,7 @@ export function createBrows(scene: THREE.Scene, ground: ReturnType<typeof create
           for (const [k, y] of [lo - 2.5, top + 2.5].entries()) {
             const v = 2 * (side * N + c) + k;
             px.setXY(v, ...(on(y) as XY)), at.setXYZW(v, y, lo, top, places[c]), beside.setXYZW(v, ...(on(lo - 2.2) as XY), ...(on(top + 2.2) as XY));
-            way.setXYZW(v, along[0], along[1], up[0], up[1]), hair.setXYZ(v, deep, there * b.sure[c], there);
+            way.setXYZW(v, along[0], along[1], up[0], up[1]), hair.setXYZ(v, deep, there * Math.max(0.5, b.sure[c]), there);
           }
         });
       });
