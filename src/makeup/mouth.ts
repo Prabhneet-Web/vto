@@ -149,7 +149,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
     uCol: { value: Array.from({ length: N }, () => new THREE.Vector4()) }, uMm: { value: 1 },
     uT: { value: new THREE.Vector3() }, uS: { value: new THREE.Vector3() }, uSheen: { value: new THREE.Vector3() },
     uFinish: { value: new THREE.Vector4() }, uMetal: { value: 0 }, uTight: { value: 0 }, uGlitter: { value: new THREE.Vector3() }, // film, glow, keep, relief; glitter: how much, and the head's turn and nod, degrees
-    uSheet: { value: sheet }, uFree: { value: new THREE.Vector2() }, uTurn: { value: 1 }, uHand: { value: 0 }, // free: how much of each lip is in view; hand: one is near the mouth
+    uSheet: { value: sheet }, uFree: { value: new THREE.Vector2() }, uTurn: { value: 1 }, uHand: { value: 0 }, uFold: { value: 0 }, // free: how much of each lip is in view; hand: one is near the mouth; fold: the lips are folding in
     uOwn: texture(own[0]), uOwnWas: texture(own[1]), uSince: { value: 0 }, uBody: texture(body),
     uKnown: texture(known[0]), uLearn: { value: 1 }, uLike: texture(like), uEdges: texture(edges[0]), uGo: { value: 0 }, uFresh: { value: true }, uEdge: { value: 1 }, uMoved: { value: new Float32Array(N) }, // moved: the outer line by the network's step since the last picture, mm
   };
@@ -386,9 +386,9 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
     blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
     vertexShader: /* glsl */ `
       #include <colorspace_pars_fragment>
-      ${picture}
+      ${picture} ${way}
       attribute vec2 px; attribute vec4 side; attribute float cover, col, bare; attribute vec3 on;
-      uniform sampler2D uEdges, uKnown; uniform float uEdge, uMm, uHand; uniform vec4 uCol[${N}];
+      uniform sampler2D uEdges; uniform float uEdge, uMm, uHand, uFold; uniform vec4 uCol[${N}];
       varying vec2 vPx, vSheet; varying float vCover, vCol; varying vec3 vOn;
       void main() {
         int i = int(col + 0.5), f = i < ${PLACES} ? 0 : ${PLACES};
@@ -401,6 +401,12 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
           vec3 now = 2.0 * seen(vPx);
           for (int k = 0; k < 4; k++) now += seen(vPx + uMm * vec2(k < 2 ? -0.8 : 0.8, k % 2 == 0 ? -0.8 : 0.8));
           vCover *= 1.0 - smoothstep(0.45, 0.9, told(sRGBTransferOETF(vec4(now / 6.0, 1.0)).rgb).z - texelFetch(uKnown, ivec2(f > 0 ? 3 : 0, 0), 0).z);
+        }
+        if (uFold > 0.0) { // …nor what no longer looks like this lip as it folds in: skin, or a beard, comes in its place
+          float sep, is = 0.0;
+          vec4 w = wayOf(f > 0 ? 1 : 0, sep);
+          for (int j = -2; j <= 2; j++) for (int k = 0; k < 3; k++) { vec4 c = uCol[f + ${PLACES >> 1} + 4 * j]; is += dot(told(sRGBTransferOETF(vec4(seen(mix(c.xy, c.zw, 0.3 + 0.2 * float(k))), 1.0)).rgb), w.xyz) / 15.0; }
+          vCover *= 1.0 - uFold * clamp(sep - 0.5, 0.0, 1.0) * (1.0 - smoothstep(0.2, 0.6, is + w.w));
         }
         vOn = on;
         float thick = distance(uCol[i].xy, uCol[i].zw) / uMm, gap = distance(uCol[i].zw, uCol[(i + ${PLACES}) % ${N}].zw) / uMm;
@@ -547,6 +553,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
   }
   const share = (i: number, mm: number, thick: number) => Math.min(SHEET - 1, Math.round(((mm + BEYOND) / (thick + 2 * BEYOND)) * SHEET - 0.5)) * N + i; // the sheet's place, mm in from the outer line
   const isLip = (v: number) => smoothstep(v, 0.3, 0.54);
+  const middle = (thick: (i: number) => number) => Array.from({ length: N }, (_, i) => (Math.abs((i % PLACES) - (PLACES - 1) / 2) < 6.5 ? thick(i) / 13 : 0)).reduce((a, b) => a + b); // both lips together, in the middle of the mouth
   /** The sheet for this picture (dt seconds after the last; at once: a photo). Gives how much of each lip is in view, 0–1. */
   function ease(dt: number, once: boolean) {
     const r = parts.mouth, mm = u.uMm.value, px = sheet.image.data as Uint8Array, col = u.uCol.value;
@@ -599,7 +606,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
     });
   }
 
-  let lined = linesOf(), last = 0, seenFor = 0; // pictures of this face
+  let lined = linesOf(), last = 0, full = 0, seenFor = 0; // pictures of this face
   const moved = u.uMoved.value, stood = new Float32Array(N); // the outer lines' steps, mm: how far they came since the last picture
   let held = createHeld(), heard = -1; // the mouth's shade, and the last answer it was told from
   let fresh = true, waiting = true; // nothing is known of this lip yet; a hand may lie on it
@@ -666,8 +673,11 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
       }
       u.uCol.value.forEach((c, i) => c.set(outer[i][0], outer[i][1], inner[i][0], inner[i][1]));
       // Lips folded in: what is still drawn of both together, in the middle of the mouth, is their seam and the shade under it, no lip.
-      const left = smoothstep(outer.reduce((s, o, i) => s + (Math.abs((i % PLACES) - last_ / 2) < 6.5 ? Math.hypot(inner[i][0] - o[0], inner[i][1] - o[1]) / mm / 13 : 0), 0), 3.3, 4.6);
+      const both = middle((i) => Math.hypot(inner[i][0] - outer[i][0], inner[i][1] - outer[i][1]) / mm), left = smoothstep(both, 3.3, 4.6);
       const now = performance.now(), dt = Math.min(200, now - last), free = ease(dt / 1000, !live);
+      // They thin fast: they may be folding in, some pictures before the network says so.
+      full = jumped || !live ? both : Math.max(both, full + (both - full) * (1 - Math.exp(-dt / 400)));
+      u.uFold.value = smoothstep(1 - both / full, 0.1, 0.2) * (1 - smoothstep(Math.hypot(...[0, 1].map((k) => inner[last_ / 2][k] - inner[PLACES + last_ / 2][k])) / mm, 2, 4)); // (in a mouth that is shut)
       last = now;
       const soft = Math.max(0.65 * mm, 1.3), rim = Math.max(RIM[1] * mm, 2.4); // the inner edge is sharp, or teeth get paint; the outer one as soft as the picture is (in the shader), which has faded out at 0.6 of this
       // Shut, or so nearly that the points cannot tell: there the two lips meet on one line, half way between theirs. Evened out along the
