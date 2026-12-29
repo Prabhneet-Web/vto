@@ -101,7 +101,7 @@ test('WebKit: a lipstick on a photo, no errors', async ({ page }) => {
     return n / (c.width * c.height);
   });
   await expect.poll(red, { timeout: 30_000 }).toBeGreaterThan(0.002); // (0.0045; bare lips 0.00015)
-  await page.getByRole('button', { name: 'No lipstick' }).click();
+  await page.locator('#makeup [data-here]').getByRole('button', { name: 'No lipstick' }).click();
   await expect.poll(red).toBeLessThan(0.0005);
   expect(errors).toEqual([]);
 });

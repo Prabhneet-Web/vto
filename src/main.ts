@@ -1,13 +1,14 @@
 import './no-statistics'; // first: before any of MediaPipe's code
 import type { FaceLandmarker, ImageSegmenter, ImageSegmenterResult } from '@mediapipe/tasks-vision';
 import { closeNow, createBridge, holder, inApp, type Message } from './bridge';
-import { type Contact, type Frame, keepTried, type Lash, loadCatalog, type Makeup, PLACES } from './catalog';
-import { calmCut, EYES_MM, fits, GAP, GLASSES, LASHES, layout, LENSES, LIPS, SKIN } from './compare';
+import { type Contact, type Frame, keepTried, type Lash, loadCatalog, type Makeup } from './catalog';
+import { calmCut, EYES_MM, fits, GAP, GLASSES, LASHES, layout, LENSES } from './compare';
 import { anchorToEyes, cameraElevationDeg, CANON_FACE_MM, eyeDistanceCm, faceShape, irisTrust, leanSize, nearPdMm, noteWidthMm, hairDown, levelVeiled, readSize, resize, steadyHead, veiledSize, type FitBand, fitBand, median, type P, project, type Size, TAN_HALF_FOV, tanHalfFov, turnPath, USUAL_SCALE } from './fit';
 import { eyeMotion } from './flow';
 import { at, compiled, onRuntime, type Runtime } from './runtime';
-import type { Look, Place, Sold } from './makeup';
+import type { Look, Place } from './makeup';
 import { createScene, type Sections, TINTS, type Tint, type Worn } from './scene';
+import type { Made, Shelf } from './shelf';
 import type { Ask, Delegate, Masks, Result, Running } from './track.worker';
 import { rtl, t, type Word } from './words';
 import './style.css';
@@ -120,7 +121,7 @@ let onEyes: Contact | undefined; // …and those on the eyes: the last ones, whi
 let onLids: Lash | undefined; // …and the lashes, in the same way
 let onSkin: Made = {}; // …and the makeup
 let lash: Lash | undefined; // strip lashes: worn with either, or alone
-type Made = { [P in Place]?: Makeup };
+let shelf: Shelf | undefined; // its row of products, for a shop that sells it (shelf.ts)
 let made: Made = {}; // makeup, one of each kind: worn with all of them, or alone
 let tab: Kind = 'frame'; // the kind of product whose row is in view
 let place: Place = 'lips'; // …and of makeup, which kind
@@ -551,18 +552,10 @@ catalog.then(
     if (!bridge.hosted) $('later').hidden = true; // "Maybe Later" closes the try-on: nothing to close to
     const contacts = c.contacts ?? [];
     const lashes = c.lashes ?? [];
-    const makeup = c.makeup ?? [], places = PLACES.filter((p) => makeup.some((m) => m.kind === p));
+    const makeup = c.makeup ?? [];
     $('lashes').replaceChildren(
       card(t('No lashes'), undefined, 'swatch', () => wearLash(undefined)),
       ...lashes.map((l) => card(l.name, l.thumb, 'swatch', () => selectProduct(l.sku))),
-    );
-    $('makeup').replaceChildren(
-      ...places.map((p) => card(t(MAKEUP[p][1]), undefined, 'swatch', () => wearMakeup(p))),
-      ...makeup.map((m) => {
-        const b = card(m.name, m.color, 'swatch', () => selectProduct(m.sku));
-        if (m.kind === 'finish') b.prepend(t(m.finish === 'matte' ? 'Matte' : 'Dewy')); // (which a colour can't say)
-        return b;
-      }),
     );
     // With lashes or makeup, glasses or a lens are one layer of a look: "No glasses" and "No lenses" take them off and keep
     // the rest. Elsewhere holding #compare shows the bare face.
@@ -576,25 +569,16 @@ catalog.then(
       ...contacts.map((l) => card(l.name, l.texture, 'swatch', () => selectProduct(l.sku))),
     );
     // Lenses in collections (PRIMZEE: Blue & Aqua, …): pick a collection, then one of its shades. Its first shade goes on.
-    // Makeup in ranges, the same, those of all its kinds in one row; a kind without ranges has a pill with its own name. What is worn stays
-    // on: its pill shows its row.
-    const rangesOf = <T extends Contact | Makeup>(all: T[], name?: Word) => {
-      const named = all.every((l) => l.group);
-      return [...new Set(all.map((l) => (named ? l.group! : name && t(name))))].filter(Boolean).map((g) => [g!, named ? all.filter((l) => l.group === g) : all] as const);
-    };
-    for (const all of [rangesOf<Contact | Makeup>(contacts), places.flatMap((p) => rangesOf<Contact | Makeup>(makeup.filter((m) => m.kind === p), MAKEUP[p][0]))])
-      if (all.length > 1)
-        for (const [name, items] of all) {
-          const pill = button(name, () => {
-            const worn = items.find(isOn);
-            worn ? showTab(tab, 'kind' in worn ? worn.kind : place) : selectProduct(items[0].sku);
-          });
-          ranges.set(pill, items);
-        }
+    const collections = new Set(contacts.every((l) => l.group) ? contacts.map((l) => l.group!) : []);
+    if (collections.size > 1)
+      for (const name of collections) {
+        const items = contacts.filter((l) => l.group === name);
+        ranges.set(button(name, () => (items.includes(contact!) ? showTab(tab) : selectProduct(items[0].sku))), items);
+      }
     $('groups').replaceChildren(...ranges.keys());
+    shelf = c.shelf?.createShelf(makeup, { card, button, centre, made: () => made, last: lastMade, open: (kind) => showTab('makeup', kind), choose: selectProduct, off: wearMakeup });
     [frames, atOnce] = [c.frames, c.compare ?? 0];
     const kinds = { frame: c.frames.length, contact: contacts.length, lash: lashes.length, makeup: makeup.length };
-    sellsMakeup = makeup.length ? { lips: makeup.some((m) => m.kind === 'lips'), skin: makeup.some((m) => ['blush', 'highlighter', 'contour', 'concealer', 'finish'].includes(m.kind)), eyes: makeup.some((m) => ['liner', 'kajal', 'mascara', 'brows', 'bindi', 'gems'].includes(m.kind)) } : undefined;
     $('kinds').querySelectorAll('button').forEach((b) => (b.hidden = !kinds[b.dataset.kind as Kind]));
     $('kinds').hidden = Object.values(kinds).filter(Boolean).length < 2;
     $('brand').textContent = c.name;
@@ -606,7 +590,7 @@ catalog.then(
       if (kind === 'frame') frame ? showTab('frame') : selectProduct((lastFrame ?? c.frames[0]).sku);
       if (kind === 'contact') contact ? showTab('contact') : selectProduct((lastContact ?? contacts[0]).sku);
       if (kind === 'lash') lash ? showTab('lash') : selectProduct((lastLash ?? lashes[0]).sku);
-      if (kind === 'makeup') lookOf(made) ? showTab('makeup') : selectProduct((lastMade[place] ?? makeup[0]).sku);
+      if (kind === 'makeup') lookOf(made) ? showTab('makeup') : selectProduct((lastMade[place] ?? makeup.find((m) => m.kind === place) ?? makeup[0]).sku);
     };
     selectProduct(params.get('sku') ?? (c.frames[0] ?? lashes[0] ?? contacts[0] ?? makeup[0]).sku); // and the start screen's picture (showTab)
     bridge.send('vto:ready');
@@ -631,26 +615,29 @@ function onHostMessage(m: Message) {
 /** Keeps the chosen product, and its collection, in the middle of its strip. A strip whose items all fit is centred
  *  as a group instead: with room at both ends for the chosen one, a few lenses sat right of the middle (owner, Dec 2026). */
 function centreChosen(behavior: ScrollBehavior) {
-  for (const strip of tab === 'frame' ? [$('frames')] : tab === 'lash' ? [$('lashes')] : [$('groups'), $(tab === 'makeup' ? 'makeup' : 'contacts')]) {
+  for (const strip of tab === 'frame' ? [$('frames')] : tab === 'lash' ? [$('lashes')] : tab === 'contact' ? [$('groups'), $('contacts')] : [$('groups'), $('sorts'), $('makeup')]) {
     if (strip.classList.contains('carousel')) {
       // (Measured, not tried: the class put on moved the row and stopped its glide, and Chrome and an iPhone start none to where it was going.)
       const ends = [...strip.querySelectorAll<HTMLElement>('button:not([hidden])')].flatMap((b) => [b.offsetLeft, b.offsetLeft + b.offsetWidth]);
       strip.classList.toggle('fits', Math.max(...ends) - Math.min(...ends) + 16 <= strip.clientWidth); // (16: its padding, style.css .fits)
     }
-    const chosen = tabStop(strip);
-    if (chosen) strip.scrollTo({ left: chosen.offsetLeft - (strip.clientWidth - chosen.offsetWidth) / 2, behavior });
+    centre(strip, behavior);
   }
+}
+function centre(strip: HTMLElement, behavior: ScrollBehavior) {
+  const chosen = tabStop(strip), row = chosen?.closest<HTMLElement>('[data-here]'), at = row && row.offsetWidth <= strip.clientWidth ? row : chosen; // (a kind of makeup whole)
+  if (at) strip.scrollTo({ left: at.offsetLeft - (strip.clientWidth - at.offsetWidth) / 2, behavior });
 }
 // One Tab stop for each row, and the arrows go along it: Save picture was 46 presses of Tab away (review, Dec 2026). It is the
 // chosen product (returned), else the first that is shown.
 function tabStop(strip: HTMLElement) {
-  const chosen = strip.querySelector<HTMLElement>('[aria-pressed="true"]:not([hidden])') ?? strip.querySelector<HTMLElement>('[data-fits]'); // (what is worn need not fit: then the first that does)
+  const chosen = ['[data-here] [aria-pressed="true"]', '[aria-pressed="true"]:not([hidden])', '[data-fits]'].reduce<HTMLElement | null>((found, s) => found ?? strip.querySelector(s), null); // (of makeup's many, that of the kind in view; what is worn need not fit: then the first that does)
   const stop = chosen ?? strip.querySelector('button:not([hidden])');
   strip.querySelectorAll('button').forEach((b) => (b.tabIndex = b === stop ? 0 : -1));
   return chosen;
 }
 $('dock').onkeydown = (e) => {
-  const from = e.target as HTMLElement, strip = from.closest('.carousel, #groups'), step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+  const from = e.target as HTMLElement, strip = from.closest('.carousel, #groups, #sorts'), step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
   if (!strip || !step || e.altKey || e.ctrlKey || e.metaKey) return; // (with those, the arrows are the browser's: Back)
   e.preventDefault(); // (the row would scroll by itself)
   const shown = [...strip.querySelectorAll<HTMLElement>('button:not([hidden])')], to = shown[shown.indexOf(from) + (rtl ? -step : step)];
@@ -771,14 +758,10 @@ async function wear(layer: Layer, load: () => Promise<unknown>, off?: () => void
  * (catalog.ts). Counted from the product, and from the camera or the photo, whichever comes last. */
 function keepWorn() {
   clearTimeout(trying);
-  trying = window.setTimeout(() => mode !== 'off' && [onLids, ...Object.values(onSkin), onFace ?? onEyes, ...parts.map((s) => s.on)].forEach((p) => p && keepTried(p.sku, sellsMakeup ? 24 : 8)), 3000); // (makeup: one of each kind at once)
+  trying = window.setTimeout(() => mode !== 'off' && [onLids, ...Object.values(onSkin), onFace ?? onEyes, ...parts.map((s) => s.on)].forEach((p) => p && keepTried(p.sku, shelf ? 40 : 8)), 3000); // (makeup: one of each kind at once)
 }
 let trying = 0;
-// Makeup's kinds: each by its name, and none of it.
-const MAKEUP = {
-  lips: ['Lipstick', 'No lipstick'], blush: ['Blush', 'No blush'], highlighter: ['Highlighter', 'No highlighter'], contour: ['Contour', 'No contour'], concealer: ['Concealer', 'No concealer'], finish: ['Skin finish', 'Natural skin'],
-} as Record<Place, [Word, Word]>;
-const none = (kind: Kind) => t(kind === 'makeup' ? MAKEUP[place][1] : ({ frame: 'No glasses', contact: 'No lenses', lash: 'No lashes' } as const)[kind]);
+const none = (kind: Kind) => (kind === 'makeup' ? shelf!.none(place) : t(({ frame: 'No glasses', contact: 'No lenses', lash: 'No lashes' } as const)[kind]));
 const LOADING: Word = 'Loading…';
 const NOT_LOADED: Word = "This product couldn't be loaded. Check your connection, then tap it again.";
 const TOO_OLD: Word = "This browser is too old to show this. Update your device's software, then try again.";
@@ -807,8 +790,9 @@ const atMouth = (p: Point[]) => {
   const by = (k: 'x' | 'y') => (p[61][k] + p[291][k] - p[33][k] - p[263][k]) / 2;
   return [p[33], p[263]].map((q) => ({ ...q, x: q.x + by('x'), y: q.y + by('y') }));
 };
-/** What is looked at with makeup: the mouth; for all that goes on the skin half as far down, between the eyes and it. */
-const atPlace = () => (place === 'lips' ? mouth! : mouth!.map((p, i) => ({ ...p, x: (p.x + eyes![i].x) / 2, y: (p.y + eyes![i].y) / 2 })));
+/** What is looked at: the eyes; with a lipstick the mouth, and with what goes on the face half as far down, between the eyes and it (shelf.ts lower). */
+const lower = (tab: Kind, of: Place) => (tab === 'makeup' ? shelf!.lower(of) : 0);
+const atPlace = () => (lower(tab, place) ? mouth!.map((p, i) => (place === 'lips' ? p : { ...p, x: (p.x + eyes![i].x) / 2, y: (p.y + eyes![i].y) / 2 })) : eyes!);
 function ghost() {
   const on = Boolean(eyes && frame && !parts.length && layers.worn.late && loadError === LOADING && (mode === 'live' || mode === 'photo'));
   $('ghost').toggleAttribute('hidden', !on);
@@ -838,9 +822,11 @@ async function takeOff(kind: 'frame' | 'contact') {
 /** Strip lashes on (or off: "No lashes"), keeping the glasses or lens. */
 async function wearLash(l: Lash | undefined) {
   if (parts.length) return dress(parts[marked], l);
+  const over = l && !lash && made.mascara;
   lash = l;
   lastLash = l ?? lastLash;
   showTab('lash');
+  if (over) tell(shelf!.COVERED);
   // Not loaded, the style worn stays on (lashes.ts set): so do its name, button and cart, if nothing newer was chosen meanwhile.
   const pick = layers.lash.pick + 1, on = await wear(layers.lash, () => view.setLashes(l).then(() => lash === l && (onLids = l)));
   if (!on && pick === layers.lash.pick) (lash = onLids), showTab(tab); // (as selectProduct: Compare's section asks for its own)
@@ -852,6 +838,7 @@ async function wearMakeup(kind: Place, m?: Makeup) {
   made[kind] = m;
   lastMade[kind] = m ?? lastMade[kind];
   showTab('makeup', kind);
+  if (m && kind === 'mascara' && lash) tell(shelf!.COVERED);
   const pick = layers.makeup.pick + 1, on = await wear(layers.makeup, async () => {
     if (lookOf(made)) await makeupFor(m ? kind : 'lips');
     view.setMakeup(lookOf((onSkin = view.makeup?.lipsOnly ? { lips: made.lips } : { ...made }))); // (all that was chosen while the engine was on its way)
@@ -863,13 +850,12 @@ async function wearMakeup(kind: Place, m?: Makeup) {
 const lookOf = (m: Made) => (Object.values(m).some(Boolean) ? (m as Look) : undefined);
 // Makeup's engine (scene.ts startMakeup), its worker and two small networks (0.3 MB): for a shop that sells it, once a shade is
 // chosen or the first picture is up (makeupAhead), and after the tracker, whose compiled runtime its worker shares.
-let sellsMakeup: Sold | undefined;
 let makeupPromise: Promise<void> | undefined;
 let makeupLost: number[] = []; // when its worker crashed, or lost its graphics
 const getMakeup = () =>
   (makeupPromise ??= getTracker()
     .then(getRuntime)
-    .then((wasm) => view.startMakeup(MP, wasm, sellsMakeup!, lostMakeup))
+    .then((wasm) => view.startMakeup(MP, wasm, shelf!.sold, lostMakeup))
     .catch((e) => {
       makeupPromise = undefined; // the next tap asks again
       throw e;
@@ -888,20 +874,18 @@ function lostMakeup() {
   loadError = NOT_LOADED;
   if (mode !== 'off' && !underway) say(loadError);
 }
-const makeupAhead = () => sellsMakeup && (window.requestIdleCallback ?? setTimeout)(() => void getMakeup().catch(() => {}));
+const makeupAhead = () => shelf && (window.requestIdleCallback ?? setTimeout)(() => void getMakeup().catch(() => {}));
 
-const ranges = new Map<HTMLElement, readonly (Contact | Makeup)[]>(); // the pills above the lenses and the makeup, and what each of them has
-const isOn = (l: Contact | Makeup) => l === ('kind' in l ? made[l.kind] : contact);
+const ranges = new Map<HTMLElement, readonly Contact[]>(); // the pills above the lenses, and what each of them has
 /** A shade without its collection's name, which is marked above it: "Amber & Golden Amber Gold" left no room for its strength.
  * And a style without the word on its tab, for a section's corner. */
 const shadeOf = (l: Contact | Lash | Makeup) =>
   !('group' in l) ? l.name.replace(/ lashes$|^رموش /i, '')
-  : (l.group && l.name.startsWith(`${l.group} `) && [...ranges].some(([b, all]) => b.textContent === l.group && all.includes(l)) && l.name.slice(l.group.length).replace(/^[ ·]+/, '')) || l.name;
+  : (l.group && l.name.startsWith(`${l.group} `) && ('kind' in l ? shelf!.marked(l) : ranges.size) && l.name.slice(l.group.length).replace(/^[ ·]+/, '')) || l.name;
 
 /** The rows, name and buttons for one kind of product (Glasses, Contacts, Lashes, Makeup, and of that lipstick, blush, …), and what is worn now. */
 function showTab(kind: Kind, of = place) {
-  const about = (tab: Kind, of: Place) => tab === 'makeup' && (of === 'lips' ? 1 : 2);
-  if (about(kind, of) !== about(tab, place)) setZoom(1); // enlarged about the mouth, the glasses lay under the tabs
+  if (lower(kind, of) !== lower(tab, place)) setZoom(1); // enlarged about the mouth, the glasses lay under the tabs
   [tab, place] = [kind, of];
   // The start screen's picture: the first product shown, at once (it waited for its 3D model: a blank circle for 5–8 s).
   const image = kind === 'makeup' ? undefined : kind === 'lash' ? lash?.thumb : frame?.poster ?? contact?.texture;
@@ -924,44 +908,28 @@ function showTab(kind: Kind, of = place) {
     const makeup = c.makeup ?? [];
     const first = lashes.length || makeup.length ? 1 : 0; // "No glasses", "No lenses" first
     $('frames').querySelectorAll('button').forEach((b, j) => b.setAttribute('aria-pressed', String(c.frames[j - first] === frame)));
-    // Only the chosen collection's shades (kept with "No lenses" on); and in Compare only the pills of the kind that is compared.
-    const collections = (of: Kind, items: (Contact | Makeup)[], last: Contact | Makeup | undefined) => {
-      const pills = [...ranges].filter(([, all]) => items.includes(all[0]));
-      for (const [b, all] of pills) {
-        const worn = 'kind' in all[0] ? all.find(isOn) as Makeup | undefined : undefined; // a sign of it on its pill: five things may be on
-        b.hidden = kind !== of || Boolean(parts.length && 'kind' in all[0] && all[0].kind !== place);
-        b.setAttribute('aria-pressed', String(all.includes(last!)));
-        b.setAttribute('aria-label', worn ? t('{name}, on your face', b.textContent!) : b.textContent!);
-        b.style.setProperty('--shade', worn?.color ?? '');
-      }
-      const range = pills.find(([, all]) => all.includes(last!))?.[1];
-      return (l: Contact | Makeup) => pills.length > 0 && !range?.includes(l);
-    };
-    const other = collections('contact', contacts, contact ?? lastContact), away = collections('makeup', makeup, made[place] ?? lastMade[place]);
+    // Only the chosen collection's shades (kept with "No lenses" on).
+    const range = [...ranges.values()].find((all) => all.includes((contact ?? lastContact)!));
+    for (const [b, all] of ranges) (b.hidden = kind !== 'contact'), b.setAttribute('aria-pressed', String(all === range));
     $('contacts').querySelectorAll('button').forEach((b, j) => {
       const l = contacts[j - first];
       b.setAttribute('aria-pressed', String(l === contact));
-      b.hidden = !!l && other(l);
+      b.hidden = !!l && ranges.size > 0 && !range?.includes(l);
     });
-    const places = PLACES.filter((p) => makeup.some((m) => m.kind === p)); // (each kind's "No …" first)
-    $('makeup').querySelectorAll('button').forEach((b, j) => {
-      const m = makeup[j - places.length];
-      b.setAttribute('aria-pressed', String(m ? m === made[place] : places[j] === place && !made[place]));
-      b.hidden = m ? away(m) : places[j] !== place;
-    });
+    shelf?.show(kind === 'makeup', place, parts.length > 0);
     $('lashes').querySelectorAll('button').forEach((b, j) => b.setAttribute('aria-pressed', String((j ? lashes[j - 1] : undefined) === lash)));
     for (const b of $('tints').querySelectorAll('button')) b.hidden = !frame?.lenses.includes(b.dataset.tint as Tint);
     $('tints').hidden = !frame || kind !== 'frame' || frame.lenses.length < 2; // one lens (sunglasses, a shop's clear demo lens): no choice
     $('frames').hidden = kind !== 'frame' || $('frames').childElementCount < 2;
     $('contacts').hidden = kind !== 'contact' || $('contacts').childElementCount < 2;
-    $('groups').hidden = [...ranges.keys()].filter((b) => !b.hidden).length < 2;
+    $('groups').hidden = $('groups').querySelectorAll('button:not([hidden])').length < 2;
     $('lashes').hidden = kind !== 'lash';
     $('makeup').hidden = kind !== 'makeup';
     $('kinds').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === kind)));
     $('name').textContent = { lash: lash?.name, contact: contact && shadeOf(contact), frame: frame?.name, makeup: made[place] && shadeOf(made[place]!) }[kind] ?? none(kind);
-    const suits = kind === 'makeup' ? made[place]?.best : undefined;
-    $('best').textContent = suits ?? '';
-    document.body.toggleAttribute('data-makeup', kind === 'makeup'); // (style.css: the picture a little higher)
+    const note = kind === 'makeup' && shelf!.note(place, !!lash);
+    $('best').textContent = note || '';
+    document.body.toggleAttribute('data-makeup', lower(kind, place) > 0); // (shelf.css: the picture a little higher)
     if (kind === 'makeup') fitView();
     $('intensity').hidden = !contact || kind !== 'contact';
     $('rx').hidden = !onHead() || kind !== 'frame';
@@ -976,12 +944,7 @@ function showTab(kind: Kind, of = place) {
 }
 
 const named = (worn?: Frame | Contact, lash?: Lash, made: Made = {}) =>
-  [worn?.name, lash && (/lash|رموش/i.test(lash.name) ? lash.name : t('{name} lashes', lash.name)), ...PLACES.map((p) => made[p] && inRange(made[p]))].filter((name) => name !== undefined);
-/** A shade with its range, or with its kind where it has none: "Rose" may be a lipstick, a blush or both. */
-function inRange(m: Makeup) {
-  const range = m.group ?? t(MAKEUP[m.kind][0]);
-  return m.name.toLowerCase().includes(range.toLowerCase()) ? m.name : `${range} · ${m.name}`;
-}
+  [worn?.name, lash && (/lash|رموش/i.test(lash.name) ? lash.name : t('{name} lashes', lash.name)), ...(shelf?.named(made, !!lash) ?? [])].filter((name) => name !== undefined);
 let wearing = ''; // by name, for the picture's description
 /** (As it is at the time: holding #compare put back the words of before, whatever had been chosen meanwhile.) */
 function describe() {
@@ -1856,7 +1819,8 @@ canvas.onpointerup = (e) => {
   if (Math.abs(dx) < 50 || Math.abs(dx) < 2 * Math.abs(dy)) return;
   swiped = true;
   setTimeout(() => (swiped = false));
-  const items = [...$({ frame: 'frames', contact: 'contacts', lash: 'lashes', makeup: 'makeup' }[tab]).querySelectorAll('button')], shown = (b: HTMLElement) => !b.hidden;
+  const strip = $({ frame: 'frames', contact: 'contacts', lash: 'lashes', makeup: 'makeup' }[tab]), shown = (b: HTMLElement) => !b.hidden;
+  const items = [...(strip.querySelector('[data-here]') ?? strip).querySelectorAll('button')]; // (of makeup's kinds the one in view)
   const i = items.findIndex((b) => b.getAttribute('aria-pressed') === 'true'); // (hidden itself, a frame that doesn't fit while "Fits me" is on)
   const to = dx < 0 !== rtl ? items.slice(i + 1).find(shown) : items.slice(0, Math.max(i, 0)).filter(shown).at(-1); // swipe left: the next one, as the strip below moves (right to left: swipe right)
   if (!to) return;
@@ -2041,16 +2005,25 @@ function space(n: number, of: typeof LENSES) {
 }
 /** What a section has to show. Of a photo no more than there is of it: where a face fills it, a taller section would show less of its width, and the
  * eyes' ends were cut off. */
-function toShow() {
-  const of = { frame: GLASSES, contact: LENSES, lash: LASHES, makeup: place === 'lips' ? LIPS : SKIN }[tab], k = photoFace && EYES_MM / photoFace.span;
+function toShow(n = parts.length) {
+  const large = (of: typeof LENSES) => { const { w, h } = space(n, of); return layout(n, w, h, of).mm; };
+  const of = tab === 'makeup' ? shelf!.cutOf(place, large) : { frame: GLASSES, contact: LENSES, lash: LASHES }[tab], k = photoFace && EYES_MM / photoFace.span;
   return k ? { ...of, most: [Math.min(of.most[0], photoFace!.w * k), Math.min(of.most[1], photoFace!.h * k)] } : of;
 }
-/** What the cut is about (compare.ts): the eyes; for glasses the middle of the head; for makeup where it goes. */
-const cutAbout = () => (tab === 'frame' ? [...eyes!, ...temples!] : tab === 'makeup' ? atPlace() : eyes!);
+/** What the cut is about (compare.ts): the eyes; for glasses the middle of the head; for makeup where it goes, and where the sections have room for one eye
+ * only (makeup/cuts.ts) the one nearer to the camera as they were cut, so that it stays that one; in a photo the nearer. */
+function cutAbout() {
+  if (tab === 'frame') return [...eyes!, ...temples!];
+  if (tab !== 'makeup' || toShow().past > -20) return atPlace();
+  const [a, b] = eyes as Point3[];
+  if (mode === 'photo' || !cutAt) far = a.z > b.z;
+  return shelf!.toOne(far ? [b, a] : [a, b]);
+}
+let far = false; // the first of the two is the further one
 /** The round button and the switch, as the screen, the product row and what is open have them. */
 function offerCompare() {
-  const n = parts.length, of = toShow(), offered = (i: number) => {
-    const { w, h } = space(i, of);
+  const n = parts.length, offered = (i: number) => {
+    const of = toShow(i), { w, h } = space(i, of);
     return fits(i, w, h, Math.max(innerWidth, innerHeight), of);
   };
   document.body.toggleAttribute('data-compare', n > 0);
@@ -2386,7 +2359,7 @@ function setZoom(by: number) {
  * tabs and the products, and clear of the zoom itself, which on a small phone is as high as they are. */
 function closerTo() {
   if (!eyes) return;
-  const [a, b] = eyesOnScreen(tab === 'makeup' ? atPlace() : eyes), corner = (b.x - a.x) / zoom; // from the middle to an outer corner, at twice the size
+  const [a, b] = eyesOnScreen(atPlace()), corner = (b.x - a.x) / zoom; // from the middle to an outer corner, at twice the size
   const [tabs, dock, controls, own] = ['kinds', 'dock', 'controls', 'zoom'].map((id) => $(id).getBoundingClientRect());
   let [x, y] = [innerWidth / 2, (tabs.bottom + dock.top) / 2];
   if (controls.left > 0) [x, y] = [controls.left / 2, innerHeight / 2]; // a phone on its side: they are a column

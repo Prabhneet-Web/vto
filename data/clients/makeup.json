@@ -465,6 +465,236 @@
       "kind": "finish",
       "color": "#f3e0cf",
       "finish": "dewy"
+    },
+    {
+      "sku": "MU-LN-01",
+      "name": "Thin Black",
+      "kind": "liner",
+      "color": "#0d0c0d",
+      "shape": "thin"
+    },
+    {
+      "sku": "MU-LN-02",
+      "name": "Wing Black",
+      "kind": "liner",
+      "color": "#0d0c0d",
+      "shape": "wing"
+    },
+    {
+      "sku": "MU-LN-03",
+      "name": "Thin Brown",
+      "kind": "liner",
+      "color": "#3a2418",
+      "shape": "thin"
+    },
+    {
+      "sku": "MU-LN-04",
+      "name": "Thin Plum",
+      "kind": "liner",
+      "color": "#3d1f2f",
+      "shape": "thin"
+    },
+    {
+      "sku": "MU-LN-05",
+      "name": "Wing Navy",
+      "kind": "liner",
+      "color": "#16203f",
+      "shape": "wing"
+    },
+    {
+      "sku": "MU-KJ-01",
+      "name": "Black, Lower Line",
+      "kind": "kajal",
+      "color": "#15110f",
+      "shape": "lower"
+    },
+    {
+      "sku": "MU-KJ-02",
+      "name": "Black, Both Lines",
+      "kind": "kajal",
+      "color": "#15110f",
+      "shape": "both"
+    },
+    {
+      "sku": "MU-KJ-03",
+      "name": "Black, Smudged",
+      "kind": "kajal",
+      "color": "#15110f",
+      "shape": "smudged"
+    },
+    {
+      "sku": "MU-KJ-04",
+      "name": "Brown, Lower Line",
+      "kind": "kajal",
+      "color": "#3a2418",
+      "shape": "lower"
+    },
+    {
+      "sku": "MU-MA-01",
+      "name": "Volume Black",
+      "kind": "mascara",
+      "color": "#0d0c0d",
+      "shape": "volume"
+    },
+    {
+      "sku": "MU-MA-02",
+      "name": "Length Black",
+      "kind": "mascara",
+      "color": "#0d0c0d",
+      "shape": "length"
+    },
+    {
+      "sku": "MU-MA-03",
+      "name": "Volume Brown",
+      "kind": "mascara",
+      "color": "#3a2418",
+      "shape": "volume"
+    },
+    {
+      "sku": "MU-BR-01",
+      "name": "Soft Black",
+      "kind": "brows",
+      "color": "#2a2422",
+      "shape": "tint",
+      "group": "Brow Tint",
+      "best": "For black hair"
+    },
+    {
+      "sku": "MU-BR-02",
+      "name": "Dark Brown",
+      "kind": "brows",
+      "color": "#3b2e27",
+      "shape": "tint",
+      "group": "Brow Tint",
+      "best": "For dark brown hair"
+    },
+    {
+      "sku": "MU-BR-03",
+      "name": "Brown",
+      "kind": "brows",
+      "color": "#5a4032",
+      "shape": "tint",
+      "group": "Brow Tint",
+      "best": "For brown hair"
+    },
+    {
+      "sku": "MU-BR-04",
+      "name": "Auburn",
+      "kind": "brows",
+      "color": "#7c4229",
+      "shape": "tint",
+      "group": "Brow Tint",
+      "best": "For red and henna hair"
+    },
+    {
+      "sku": "MU-BR-05",
+      "name": "Soft Black",
+      "kind": "brows",
+      "color": "#2a2422",
+      "shape": "pencil",
+      "group": "Brow Pencil",
+      "best": "For black hair"
+    },
+    {
+      "sku": "MU-BR-06",
+      "name": "Dark Brown",
+      "kind": "brows",
+      "color": "#3b2e27",
+      "shape": "pencil",
+      "group": "Brow Pencil",
+      "best": "For dark brown hair"
+    },
+    {
+      "sku": "MU-BI-01",
+      "name": "Small Red",
+      "kind": "bindi",
+      "color": "#a3122a",
+      "shape": "dot",
+      "size": 4
+    },
+    {
+      "sku": "MU-BI-02",
+      "name": "Small Maroon",
+      "kind": "bindi",
+      "color": "#5e1224",
+      "shape": "dot",
+      "size": 4
+    },
+    {
+      "sku": "MU-BI-03",
+      "name": "Small Black",
+      "kind": "bindi",
+      "color": "#141113",
+      "shape": "dot",
+      "size": 4
+    },
+    {
+      "sku": "MU-BI-04",
+      "name": "Large Red",
+      "kind": "bindi",
+      "color": "#a3122a",
+      "shape": "dot",
+      "size": 8
+    },
+    {
+      "sku": "MU-BI-05",
+      "name": "Large Maroon",
+      "kind": "bindi",
+      "color": "#5e1224",
+      "shape": "dot",
+      "size": 8
+    },
+    {
+      "sku": "MU-BI-06",
+      "name": "Large Black",
+      "kind": "bindi",
+      "color": "#141113",
+      "shape": "dot",
+      "size": 8
+    },
+    {
+      "sku": "MU-BI-07",
+      "name": "Garnet Stone",
+      "kind": "bindi",
+      "color": "#8c1030",
+      "shape": "stone",
+      "size": 7
+    },
+    {
+      "sku": "MU-BI-08",
+      "name": "Garnet Drop",
+      "kind": "bindi",
+      "color": "#8c1030",
+      "shape": "drop",
+      "size": 6
+    },
+    {
+      "sku": "MU-GE-01",
+      "name": "Crystal Under the Eye",
+      "kind": "gems",
+      "color": "#dfe8f2",
+      "shape": "under"
+    },
+    {
+      "sku": "MU-GE-02",
+      "name": "Gold Under the Eye",
+      "kind": "gems",
+      "color": "#d9b060",
+      "shape": "under"
+    },
+    {
+      "sku": "MU-GE-03",
+      "name": "Crystal Wing",
+      "kind": "gems",
+      "color": "#dfe8f2",
+      "shape": "wing"
+    },
+    {
+      "sku": "MU-GE-04",
+      "name": "Rose Wing",
+      "kind": "gems",
+      "color": "#e3a0ae",
+      "shape": "wing"
     }
   ]
 }

@@ -1,0 +1,147 @@
+/* Makeup: the shelf of a shop that sells it (shelf.ts, which brings this), the disc on its start screen, and the picture under it. */
+
+/* What is for the mouth or the cheeks is looked at there, and upright on a phone that lay on the edge of the pills: the picture goes up, by less than
+   what the black bar under the products hides of it; a photo by what they hide of the lips (main.ts framePhoto). */
+body[data-makeup]:not([data-compare]) #canvas {
+  margin-top: calc(-1 * var(--lift, 0px));
+}
+@media (orientation: portrait) {
+  body[data-mode='live'][data-makeup]:not([data-compare], [data-scan]) #canvas:not(.boxed) {
+    margin-top: -5rem;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #canvas {
+    transition: margin-top 0.25s;
+  }
+}
+
+#hero.makeup i {
+  width: min(128px, 76.2%);
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+
+/* A shade: its colour, as large as a lens is in its own ring. A dot (--dot) as large as it is worn. */
+.swatch[style*='--shade'] {
+  background: radial-gradient(circle closest-side, var(--shade) var(--dot, 87.5%), #fff calc(var(--dot, 87.5%) + 2.5%));
+}
+/* Its shape in a word, or matte or dewy (white or black, as reads on it: shelf.ts disc). */
+.swatch small {
+  text-shadow: none; /* (style.css has a white one) */
+  font-size: inherit;
+  white-space: nowrap;
+}
+
+/* What is worn: a dot of its shade in the corner of its name and of its area's pill, so that neither moves. */
+:is(#groups, #sorts) button {
+  position: relative;
+  margin: 0;
+}
+:is(#groups, #sorts)::before,
+:is(#groups, #sorts)::after {
+  content: '';
+  margin: auto; /* in the middle when they fit, whichever of them are hidden (as style.css #chips) */
+}
+:is(#groups, #sorts) button[style*='--shade']::before {
+  content: '';
+  position: absolute;
+  inset-block-start: -1px;
+  inset-inline-end: 3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--shade);
+  box-shadow: 0 0 0 1.5px #fff;
+}
+
+main {
+  display: flow-root; /* (or the picture's own margin, above, moves all of the page) */
+  overflow: clip; /* hidden, it could still be scrolled: a disc near the row's end brought into view by a program pushed the page aside, over a photo wider than the screen */
+}
+
+/* The kinds of an area, or a kind's ranges, by name along the top of their row. With the pills above, the two are as high as pills and a row of
+   discs of the usual size. */
+#groups:has(~ #sorts:not([hidden])) {
+  gap: 6px;
+  padding-bottom: 4px;
+}
+#groups:has(~ #sorts) button {
+  padding: 0 12px; /* (all five areas on an iPhone) */
+}
+#sorts {
+  position: relative; /* offsetLeft of the names */
+  width: 100%;
+  gap: 4px;
+  padding-block: 2px 0;
+  border-radius: 18px 18px 0 0;
+  background: rgb(20 20 22 / 0.8); /* (as .carousel) */
+}
+#sorts button {
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 0;
+  background: none;
+  color: rgb(255 255 255 / 0.75);
+  font-size: 13px;
+  font-weight: 600;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+#sorts button[aria-pressed='true'] {
+  color: #fff;
+  box-shadow: inset 0 -2px #fff;
+}
+#sorts button:focus-visible {
+  outline-offset: -3px; /* (the row cuts off what is outside it) */
+}
+#sorts button[style*='--shade']::before {
+  inset-block-start: 4px;
+  inset-inline-end: -2px; /* (clear of the word) */
+}
+#makeup > div:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+#makeup > div:not([hidden]) + div {
+  padding-inline-start: 16px;
+  border-inline-start: 1px solid rgb(255 255 255 / 0.3);
+}
+#dock > #sorts:not([hidden]) ~ #makeup {
+  padding: 9px 16px; /* from its start, not from the middle: more is in sight */
+  border-radius: 0;
+}
+#sorts:not([hidden]) ~ #makeup .swatch {
+  width: 54px;
+  height: 54px;
+  padding: 0;
+  font-size: 9.5px; /* ("No highlighter" ran over its edge) */
+}
+:root:not([dir='rtl']) #makeup .swatch {
+  letter-spacing: -0.3px;
+}
+/* A low window: no room for the names above Save picture and Add to cart (style.css, the same height), and the "No …" discs say the kinds. In Compare
+   the pills are away, and there is. */
+@media (orientation: landscape) and (max-height: 371px) {
+  body:not([data-compare]) #sorts {
+    display: none;
+  }
+  #dock > #sorts:not([hidden]) ~ #makeup {
+    padding-block: 6px;
+  }
+  #sorts:not([hidden]) ~ #makeup .swatch {
+    width: 48px;
+    height: 48px;
+    font-size: 9px;
+  }
+}
+
+@media (forced-colors: active) {
+  .swatch[style*='--shade'],
+  :is(#groups, #sorts) button::before,
+  #hero.makeup i {
+    forced-color-adjust: none; /* a shade is its colour */
+  }
+}

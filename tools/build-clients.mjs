@@ -152,6 +152,7 @@ const shopUrl = (u) => { // https, or a shop on this machine
 // Each client's page shows its consent screen right as its shoppers first see it, before catalog.json arrives (main.ts
 // then sets the same): its colour, and for lenses only the 7 MB note and no glasses tip.
 const app = readFileSync('dist/index.html', 'utf8');
+const shelf = ['js', 'css'].map((type) => `/assets/${readdirSync('dist/assets').find((f) => f.startsWith('shelf-') && f.endsWith(type))}`);
 for (const s of ['</head>', '<link rel="preload"', 'about 8 MB', '<li id="tip-glasses">']) check(app.includes(s), `dist/index.html: "${s}" not found (each client's page)`);
 
 // noindex: a try-on is opened from a shop, never found by a search (every client's is under the same address).
@@ -329,6 +330,8 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
   // The product list (4 KB) is asked for with the page, before the tracker's runtime: asked for by the script, behind it, the
   // start screen's picture came 5 s later on slow 4G. With the runtime's media query: Safari would ask for it twice too.
   let html = app.replace(/<link rel="preload" href="[^"]+"([^>]*>)/, `<link rel="preload" href="/c/${id}/catalog.json"$1\n    $&`);
+  // Makeup's shelf (src/shelf.ts), which the page asks for once it has that list: beside it, not after it.
+  if (c.makeup?.length) html = html.replace('</head>', `  <link rel="modulepreload" href="${shelf[0]}" />\n    <link rel="stylesheet" href="${shelf[1]}" />\n  </head>`);
   if (!c.frames?.length) html = html.replace('about 8 MB', 'about 7 MB').replace('<li id="tip-glasses">', '<li id="tip-glasses" hidden>');
   // The first language is the client's address; each other one is /c/<id>/<lang>/ (sdk.js and apps pick it).
   const languages = Object.keys(consent ?? {});
@@ -348,7 +351,7 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
     }
   });
   if (languages.length) c.languages = languages;
-  writeFileSync(`dist/c/${id}/catalog.json`, JSON.stringify({ id, ...c, warm, ...(c.frames?.length && { warmFrames }) }));
+  writeFileSync(`dist/c/${id}/catalog.json`, JSON.stringify({ id, ...c, warm: [...warm, ...(c.makeup?.length ? shelf : [])], ...(c.frames?.length && { warmFrames }) }));
   // What the shop's admin can pick from: each lens's newest texture, then its imported lash strips and frames.
   const made = [...lenses, ...lashStrips.map((s) => s.texture), ...frameModels.map((m) => m.glb)], textures = made.filter((t) => !frameModels.some((m) => m.withdrawn && m.glb === t)); // withdrawn: not offered
   if (textures.length) writeFileSync(`dist/c/${id}/textures.json`, JSON.stringify(textures));

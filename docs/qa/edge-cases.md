@@ -159,7 +159,7 @@ First M1, M2, M6, M9, M11, M16, M18, M24, M29 and M54 to M64, on your own iPhone
 |---|---|---|---|
 | M1 | Open the preview link, start the camera and tap **Makeup** | The first lipstick is on your lips within a second or two (a few more on a first visit). The picture sits a little higher than on the other tabs, so your lips are clear of the buttons | Preview |
 | M2 | Go through the 20 shades, in daylight | Each is the colour of its disc, on both lips, to the edge and into the corners, and not beyond. You can tell any two apart that lie side by side | Preview |
-| M3 | The first five pills: **Satin**, **Matte**, **Gloss**, **Stain**, **Metal**. Wear one shade of each and turn a little under a lamp | Matte has no shine; satin a soft one; gloss a wet one that moves as you move; a stain lets your own lip show through; a metal glints. The lines of your lips can be seen through all of them | Preview |
+| M3 | **Lips**, and along the top of its row the five names: **Satin**, **Matte**, **Gloss**, **Stain**, **Metal**. Wear one shade of each and turn a little under a lamp | Matte has no shine; satin a soft one; gloss a wet one that moves as you move; a stain lets your own lip show through; a metal glints. The lines of your lips can be seen through all of them | Preview |
 | M4 | **No lipstick**, and holding the round button on top (half white) | Your own lips, with no trace of colour; let go, and the lipstick is back | Preview |
 | M5 | Talk, count aloud, sing | The colour goes with the lips and never lags behind, trembles or flickers | Preview |
 | M6 | Smile with your teeth, laugh, yawn, put out your tongue | No colour on teeth, tongue or gums, and none missing at the inner edge of the lips | Preview |
@@ -192,10 +192,10 @@ First M1, M2, M6, M9, M11, M16, M18, M24, M29 and M54 to M64, on your own iPhone
 | M33 | Zoom in on the Makeup tab, and move | The picture grows around your mouth and then stays still. The edge of the colour is smooth close up. Another tab shows the whole picture again | Preview |
 | M34 | The same in Arabic (`/c/makeup/ar/`) | The tab says مكياج; the shades, their ranges and whom they suit are in Arabic; the row runs right to left; nothing is cut | Preview |
 | M35 | A shade with words on whom it suits (Chestnut, Cool Brown), on a small phone and on its side | The words are there whole, or not at all: never cut in the middle | Preview |
-| M36 | A small phone (iPhone SE) and a large one, upright and on their side; a laptop; the phone's letters set large | The lips are in sight on all of them, clear of the discs, the pills and the name | Preview |
+| M36 | A small phone (iPhone SE) and a large one, upright and on their side; a laptop; the phone's letters set large | The lips are in sight on all of them, clear of the discs, the names above them and the name below | Preview |
 | M37 | Turn the phone while you wear a lipstick | It is on the lips again as the picture is | Preview |
 | M38 | Tap through ten shades as fast as you can; then swipe over the picture | The last one tapped is on. A swipe gives the next shade | Preview |
-| M39 | A pill with one shade, a shop with one shade, a shop with 400 | One disc beside **No lipstick**; no pills where there is one range; 400 scroll smoothly, and the chosen one is in sight | Preview |
+| M39 | A range with one shade, a shop with one shade, a shop with 400 | One disc beside **No lipstick**; no names above the discs where there is one range; 400 scroll smoothly, and the chosen one is in sight | Preview |
 | M40 | A shop that sells only makeup | No tabs, no glasses, no size note and no "take off your glasses": the lipsticks alone | Preview |
 | M41 | The address with a SKU: `?sku=MU-LIP-08`; then with one that isn't there | It opens on Classic Red, on the Makeup tab; a wrong one opens on the shop's first product, with no error | Preview |
 | M42 | From a shop's page: **Try on** beside a lipstick, a link with `?tryon=` and its SKU, **Add to cart** | The try-on opens with that shade; the shop gets that shade's SKU | Preview |
@@ -238,8 +238,8 @@ First B2, B3, B5, B9, B13, B14, B16, B20 and B25, on your own iPhone.
 
 | # | Do this | You should see | Ready |
 |---|---|---|---|
-| B1 | Open the preview link, start the camera, tap **Makeup**, and push the row of pills to its end | After the five lipstick pills come **Blush**, **Highlighter**, **Contour**, **Concealer** and **Skin finish** | Preview |
-| B2 | Tap **Blush** | The first blush is on both cheeks at once, the lipstick stays, and both pills have a dot in the colour you wear | Preview |
+| B1 | Open the preview link, start the camera, tap **Makeup**, then **Face** | Above the discs stand **Blush**, **Highlighter**, **Contour**, **Concealer** and **Skin finish**; nothing new is on your face yet | Preview |
+| B2 | Tap **Blush** | The first blush is on both cheeks at once, the lipstick stays, and **Lips**, **Face** and **Blush** have a dot in the colour you wear | Preview |
 | B3 | Go through the six blushes, in daylight | Each is a soft patch on the cheeks, stronger in its middle, in the colour of its disc: no edge you can see, no stripe, and it looks like powder on your own skin, with its pores and shine | Preview |
 | B4 | Go through the highlighters, and turn your head a little under a lamp | A soft glow on top of the cheekbones that is brighter where the light falls; no white or grey patch, in flat light either | Preview |
 | B5 | Go through the contours | A soft shade under the cheekbones. It is never lighter than your skin, and never grey or a dirty mark | Preview |
@@ -247,7 +247,7 @@ First B2, B3, B5, B9, B13, B14, B16, B20 and B25, on your own iPhone.
 | B7 | **Skin finish**: **Matte**, then **Dewy** | Matte takes the shine off forehead, nose and cheeks; dewy adds a soft one. The colour of your skin stays, and so do its marks: never a mask | Preview |
 | B8 | The first disc of each: **No blush**, **No highlighter**, **No contour**, **No concealer**, **Natural skin** | Only that one goes, with no trace of it; all the others stay | Preview |
 | B9 | Wear one of each with a lipstick, then glasses, then lashes; then a lens | All of it at once, each in its place. A lens takes the place of the glasses, as ever | Preview |
-| B10 | With all of that on, look at the pills from end to end | A dot in its colour on every pill you wear something of, and on no other | Preview |
+| B10 | With all of that on, look at the names of each area | A dot in its colour on every name you wear something of, and on no other | Preview |
 | B11 | With a blush on, tap **Contour**, then **Blush** again | Its row is back, with the blush you wear marked: it has not changed | Preview |
 | B12 | With all of that on, hold the round button on top (half white) | Your bare face; let go, and everything is back | Preview |
 | B13 | With all of that on, look at the glasses, the lens and the lashes, still, nodding and turning | Exactly as with no makeup: the same place, look and steadiness | Preview |
@@ -262,25 +262,80 @@ First B2, B3, B5, B9, B13, B14, B16, B20 and B25, on your own iPhone.
 | B22 | A bindi, a nose ring, a plaster, a mole or freckles, spots | All of them can still be seen, in their own colour | Preview |
 | B23 | You wear blush or foundation already | The new one lies over it | Preview |
 | B24 | Two people in the picture; then hand the phone to somebody else | On one face only; on the next one within a second or two | Preview |
-| B25 | Wear a blush, tap **Compare**, then 2, 3 and 4, and give each its own | Your face from the eyes to the mouth, both cheeks whole, in each picture, all the same size and at the same moment. Only the blush differs: the lipstick and the rest of your makeup are on in all. The other pills are away meanwhile | Preview |
+| B25 | Wear a blush, tap **Compare**, then 2, 3 and 4, and give each its own | Your face from the eyes to the mouth, both cheeks whole, in each picture, all the same size and at the same moment. Only the blush differs: the lipstick and the rest of your makeup are on in all. The other kinds are away meanwhile | Preview |
 | B26 | The same with a contour, a highlighter, a concealer and a skin finish; on a phone, on its side and on a laptop | The same: you can judge the shade in each picture. Of two alike, hold them beside **No contour** and so on | Preview |
-| B27 | In Compare with blushes: tap one that is ringed, then **1**, then add to cart in a shop | The ringed one stays on and goes in the cart; the lipstick and the rest are still on, and the pills are back | Preview |
+| B27 | In Compare with blushes: tap one that is ringed, then **1**, then add to cart in a shop | The ringed one stays on and goes in the cart; the lipstick and the rest are still on, and the other kinds are back | Preview |
 | B28 | Compare with lipsticks while you wear a blush | Your mouth close up, as before, with the blush where the picture shows the cheek | Preview |
-| B29 | Zoom in with a blush in view; then tap a lipstick pill | The picture grows around the middle of your face, both cheeks in it; on the lipstick it is whole again, and then grows around the mouth | Preview |
+| B29 | Zoom in with a blush in view; then tap **Lips** | The picture grows around the middle of your face, both cheeks in it; on the lipstick it is whole again, and then grows around the mouth | Preview |
 | B30 | **Save picture** with one of each, glasses and lashes on | Every name can be read under the picture, on two or three lines; the shop's name is below them | Preview |
 | B31 | **180° view** and **Use a photo** with all of it on | It is on every picture of the turn, and on the photo, as live | Preview |
-| B32 | Ten pills on a small phone (iPhone SE), on its side, on a laptop, with the phone's letters set large, and in Arabic | The pill you are on is in sight, and the others a swipe away; none lies over the zoom, the round buttons or your mouth. In Arabic everything runs right to left | Preview |
+| B32 | **Face** and its five names on a small phone (iPhone SE), on its side, on a laptop, with the phone's letters set large, and in Arabic | The name you are on is in sight, and the others a swipe away; none lies over the zoom, the round buttons or your mouth. In Arabic everything runs right to left | Preview |
 | B33 | Swipe over the picture on the **Blush** row, to its end | The next blush each time; at the end it stops, and never goes on to another kind | Preview |
-| B34 | With the keys only, and with VoiceOver or TalkBack, go along the pills | Each says its name, whether its row is in view, and "on your face" if you wear something of it; the arrows go along the row, Enter opens it | Preview |
-| B35 | The address with a SKU: `?sku=MU-BL-04`, then `?sku=MU-CO-03` | It opens on that shade, on the Makeup tab, with its pill in sight; the start screen shows a disc of its colour | Preview |
-| B36 | From a shop's page: **Try on** beside a blush; a page that shows only some of its products | The try-on opens on it. Only the kinds that page has are among the pills; one kind alone has none | Preview |
+| B34 | With the keys only, and with VoiceOver or TalkBack, go along the areas, then the names, then the discs | Each says its name, whether it is in view, and "on your face" if you wear something of it; the arrows go along the row, Enter opens it | Preview |
+| B35 | The address with a SKU: `?sku=MU-BL-04`, then `?sku=MU-CO-03` | It opens on that shade, on the Makeup tab, with its name in sight; the start screen shows a disc of its colour | Preview |
+| B36 | From a shop's page: **Try on** beside a blush; a page that shows only some of its products | The try-on opens on it. Only the kinds that page has are named; one kind alone has no name above it | Preview |
 | B37 | Slow internet, first visit: look at the start screen, then go straight to a blush | The round place of the picture is white until it is there, a second or two. The colour comes by itself a little later | Preview |
-| B38 | Flight mode just before you tap **Makeup** for the first time, then tap **Blush** | As M44: it says that it could not be loaded, no pill has a dot, and with the internet back a tap puts it on | Preview |
+| B38 | Flight mode just before you tap **Makeup** for the first time, then tap **Blush** | As M44: it says that it could not be loaded, no name has a dot, and with the internet back a tap puts it on | Preview |
 | B39 | 10 minutes with one of each on, on a phone, with `?stats` on | It stays smooth, and gets little hotter than with a lipstick alone (**not yet on a real phone**) | Preview |
 | B40 | Wear glasses, a blush and a concealer, then choose a prescription (**No Rx**, −4.00) | The eyes get a little smaller behind the lens, and blush and concealer stay on under it | Preview |
 | B41 | **Use a photo** with your hand on a cheek; then another photo of you without it | On the second one both cheeks have their colour at once | Preview |
 | B42 | An iPhone or iPad with iOS 17: a lipstick, then a blush | The lipstick is on as ever. The blush is not put on, and the page says that the browser is too old for it and how to mend that | Preview |
 | B43 | Dark bags under your eyes, or a lamp straight above you: put on the concealer that says it is for you, then a much lighter and a much darker one | The bags are lighter and soft all over: no dark patch left in the middle of one, no line where the concealer ends. The lighter one is plainly too light | Preview |
+
+## E. Makeup: eyes, brows, bindi and face stones
+
+Eyeliner, kajal, mascara, brow tint and pencil, bindis and small stones; and the shelf in two steps, with an area of the face first. As lipsticks, only on the preview link, in the test shop **Makeup Studio** (`/c/makeup/`), and not yet on a real phone.
+First E1, E2, E12, E13, E17, E19, E24, E29 and E36, on your own iPhone.
+
+| # | Do this | You should see | Ready |
+|---|---|---|---|
+| E1 | Open the preview link, start the camera, tap **Makeup** and look for a kajal | **Lips**, **Face**, **Eyes**, **Brows** and **Bindi & gems** are all in sight. **Eyes** shows **Eyeliner**, **Kajal** and **Mascara**, and changes nothing on your face; **Kajal** puts the first one on, and all four lie beside **No kajal** | Preview |
+| E2 | Look at how much of your face the buttons cover, on **Glasses**, **Contacts** and **Makeup** | On **Makeup** no more than on **Contacts** in a shop with collections, and your eyes, brows and lips are clear of them | Preview |
+| E3 | In **Eyes**, push the discs along with your finger | The name above them goes with what you see: **Eyeliner**, then **Kajal**, then **Mascara**. What you wear and the name below stay as they were until you tap a disc | Preview |
+| E4 | Wear a kajal, go to **Lips**, to **Glasses**, and back to **Makeup** and **Eyes** | Each opens where you left it, with what you wear marked | Preview |
+| E5 | Wear a lipstick, a blush, a liner, a kajal, a brow tint and a bindi, and look at the five areas and at their names | A dot in its colour on each area and each name that you wear something of, and on no other | Preview |
+| E6 | The discs of eyeliner, kajal, mascara | Each says its shape in a word: Thin, Wing; Lower, Both, Smudged; Volume, Length. The word is inside the disc | Preview |
+| E7 | The discs of the bindis | The small dot is half as wide as the large one, in its colour; the others say Stone and Drop | Preview |
+| E8 | The first disc of each kind: **No eyeliner**, **No kajal**, **No mascara**, **Natural brows**, **No bindi**, **No gems** | Only that one goes, with no trace of it; all the others stay | Preview |
+| E9 | A small phone (iPhone SE), the same in Safari, on its side, a laptop, letters set large, and in Arabic | Areas and names are in sight or a swipe away, nothing lies over anything else, Save picture and the shop's button are whole. On a phone on its side in Safari the names are away for want of room: the first disc of each kind says it | Preview |
+| E10 | With the keys only: Tab from the areas to the names to the discs, the arrows along each; then with VoiceOver or TalkBack | One stop for each row. It says "Kajal, on your face", "Black, Both Lines, selected", and which kind a disc belongs to | Preview |
+| E11 | Swipe over the picture on **Kajal**, to its end | The next kajal each time; at the end it stops, and never goes on to mascara | Preview |
+| E12 | **Eyeliner**: Thin, then Wing, in black, in daylight, from arm's length and close up | A line along your upper lashes, on both eyes, thicker to the outside, with your own lashes in front of it; the wing goes on in the line of the lower lid. It looks drawn on your skin, never a black band laid over it | Preview |
+| E13 | The same, with the phone in your hand; hold still, then walk | The line stands on the lid as if drawn there: no trembling, no swimming | Preview |
+| E14 | Blink a few times, shut your eyes for two seconds, look down, look up, squint | The line goes with the lid at once. None is left lying on the cheek or over the open eye | Preview |
+| E15 | Turn your head slowly to both sides and back | The line stays on each eye as long as you see that eye; the far one goes softly | Preview |
+| E16 | Eyeliner in brown, plum and navy, beside black | You can tell each from black in daylight; in a dim room they are all nearly black, as in life | Preview |
+| E17 | **Kajal**: Lower, Both, Smudged | Lower: a line along the lower lid, close under the lashes. Both: the upper one as well. Smudged: soft, with no edge you can see. The white of the eye stays white | Preview |
+| E18 | Cry, laugh, look up with a kajal on | It stays under the eye, and never lies on the white or on the cheek | Preview |
+| E19 | **Mascara**: Volume, then Length, close up | Your own lashes darker and fuller, or longer; no strip of lashes that isn't yours, and no clumps on the lid | Preview |
+| E20 | Wear a mascara, then a style on the **Lashes** tab; go back to **Mascara**; then **No lashes** | The strip lashes are seen, and the page says "Strip lashes cover the mascara", also beside the mascara's name. Without them the mascara is back | Preview |
+| E21 | A liner and a kajal with strip lashes, with a lens, with glasses | All of them at once; the lashes lie over the line, the lens is as it was, the glasses are in front | Preview |
+| E22 | Your own glasses on, by a window or a lamp that shines in them | No line drawn over the shine or the rim | Preview |
+| E23 | Half your face in shade; a dim room; a warm lamp | The lines are on both eyes, or on none; they never glow, and are as soft as the picture is | Preview |
+| E24 | **Brows**: Tint, then Pencil, in the shade that is for your hair, then in the others | Your own brows, fuller and in that shade: the hairs can still be seen. The pencil fills the gaps with fine strokes, never a comb of lines. No brow is a stamp with a hard edge | Preview |
+| E25 | Raise your brows, frown, turn your head | The colour stays on the brow and moves with it | Preview |
+| E26 | A fringe or a scarf over the brows; thick, thin, grey, plucked brows; a scar in one | No colour on the hair or the cloth in front; the gap of a scar is filled softly or left, never bridged with a bar | Preview |
+| E27 | Brow colour with glasses whose rims lie over the brows | The rim is in front, as with your own brows | Preview |
+| E28 | **Bindi**: a small dot, a large one, the stone, the drop | In the middle between the brows, a little above them, as large as it is in life; round when you look straight, narrower as you turn | Preview |
+| E29 | Nod, turn, frown and talk with a bindi on, the phone in your hand | It sits on the skin as if glued there | Preview |
+| E30 | You wear a bindi already | Yours is seen, or ours that covers it wholly: never two | Preview |
+| E31 | A fringe, a scarf or a hand over the middle of the forehead | The bindi is behind it, or away; back when the skin is | Preview |
+| E32 | **Gems**: under the eyes, then the wing | Small stones on the skin on both sides, alike. They glint as you move, and are as dark as the room: they don't shine in the dark | Preview |
+| E33 | Turn your head with the stones on | Those on the far side go with it, and none hangs in the air beside the face | Preview |
+| E34 | Two people in the picture; hand the phone to somebody else with everything on | On one face only; on the next one within a second or two, with no scribble in between | Preview |
+| E35 | With all of it on, hold the round button on top (half white) | Your bare face; let go, and everything is back | Preview |
+| E36 | Wear a kajal, tap **Compare**, then 2, 3 and 4, and give each its own; the same with a liner, a mascara and the brows | On a phone one of your eyes with its brow, close up, the same eye in each picture; on a laptop both. Only what is compared differs. You can tell Lower from Both | Preview |
+| E37 | In that Compare turn your head a little, talk, come nearer, blink | The eye stays in its picture and it is always the same one; it doesn't jump to the other | Preview |
+| E38 | Compare bindis, then the stones | Your face from the forehead to the nose in each picture | Preview |
+| E39 | **Save picture** with a liner, a kajal, a brow tint and a bindi on; the same in Compare | Every name can be read under the picture, with its kind: "Kajal · Black, Both Lines" | Preview |
+| E40 | **180° view** and **Use a photo** with all of it on | It is on every picture of the turn, and on the photo, as live | Preview |
+| E41 | The address with a SKU: `?sku=MU-KJ-02`, `?sku=MU-BR-05`, `?sku=MU-BI-07` | It opens on that one, in its area, with its name marked; the start screen shows a disc of its colour | Preview |
+| E42 | From a shop's page: **Try on** beside a kajal; a page that shows only kajals and bindis; a shop with bindis alone | It opens on it. Two areas, **Kajal** and **Bindi**, and no names under them; with bindis alone neither, only the discs | Preview |
+| E43 | Close the try-on and open it again on a kajal | The ones you wore are the first in their row | Preview |
+| E44 | Slow internet, first visit, straight to **Eyes** | As M43: the picture first, the line a little later by itself | Preview |
+| E45 | An iPhone or iPad with iOS 17: a kajal | It isn't put on, and the page says that the browser is too old for it and how to mend that (as B42) | Preview |
+| E46 | 10 minutes with everything on, on a phone, with `?stats` on | It stays smooth, and gets little hotter than with a lipstick alone (**not yet on a real phone**) | Preview |
+| E47 | Then open PRIMZEE's try-on and our demo page | Nothing about them has changed | Preview |
 
 ## W. Choosing and switching
 
@@ -618,7 +673,7 @@ These are known, so they don't need a report unless they look worse than describ
 - Pulled wide with two fingers, or behind a beard, the lips' last few millimetres at the corners can stay bare; on a hanging moustache the colour can go 2 to 5 mm too far there.
 - A tongue put out far over the lower lip gets some of its colour.
 - As a hand leaves the mouth the colour comes back in a moment (about a tenth of a second), one part before the other.
-- A letter of the four tabs is cut on a screen 280 px wide (they scroll), and on a very small phone on its side a photo's lips lie close to the pills.
+- A letter of the four tabs is cut on a screen 280 px wide (they scroll), and on a very small phone on its side a photo's lips lie close to the buttons.
 - An iPhone before iOS 18 finds the lips' edge a little less exactly, and shows no blush, contour, highlighter, concealer or skin finish: it can't tell skin from
   hair, a beard, cloth or a hand, and colour would lie on all of them. The page says so; every iPhone with iOS 17 can be updated. Before iOS 17 it can't show lipsticks either.
 - Where the phone's letters are very large, the words on whom a shade suits are left out.
@@ -626,8 +681,13 @@ These are known, so they don't need a report unless they look worse than describ
 **Cheeks and skin**
 - One contour, concealer or highlighter doesn't suit every skin: too dark or too pale a one can look like a smudge or a pale patch. Each says whom it is for.
 - The try-on doesn't pick a shade for you and doesn't read your skin to do so: the colours are the shop's own.
-- With many kinds the row of pills is longer than a phone is wide: **Blush** and the rest are to the side of the lipstick pills.
-- In Compare the pills of the other kinds are away: go back to **1** to change what else you wear.
+- **Concealer** and **Skin finish** are to the side of the other names on a phone.
+- In Compare the other kinds are away: go back to **1** to change what else you wear.
+
+**Eyes, brows, bindi and face stones**
+- Mascara is not seen under strip lashes, and brow colours only darken: they can't make brows lighter.
+- On a phone in Safari, on its side, the kinds' names are away for want of room; the first disc of each kind says which it is.
+- On a phone Compare shows one eye, not both: two would be too small to tell one line from another.
 
 **Other**
 - Zoomed in, the picture doesn't follow you: move your head away and you leave it, until you move the zoom again.
