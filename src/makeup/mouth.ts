@@ -660,7 +660,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
       const left = smoothstep(outer.reduce((s, o, i) => s + (Math.abs((i % PLACES) - last_ / 2) < 6.5 ? Math.hypot(inner[i][0] - o[0], inner[i][1] - o[1]) / mm / 13 : 0), 0), 3.3, 4.6);
       const now = performance.now(), dt = Math.min(200, now - last), free = ease(dt / 1000, !live);
       last = now;
-      const soft = Math.max(0.65 * mm, 1.3), rim = Math.max(RIM[1] * mm, 2.2); // the inner edge is sharp, or teeth get paint; the outer one as soft as the picture is (in the shader), so wide at most
+      const soft = Math.max(0.65 * mm, 1.3), rim = Math.max(RIM[1] * mm, 2.4); // the inner edge is sharp, or teeth get paint; the outer one as soft as the picture is (in the shader), which has faded out at 0.6 of this
       // Shut, or so nearly that the points cannot tell: there the two lips meet on one line, half way between theirs. Evened out along the
       // mouth, or its opening ends in steps.
       const tooth = along(inner.slice(PLACES), parts.teeth).map((v) => smoothstep(v, 0.35, 0.6)); // …but not over a tooth that shows there
@@ -680,7 +680,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         const learnt = low ? calm * wide * (1 - shut) * Math.max(0, 1 - Math.abs(more[1][j])) : 0; // (where the network moved the line, the picture is not asked: a wet lip looks unlike a lip)
         const rimIn = Math.min(0.5 * rim, 0.55 * thick);
         [
-          { from: o, way: out, go: 0.5 * rim, mm: -0.5 * rim, with: [1, 0] },
+          { from: o, way: out, go: 0.6 * rim, mm: -0.6 * rim, with: [1, 0] },
           { from: o, way: e, go: rimIn, mm: rimIn, with: [1, 0] },
           { from: o, way: e, go: 0.62 * thick, mm: 0.62 * thick, with: [0.45, 0.3] },
           { from: n, way: e, go: beyond - 0.5 * edge, mm: thick - 0.5 * edge, with: [0, 1] },
