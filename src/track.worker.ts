@@ -1,7 +1,7 @@
 import './no-statistics'; // first: before any of MediaPipe's code
 import { FaceLandmarker, FilesetResolver, ImageSegmenter, type ImageSegmenterResult } from '@mediapipe/tasks-vision';
 import { eyeMotion } from './flow';
-import { lipMotion } from './makeup/lipmotion';
+import { lipMotion, upperMotion } from './makeup/lipmotion';
 import { at, compiled, onRuntime, type Runtime } from './runtime';
 
 // Face tracking, and the hair and person masks, off the main thread (main.ts getTracker): MediaPipe runs on its own
@@ -16,8 +16,8 @@ export type Delegate = 'GPU' | 'CPU';
 export type Running = 'VIDEO' | 'IMAGE';
 export type Mask = { mask: Float32Array; w: number; h: number };
 /** A picture to track: its size, the black bars that make it MediaPipe's 63° (main.ts), when it was taken, and whether
- * to read the picture's own move at the eyes since the last one (flow.ts: for glasses, on live frames), and at the lips (for lipstick). */
-export type Frame = { type: 'frame'; image: ImageBitmap; w: number; h: number; bar: number; t: number; move: boolean; lips?: boolean };
+ * to read the picture's own move at the eyes since the last one (flow.ts: for glasses, on live frames), at the lips (for lipstick), and at the brow and beside the eyes (for a bindi, gems). */
+export type Frame = { type: 'frame'; image: ImageBitmap; w: number; h: number; bar: number; t: number; move: boolean; lips?: boolean; upper?: boolean };
 export type Ask =
   | { type: 'init'; mp: string; wasm: Runtime; model: ArrayBuffer; delegate: Delegate } // wasm: main.ts getRuntime
   | { type: 'hair'; mp: string; wasm: Runtime; delegate: Delegate }
@@ -25,8 +25,8 @@ export type Ask =
   | { type: 'masks'; image: ImageBitmap } // a picture's small copy (main.ts askMasks), which ends here
   | Frame;
 /** The picture back, 478 points (x, y normalized to the picture, z) and the head matrix when a face was found, the
- * picture's move at the eyes ([x, y, its likely error] px) and at the lips (makeup/lipmotion.ts) when they could be read. */
-export type Result = { image: ImageBitmap; points?: Float32Array; matrix?: Float32Array; move?: [x: number, y: number, sd: number]; lips?: number[]; trackMs: number; moveMs: number };
+ * picture's move at the eyes ([x, y, its likely error] px) at the lips and higher up (makeup/lipmotion.ts) when they could be read. */
+export type Result = { image: ImageBitmap; points?: Float32Array; matrix?: Float32Array; move?: [x: number, y: number, sd: number]; lips?: number[]; upper?: number[]; trackMs: number; moveMs: number };
 /** A picture's hair and person masks, and what their run took. */
 export type Masks = { hair?: Mask; person?: Mask; ms: number };
 
@@ -43,7 +43,7 @@ const padCtx = padded.getContext('2d', { alpha: false })!; // opaque: bars are b
 // The picture's own move at the eyes, read here, where the picture is: on the page's thread a slow phone had to drop
 // it to keep up, and it is what keeps the glasses still on a hand-held phone (owner's iPhone, 19 Dec 2026: dropped
 // within seconds, the glasses hopped 0.45 px a picture against the face; 0.10 with it).
-const moved = eyeMotion(), lipsMoved = lipMotion();
+const moved = eyeMotion(), lipsMoved = lipMotion(), upperMoved = upperMotion();
 
 /** On the GPU, or on the CPU when this browser gives a worker no GPU (then for every model after). */
 async function make<T>(create: (delegate: Delegate) => Promise<T>): Promise<T> {
@@ -88,7 +88,7 @@ async function handle(m: Exclude<Ask, { type: 'hair' }>): Promise<[reply: object
   return m.type === 'masks' ? cut(m.image) : track(m);
 }
 
-function track({ image, w, h, bar, move, lips }: Frame): [Result, Transferable[]] {
+function track({ image, w, h, bar, move, lips, upper }: Frame): [Result, Transferable[]] {
   const t0 = performance.now();
   let input: ImageBitmap | OffscreenCanvas = image;
   if (bar) {
@@ -110,10 +110,11 @@ function track({ image, w, h, bar, move, lips }: Frame): [Result, Transferable[]
   }
   out.trackMs = performance.now() - t0;
   const p = out.points;
-  const px = p && (move || lips) ? Array.from({ length: p.length / 3 }, (_, i) => ({ x: p[3 * i] * w, y: p[3 * i + 1] * h })) : undefined;
+  const px = p && (move || lips || upper) ? Array.from({ length: p.length / 3 }, (_, i) => ({ x: p[3 * i] * w, y: p[3 * i + 1] * h })) : undefined;
   const mv = moved(image, move ? px : undefined);
   if (mv) out.move = [mv.x, mv.y, mv.sd];
   out.lips = lipsMoved(image, lips ? px : undefined);
+  out.upper = upperMoved(image, upper ? px : undefined);
   out.moveMs = performance.now() - t0 - out.trackMs;
   return [out, transfer];
 }

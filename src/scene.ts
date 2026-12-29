@@ -1825,13 +1825,13 @@ float templeFade() {
     },
 
     /** Eye landmarks for the contacts and lashes, and all of them for the makeup (normalised; undefined when no face). The lashes take the head's turn
-     * as last set (live: the frame before; a hair's direction barely moves in a frame). lipMoves: how the picture moved at the lips since the last (makeup/lipmotion.ts). */
-    setEyes(points: { x: number; y: number; z?: number }[] | undefined, lipMoves?: number[]) {
+     * as last set (live: the frame before; a hair's direction barely moves in a frame). lipMoves, upperMoves: how the picture moved at the lips, and at the brow and beside the eyes, since the last (makeup/lipmotion.ts). */
+    setEyes(points: { x: number; y: number; z?: number }[] | undefined, lipMoves?: number[], upperMoves?: number[]) {
       eyes = points ?? eyes;
       const [w, h] = sizeOf(source);
       contacts.update(points, scene.background as THREE.Texture, w, h, source !== still, head.matrix.elements);
       lashes.update(points, head.matrix.elements, scene.background as THREE.Texture, w, h, source !== still);
-      makeup?.update(points, head.matrix.elements, scene.background as THREE.Texture, w, h, source !== still, lipMoves);
+      makeup?.update(points, head.matrix.elements, scene.background as THREE.Texture, w, h, source !== still, lipMoves, upperMoves);
     },
 
     render,
