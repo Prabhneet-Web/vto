@@ -47,7 +47,7 @@ const laid = (page: Page, look?: object) =>
 /** With something else than makeup on, its networks may yet be on their way. */
 const seenAt = (page: Page, where: 'over' | 'under', look: object) => expect.poll(async () => (await laid(page, look)).eyes[0][where], { timeout: 30_000 }).toBeGreaterThan(0.5);
 
-test('each kind along the lashes of both eyes and nowhere else: a liner over the eye, a wing past its corner, a kajal under it, mascara above and below; off, dot for dot', async ({ page }) => {
+test('each kind along the lashes of both eyes and nowhere else: a liner over the eye, a wing past its corner, a kajal under it, mascara over it; off, dot for dot', async ({ page }) => {
   await onPhoto(page, '&sku=MU-LIP-08', /Classic Red/);
   const of: Record<string, Awaited<ReturnType<typeof laid>>> = {};
   for (const [kind, shape] of [['liner', 'thin'], ['liner', 'wing'], ['liner', 'bold'], ['kajal', 'lower'], ['kajal', 'both'], ['kajal', 'smudged'], ['mascara', 'volume'], ['mascara', 'length']]) {
@@ -60,7 +60,8 @@ test('each kind along the lashes of both eyes and nowhere else: a liner over the
     for (const e of [thin, wing, bold, lower, both, smudged, volume, length]) expect(all(e)).toBeGreaterThan(1);
     expect(wing.far).toBeGreaterThan(thin.far + 0.08), expect(all(bold)).toBeGreaterThan(1.2 * all(wing));
     expect(lower.under).toBeGreaterThan(3 * thin.under), expect(both.over).toBeGreaterThan(2 * lower.over), expect(all(smudged)).toBeGreaterThan(1.2 * all(both));
-    for (const e of [volume, length]) expect(e.over).toBeGreaterThan(0.5), expect(e.under).toBeGreaterThan(0);
+    for (const e of [volume, length]) expect(e.over).toBeGreaterThan(5 * e.under);
+    expect(length.over).toBeGreaterThan(1.1 * volume.over); // (longer: over more of the lid)
   }
   expect(await laid(page)).toMatchObject({ elsewhere: 0, lighter: 0, eyes: [{ over: 0, under: 0 }, { over: 0, under: 0 }] });
 });

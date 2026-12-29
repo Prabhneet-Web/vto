@@ -44,7 +44,7 @@ export const LINER = {
   thin: { inner: 0.3, outer: 0.85, begins: 0.1, long: 2.4, deg: 9, leaves: 0.84, fills: 0.5 },
   wing: { inner: 0.4, outer: 1.4, begins: 0.1, long: 7.5, deg: 22, leaves: 0.62, fills: 0.8 },
   bold: { inner: 0.6, outer: 2.4, begins: 0.08, long: 10, deg: 24, leaves: 0.55, fills: 0.9 },
-  coat: { inner: 0.05, outer: 0.2, begins: 0.12, long: 0.4, deg: 0, leaves: 0.97, fills: 0 }, // mascara between the roots (eyes.ts)
+  coat: { inner: 0.1, outer: 0.4, begins: 0.12, long: 0.4, deg: 0, leaves: 0.97, fills: 0 }, // mascara between the roots (eyes.ts)
 };
 const ROUND = 1.8, UNDER = 0.7; // mm: so far a liner reaches down over the roots of the lashes
 /** wide: where the eye's corner lies; reach: how far a mm outwards on the temple goes in the picture (eyes.ts). */
