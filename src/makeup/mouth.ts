@@ -102,7 +102,12 @@ export const picture = /* glsl */ `
     vec4 t = textureLod(uVideo, vec2(px.x / uVideoPx.x, 1.0 - px.y / uVideoPx.y), 0.0);
     return uRaw ? sRGBTransferEOTF(t).rgb : t.rgb;
   }
-  vec3 told(vec3 s) { s = log(s + 0.03); return vec3(s.r - s.g, s.b - s.g, 0.5 * s.g + 0.4 * s.r + 0.1 * s.b); } // two colour ratios and lightness, of sRGB
+  vec3 told(vec3 c) { vec3 s = log(sRGBTransferOETF(vec4(c, 1.0)).rgb + 0.03); return vec3(s.r - s.g, s.b - s.g, 0.5 * s.g + 0.4 * s.r + 0.1 * s.b); } // two colour ratios and lightness, as sRGB has them
+  vec3 calm(vec2 px, float r) { // a dot without the camera's grain: with four, r px aside
+    vec3 s = 2.0 * seen(px);
+    for (int i = 0; i < 4; i++) s += seen(px + r * vec2(i < 2 ? -1.0 : 1.0, i % 2 == 0 ? -1.0 : 1.0));
+    return s / 6.0;
+  }
   vec4 placed(vec2 px) { return vec4(vec2(px.x / uVideoPx.x * 2.0 - 1.0, 1.0 - px.y / uVideoPx.y * 2.0) * uPlace.xy + uPlace.zw, 0.0, 1.0); }`;
 
 // The picture's own lip edge. Outside the points' line, on REACH places from 4 mm within to 4 mm without, each dot is asked how much
@@ -113,7 +118,6 @@ const KNOW_S = 1; // s: how slowly this lip's and this cheek's colours are learn
 const columns = /* glsl */ `
   const int N = ${N}, HALF = ${PLACES};
   uniform vec4 uCol[N]; uniform float uMm; // each column's place on the outer line and on the inner one
-  vec3 dotAt(vec2 px) { return told(sRGBTransferOETF(vec4(seen(px), 1.0)).rgb); }
   vec2 outOf(int i) { // the way out of the lip there
     int f = i < HALF ? 0 : HALF, j = i - f;
     vec2 d = uCol[f + min(HALF - 1, j + 1)].xy - uCol[f + max(0, j - 1)].xy;
@@ -220,7 +224,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
       vec4 s = vec4(0.0);
       float n = 0.0;
       if (gl_FragCoord.y > 1.0) { // as told(), of its outer part alone (a quarter to just over half of the way in), where hardly a tooth is: what is as bright and as pale as that is none
-        for (int j = -2; j <= 2; j++) for (int k = 0; k < 3; k++) { vec4 c = uCol[clamp(x + j, f, f + ${PLACES - 1})]; s.xyz += told(sRGBTransferOETF(vec4(seen(mix(c.xy, c.zw, 0.25 + 0.15 * float(k))), 1.0)).rgb) / 15.0; }
+        for (int j = -2; j <= 2; j++) for (int k = 0; k < 3; k++) { vec4 c = uCol[clamp(x + j, f, f + ${PLACES - 1})]; s.xyz += told(seen(mix(c.xy, c.zw, 0.25 + 0.15 * float(k)))) / 15.0; }
         gl_FragColor = s;
         return;
       }
@@ -247,9 +251,9 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         float thick = length(c.zw - c.xy) / uMm, here = smoothstep(1.0, 2.0, thick);
         for (int k = 0; k < K; k++) {
           int a = i * K + k;
-          q[a] = dotAt(mix(c.xy, c.zw, 0.25 + 0.15 * float(k)));
+          q[a] = told(seen(mix(c.xy, c.zw, 0.25 + 0.15 * float(k))));
           w[a] = here + 1e-4;
-          q[A * K + a] = dotAt(c.xy + n * uMm * (3.0 + float(k)));
+          q[A * K + a] = told(seen(c.xy + n * uMm * (3.0 + float(k))));
           w[A * K + a] = 1.0;
         }
       }
@@ -301,12 +305,12 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         d = (gl_FragCoord.y - ${REACH}.5) * 0.3 - 3.0;
         n = normalize(uCol[i].zw - uCol[i].xy + 1e-3);
         for (int k = -1; k < 2; k++) s += seen(uCol[i].zw + n * (d + float(k) * 0.1) * uMm);
-        gl_FragColor = vec4(told(sRGBTransferOETF(vec4(s / 3.0, 1.0)).rgb), 1.0);
+        gl_FragColor = vec4(told(s / 3.0), 1.0);
         return;
       }
       for (int k = -1; k < 2; k++) s += seen(uCol[i].xy + n * (d + float(k) * 0.13) * uMm);
       vec4 w = vWay[i / HALF];
-      gl_FragColor = vec4(clamp(dot(told(sRGBTransferOETF(vec4(s / 3.0, 1.0)).rgb), w.xyz) + w.w, -0.5, 1.5));
+      gl_FragColor = vec4(clamp(dot(told(s / 3.0), w.xyz) + w.w, -0.5, 1.5));
     }`, whole);
   // The steps from the points' lines to the picture's edges, mm: row 0 the outer, 1 the inner.
   const edgePass = pass(/* glsl */ `
@@ -397,17 +401,14 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         vCol = col;
         vPx = px + (side.xy * s.x + side.zw * s.y) * uEdge;
         vCover = cover;
-        if (uHand > 0.0) { // it moves faster than the networks answer: what is far brighter than this lip gets no paint at once
-          vec3 now = 2.0 * seen(vPx);
-          for (int k = 0; k < 4; k++) now += seen(vPx + uMm * vec2(k < 2 ? -0.8 : 0.8, k % 2 == 0 ? -0.8 : 0.8));
-          vCover *= 1.0 - smoothstep(0.45, 0.9, told(sRGBTransferOETF(vec4(now / 6.0, 1.0)).rgb).z - texelFetch(uKnown, ivec2(f > 0 ? 3 : 0, 0), 0).z);
-        }
+        // A hand moves faster than the networks answer: what is far brighter than this lip gets no paint at once…
+        if (uHand > 0.0) vCover *= 1.0 - smoothstep(0.45, 0.9, told(calm(vPx, 0.8 * uMm)).z - texelFetch(uKnown, ivec2(f > 0 ? 3 : 0, 0), 0).z);
         if (uFold > 0.0) { // …nor lips that no longer look like themselves as they fold in: skin, or a beard, comes in their place. Both of them: one alone lies in a shadow, or in the sun
           float gone = 1.0; // ponytail: the same sum for each of the band's 250 points, though only while lips thin; a dot of its own as uOwn has, if it is ever felt
           for (int l = 0; l < 2; l++) {
             float sep, is = 0.0;
             vec4 w = wayOf(l, sep);
-            for (int j = -2; j <= 2; j++) for (int k = 0; k < 3; k++) { vec4 c = uCol[${PLACES} * l + ${PLACES >> 1} + 4 * j]; is += dot(told(sRGBTransferOETF(vec4(seen(mix(c.xy, c.zw, 0.3 + 0.2 * float(k))), 1.0)).rgb), w.xyz) / 15.0; }
+            for (int j = -2; j <= 2; j++) for (int k = 0; k < 3; k++) { vec4 c = uCol[${PLACES} * l + ${PLACES >> 1} + 4 * j]; is += dot(told(seen(mix(c.xy, c.zw, 0.3 + 0.2 * float(k)))), w.xyz) / 15.0; }
             gone = min(gone, clamp(sep - 0.5, 0.0, 1.0) * (1.0 - smoothstep(0.2, 0.6, is + w.w)));
           }
           vCover *= 1.0 - uFold * gone;
@@ -447,6 +448,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         return s;
       }
       vec2 lipAt(float col, float way) { int i = int(col); vec4 c = mix(uCol[i], uCol[min(i + 1, ${N - 1})], fract(col)); return mix(c.xy, c.zw, way); }
+      vec4 bodyAt(int row) { int i = int(vCol); return mix(texelFetch(uBody, ivec2(i, row), 0), texelFetch(uBody, ivec2(i + 1, row), 0), fract(vCol)); }
       // How much a dot looks like a tooth, or the wall behind a face, rather than a lip so red and so bright: 0–1. near: how little it takes.
       float paler(vec3 it, float red, float light, float near) { return smoothstep(mix(0.35, 0.18, near), mix(0.65, 0.32, near), 1.0 - it.x / max(red, 0.12)) * smoothstep(0.08, mix(0.25, 0.16, near), red - it.x) * smoothstep(0.1, mix(0.4, 0.22, near), it.z - light); }
       void main() {
@@ -470,7 +472,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         for (int i = 0; i < 4; i++) { float o = float(i % 2 * 2 - 1); said += 0.2 * textureLod(uSheet, i < 2 ? vec2(clamp(vSheet.x + wide.x * o, ends.x, ends.y), vSheet.y) : vSheet + vec2(0.0, wide.y * o), 0.0).r; }
         said = mix(said, 1.0, uSprung * smoothstep(0.0, 0.5, min(vOn.y, -vOn.z)));
         // Is it lip: the network's share, and the dot itself, the more where that is in doubt: brighter and less red than this lip is a tooth.
-        vec3 it = told(sRGBTransferOETF(vec4(even, 1.0)).rgb), lip = texelFetch(uKnown, ivec2(lower ? 3 : 0, 0), 0).xyz, by = mix(texelFetch(uBody, ivec2(int(vCol), 1), 0), texelFetch(uBody, ivec2(int(vCol) + 1, 1), 0), fract(vCol)).xyz;
+        vec3 it = told(even), lip = texelFetch(uKnown, ivec2(lower ? 3 : 0, 0), 0).xyz, by = bodyAt(1).xyz;
         float doubt = 1.0 - smoothstep(0.65, 0.95, said), red = mix(lip.x, max(lip.x, texelFetch(uKnown, ivec2(lower ? 0 : 3, 0), 0).x), doubt);
         red = mix(red, min(red, by.x), smoothstep(-0.1, 0.1, by.z - lip.z)); // (a dark one, under hair, is no measure)
         // Its answer is some pictures old, so the dot has more say than that where it can be no lip: the upper one's inner half looks down, never
@@ -488,13 +490,8 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         // Nearly in profile the points' far half runs out past the face: no paint on the wall behind it, by this very picture.
         // ponytail: a wall that is no paler than the lips keeps it, as a dark one hardly shows it; the face's own outline would tell, had a network learnt it.
         float aside = smoothstep(30.0, 38.0, abs(uGlitter.y)) * smoothstep(0.3, 0.5, distance(uCol[0].xy, middle) > distance(uCol[${PLACES - 1}].xy, middle) ? vOn.x : 1.0 - vOn.x);
-        if (aside > 0.0) {
-          vec3 bare = 2.0 * seen(vPx);
-          for (int i = 0; i < 4; i++) bare += seen(vPx + uMm * vec2(i < 2 ? -0.3 : 0.3, i % 2 == 0 ? -0.3 : 0.3));
-          isLip *= 1.0 - aside * paler(told(sRGBTransferOETF(vec4(bare / 6.0, 1.0)).rgb), lip.x, lip.z, 0.5);
-        }
-        int col = int(vCol);
-        vec4 about = mix(texelFetch(uBody, ivec2(col, 0), 0), texelFetch(uBody, ivec2(col + 1, 0), 0), fract(vCol)) + 0.004;
+        if (aside > 0.0) isLip *= 1.0 - aside * paler(told(calm(vPx, 0.3 * uMm)), lip.x, lip.z, 0.5);
+        vec4 about = bodyAt(0) + 0.004;
         float here = about.x - 0.004; // the lip's own brightness hereabouts
         // What stands out of the lip's body there is shine: parted from it softly, or it ends in white patches.
         float k = l / max(here, 1e-4), over = max(0.0, k - 1.0), gleam = over * over / (over + mix(0.5, 1.5, dim));

@@ -252,8 +252,9 @@ test("paint changes the lips' colour and leaves their own light, folds and shine
 });
 
 /** The photo of openLips as a film, ten pictures a second, its head and points kept. window.reel shows one picture of it: drawn over (draw),
- * and photo and points moved (move), in dots of the photo; it gives the picture as drawn, before the networks have seen it. */
-type Reel = { reel(draw?: (x: CanvasRenderingContext2D) => void, move?: (u: number, v: number) => number[], warp?: boolean): Promise<ImageData> };
+ * and photo and points moved (move), in dots of the photo; it gives the picture as drawn, before the networks have seen it. window.red: the
+ * share of painted dots in a piece of that. */
+type Reel = { reel(draw?: (x: CanvasRenderingContext2D) => void, move?: (u: number, v: number) => number[], warp?: boolean): Promise<ImageData>; red(p: ImageData, left: number, right: number, top: number, end: number): number };
 async function openFilm(page: Page) {
   await page.goto('/c/makeup/?stats&delegate=CPU&sku=MU-LIP-08');
   await page.waitForFunction(() => (window as unknown as Page_).vtoView);
@@ -269,6 +270,7 @@ async function openFilm(page: Page) {
     const [cam, out] = [[1620, 1080], [540, 360]].map(([width, height]) => Object.assign(document.createElement('canvas'), { width, height }).getContext('2d', { willReadFrequently: true })!), gl = document.querySelector('canvas')!;
     let now = performance.now();
     performance.now = () => now;
+    (window as unknown as Reel).red = (p, left, right, top, end) => { let n = 0; for (let v = top; v < end; v++) for (let u = left; u < right; u++) n += Number(p.data[4 * (v * 540 + u)] > 2.2 * p.data[4 * (v * 540 + u) + 1]); return n / (end - top) / (right - left); };
     (window as unknown as Reel).reel = async (draw, move = (u, v) => [u, v], warp) => {
       await v.makeup!.idle();
       cam.drawImage(img, 0, 0, 1620, 1080), cam.save(), cam.scale(3, 3), draw?.(cam), cam.restore();
@@ -326,12 +328,12 @@ test('a mouth turned to the side: the far half of the lips, which bulges out pas
 test('a head nearly in profile: no paint on the wall behind it, where the far half of the lips would lie', async ({ page }) => {
   await openFilm(page);
   const n = await page.evaluate(async () => {
-    const { reel, vtoView: v } = window as unknown as Reel & Film, head = v.at[0] as number[], red = (p: ImageData, from: number, to: number) => { let n = 0; for (let y = 240; y < 246; y++) for (let x = from; x < to; x++) n += Number(p.data[4 * (y * 540 + x)] > 2.2 * p.data[4 * (y * 540 + x) + 1]); return n / 6 / (to - from); };
+    const { reel, red, vtoView: v } = window as unknown as Reel & Film, head = v.at[0] as number[];
     const move = (x: number, y: number) => [x > 290 && x < 350 ? 290 + (x - 290) * (x < 320 ? 0.5 : 1.5) - (x < 320 ? 0 : 30) : x, y]; // the far half half as long
     head[8] = head[10] = Math.SQRT1_2; // turned by 45 degrees
     for (let i = 0; i < 10; i++) await reel(undefined, move, true);
     const p = await reel((x) => { x.fillStyle = '#d5dcda', x.fillRect(292, 150, 100, 200); }, move);
-    return { wall: red(p, 293, 302), lip: red(p, 270, 290) };
+    return { wall: red(p, 293, 302, 240, 246), lip: red(p, 270, 290, 240, 246) };
   });
   expect(n.wall, JSON.stringify(n)).toBeLessThan(0.05);
   expect(n.lip, JSON.stringify(n)).toBeGreaterThan(0.95);
@@ -339,55 +341,53 @@ test('a head nearly in profile: no paint on the wall behind it, where the far ha
 
 test('a lower lip pale in the sun, under the dark of an open mouth, is painted: it is neither tooth nor shine', async ({ page }) => {
   await openFilm(page);
-  const bare = await page.evaluate(async () => {
-    const { reel } = window as unknown as Reel, spot = (x: CanvasRenderingContext2D, color: string, blur: number, ...at: [number, number, number, number, number]) => { x.filter = `blur(${blur}px)`, x.fillStyle = color, x.beginPath(), x.ellipse(...at, 0, 7), x.fill(); };
-    let p!: ImageData, bare = 0;
+  const lip = await page.evaluate(async () => {
+    const { reel, red } = window as unknown as Reel, spot = (x: CanvasRenderingContext2D, color: string, blur: number, ...at: [number, number, number, number, number]) => { x.filter = `blur(${blur}px)`, x.fillStyle = color, x.beginPath(), x.ellipse(...at, 0, 7), x.fill(); };
+    let p!: ImageData;
     for (let i = 0; i < 10; i++) p = await reel((x) => { spot(x, 'rgba(255,232,220,0.8)', 2, 287, 246, 24, 5, -0.15), spot(x, '#301010', 0, 281, 239, 24, 3, 0); });
-    for (let v = 243; v < 249; v++) for (let u = 268; u < 300; u++) { const i = 4 * (v * 540 + u); bare += Number(p.data[i] < 2.2 * p.data[i + 1]); }
-    return bare / 192;
+    return red(p, 268, 300, 243, 249);
   });
-  expect(bare).toBeLessThan(0.1); // (0.37 when what is bright was taken for shine beside the dark)
+  expect(lip).toBeGreaterThan(0.9); // (0.63 when what is bright was taken for shine beside the dark)
 });
 
 test('a spot of sun across the lower lip is painted; teeth that come to sight between the lips are not, before the networks have seen them', async ({ page }) => {
   await openFilm(page);
   const n = await page.evaluate(async () => {
-    const { reel } = window as unknown as Reel, bare = (p: ImageData, from: number, to: number, top: number, end: number) => { let n = 0; for (let v = top; v < end; v++) for (let u = from; u < to; u++) n += Number(p.data[4 * (v * 540 + u)] < 2.2 * p.data[4 * (v * 540 + u) + 1]); return n / (end - top) / (to - from); };
+    const { reel, red } = window as unknown as Reel;
     const sun = (x: CanvasRenderingContext2D) => { x.filter = 'blur(1px)', x.fillStyle = 'rgba(238,226,232,0.85)', x.fillRect(293, 239, 9, 16); };
     let p!: ImageData;
     for (let i = 0; i < 10; i++) p = await reel(sun);
-    const spot = bare(p, 294, 301, 242, 247);
+    const spot = red(p, 294, 301, 242, 247);
     for (let i = 0; i < 10; i++) p = await reel();
     const teeth = (top: number, height: number) => (x: CanvasRenderingContext2D) => { x.fillStyle = '#f0e6c8', x.fillRect(272, top, 20, height); };
-    const upper = bare(await reel(teeth(234, 4)), 274, 290, 235, 238);
+    const upper = red(await reel(teeth(234, 4)), 274, 290, 235, 238);
     for (let i = 0; i < 10; i++) p = await reel();
-    return { spot, upper, lower: bare(await reel(teeth(238, 6)), 274, 290, 240, 243) };
+    return { spot, upper, lower: red(await reel(teeth(238, 6)), 274, 290, 240, 243) };
   });
-  expect(n.spot, JSON.stringify(n)).toBeLessThan(0.1);
-  expect(n.upper, JSON.stringify(n)).toBeGreaterThan(0.9);
-  expect(n.lower, JSON.stringify(n)).toBeGreaterThan(0.9);
+  expect(n.spot, JSON.stringify(n)).toBeGreaterThan(0.9);
+  expect(n.upper, JSON.stringify(n)).toBeLessThan(0.1);
+  expect(n.lower, JSON.stringify(n)).toBeLessThan(0.1);
 });
 
 test('lips that fold in, or come out again, faster than the networks answer: no paint on the skin in their place, and no shreds of it on them', async ({ page }) => {
   await openFilm(page);
-  const red = await page.evaluate(async () => {
-    const { reel } = window as unknown as Reel, thin = (by: number) => (u: number, v: number) => (u > 245 && u < 320 && v > 220 && v < 260 ? [u, 238 + by * (v - 238)] : [u, v]);
-    const share = (p: ImageData, from = 262, to = 300, top = 230, end = 249) => { let n = 0; for (let v = top; v < end; v++) for (let u = from; u < to; u++) n += Number(p.data[4 * (v * 540 + u)] > 2.2 * p.data[4 * (v * 540 + u) + 1]); return n / (end - top) / (to - from); };
+  const share = await page.evaluate(async () => {
+    const { reel, red } = window as unknown as Reel, thin = (by: number) => (u: number, v: number) => (u > 245 && u < 320 && v > 220 && v < 260 ? [u, 238 + by * (v - 238)] : [u, v]);
     const skin = (x: CanvasRenderingContext2D) => { for (const [at, high, to, tall] of [[218, 8, 218, 19.6], [256, 14, 238.4, 31.6]]) x.drawImage(x.canvas, 738, 3 * at, 222, 3 * high, 246, to, 74, tall); };
     const parted = (x: CanvasRenderingContext2D) => { const c = new OffscreenCanvas(222, 108); c.getContext('2d')!.drawImage(x.canvas, -738, -660), skin(x), x.drawImage(c, 246, 238 - 18 * 0.55, 74, 36 * 0.55), x.fillStyle = '#301010', x.beginPath(), x.ellipse(281, 239, 24, 4, 0, 0, 7), x.fill(); }; // half as high, and dark between them
     let p!: ImageData;
     for (let i = 0; i < 10; i++) p = await reel();
-    const open = share(p), folded = share(await reel(skin, thin(0.6)));
+    const open = red(p, 262, 300, 230, 249), folded = red(await reel(skin, thin(0.6)), 262, 300, 230, 249);
     for (let i = 0; i < 10; i++) await reel();
-    const lit = share(await reel((x) => { x.fillStyle = 'rgba(228,184,164,0.95)', x.fillRect(246, 239, 74, 16); }, thin(0.65)), 266, 296, 241, 246); // the lower lip alone pales as they thin
+    const lit = red(await reel((x) => { x.fillStyle = 'rgba(228,184,164,0.95)', x.fillRect(246, 239, 74, 16); }, thin(0.65)), 266, 296, 241, 246); // the lower lip alone pales as they thin
     for (let i = 0; i < 10; i++) p = await reel(parted, thin(0.55));
-    return { open, folded, lit, out: share(await reel(), 266, 292, 239, 243) };
+    return { open, folded, lit, out: red(await reel(), 266, 292, 239, 243) };
   });
-  const all = JSON.stringify(red);
-  expect(red.open, all).toBeGreaterThan(0.8);
-  expect(red.folded, all).toBeLessThan(0.1);
-  expect(red.lit, all).toBeGreaterThan(0.9);
-  expect(red.out, all).toBeGreaterThan(0.9);
+  const all = JSON.stringify(share);
+  expect(share.open, all).toBeGreaterThan(0.8);
+  expect(share.folded, all).toBeLessThan(0.1);
+  expect(share.lit, all).toBeGreaterThan(0.9);
+  expect(share.out, all).toBeGreaterThan(0.9);
 });
 
 test('Compare: each section its own shade, on the same mouth', async ({ page }) => {
