@@ -10,7 +10,7 @@ import type { Arch, Frame } from './lidread';
 export const MASCARA = {
   natural: { upper: 34, lower: 18, long: 8, thick: 0.3 },
   volume: { upper: 44, lower: 24, long: 9, thick: 0.52 },
-  length: { upper: 38, lower: 22, long: 11, thick: 0.34 },
+  length: { upper: 38, lower: 22, long: 11, thick: 0.42 },
 };
 export const HAIRS = 68, STEPS = 7; // the most of them at an eye; points along each
 const LEAST = 0.36; // the lower ones' length, of the upper ones'
