@@ -487,9 +487,9 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         int end = vOn.x < 0.5 ? 0 : ${PLACES - 1};
         vec2 middle = uCol[${PLACES >> 1}].xy;
         isLip *= smoothstep(-1.5, 1.5, mix(min(from0, across - from0), distance(vPx, uCol[end].xy) / uMm, smoothstep(0.0, 2.0, min(vOn.x, 1.0 - vOn.x) * ${PLACES - 1}.0)) * max(1.0, 25.0 * uMm / distance(uCol[end].xy, middle)));
-        // Nearly in profile the points' far half runs out past the face: no paint on the wall behind it, by this very picture.
+        // Nearly in profile the points' far half runs out past the face (part turned, only their far end): no paint on the wall behind it, by this very picture.
         // ponytail: a wall that is no paler than the lips keeps it, as a dark one hardly shows it; the face's own outline would tell, had a network learnt it.
-        float aside = smoothstep(30.0, 38.0, abs(uGlitter.y)) * smoothstep(0.3, 0.5, distance(uCol[0].xy, middle) > distance(uCol[${PLACES - 1}].xy, middle) ? vOn.x : 1.0 - vOn.x);
+        float side = smoothstep(30.0, 38.0, abs(uGlitter.y)), aside = smoothstep(18.0, 26.0, abs(uGlitter.y)) * smoothstep(mix(0.75, 0.3, side), mix(0.9, 0.5, side), distance(uCol[0].xy, middle) > distance(uCol[${PLACES - 1}].xy, middle) ? vOn.x : 1.0 - vOn.x);
         if (aside > 0.0) isLip *= 1.0 - aside * paler(told(calm(vPx, 0.3 * uMm)), lip.x, lip.z, 0.5);
         vec4 about = bodyAt(0) + 0.004;
         float here = about.x - 0.004; // the lip's own brightness hereabouts
@@ -523,7 +523,10 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         float on = min(bright, 6.0 * m); // (a mouth in shade gets less of it)
         float shine = max(gleam * here * rim * mix(0.2, 1.0, peak) * uFinish.z, on * uFinish.y * glow) + on * uFinish.x * (1.0 + 0.8 * haze) * relief;
         worn = worn * pow(fine, mix(uFinish.w, 0.8, dim)) + lit * (1.0 - exp(-shine / bright));
-        worn += uVeil * (1.0 - uT); // (what lies on the lens is as grey over a covered lip)
+        // What lies on the lens is as grey over a covered lip; and a strong red (never a brown or a nude) is less pure in a washed-out
+        // picture than that alone would leave it: nothing else there is so red, and it looked laid on.
+        float pure = 1.0 - min(worn.r, min(worn.g, worn.b)) / max(max(worn.r, max(worn.g, worn.b)), 1e-4);
+        worn += uVeil * (1.0 - uT) * (1.0 + 9.0 * pow(pure, 8.0) * (luma(worn) - worn));
         if (uGlitter.x > 0.0) worn += uGlitter.x * lit * relief * smoothstep(0.3, 1.0, vOn.y) * smoothstep(0.0, 0.6, -vOn.z) * flakes(vec2(vOn.x * 52.0, 8.0 * vOn.y / max(vOn.y - vOn.z, 1.0) + (vCol > ${PLACES - 1}.5 ? 100.0 : 0.0)));
         gl_FragColor = vec4(sRGBTransferOETF(vec4(clamp(worn, 0.0, 1.0), 1.0)).rgb, smoothstep(-0.6 * edge, 0.45 * edge, vOn.y) * smoothstep(0.0, 1.0, vCover) * isLip * uTurn * uLit.a);
       }`,
@@ -697,7 +700,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
       // They thin fast: they may be folding in, some pictures before the network says so. And lips that have come out again since it was asked: what it saw
       // of them folded in lay on them in shreds, so until it speaks again the lines alone say what is lip.
       full = jumped || !live ? both : Math.max(both, full + (both - full) * (1 - Math.exp(-dt / 400)));
-      u.uFold.value = smoothstep(1 - both / full, 0.1, 0.2) * (1 - smoothstep(Math.hypot(...[0, 1].map((k) => inner[last_ / 2][k] - inner[PLACES + last_ / 2][k])) / mm, 2, 4)); // (in a mouth that is shut)
+      u.uFold.value = smoothstep(1 - both / Math.max(full, 0.1), 0.1, 0.2) * (1 - smoothstep(Math.hypot(...[0, 1].map((k) => inner[last_ / 2][k] - inner[PLACES + last_ / 2][k])) / mm, 2, 4)); // (in a mouth that is shut)
       u.uSprung.value = smoothstep(both / Math.max(middle((i) => laid[5 * i + 4]), 0.1), 1.3, 1.6) * (1 - u.uHand.value);
       last = now;
       const soft = Math.max(0.65 * mm, 1.3), rim = Math.max(RIM[1] * mm, 2.4); // the inner edge is sharp, or teeth get paint; the outer one as soft as the picture is (in the shader), which has faded out at 0.6 of this
