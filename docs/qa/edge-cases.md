@@ -307,7 +307,7 @@ First E1, E2, E12, E13, E17, E19, E24, E29 and E36, on your own iPhone.
 | E16 | Eyeliner in brown, plum and navy, beside black | You can tell each from black in daylight; in a dim room they are all nearly black, as in life | Preview |
 | E17 | **Kajal**: Lower, Both, Smudged | Lower: a line along the lower lid, close under the lashes. Both: the upper one as well. Smudged: soft, with no edge you can see. The white of the eye stays white | Preview |
 | E18 | Cry, laugh, look up with a kajal on | It stays under the eye, and never lies on the white or on the cheek | Preview |
-| E19 | **Mascara**: Volume, then Length, close up | Your own lashes darker and fuller, or longer; no strip of lashes that isn't yours, and no clumps on the lid | Preview |
+| E19 | **Mascara**: Volume, then Length, close up | Volume: your upper lashes thick, dark and close together. Length: longer, finer and further apart. You can tell one from the other. They grow from your own lash line with no gap, no two alike; your lower lashes stay as they are. In a soft or dim picture there are fewer single lashes to see, and a darker lash line | Preview |
 | E20 | Wear a mascara, then a style on the **Lashes** tab; go back to **Mascara**; then **No lashes** | The strip lashes are seen, and the page says "Strip lashes cover the mascara", also beside the mascara's name. Without them the mascara is back | Preview |
 | E21 | A liner and a kajal with strip lashes, with a lens, with glasses | All of them at once; the lashes lie over the line, the lens is as it was, the glasses are in front | Preview |
 | E22 | Your own glasses on, by a window or a lamp that shines in them | No line drawn over the shine or the rim | Preview |
@@ -342,7 +342,7 @@ First E1, E2, E12, E13, E17, E19, E24, E29 and E36, on your own iPhone.
 | E51 | Turn your head away and back with the gems on; push your hair behind your ear | The stones that were hidden come back softly, within a moment, each in its place | Preview |
 | E52 | Your own sunglasses or dark lenses on, with a liner, a kajal and a mascara | None, or hardly any, is to be seen: no line drawn across the glass | Preview |
 | E53 | Smile broadly or narrow your eyes with a liner, a kajal and a mascara on; then wink | They stay on both narrowed eyes. In a wink only the shut eye loses them, for that moment | Preview |
-| E54 | Look down at your chin with a mascara on | The lashes come down with the lid, and lie on it no longer than your own | Preview |
+| E54 | Wear a mascara and look slowly down at your chin, then up again | The lashes come down with the lid: shorter the lower it is, and never a row of lines standing up on it | Preview |
 | E55 | **Use a photo**, a liner on; then add a lipstick, a blush and a bindi one after the other | The line stays as it is all the while: it never goes and comes back | Preview |
 | E56 | A dark brown brow tint, then a black felt bindi: by warm lamps in the evening, then at a window | Brown stays brown and black stays black in both: neither turns green, blue or purple | Preview |
 | E57 | A brow pencil, close up | Fuller, with your own hairs still to be seen in it and no hard edge, least of all along the top | Preview |
