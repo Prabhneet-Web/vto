@@ -114,9 +114,12 @@ test("makeup from a shop's own admin goes into its catalogue, each kind with its
   const blush = { sku: 'BL-1', name: 'Rose', kind: 'blush', color: '#c65366' }, concealer = { ...blush, sku: 'CO-1', kind: 'concealer' }, matte = { ...blush, sku: 'FI-1', kind: 'finish', finish: 'matte' };
   expect(await publish([{ ...blush, finish: 'shimmer', sheen: '' }, concealer, matte])).toMatchObject({ stopped: false });
   expect(listed()).toEqual([blush, concealer, matte]);
+  const kajal = { ...blush, sku: 'KJ-1', kind: 'kajal', shape: 'both' }, bindi = { ...blush, sku: 'BI-1', kind: 'bindi', shape: 'dot', size: 8 }, stone = { ...bindi, sku: 'BI-2', shape: 'stone', size: undefined };
+  expect(await publish([{ ...kajal, size: 3 }, { ...bindi, strength: 0.5 }, stone])).toMatchObject({ stopped: false });
+  expect(listed()).toEqual([kajal, bindi, JSON.parse(JSON.stringify(stone))]);
   // …and stops the build in our own.
-  const { said: own } = await publish(undefined, { makeup: [{ ...blush, finish: 'shimmer' }, { ...matte, finish: 'satin' }, { ...blush, sku: 'X-1', kind: 'shadow' }, { ...concealer, sheen: '#ffffff' }] });
-  for (const why of ['makeup BL-1: finish is not for blush', 'makeup FI-1: finish must be one of matte, dewy', 'makeup X-1: kind must be one of lips, blush, highlighter, contour, concealer, finish', 'makeup CO-1: sheen is not for concealer']) expect(own).toContain(why);
+  const { said: own } = await publish(undefined, { makeup: [{ ...blush, finish: 'shimmer' }, { ...matte, finish: 'satin' }, { ...blush, sku: 'X-1', kind: 'shadow' }, { ...concealer, sheen: '#ffffff' }, { ...kajal, shape: 'wing' }, { ...bindi, size: undefined }, { ...bindi, sku: 'BI-3', size: 40 }, { ...bindi, sku: 'BI-4', strength: 0.5 }] });
+  for (const why of ['makeup BL-1: finish is not for blush', 'makeup FI-1: finish must be one of matte, dewy', 'makeup X-1: kind must be one of lips, blush, highlighter, contour, concealer, finish', 'makeup CO-1: sheen is not for concealer', 'makeup KJ-1: shape must be one of lower, both, smudged', 'makeup BI-1: size must be in mm', 'makeup BI-3: size must be in mm', 'makeup BI-4: strength is not for bindi']) expect(own).toContain(why);
   const { stopped, said } = await publish([shade, { ...shade, sku: 'lip-1' }, { ...shade, sku: 'LIP-2', color: 'red', finish: 'velvet', strength: 90 }, { ...shade, sku: 12345, color: ['#861019'], strength: '0.9' }]);
   expect(stopped).toBe(true);
   for (const why of ['makeup lip-1: sku duplicated', 'makeup 12345: sku must be text', 'makeup 12345: color must', 'makeup 12345: strength must', 'makeup LIP-2: color must look like #861019', 'makeup LIP-2: finish must be one of satin, matte, gloss', 'makeup LIP-2: strength must be above 0 and up to 1']) expect(said).toContain(why);
@@ -172,16 +175,19 @@ F-1,Frame's,#861019,gloss,,Velvet,
   expect(readFileSync(join(dir, 'check.html'), 'utf8').match(/<img /g)).toHaveLength(1);
 }, 30_000);
 
-test('blush, concealer and a skin finish from the same spreadsheet: no kind is a lipstick, and each has only its own fields', async () => {
+test('blush, concealer, a skin finish, a kajal and a bindi from the same spreadsheet: no kind is a lipstick, and each has only its own fields', async () => {
   const dir = folder({
     'data/clients/shop.json': JSON.stringify({ makeup: [{ sku: 'BL-0', name: 'Old', kind: 'blush', color: '#c65366', strength: 0.4 }] }),
-    'm.csv': `sku,name,kind,color,finish,strength
-LIP-1,Red,,#861019,satin,
-BL-1,Rose,Blush,#c65366,shimmer,0.5
-CO-1,Light,concealer,#c1a08d,,
-FI-1,Powder,finish,,matte,
-FI-2,Shine,finish,,glossy,
-SH-1,Smoky,shadow,#333333,,
+    'm.csv': `sku,name,kind,color,finish,strength,shape,size
+LIP-1,Red,,#861019,satin,,,
+BL-1,Rose,Blush,#c65366,shimmer,0.5,,
+CO-1,Light,concealer,#c1a08d,,,,
+FI-1,Powder,finish,,matte,,,
+FI-2,Shine,finish,,glossy,,,
+SH-1,Smoky,shadow,#333333,,,,
+KJ-1,Black,kajal,#14100f,,,Both,
+BI-1,Red,bindi,#a3142a,,,dot,4
+BI-2,Red,bindi,#a3142a,,,dot,big
 `,
     'recolour.csv': 'sku,name,color\nBL-0,Old,#d9694c\n',
   });
@@ -192,8 +198,10 @@ SH-1,Smoky,shadow,#333333,,
     { sku: 'BL-1', name: 'Rose', kind: 'blush', color: '#c65366', strength: 0.5 },
     { sku: 'CO-1', name: 'Light', kind: 'concealer', color: '#c1a08d' },
     { sku: 'FI-1', name: 'Powder', kind: 'finish', color: '#e6d3c5', finish: 'matte' },
+    { sku: 'KJ-1', name: 'Black', kind: 'kajal', color: '#14100f', shape: 'both' },
+    { sku: 'BI-1', name: 'Red', kind: 'bindi', color: '#a3142a', shape: 'dot', size: 4 },
   ]);
-  for (const why of ['row 3 (BL-1): finish is not read for blush', 'row 6 (FI-2): finish must be one of matte, dewy', 'row 7 (SH-1): kind must be one of lips, blush']) expect(said).toContain(why);
+  for (const why of ['row 3 (BL-1): finish is not read for blush', 'row 6 (FI-2): finish must be one of matte, dewy', 'row 7 (SH-1): kind must be one of lips, blush', 'row 10 (BI-2): size must be in mm']) expect(said).toContain(why);
   expect((await run(dir, ['tools/import-makeup.mjs', 'shop', 'recolour.csv'])).stopped).toBe(false);
   expect(listed()[0]).toEqual({ sku: 'BL-0', name: 'Old', kind: 'blush', color: '#d9694c', strength: 0.4 }); // (no column for the kind: as it was)
 }, 30_000);

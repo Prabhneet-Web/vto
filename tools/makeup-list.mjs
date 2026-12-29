@@ -1,14 +1,20 @@
 // What a shade in a shop's makeup list must be, for the build (build-clients.mjs) and the importer (import-makeup.mjs).
 
-const KINDS = ['lips', 'blush', 'highlighter', 'contour', 'concealer', 'finish']; // src/makeup/index.ts Place
+/** Each kind (src/makeup/index.ts Place), and its shapes where it has any. @type {Record<string, string[] | undefined>} */
+export const SHAPES = {
+  lips: undefined, blush: undefined, highlighter: undefined, contour: undefined, concealer: undefined, finish: undefined,
+  liner: ['thin', 'wing', 'bold'], kajal: ['lower', 'both', 'smudged'], mascara: ['natural', 'volume', 'length'], brows: ['tint', 'pencil'], bindi: ['dot', 'drop', 'stone'], gems: ['under', 'wing'],
+};
+const KINDS = Object.keys(SHAPES), SHAPED = KINDS.filter((k) => SHAPES[k]);
+/** @type {Record<string, string[] | undefined>} */
 const FINISHES = { lips: ['satin', 'matte', 'gloss', 'stain', 'balm', 'metal', 'glitter'], finish: ['matte', 'dewy'] };
 /** What only some kinds have. @type {Record<string, string[]>} */
-const OF = { finish: ['lips', 'finish'], sheen: ['lips'] };
+const OF = { finish: ['lips', 'finish'], sheen: ['lips'], shape: SHAPED, size: ['bindi', 'gems'], strength: KINDS.filter((k) => !['bindi', 'gems'].includes(k)) };
 // (Its type first: an expression makes text of a number or a list and lets it in, and the page then stops on it.)
 const colour = (/** @type {unknown} */ v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 const text = (/** @type {unknown} */ v) => typeof v === 'string' && v !== '' && v.length <= 120;
 
-const KNOWN = ['sku', 'name', 'kind', 'color', 'finish', 'strength', 'sheen', 'group', 'best', 'names'];
+const KNOWN = ['sku', 'name', 'kind', 'color', 'finish', 'shape', 'size', 'strength', 'sheen', 'group', 'best', 'names'];
 /** The fields filled in that a shade of its kind has no use for: a blush's finish. @param {Record<string, any>} m */
 export const strays = (m) => Object.keys(OF).filter((k) => KINDS.includes(m.kind) && !OF[k].includes(m.kind) && m[k] !== undefined && m[k] !== null && m[k] !== '');
 /** A shade out of a shop's feed: only what the try-on knows (its catalogue is for all to read: no cost price) and its kind has, and no
@@ -24,7 +30,8 @@ export const wrong = (m) =>
     [text(m.name), 'name must be text, up to 120 characters'],
     [KINDS.includes(m.kind), `kind must be one of ${KINDS.join(', ')}`],
     [colour(m.color), 'color must look like #861019'],
-    ...(m.kind === 'lips' || m.kind === 'finish' ? [[FINISHES[m.kind].includes(m.finish), `finish must be one of ${FINISHES[m.kind].join(', ')}`]] : []),
+    ...Object.entries({ finish: FINISHES[m.kind], shape: SHAPES[m.kind] }).flatMap(([k, of]) => (of ? [[of.includes(m[k]), `${k} must be one of ${of.join(', ')}`]] : [])),
+    [(m.size === undefined && m.shape !== 'dot') || (typeof m.size === 'number' && m.size >= 1 && m.size <= 15), 'size must be in mm, 1 to 15 (a dot needs one)'],
     [m.strength === undefined || (typeof m.strength === 'number' && m.strength > 0 && m.strength <= 1), 'strength must be above 0 and up to 1, as 0.9'],
     [m.sheen === undefined || colour(m.sheen), 'sheen must look like #f0b08a'],
     ...strays(m).map((k) => [false, `${k} is not for ${m.kind}: take it out`]),
