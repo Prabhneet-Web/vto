@@ -475,8 +475,11 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         float isLip = smoothstep(0.16 + tooth, 0.62 + tooth, said);
         vec2 along = uCol[${PLACES - 1}].xy - uCol[0].xy;
         float across = length(along) / uMm, from0 = dot(vPx - uCol[0].xy, along) / (across * uMm * uMm);
-        // nobody paints into the very corners (two places in, as the crow flies: on a turned head the far half of the lips bulges out past its corner)
-        isLip *= smoothstep(-0.5, 3.0, mix(min(from0, across - from0), distance(vPx, uCol[vOn.x < 0.5 ? 0 : ${PLACES - 1}].xy) / uMm, smoothstep(0.0, 2.0, min(vOn.x, 1.0 - vOn.x) * ${PLACES - 1}.0)));
+        // Nobody paints into the very corners (two places in, as the crow flies: on a turned head the far half of the lips bulges out past
+        // its corner; and by the lip's own measure, for that half is foreshortened: in mm the paint was bitten out there).
+        int end = vOn.x < 0.5 ? 0 : ${PLACES - 1};
+        vec2 middle = uCol[${PLACES >> 1}].xy;
+        isLip *= smoothstep(-1.5, 1.5, mix(min(from0, across - from0), distance(vPx, uCol[end].xy) / uMm, smoothstep(0.0, 2.0, min(vOn.x, 1.0 - vOn.x) * ${PLACES - 1}.0)) * max(1.0, 25.0 * uMm / distance(uCol[end].xy, middle)));
         int col = int(vCol);
         vec4 about = mix(texelFetch(uBody, ivec2(col, 0), 0), texelFetch(uBody, ivec2(col + 1, 0), 0), fract(vCol)) + 0.004;
         float here = about.x - 0.004; // the lip's own brightness hereabouts
