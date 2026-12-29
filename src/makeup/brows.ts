@@ -29,11 +29,18 @@ export const lampGlsl = /* glsl */ `
 /** …and how surely nothing lies before the face there (parts.ts free). */
 export const freeGlsl = /* glsl */ `
   uniform vec3 uFreeAt[2]; uniform sampler2D uFree;
+  float noHand(vec2 px) { vec3 p = vec3(px, 1.0); return smoothstep(0.35, 0.9, textureLod(uFree, vec2(dot(uFreeAt[0], p), dot(uFreeAt[1], p)), 0.0).g); } // …that no hand does
   float freeHere(vec2 px) {
     vec3 p = vec3(px, 1.0);
     vec2 at = vec2(dot(uFreeAt[0], p), dot(uFreeAt[1], p)), d = vec2(0.6, -0.6) / ${DOTS}.0;
     return smoothstep(0.35, 0.9, 0.25 * (textureLod(uFree, at + d.xx, 0.0).r + textureLod(uFree, at + d.xy, 0.0).r + textureLod(uFree, at + d.yx, 0.0).r + textureLod(uFree, at + d.yy, 0.0).r));
   }`;
+
+/** Whether a place is taken for free, 0–1, held: the network has a brow for hair, or a rim beside a stone here and there, for a few pictures. It must say so
+ * for `long` s on end; a hand takes paint off at once (noHand). free: what it says now. */
+export const trusted = (was: number, free: number, long: number, dt: number, once: boolean) => (once ? Number(free > 0.5) : Math.min(1, Math.max(0, was + dt / (free > 0.5 ? 0.2 : -long))));
+/** …and how much is drawn there. */
+export const shownBy = (trust: number) => THREE.MathUtils.smoothstep(trust, 0, 0.4);
 
 /** What brows, bindi and gems all go by: the picture, the light, what is free. */
 export function createGround(place: THREE.IUniform, light: ReturnType<typeof createLight>) {
@@ -59,6 +66,11 @@ export function createGround(place: THREE.IUniform, light: ReturnType<typeof cre
       free.lay(faceBox(p));
       free.ease(said, dt, once);
     },
+    /** How free a place is, px, 0–1, as the network has it. */
+    freeAt(q: XY) {
+      const [i, k] = free.uMapAt.value.map((v) => Math.floor((v.x * q[0] + v.y * q[1] + v.z) * DOTS));
+      return i < 0 || k < 0 || i >= DOTS || k >= DOTS ? 0 : free.shown[k * DOTS + i];
+    },
     forget() {
       [soft, was] = [0, undefined];
       free.ease(undefined, 0, false);
@@ -74,7 +86,7 @@ export function createBrows(scene: THREE.Scene, ground: ReturnType<typeof create
     return a;
   };
   attribute('position', 3); // (three wants one)
-  const px = attribute('px', 2), at = attribute('at', 4), beside = attribute('beside', 4), way = attribute('way', 4), hair = attribute('hair', 3);
+  const px = attribute('px', 2), at = attribute('at', 4), beside = attribute('beside', 4), way = attribute('way', 4), hair = attribute('hair', 4);
   geo.setIndex(Array.from({ length: 2 * N }, (_, i) => i).filter((i) => i % N < N - 1).flatMap((i) => [2 * i, 2 * i + 2, 2 * i + 1, 2 * i + 1, 2 * i + 2, 2 * i + 3]));
   const u = { ...ground.u, uColor: { value: new THREE.Vector3() }, uCover: { value: 0 }, uFill: { value: 0 } };
   const paint = new THREE.Mesh(geo, new THREE.ShaderMaterial({
@@ -83,8 +95,8 @@ export function createBrows(scene: THREE.Scene, ground: ReturnType<typeof create
       #include <colorspace_pars_fragment>
       ${picture} ${lightGlsl} ${lampGlsl}
       uniform float uMm;
-      attribute vec2 px; attribute vec3 hair; attribute vec4 at, beside, way; // at: mm over the points' line, the brow's lower and upper edge there, 0–1 along it; beside: the skin under it and over it, px; way: along it and up, px for a mm; hair: how much darker it is; 0–1, that there is some right there, and in the brow at all
-      varying vec2 vPx; varying vec4 vAt, vWay; varying vec3 vHair, vUnder, vOver, vLamp;
+      attribute vec2 px; attribute vec4 at, beside, way, hair; // at: mm over the points' line, the brow's lower and upper edge there, 0–1 along it; beside: the skin under it and over it, px; way: along it and up, px for a mm; hair: how much darker it is; 0–1, that there is some right there, and in the brow at all; that nothing has lain before it lately
+      varying vec2 vPx; varying vec4 vAt, vWay, vHair; varying vec3 vUnder, vOver, vLamp;
       vec3 strip(vec2 p) { return (skinAt(p - 1.8 * way.xy, 0.7 * uMm) + skinAt(p, 0.7 * uMm) + skinAt(p + 1.8 * way.xy, 0.7 * uMm)) / 3.0; }
       void main() {
         vPx = px; vAt = at; vWay = way; vHair = hair;
@@ -99,12 +111,12 @@ export function createBrows(scene: THREE.Scene, ground: ReturnType<typeof create
     fragmentShader: /* glsl */ `
       ${picture} ${lightGlsl} ${freeGlsl}
       uniform float uMm, uCover, uFill, uSoft; uniform vec3 uColor;
-      varying vec2 vPx; varying vec4 vAt, vWay; varying vec3 vHair, vUnder, vOver, vLamp;
+      varying vec2 vPx; varying vec4 vAt, vWay, vHair; varying vec3 vUnder, vOver, vLamp;
       float skinHere(float y) { return max(mix(luma(vUnder), luma(vOver), smoothstep(vAt.y - 1.0, vAt.z + 1.0, y)), 1e-4); }
       float hairAt(vec2 o) { float skin = skinHere(vAt.x + o.y); return (skin - luma(seen(vPx + o.x * vWay.xy + o.y * vWay.zw))) / max(skin - uVeil, 1e-4) / vHair.x; } // 1 where it is thickest
       void main() {
-        float y = vAt.x, lo = vAt.y, up = vAt.z, s = vAt.w, H = max(up - lo, 1.5);
-        float open = smoothstep(-0.12, 0.3, s) * (1.0 - smoothstep(1.0, 1.1, s)) * freeHere(vPx) * uLit.a;
+        float y = vAt.x, lo = vAt.y, up = vAt.z, s = vAt.w;
+        float open = smoothstep(-0.12, 0.3, s) * (1.0 - smoothstep(1.0, 1.1, s)) * max(freeHere(vPx), vHair.w) * noHand(vPx) * uLit.a;
         float band = smoothstep(lo - 1.8, lo + 0.6, y) * (1.0 - smoothstep(up - 0.6, up + 1.6, y));
         if (open * band < 0.004) discard;
         vec3 c = seen(vPx);
@@ -132,6 +144,7 @@ export function createBrows(scene: THREE.Scene, ground: ReturnType<typeof create
   scene.add(paint);
 
   let worn = false, off = false, seen = false, held: Read[] | undefined;
+  const trust = new Float32Array(2 * N);
   const show = () => (paint.visible = worn && !off && seen);
   return {
     put(l: Brow | undefined) {
@@ -158,11 +171,12 @@ export function createBrows(scene: THREE.Scene, ground: ReturnType<typeof create
         const { long, along, up, foot, places } = browLine(p, side), sure = b.sure.reduce((s, v) => s + v / N, 0);
         const there = THREE.MathUtils.smoothstep(sure, 0.3, 0.55) * THREE.MathUtils.smoothstep(long, 16, 24), deep = 1 - Math.exp(-Math.max(b.deep, 0.35));
         foot.forEach((q, c) => {
-          const on = (y: number) => [q[0] + up[0] * y, q[1] + up[1] * y], [lo, top] = [b.lo[c], Math.max(b.up[c], b.lo[c] + 1)];
+          const on = (y: number) => [q[0] + up[0] * y, q[1] + up[1] * y] as XY, [lo, top] = [b.lo[c], Math.max(b.up[c], b.lo[c] + 1)], i = side * N + c;
+          trust[i] = trusted(trust[i], ground.freeAt(on((lo + top) / 2)), sure > 0.75 ? 1.5 : 0.2, dt, once); // (long, only while the picture shows a brow there)
           for (const [k, y] of [lo - 2.5, top + 2.5].entries()) {
-            const v = 2 * (side * N + c) + k;
-            px.setXY(v, ...(on(y) as XY)), at.setXYZW(v, y, lo, top, places[c]), beside.setXYZW(v, ...(on(lo - 2.2) as XY), ...(on(top + 2.2) as XY));
-            way.setXYZW(v, along[0], along[1], up[0], up[1]), hair.setXYZ(v, deep, there * Math.max(0.5, b.sure[c]), there);
+            const v = 2 * i + k;
+            px.setXY(v, ...on(y)), at.setXYZW(v, y, lo, top, places[c]), beside.setXYZW(v, ...on(lo - 2.2), ...on(top + 2.2));
+            way.setXYZW(v, along[0], along[1], up[0], up[1]), hair.setXYZW(v, deep, there * Math.max(0.5, b.sure[c]), there, shownBy(trust[i]));
           }
         });
       });

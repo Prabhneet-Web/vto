@@ -77,13 +77,13 @@ test('paint goes where a hand comes, and is back only when that has been away fo
   let now = 0, mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | undefined;
   vi.spyOn(performance, 'now').mockImplementation(() => now);
   const parts = { skin: undefined as Float32Array | undefined }, skin = createSkin({ add: (m: typeof mesh) => void (mesh ??= m) } as never, { value: 0 }, { uLit: { value: 0 } } as never, parts as never, [0, 1, 2], new Float32Array(3 * 478));
-  const { data } = mesh!.material.uniforms.uSkin.value.image as { data: Uint8Array }, n = Math.sqrt(data.length), bare = new Float32Array(n * n).fill(1), hand = bare.map((v, i) => (i % n < n / 2 ? -1 : v));
+  const { data } = mesh!.material.uniforms.uSkin.value.image as { data: Uint8Array }, n = Math.sqrt(data.length / 2), bare = new Float32Array(n * n).fill(1), hand = bare.map((v, i) => (i % n < n / 2 ? -1 : v));
   const points = Array.from({ length: 478 }, (_, i) => ({ x: 0.5 + 0.2 * Math.cos(i), y: 0.5 + 0.2 * Math.sin(i) }));
   /** The paint far within the hand's half and the bare one, after so many pictures of what the network says. */
   const after = (pictures: number, said: Float32Array | undefined, live = true) => {
     parts.skin = said;
     for (let i = 0; i < pictures; i++) (now += 33), skin.update(points, new Float32Array(16), {} as never, 400, 400, live);
-    return [0.1, 0.9].map((x) => data[(n / 2) * n + Math.round(x * n)]);
+    return [0.1, 0.9].map((x) => data[2 * ((n / 2) * n + Math.round(x * n))]);
   };
   expect(after(3, undefined)).toEqual([0, 0]); // nothing said: none
   expect(Math.max(...after(2, bare))).toBeLessThan(120);

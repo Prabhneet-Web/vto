@@ -6,7 +6,7 @@ export const DOTS = FACE_PX / 2; // its answer, a side
 const GONE = 0.05, BACK = 0.1, CLEAR = 0.35, BORN = 0.25; // s: how quickly paint goes from where it must not lie; comes back (where a hand lay, once it has been away for CLEAR: a quick one made it blink); comes at first
 
 export function createVeil() {
-  const map = new THREE.DataTexture(new Uint8Array(DOTS * DOTS), DOTS, DOTS, THREE.RedFormat), shown = new Float32Array(DOTS * DOTS);
+  const map = new THREE.DataTexture(new Uint8Array(2 * DOTS * DOTS), DOTS, DOTS, THREE.RGFormat), shown = new Float32Array(DOTS * DOTS);
   map.minFilter = map.magFilter = THREE.LinearFilter;
   map.unpackAlignment = 1;
   const clear = new Float32Array(DOTS * DOTS), away = new Float32Array(DOTS * DOTS).fill(1); // clear: s since a hand lay there; away: 0 while one lies there or just did, 1 long after
@@ -15,7 +15,7 @@ export function createVeil() {
   const uMapAt = { value: [new THREE.Vector3(), new THREE.Vector3()] };
   return {
     uMap: { value: map },
-    /** px of the picture → it. */
+    /** px of the picture → it. In its red: how free each dot is of anything; in its green, of a hand alone. */
     uMapAt,
     shown,
     lay(box: Box) {
@@ -41,7 +41,7 @@ export function createVeil() {
         }
         // Beside a hand paint thins out over some 8 mm: the network draws a hand's edge now here, now there, and a cheek half painted showed it.
         if (moved) thin = blurred(away, DOTS, 2).map((v) => Math.max(0, 2 * v - 1));
-        for (let i = 0; i < shown.length; i++) to[i] = shown[i] * thin[i] * born * 255 + 0.5;
+        for (let i = 0; i < shown.length; i++) (to[2 * i] = shown[i] * thin[i] * born * 255 + 0.5), (to[2 * i + 1] = thin[i] * born * 255 + 0.5);
       } else to.fill(0);
       map.needsUpdate = true;
     },

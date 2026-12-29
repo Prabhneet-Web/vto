@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import { expect, test } from 'vitest';
 import { type Brows, browLine, N, readBrows } from './brow';
-import { createBrows, createGround } from './brows';
+import { createBrows, createGround, shownBy, trusted } from './brows';
 import type { Picture } from './facelight';
 import { createLittle, over } from './little';
 import { readFace, type XY } from './partsum';
@@ -128,11 +128,19 @@ test("a brow's paint is laid where its edges were read, glides when they are rea
   brows.update(p, read({ up: Array(N).fill(10) }), 0.03, true); // a photo
   expect(edges()[1]).toBe(10);
   brows.update(p, read({ sure: Array(N).fill(0.2) }), 0.03, true);
-  expect(mesh.geometry.getAttribute('hair').array[3 * 18 + 2]).toBe(0);
+  expect(mesh.geometry.getAttribute('hair').array[4 * 18 + 2]).toBe(0);
   brows.update(undefined, undefined, 0, false);
   expect(mesh.visible).toBe(false);
   // The band's own way: along the brow and up from it, right-handed on neither side.
   for (const side of [0, 1]) expect(browLine(p, side).up[1]).toBeLessThan(0);
+});
+
+test('what the network takes for hair for half a second keeps its paint, what it takes for hair for longer does not, and it is soon back', () => {
+  const after = (from: number, s: number, free: number) => Array.from({ length: Math.round(30 * s) }).reduce((t: number) => trusted(t, free, 1.5, 1 / 30, false), from);
+  expect(shownBy(after(1, 0.5, 0.1))).toBe(1);
+  expect(shownBy(after(1, 1.6, 0.1))).toBe(0);
+  expect(shownBy(after(0, 0.1, 0.9))).toBe(1);
+  expect(shownBy(trusted(1, 0.1, 1.5, 0, true))).toBe(0); // a photo has one answer
 });
 
 test('a bindi goes where the picture goes between the brows, not where a point trembles; over one that is worn, once that is sure, if it hides it', () => {
