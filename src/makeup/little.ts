@@ -77,7 +77,7 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
         vec3 skin = (skinAt(mid - vec2(d, 0.0), 0.5 * uMm) + skinAt(mid + vec2(d, 0.0), 0.5 * uMm) + skinAt(mid - vec2(0.0, d), 0.5 * uMm) + skinAt(mid + vec2(0.0, d), 0.5 * uMm)) / 4.0;
         vLamp = lampAt(skin, uMm);
         float lit = max(luma(uLit.rgb), 1e-3);
-        vRoom = mix(vLamp, uLit.rgb, 0.2) * min(1.0, max(lit * lit, 4.0 * luma(skin) / lit)); // what a stone mirrors is in it also in a shade; a dark room leaves it dim, but no darker than the skin it lies on: that is a mole
+        vRoom = mix(vLamp, uLit.rgb, 0.2) * min(1.0, max(smoothstep(0.4, 0.9, lit), 4.0 * luma(skin) / lit)); // what a stone mirrors is in it also in a shade; a dark room leaves it dim, but no darker than the skin it lies on: that is a mole
         float l = luma(skinAt(uSpots[0], 3.0 * uMm)), r = luma(skinAt(uSpots[1], 3.0 * uMm)); // the way to the lamp: to the brighter cheek's side, and up, as lamps hang
         vTo = normalize(vec3(1.2 * (r - l) / max(r + l, 1e-4), 0.55, 1.0));
         gl_Position = placed(vPx);
