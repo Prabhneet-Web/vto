@@ -1,7 +1,9 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { LIDS, LOWER } from '../lids';
+import { createLight } from './eyelight';
 import { HAIRS, lashesOf, MASCARA } from './eyehairs';
 import { createShown, KAJAL, kajalEdges, LINER, linerEdges, lowerLine, upperLine } from './eyeline';
+import type { Cues } from './facelight';
 import { ALONG, createLidLine, frameOf, into, type LidRead, places, readLid } from './lidread';
 import type { XY } from './partsum';
 
@@ -60,6 +62,31 @@ test("the line held: the middle of the last reads of an eye as open as now, gone
 
 const { x, h } = places(Array.from({ length: 9 }, (_, k): XY => [3.75 * k, upper(3.75 * k)]), WIDE), line = upperLine(x, h, 1.5), rim = lowerLine(x, x.map(lower), line, WIDE);
 const thick = (e: { low: number; high: number }) => Math.max(0, e.high - e.low);
+test('one place read a little off makes no bump in the line; the arch stays as high as it is', () => {
+  const off = upperLine(x, h.map((v, i) => v + 0.5 * Number(i === 4)), 1.5);
+  expect(off.at(x[4]) - line.at(x[4])).toBeLessThan(0.2), expect(line.at(x[4])).toBeCloseTo(upper(x[4]), 1);
+});
+
+test('the lids are asked about five times a second, and at once when the eyes have narrowed', () => {
+  vi.stubGlobal('OffscreenCanvas', class { getContext = () => ({ drawImage() {} }); transferToImageBitmap = () => ({}); });
+  let now = 5000, asked = 0;
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  const dark: Cues = { eyes: [], pic: { p90: 0.3, p99: 0.3, g: [0.3, 0.3, 0.3], veil: 0 } }, light = createLight({ reading: false, cues: (_image, _eyes, _p, done) => void (asked++, done(dark)) });
+  const next = (gap: number, lids = true) => {
+    const p = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5 })), before = asked;
+    for (const [i, x, y] of [[33, 0.3, 0.5], [133, 0.4, 0.5], [159, 0.35, 0.5 - gap / 20], [145, 0.35, 0.5 + gap / 20], [362, 0.6, 0.5], [263, 0.7, 0.5], [386, 0.65, 0.5 - gap / 20], [374, 0.65, 0.5 + gap / 20]]) p[i] = { x, y };
+    now += 33, light.update(p, { image: {} } as never, 1000, 1000, true, false, lids);
+    return asked - before;
+  };
+  for (let i = 0; i < 45; i++) next(0.3); // (at first every picture)
+  expect(Array.from({ length: 30 }, () => next(0.3)).filter(Boolean).length).toBeLessThan(6);
+  while (!next(0.3));
+  expect([next(0.3), next(0.22), next(0.22)]).toEqual([0, 1, 0]);
+  while (!next(0.22, false));
+  expect(next(0.3, false)).toBe(0); // nothing is worn there
+  vi.restoreAllMocks(), vi.unstubAllGlobals();
+});
+
 test('a liner lies on the roots of the lashes, thin at the inner corner, thickest at the outer, and ends evenly', () => {
   for (const shape of ['thin', 'wing', 'bold'] as const) {
     const e = (x: number) => linerEdges(x, line, shape, WIDE);
@@ -105,7 +132,7 @@ test('an eye that comes is looked at first; its paint is gone in the picture its
   const eye = createShown(), next = (open: number, seen = 1) => eye(open, 1 / 30, seen);
   expect([1, 2, 3].map(() => next(0.3))).toEqual([0, 0, 0]);
   const comes = [1, 2, 3].map(() => next(0.3));
-  expect(comes[0]).toBeGreaterThan(0), expect(comes[2]).toBe(1);
+  expect(comes[0]).toBeGreaterThan(0), expect(comes[0]).toBeLessThan(0.6), expect(comes[2]).toBe(1);
   for (const open of [0.29, 0.31, 0.28, 0.3]) expect(next(open)).toBe(1); // the tracker's grain
   expect([next(0.22), next(0.08), next(0.05), next(0.05), next(0.05)]).toEqual([0, 0, 0, 0, 0]);
   const back = [0.12, 0.2, 0.28, 0.3].map((v) => next(v));
