@@ -54,7 +54,7 @@ const fragment = /* glsl */ `
   uniform vec3 uNose[2], uEdge[2], uBlack[2]; uniform float uUnder[2];
   varying vec2 vPx, vAt; flat varying float vFloor; flat varying vec2 vEye; flat varying int vWhich;
   ${grainGlsl}
-  float Phi(float x) { return 0.5 + 0.5 * tanh(0.851 * x); } // an edge, x in its own softness
+  float Phi(float x) { return 0.5 + 0.5 * tanh(clamp(0.851 * x, -9.0, 9.0)); } // an edge, x in its own softness (of large numbers tanh is none on some graphics)
   /** Two paints, the second over the first: their colours, and what they cover. */
   void lay(vec3 a, float ka, vec3 b, float kb) {
     vec3 p = vec3(vPx, 1.0);
