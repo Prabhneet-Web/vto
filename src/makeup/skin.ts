@@ -162,7 +162,7 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
   const paint = still(new THREE.Mesh(geo, material(
     // the whole face's colour, the mean of the wide picture; and where a mirror on it throws the lamp back to the camera: half way
     // to the side of the face that is the brighter one, and somewhat up, as lamps hang
-    mesh(laid(0), 'uniform sampler2D uWide; uniform vec4 uLit; flat varying vec3 vWhole, vMirror, vLamp;', `
+    mesh(laid(0), 'uniform sampler2D uWide; flat varying vec3 vWhole, vMirror;', `
     vec4 all = vec4(0.0), right = vec4(0.0);
     for (int i = 0; i < 6; i++) for (int j = 0; j < 8; j++) {
       vec4 t = textureLod(uWide, (vec2(i, j) + 0.5) / vec2(6.0, 8.0), 0.0);
@@ -170,15 +170,13 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
       if (i > 2) right += t;
     }
     vWhole = opened(all);
-    // No skin throws back more blue than some .9 of its green: where it seems to, the light is that much bluer than it was read.
-    vLamp = uLit.rgb * vec3(1.0, 1.0, max(1.0, vWhole.b * uLit.g / max(0.9 * vWhole.g * uLit.b, 1e-4)));
     float r = right.g / max(right.a, 1e-4), l = (all.g - right.g) / max(all.a - right.a, 1e-4);
     vMirror = normalize(vec3(1.2 * (r - l) / max(r + l, 1e-4), 0.3, 1.0));`), /* glsl */ `
     ${picture} ${small} ${varyings}
     ${lightGlsl} ${wearGlsl}
     uniform sampler2D uNear, uSoft, uWide;
     uniform vec3 uBlush[2], uContour[2], uConceal[2], uGlint; uniform float uOn[4], uFinish, uTurned;
-    flat varying vec3 vWhole, vMirror, vLamp;
+    flat varying vec3 vWhole, vMirror;
     float bell(vec3 p, vec3 c, float wide) { vec3 d = (p - c) / wide; return exp(-dot(d, d)); }
     float along(vec3 p, vec3 a, vec3 b, float wide) { vec3 d = b - a; return bell(p, a + d * clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0), wide); }
     float oval(vec3 p, vec3 c, vec3 to, float longer, float wide) { vec3 d = p - c; float k = dot(d, to); d -= k * to; return exp(-k * k / (longer * longer) - dot(d, d) / (wide * wide)); } // (without an end that is seen)
@@ -210,7 +208,14 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
       // The light that falls here, by this place beside the whole face, in brightness and colour (the skin's own tone falls out of it): a
       // lamp may light one cheek alone, and in its own colour.
       float whole = max(luma(vWhole), 1e-4), share = Y9 / whole, shine = max(Y1 / Y9 - 1.0, 0.0);
-      vec3 lamp = vLamp * clamp(hue / max(vWhole / whole, 0.02), 0.5, 2.0), lit = lamp * clamp(share, 0.1, 1.3) * relief;
+      vec3 lamp = uLit.rgb * clamp(hue / max(vWhole / whole, 0.02), 0.5, 2.0);
+      // Red and blue beside green, every skin's own colour lies between these four numbers. Where this one seems to lie outside, the light is
+      // bluer or warmer than it was read. (A lit place says so for itself; the shade under an eye may have a colour of its own: there the
+      // whole face is asked.)
+      vec3 told = mix(vWhole / whole, hue, smoothstep(0.8, 1.2, share)), skin = told / max(lamp, 1e-4);
+      skin /= max(skin.g, 1e-4);
+      lamp = lamp.g * told / max(told.g, 1e-4) / vec3(clamp(skin.r, 1.35, 2.2), 1.0, clamp(skin.b, 0.5, 0.82));
+      vec3 lit = lamp * clamp(share, 0.1, 1.3) * relief;
       // concealer: a layer of its own colour; a real shadow stays one
       if (under > 0.0) o = wear(o, lit, uConceal[0], uConceal[1], under * (1.0 - smoothstep(1.35, 2.4, Y9 / max(Y1, 1e-4))));
       // Tiny mirrors, a layer of a: light half in the skin's own colour, more of it where the face is turned half way to the lamp and
