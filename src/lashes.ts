@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { again } from './again';
 import { EYES, irisShape, smooth } from './contacts';
 import { IRIS_MM } from './fit';
+import { LIDS, LOWER } from './lids';
 
 // Strip lashes, drawn straight onto the camera image like the coloured lenses (src/contacts.ts), from nothing but the
 // product photo (as tools/import-lashes.mjs straightened it: x inner end → outer end, y band → hair tips):
@@ -14,24 +15,15 @@ import { IRIS_MM } from './fit';
 // The far eye of a turned head goes behind the nose. After the lenses and the Rx view through the glasses, before the
 // frame: glasses sit in front of lashes.
 
-/** Upper-lid landmarks, inner corner → outer corner, for EYES[0] and EYES[1]: the line a strip is glued along. */
-export const LIDS = [
-  [133, 173, 157, 158, 159, 160, 161, 246, 33],
-  [362, 398, 384, 385, 386, 387, 388, 466, 263],
-];
-/** The lower lid under each of those points (the corners shared): how far down the eye opening can lie. */
-const LOWER = [
-  [133, 155, 154, 153, 145, 144, 163, 7, 33],
-  [362, 382, 381, 380, 374, 373, 390, 249, 263],
-];
+export { LIDS };
 /** Where a turned head's face ends beside each eye, at the lashes' height: the brow's end above them, the temple below, two
  * points each, the outermost counting (farEdge). */
-const EDGES = [
+export const EDGES = [
   [[70, 46], [34, 143]],
   [[300, 276], [264, 372]],
 ];
 /** The side of the nose by its tip, towards each eye: seen from well below, it comes up over a turned head's far eye. */
-const NOSE_SIDE = [45, 275];
+export const NOSE_SIDE = [45, 275];
 /** The strip picture's ends past its band, as shares of the band, and its height, in the height of a place's taller hairs
  * (tools/import-lashes.mjs STRIP). */
 export const STRIP = { inner: 0.15, outer: 0.2, top: 1.2 };
@@ -102,7 +94,7 @@ const SHADOW_EYE = 0.08; // its depth, as a share of the eye's width
 // test photos the matrix reads ~3/4 of the true turn (30° → 26°, 45° → 34°). Before the nose hid the far eye's lashes
 // they had to be gone by 45° (they stood out beside the nose); a phone at ~45° then showed that eye's lens, no lashes.
 const FADE_DEG = [38, 46];
-const HIDING_DEG = 8; // an eye turned away further than this goes behind the nose and the face's edge
+export const HIDING_DEG = 8; // an eye turned away further than this goes behind the nose and the face's edge
 // Towards the face's edge (farEdge) the far eye's hairs thin out: whole EDGE.full of the band inside it, gone EDGE.gone
 // inside it. A line drawn there took them within a pixel: the strip ended as if snipped off (Dec 2026). Up to 30° the edge
 // lies no nearer the outer corner than EDGE.least, so the whole lid keeps its hairs: live, the tracker says 0.1 at
@@ -833,7 +825,7 @@ export function createLashes(scene: THREE.Scene, place: THREE.IUniform, anisotro
       u.uRoots.value = Math.max(0, ...seat) * Math.hypot(outer[0] - inner[0], outer[1] - inner[1]) * by;
       if (live) line.points = line.points.map((p, i) => steadyLine[k][i](p, dead));
       // (The head as it is now: a section is drawn after it has been set anew.)
-      return { points, video, w, h, live, iris, dead, inner, outer, side, away, facing, open, line, turn: axes(head), skin: lashLine(lid).points };
+      return { seat, by, points, video, w, h, live, iris, dead, inner, outer, side, away, facing, open, line, turn: axes(head), skin: lashLine(lid).points };
     });
   }
 
@@ -924,6 +916,9 @@ export function createLashes(scene: THREE.Scene, place: THREE.IUniform, anisotro
       [worn, any] = [style, some];
       dress();
     },
+
+    /** What the strip's line is found by in this picture, eye by eye (none: turned away, or no face), worn or not: for makeup along the lashes. */
+    lids: () => (last ? (seen ??= follow(last)) : []),
 
     /** Hold to see yourself without it: lashes off for a moment. */
     show(on: boolean) {
