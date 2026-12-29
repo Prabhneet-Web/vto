@@ -31,7 +31,7 @@ const FINISH = {
 // Paint takes a little of the lip under it, and of the picture's own cast, by this power of the lip's colour (brightness left as it is):
 // without it a nude lay grey on a pink picture and purple on a yellow one, like a cut-out. A knob: 0.6 turned nude to coral, brown to red.
 const SHOWS = 0.22;
-const DARKEST = 0.09; // what the darkest lips throw back: paint is never lit as if these were darker, or it glows in a dark picture
+const LIPS_DARKEST = 0.09; // paint is never lit as if the lips under it threw back less than this, or it glows in a dark picture. A knob, by eye: the darkest do throw back less (0.055), but there peach and red glowed
 type P = { x: number; y: number };
 
 // Points that no mouth moves, and where they lie on MediaPipe's own model face (mm, y down): the head's own frame goes through them.
@@ -159,11 +159,12 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
   };
   const at3 = (values: ArrayLike<number>) => new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(Float32Array.from(values), 3));
   const whole = at3([-1, -1, 0, 3, -1, 0, -1, 3, 0]), FLAT = 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }';
-  // How bright these lips are as a whole, now: only to tell their folds and shine from their body (a ratio), never to choose a colour.
+  // How bright these lips are as a whole: now, to tell their folds and shine from their body (a ratio), and held, for the most light that
+  // paint may have on them. Never to choose a colour.
   const ownPass = pass(/* glsl */ `
     #include <colorspace_pars_fragment>
     ${picture}
-    uniform vec4 uCol[${N}]; uniform sampler2D uOwnWas; uniform float uSince, uMm; uniform bool uFresh; varying vec3 vOwn;
+    uniform vec4 uCol[${N}]; uniform sampler2D uOwnWas; uniform float uSince, uMm; uniform bool uFresh; varying vec4 vOwn;
     float reach(float lips) { // the share of the cheeks' light that gets to the mouth: see LIT_SHARE
       vec2 a = uCol[0].xy, b = uCol[${PLACES - 1}].xy, along = normalize(b - a), up = normalize(uCol[${PLACES >> 1}].xy - uCol[${PLACES + (PLACES >> 1)}].xy);
       float cheek = 1e9, skin = 0.0, y[17];
@@ -204,12 +205,12 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         m = s / n;
       }
       vOwn.x = exp(m) - 0.002;
-      vOwn.yz = vec2(reach(vOwn.x), blur());
-      vec3 was = texelFetch(uOwnWas, ivec2(0), 0).rgb; // held: the camera's grain in these hundred dots would shift the whole lip's colour
-      if (!uFresh && was.x > 0.0) vOwn = mix(was, vOwn, vec3(max(1.0 - exp(-uSince / 0.4), smoothstep(0.1, 0.4, abs(log(max(vOwn.x, 1e-4) / was.x)))), vec2(1.0 - exp(-uSince / 0.8))));
+      vOwn.yzw = vec3(reach(vOwn.x), blur(), log(max(vOwn.x, 1e-3)));
+      vec4 was = texelFetch(uOwnWas, ivec2(0), 0); // held: the camera's grain in these hundred dots would shift the whole lip's colour
+      if (!uFresh && was.x > 0.0) vOwn = mix(was, vOwn, vec4(max(1.0 - exp(-uSince / 0.4), smoothstep(0.1, 0.4, abs(log(max(vOwn.x, 1e-4) / was.x)))), vec3(1.0 - exp(-uSince / 0.8))));
       gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
       gl_PointSize = 1.0;
-    }`, 'varying vec3 vOwn; void main() { gl_FragColor = vec4(vOwn, 1.0); }', at3([0, 0, 0]), true);
+    }`, 'varying vec4 vOwn; void main() { gl_FragColor = vOwn; }', at3([0, 0, 0]), true);
   // …and along the lips, a third of a lip at a time: what stands out from that is shine or a fold, not the light falling off to one side.
   const bodyPass = pass(FLAT, /* glsl */ `
     ${picture}
@@ -433,12 +434,12 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
       vec2 lipAt(float col, float way) { int i = int(col); vec4 c = mix(uCol[i], uCol[min(i + 1, ${N - 1})], fract(col)); return mix(c.xy, c.zw, way); }
       void main() {
         bool lower = vCol > ${PLACES - 1}.5;
-        vec3 mouth = texelFetch(uOwn, ivec2(0), 0).rgb; // the lips' own brightness, their share of the light, and how soft the picture is
+        vec4 mouth = texelFetch(uOwn, ivec2(0), 0); // the lips' own brightness, their share of the light, how soft the picture is, and, ln, that brightness held for longer (what caps the light may not jump as a mouth opens)
         float thick = max(vOn.y - vOn.z, 0.1), way = clamp(vOn.y / thick, 0.0, 1.0), edge = max(clamp(4.7 * mouth.z, ${RIM[0]}, ${RIM[1].toFixed(1)}), 2.4 / uMm);
         // At its line a lip is as bright as just within it: beyond lies skin, or hair, and the paint would end in a pale or a dark outline.
         vec2 at = vPx + normalize(lipAt(vCol, 1.0) - lipAt(vCol, 0.0) + 1e-3) * max(0.0, min(0.5 * edge + 0.3, 0.5 * thick) - vOn.y) * uMm;
         vec3 c = seen(at), lit = uLit.rgb * uShade * mouth.y * ${MOUTH_LIGHT.toFixed(3)};
-        lit *= min(1.0, mouth.x / (${DARKEST} * max(luma(lit), 1e-4)));
+        lit *= min(1.0, exp(mouth.w) / (${LIPS_DARKEST} * max(luma(lit), 1e-4)));
         float bright = luma(lit), dim = 1.0 - smoothstep(0.03, 0.2, bright), haze = 1.0 - smoothstep(0.1, 0.5, bright), m = mouth.x; // haze: in a weak light a camera shows nothing pure, not even a deep red
         // the dot's own brightness without the camera's grain: nine readings, wider apart in the dark
         vec3 even = 2.0 * c;

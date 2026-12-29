@@ -10,6 +10,7 @@ test.use({
 });
 
 type View = { eyesDrawn: number[][]; render(): void; makeup?: { idle(): Promise<void> } };
+type Film = { vtoView: View & { setSource(c: HTMLCanvasElement): void; setHead(...a: unknown[]): void; setEyes(p: unknown): void; at: unknown[]; points: unknown } };
 type Page_ = { vtoView: View; snaps?: Record<string, ImageData>; sent: { type: string; sku?: string }[] };
 
 async function openPhoto(page: Page, query: string, client = 'makeup', photo?: Buffer) {
@@ -247,6 +248,38 @@ test("paint changes the lips' colour and leaves their own light, folds and shine
   expect(d.dots).toBeGreaterThan(300);
   expect(d.alike).toBeGreaterThan(0.9);
   expect(d.spread).toBeLessThan(1.2);
+});
+
+test("lips that turn dark from one picture to the next, as a mouth's mean does when it opens: the paint on them does not jump", async ({ page }) => {
+  await page.goto('/c/makeup/?stats&delegate=CPU&sku=MU-LIP-08');
+  await page.waitForFunction(() => (window as unknown as Page_).vtoView);
+  await page.evaluate(() => { // the photo's head and points, kept
+    const { vtoView: v } = window as unknown as Film, { setHead, setEyes } = v;
+    v.setHead = (...a) => setHead(...((v.at = a), a));
+    v.setEyes = (p) => setEyes((v.points = p));
+  });
+  await openLips(page, false);
+  await wearing(page, 'Matte Lipstick · Classic Red');
+  const red = await page.evaluate(async ([jpg, LIPS]) => {
+    const { vtoView: v } = window as unknown as Film, { at, points } = v, img = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${jpg}`)).blob());
+    const cam = Object.assign(document.createElement('canvas'), { width: 1620, height: 1080 }), x = cam.getContext('2d')!, gl = document.querySelector('canvas')!, small = Object.assign(document.createElement('canvas'), { width: 540, height: 360 }).getContext('2d', { willReadFrequently: true })!;
+    const out: number[] = [];
+    let now = performance.now();
+    performance.now = () => now;
+    for (let i = 0; i < 14; i++) { // as a film, ten pictures a second; dark from the 13th on
+      x.drawImage(img, 0, 0, 1620, 1080);
+      x.fillStyle = `rgba(0,0,0,${i < 12 ? 0 : 0.5})`;
+      x.beginPath(), LIPS.forEach(([a, b]) => x.lineTo(3 * a, 3 * b)), x.fill();
+      now += 100;
+      v.setSource(cam), v.setHead(...at), v.setEyes(points), v.render();
+      small.drawImage(gl, 0, 0, 540, 360);
+      out.push(small.getImageData(275, 244, 14, 5).data.filter((_, k) => k % 4 === 0).reduce((s, r) => s + r, 0) / 70);
+      await v.makeup!.idle();
+    }
+    return out;
+  }, [readFileSync('tests/fixtures/head-shot.jpg').toString('base64'), LIPS] as const);
+  expect(red[11], `${red}`).toBeGreaterThan(80); // painted
+  expect(red[12] / red[11], `${red}`).toBeGreaterThan(0.9);
 });
 
 test('Compare: each section its own shade, on the same mouth', async ({ page }) => {
