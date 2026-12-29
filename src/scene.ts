@@ -1459,10 +1459,10 @@ float templeFade() {
   let sections: Sections | undefined;
   let seated: (Frame | undefined)[] = []; // the pair each of them has, or had last
   let shape = ''; // the picture's size, as the canvas was last made for
-  /** A lens, lashes or glasses for the next drawing; what else is worn stays on. any: some section has one on (contacts.ts, lashes.ts put). */
-  const putOn = (p: Worn, any?: boolean) => {
+  /** A lens, lashes or glasses for the next drawing; what else is worn stays on. any: some section has one on (contacts.ts, lashes.ts put); all: the sections. */
+  const putOn = (p: Worn, any?: boolean, all?: Worn[]) => {
     if ('opacity' in p) return contacts.put(p.picture, p.opacity, any);
-    if ('makeup' in p) return makeup?.put(p.makeup, any);
+    if ('makeup' in p) return makeup?.put(p.makeup, all?.map((q) => ('makeup' in q ? q.makeup : undefined)));
     if (!('frame' in p)) return lashes.put('lash' in p ? p.lash : undefined, any);
     if (p.frame) wear(p.frame), setTint(p.tint);
     glasses.visible = Boolean(p.frame);
@@ -1510,7 +1510,7 @@ float templeFade() {
     }
     renderer.setScissorTest(true);
     for (const p of parts) {
-      putOn(p, any);
+      putOn(p, any, parts);
       const at = [p.x, canvas.height - p.y - p.h, p.w, p.h] as const;
       if ('frame' in p) {
         onCanvas.uFrom.value.set(at[0] - (x * p.w) / cw, at[1] - ((h - y - ch) * p.h) / ch);
@@ -1654,13 +1654,13 @@ float templeFade() {
       return contacts.picture;
     },
     /** beside: what the sections have on, for a while not shown (nobody in the picture). Their pairs stay in use, each with what it has seen. */
-    putOn(p: Worn, any?: boolean, beside: Worn[] = []) {
+    putOn(p: Worn, any?: boolean, beside?: Worn[]) {
       if ('frame' in p) {
         loading++;
-        use([...beside.filter((q): q is Glasses => 'frame' in q && q.frame !== p.frame), p]); // (the last is the one drawn: render)
+        use([...(beside ?? []).filter((q): q is Glasses => 'frame' in q && q.frame !== p.frame), p]); // (the last is the one drawn: render)
         showing = Boolean(p.frame);
       }
-      putOn(p, any);
+      putOn(p, any, beside);
     },
     /** The same of a lash style: its hairs, and those last put on. */
     lashStyle: lashes.load,

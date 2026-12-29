@@ -34,7 +34,8 @@ export function createParts() {
   let hold = holdPoints(), last = 0, no = 0, from = 0, due = 0, takes = 0, dueFace = 0, takesFace = 0, gap = [0, 0]; // gap: between the lips, and between their outer lines, mm, in the picture last asked about
   let shown: { image: CanvasImageSource; p: XY[]; mm: number; live: boolean; side: number } | undefined; // the picture as it is now
   const out: Partial<Record<Net, { box: Box; no: number; p: XY[]; moved: boolean } & Seen>> = {}; // asked, and not answered yet
-  let mouth: Said<MouthRead & { skin: number }> | undefined, lip = 0, was: Float32Array | undefined, face: Said<FaceRead & Seen> | undefined, asked = 0, askedFace = 0;
+  let mouth: Said<MouthRead & { skin: number }> | undefined, lip = 0, since = 0, // since: the picture paint for the skin was put on in; an answer about one before it is not its own
+    was: Float32Array | undefined, face: Said<FaceRead & Seen> | undefined, asked = 0, askedFace = 0;
   let lit: ((c: Cues) => void) | undefined; // who asked about the light, and is not answered yet
   let idle: (() => void)[] = [];
 
@@ -55,8 +56,9 @@ export function createParts() {
   }
   /** Something on the mouth? The face's network is asked too: of the picture shown now, which is the same or a newer one. */
   const odd = () => Boolean(mouth && (mouth.odd > ODD || mouth.near > HAND));
-  /** What it last said holds for the mouth's last answer: about the same picture or a newer one, or, live, a little older and no more is seen of a thing since. */
-  const stands = (within = HEARD) => face && mouth && (face.no >= mouth.no || (shown?.live && face.no >= mouth.no - within && mouth.near <= face.near + MORE[0] && mouth.odd <= face.odd + MORE[1]));
+  /** What it last said holds for the mouth's last answer: about the same picture or a newer one, or, live, a little older if it was asked for a
+   * thing (for the skin it is asked with nothing before the mouth: that says nothing of the finger that comes) and no more is seen of one since. */
+  const stands = (within = HEARD) => face && mouth && (face.no >= mouth.no || (shown?.live && face.no >= mouth.no - within && (face.near > HAND || face.odd > ODD) && mouth.near <= face.near + MORE[0] && mouth.odd <= face.odd + MORE[1]));
   // (It said "nothing there", on the lips either, a moment ago: every other time will do. A dark or moustached mouth has it asked at each answer, and it takes as long again.)
   const askFace = () => has.face && mouth && odd() && !out.face && shown && (!face || face.no < mouth.no) && !(face && face.round < 0.05 && face.on < 0.3 && stands(HEARD / 2)) && ask('face');
 
@@ -157,7 +159,7 @@ export function createParts() {
         const pictures = Math.min(0.2, Math.max(0.001, (t - last) / 1000)) * 30, [go, calm, slow] = [LEARN, CALM, ENDS].map((k) => 1 - k ** pictures), quick = mouth.moved || (mouth.near > HAND && !(api.face && api.face.round < 0.08));
         for (let i = 0; i < steps.length; i++) {
           // In a mouth that keeps its shape, only what two answers in a row say, and gently: in a pout, a moustache or the dark the network
-          // tells an edge 1 to 2 mm further out or in by turns, and the paint shivered with it (owner's iPhone, 29 Dec 2026). The corners
+          // tells an edge 1 to 2 mm further out or in by turns, and the paint shivered with it. The corners
           // go so always: both lips hang on them. In one that moves, over 1.3 mm off is no grain, and a lip folds in within a tenth of a
           // second; but further into the mouth only when two answers say so (one alone may take a tooth for lip).
           const d = mouth.steps[2 * i] - steps[i], before = (was?.[2 * i] ?? 0) - steps[i], both = d * before > 0 ? Math.sign(d) * Math.min(Math.abs(d), Math.abs(before)) : 0, end = i >= CORNER;
@@ -198,7 +200,12 @@ export function createParts() {
     /** Where cheek paint may lie, by the face network's last answer; blind: it can't be had here, and
      * without it paint would lie on hair, beard, cloth and hands: there is none. */
     get skin() {
-      return face?.skin;
+      return face && face.no > since ? face.skin : undefined;
+    },
+    /** Lipstick, or paint for the skin, is put on (again) beside the other: what was said before is not to be drawn. */
+    anew(lips: boolean, skin: boolean) {
+      if (lips) [mouth, due] = [undefined, 0], steps.fill(0);
+      if (skin) [since, dueFace] = [no, 0];
     },
     get blind() {
       return up && !has.face;

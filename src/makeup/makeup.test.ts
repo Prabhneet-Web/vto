@@ -457,6 +457,15 @@ test("the lips' move reaches the paint: it goes where the picture went at the li
   expect(makeup.lipsWorn).toBe(true);
   const [x, y] = at(), [u, v] = at(Array.from({ length: 6 }, () => [5, -4, 0.1]).flat());
   expect(Math.hypot(u - x - 5, v - y + 4)).toBeLessThan(0.6);
+  // A blush put on over the same picture: that picture's move is not taken a second time.
+  const lips = { color: '#861019', finish: 'satin' } as never, blush = { color: '#c65366' }, [c] = mesh!.material.uniforms.uCol.value.slice(middle);
+  makeup.put({ lips, blush });
+  expect([c.x, c.y]).toEqual([u, v]);
+  // In Compare lipstick is worn while any section has one, whichever is put on now, and no longer.
+  makeup.put({ blush }, [{ lips }, undefined, { blush }]);
+  expect(makeup.lipsWorn).toBe(true);
+  makeup.put({ blush }, [undefined, { blush }]);
+  expect(makeup.lipsWorn).toBe(false);
   vi.restoreAllMocks(), vi.unstubAllGlobals();
 });
 
@@ -484,7 +493,7 @@ describe('the page asks its worker', () => {
       parts, asked, nets,
       see: (open: number, live = true) => ((now += 33), parts.update(face(open), 0, { image: {} } as never, 400, 400, live)),
       say: (step = 0, near = 0, lip = 0.1, odd = 0) => w.onmessage({ data: { type: 'mouth', id: asked.at(-1)!.id, ms: 80, near, odd, share: new Float32Array(9).fill(lip), steps: Float32Array.from({ length: 2 * STEPS }, (_, i) => (i % 2 ? 1 : step)) } }),
-      sayFace: (on = 0) => w.onmessage({ data: { type: 'face', id: asked.at(-1)!.id, ms: 80, round: 0, on, front: new Float32Array(9) } }),
+      sayFace: (on = 0) => w.onmessage({ data: { type: 'face', id: asked.at(-1)!.id, ms: 80, round: 0, on, hand: 0, skin: new Float32Array(9), front: new Float32Array(9) } }),
     };
   };
   const done = () => (vi.restoreAllMocks(), vi.unstubAllGlobals());
@@ -554,6 +563,35 @@ describe('the page asks its worker', () => {
     sayFace();
     see(1, false), say(0, 0.1);
     expect([asked.at(-1)!.type, parts.face]).toEqual(['face', undefined]);
+    done();
+  });
+
+  test('with a blush on too, what the face network said before a finger came is no word on that finger', async () => {
+    const { parts, see, say, sayFace } = await start({ lips: true, skin: true }, shared);
+    parts.wants.skin = true;
+    see(1), say(), sayFace(); // asked for the skin: nothing was seen on the mouth
+    see(1), say(0, 0.1);
+    expect(parts.face).toBeUndefined();
+    sayFace();
+    expect(parts.face?.round).toBe(0);
+    done();
+  });
+
+  test('lipstick, or paint for the skin, put on again beside the other is drawn by nothing that was said before', async () => {
+    const { parts, asked, see, say, sayFace } = await start({ lips: true, skin: true }, shared);
+    parts.wants.skin = true;
+    for (let i = 0; i < 8; i++) see(1), say(-4), sayFace();
+    expect([Boolean(parts.mouth), Boolean(parts.skin), parts.outer[0][9] < -1]).toEqual([true, true, true]);
+    see(1); // both may be asked by now, of the picture before
+    parts.anew(true, true);
+    sayFace();
+    expect([parts.mouth, parts.skin, parts.outer[0][9]]).toEqual([undefined, undefined, 0]);
+    say();
+    const n = asked.length;
+    see(1), see(1), see(1);
+    expect(asked.slice(n).map((m) => m.type).sort()).toEqual(['face', 'mouth']); // each at once, and once
+    say(), sayFace();
+    expect([Boolean(parts.mouth), Boolean(parts.skin)]).toEqual([true, true]);
     done();
   });
 

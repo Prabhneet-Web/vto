@@ -13,7 +13,7 @@ export type { Finishing, Lipstick, Powder, Sold };
 export type Place = 'lips' | 'blush' | 'highlighter' | 'contour' | 'concealer' | 'finish';
 /** What is worn, by its place: one of each. */
 export type Look = { lips?: Lipstick; blush?: Powder; highlighter?: Powder; contour?: Powder; concealer?: Powder; finish?: Finishing };
-type Picture = { points: { x: number; y: number; z?: number }[]; head: ArrayLike<number>; video: THREE.Texture; w: number; h: number; live: boolean; moves?: number[] };
+type Picture = { points: { x: number; y: number; z?: number }[]; head: ArrayLike<number>; video: THREE.Texture; w: number; h: number; live: boolean; moves?: number[]; ridden?: Picture['points'] };
 
 /** index, at: the face's mesh, its triangles and where each point lies on it (cm). */
 export function createMakeup(scene: THREE.Scene, place: THREE.IUniform, index: ArrayLike<number>, at: ArrayLike<number>) {
@@ -21,27 +21,33 @@ export function createMakeup(scene: THREE.Scene, place: THREE.IUniform, index: A
   let picture: Picture | undefined, followed: Picture | undefined; // the last with a face in it; the last that was read
   const { wants } = parts; // what is on, in the usual view or in any section of Compare
   const off = () => !wants.lips && !wants.skin;
-  const each = (points: Picture['points'] | undefined, { head, video, w, h, live }: Picture) => {
-    if (wants.lips || !points) mouth.update(points, head, video, w, h, live);
-    if (wants.skin || !points) skin.update(points, head, video, w, h, live);
+  const each = (points: Picture['points'], { head, video, w, h, live }: Picture) => {
+    if (wants.lips) mouth.update(points, head, video, w, h, live);
+    if (wants.skin) skin.update(points, head, video, w, h, live);
   };
   /** All that is read of a camera picture, once for each, whoever wears what. */
   const follow = () => {
     if (!picture || off() || followed === picture) return;
     followed = picture;
-    const { head, video, w, h, live } = picture, points = live && wants.lips ? ride(picture.points, w, h, performance.now(), picture.moves)! : picture.points;
+    const { head, video, w, h, live } = picture, points = live && wants.lips ? (picture.ridden ??= ride(picture.points, w, h, performance.now(), picture.moves)!) : picture.points; // (once: a blush put on over the same picture moved the lips a second time)
     light.update(points, video, w, h, live);
     parts.update(points, turnOf(head), video, w, h, live);
     each(points, picture);
+  };
+  /** What was read for lipstick, or for what goes on the skin, is let go of: put on again beside the other, it would be laid as the mouth was
+   * then, or over a hand that has come since. */
+  const anew = (lips: boolean, face: boolean, { head, video, w, h, live }: Picture) => {
+    if (lips) ride(undefined, w, h, 0), mouth.update(undefined, head, video, w, h, live);
+    if (face) skin.update(undefined, head, video, w, h, live);
+    parts.anew(lips, face);
   };
   /** Nobody there, or nothing worn: whoever comes next is read afresh. */
   const forget = () => {
     if (!followed) return;
     const was = followed;
     followed = undefined;
-    ride(undefined, was.w, was.h, 0);
     parts.update(undefined, 0, was.video, was.w, was.h, was.live);
-    each(undefined, was);
+    anew(true, true, was);
   };
   const api = {
     /** Its worker and networks, up, and its shaders compiled, for what the shop has (sold); fails where they can't be had, and can be asked
@@ -52,11 +58,11 @@ export function createMakeup(scene: THREE.Scene, place: THREE.IUniform, index: A
       followed = undefined; // after a crash: the new worker knows nothing of the photo in view, and no other picture comes
       follow();
     },
-    /** On for the next drawing, or nothing. any: some section of this picture has something on (each is put on in turn). */
-    put(look: Look | undefined, any?: boolean) {
-      const lips = Boolean(look?.lips), face = Boolean(look && (look.blush || look.highlighter || look.contour || look.concealer || look.finish));
-      if ((lips && !wants.lips) || (face && !wants.skin)) followed = undefined; // (something new to be read from this picture)
-      Object.assign(wants, any ? { lips: lips || wants.lips, skin: face || wants.skin } : { lips, skin: face });
+    /** On for the next drawing, or nothing. all: what each section of this picture has on (they are put on in turn). */
+    put(look: Look | undefined, all = [look]) {
+      const lips = all.some((l) => l?.lips), face = all.some((l) => l && (l.blush || l.highlighter || l.contour || l.concealer || l.finish)), news = [lips && !wants.lips, face && !wants.skin];
+      if (followed && news.includes(true)) anew(news[0], news[1], followed), (followed = undefined); // (something new to be read from this picture)
+      Object.assign(wants, { lips, skin: face });
       mouth.put(look?.lips);
       skin.put(look);
       off() ? forget() : follow(); // (put on over a photo, that is all there is to read)
