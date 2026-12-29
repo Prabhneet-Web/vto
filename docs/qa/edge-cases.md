@@ -336,11 +336,14 @@ First E1, E2, E12, E13, E17, E19, E24, E29 and E36, on your own iPhone.
 | E45 | An iPhone or iPad with iOS 17: a kajal | It isn't put on, and the page says that the browser is too old for it and how to mend that (as B42) | Preview |
 | E46 | 10 minutes with everything on, on a phone, with `?stats` on | It stays smooth, and gets little hotter than with a lipstick alone (**not yet on a real phone**) | Preview |
 | E47 | Then open PRIMZEE's try-on and our demo page | Nothing about them has changed | Preview |
-| E48 | **Wing** or **Bold** with a kajal on both lines | The line ends in one point past the corner, never in two | Preview |
+| E48 | **Wing** with a kajal on both lines | The line ends in one point past the corner, never in two | Preview |
 | E49 | A mole or a spot between your brows, or a jewel that hangs down from the hair there, with a bindi on | Over a mole it is on as usual; under a hanging jewel it is away | Preview |
 | E50 | A dark room, or your back to a bright window, with a stone, a dot and the gems on | They are as dark as your skin is, and none glows | Preview |
 | E51 | Turn your head away and back with the gems on; push your hair behind your ear | The stones that were hidden come back softly, within a moment, each in its place | Preview |
 | E52 | Your own sunglasses or dark lenses on, with a liner, a kajal and a mascara | None, or hardly any, is to be seen: no line drawn across the glass | Preview |
+| E53 | Smile broadly or narrow your eyes with a liner, a kajal and a mascara on; then wink | They stay on both narrowed eyes. In a wink only the shut eye loses them, for that moment | Preview |
+| E54 | Look down at your chin with a mascara on | The lashes come down with the lid, and lie on it no longer than your own | Preview |
+| E55 | **Use a photo**, a liner on; then add a lipstick, a blush and a bindi one after the other | The line stays as it is all the while: it never goes and comes back | Preview |
 
 ## W. Choosing and switching
 
