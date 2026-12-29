@@ -16,23 +16,18 @@ const faceMm = (p: readonly Point[]) => {
   const far = (a: number, b: number) => Math.hypot(p[a].x - p[b].x, p[a].y - p[b].y);
   return Math.max(far(234, 454) / 140, far(10, 152) / 185);
 };
-/** Two patches at each eye, about its corners: [corner, the other one, middle of the upper lid, of the lower], inner before outer. */
-export const LID_PATCHES = [[133, 33, 159, 145], [33, 133, 159, 145], [362, 263, 386, 374], [263, 362, 386, 374]];
+/** Two patches at each eye, about its corners: [corner, the other one], inner before outer. */
+export const LID_PATCHES = [[133, 33], [33, 133], [362, 263], [263, 362]];
 function lidBoxes(p: readonly Point[]) {
   const mm = faceMm(p);
   return LID_PATCHES.map(([c, o]) => ({ box: { x: p[c].x + 0.05 * (p[c].x - p[o].x) - 10 * mm, y: p[c].y + 0.05 * (p[c].y - p[o].y) - 11 * mm, w: 20 * mm, h: 20 * mm }, scale: 2 / mm }));
 }
-/** …the eye itself left out, and its lashes: they look about and blink while the head is still. */
+/** …the eye itself left out, and its lashes: they look about and blink while the head is still. (An ellipse about its corners: 1.3 mm past them, 6 high.) */
 function lidsOut(p: readonly Point[], box: Box, scale: number, w: number, h: number) {
-  const use = new Uint8Array(w * h).fill(1), mm = 2 / scale;
-  for (const [a, b, up, low] of [LID_PATCHES[0], LID_PATCHES[2]]) {
-    const [cx, cy] = [(p[a].x + p[b].x) / 2, (p[a].y + p[b].y + p[up].y + p[low].y) / 4], wide = Math.hypot(p[a].x - p[b].x, p[a].y - p[b].y), [ax, ay] = [(p[b].x - p[a].x) / (wide || 1), (p[b].y - p[a].y) / (wide || 1)];
-    const [rx, ry] = [0.5 * wide + mm, Math.max(4 * mm, 0.5 * Math.hypot(p[up].x - p[low].x, p[up].y - p[low].y) + 2 * mm)];
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++) {
-        const X = box.x + (x + 0.5) / scale - cx, Y = box.y + (y + 0.5) / scale - cy;
-        if (((X * ax + Y * ay) / rx) ** 2 + ((Y * ax - X * ay) / ry) ** 2 < 1) use[y * w + x] = 0;
-      }
+  const use = new Uint8Array(w * h);
+  for (let k = 0; k < use.length; k++) {
+    const to = (i: number) => Math.hypot(box.x + ((k % w) + 0.5) / scale - p[i].x, box.y + (Math.floor(k / w) + 0.5) / scale - p[i].y);
+    use[k] = Number([[133, 33], [362, 263]].every(([a, b]) => to(a) + to(b) > Math.hypot(p[a].x - p[b].x, p[a].y - p[b].y) + 5.2 / scale)); // (scale: 2 px a mm)
   }
   return use;
 }
