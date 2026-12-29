@@ -339,6 +339,18 @@ test('a mouth turned to the side: the far half of the lips, which bulges out pas
   expect(bare.bare / bare.all, JSON.stringify(bare)).toBeLessThan(0.1);
 });
 
+test('a lower lip pale in the sun, under the dark of an open mouth, is painted: it is neither tooth nor shine', async ({ page }) => {
+  await openFilm(page);
+  const bare = await page.evaluate(async () => {
+    const { reel } = window as unknown as Reel, spot = (x: CanvasRenderingContext2D, color: string, blur: number, ...at: [number, number, number, number, number]) => { x.filter = `blur(${blur}px)`, x.fillStyle = color, x.beginPath(), x.ellipse(...at, 0, 7), x.fill(); };
+    let p!: ImageData, bare = 0;
+    for (let i = 0; i < 10; i++) p = await reel((x) => { spot(x, 'rgba(255,232,220,0.8)', 2, 287, 246, 24, 5, -0.15), spot(x, '#301010', 0, 281, 239, 24, 3, 0); });
+    for (let v = 243; v < 249; v++) for (let u = 268; u < 300; u++) { const i = 4 * (v * 540 + u); bare += Number(p.data[i] < 2.2 * p.data[i + 1]); }
+    return bare / 192;
+  });
+  expect(bare).toBeLessThan(0.1); // (0.37 when what is bright was taken for shine beside the dark)
+});
+
 test('Compare: each section its own shade, on the same mouth', async ({ page }) => {
   await openPhoto(page, '&sku=MU-LIP-01');
   await wearing(page, 'Satin Lipstick · Deep Red');

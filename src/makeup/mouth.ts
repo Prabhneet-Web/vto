@@ -139,7 +139,7 @@ export const turnOf = (head: ArrayLike<number>) => Math.atan2(head[8], head[10])
 
 export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: ReturnType<typeof createLight>, parts: ReturnType<typeof createParts>) {
   const small = (w: number, h: number) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-  const own = [small(1, 1), small(1, 1)], body = small(N, 1), known = [small(6, 1), small(6, 1)], like = small(N, 2 * REACH), edges = [small(N, 2), small(N, 2)], flat = new THREE.Camera();
+  const own = [small(1, 1), small(1, 1)], body = small(N, 2), known = [small(6, 1), small(6, 1)], like = small(N, 2 * REACH), edges = [small(N, 2), small(N, 2)], flat = new THREE.Camera();
   const sheet = new THREE.DataTexture(new Uint8Array(N * SHEET), N, SHEET, THREE.RedFormat);
   sheet.minFilter = sheet.magFilter = THREE.LinearFilter;
   sheet.unpackAlignment = 1;
@@ -219,6 +219,11 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
       int x = int(gl_FragCoord.x), f = x < ${PLACES} ? 0 : ${PLACES};
       vec4 s = vec4(0.0);
       float n = 0.0;
+      if (gl_FragCoord.y > 1.0) { // as told(), of its outer half alone, where no tooth is: what is as bright and as pale as that is none
+        for (int j = -2; j <= 2; j++) for (int k = 0; k < 3; k++) { vec4 c = uCol[clamp(x + j, f, f + ${PLACES - 1})]; s.xyz += told(sRGBTransferOETF(vec4(seen(mix(c.xy, c.zw, 0.25 + 0.15 * float(k))), 1.0)).rgb) / 15.0; }
+        gl_FragColor = s;
+        return;
+      }
       for (int j = -4; j <= 4; j++) {
         vec4 c = uCol[clamp(x + j, f, f + ${PLACES - 1})];
         float g = exp(-0.12 * float(j * j));
@@ -452,9 +457,10 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         float said = 0.2 * textureLod(uSheet, vSheet, 0.0).r;
         for (int i = 0; i < 4; i++) { float o = float(i % 2 * 2 - 1); said += 0.2 * textureLod(uSheet, i < 2 ? vec2(clamp(vSheet.x + wide.x * o, ends.x, ends.y), vSheet.y) : vSheet + vec2(0.0, wide.y * o), 0.0).r; }
         // Is it lip: the network's share, and where that is in doubt the dot itself: brighter and less red than this lip is a tooth.
-        vec3 it = told(sRGBTransferOETF(vec4(even, 1.0)).rgb), lip = texelFetch(uKnown, ivec2(lower ? 3 : 0, 0), 0).xyz;
+        vec3 it = told(sRGBTransferOETF(vec4(even, 1.0)).rgb), lip = texelFetch(uKnown, ivec2(lower ? 3 : 0, 0), 0).xyz, by = mix(texelFetch(uBody, ivec2(int(vCol), 1), 0), texelFetch(uBody, ivec2(int(vCol) + 1, 1), 0), fract(vCol)).xyz;
         float doubt = 1.0 - smoothstep(0.65, 0.95, said), red = mix(lip.x, max(lip.x, texelFetch(uKnown, ivec2(lower ? 0 : 3, 0), 0).x), doubt);
-        float tooth = smoothstep(mix(0.35, 0.18, doubt), mix(0.65, 0.32, doubt), 1.0 - it.x / max(red, 0.12)) * smoothstep(0.08, mix(0.25, 0.16, doubt), red - it.x) * smoothstep(0.1, mix(0.4, 0.22, doubt), it.z - lip.z) * smoothstep(0.4, 0.7, way) * mix(0.4, 0.6, doubt);
+        red = mix(red, min(red, by.x), smoothstep(-0.1, 0.1, by.z - lip.z)); // (a dark one, under hair, is no measure)
+        float tooth = smoothstep(mix(0.35, 0.18, doubt), mix(0.65, 0.32, doubt), 1.0 - it.x / max(red, 0.12)) * smoothstep(0.08, mix(0.25, 0.16, doubt), red - it.x) * smoothstep(0.1, mix(0.4, 0.22, doubt), it.z - max(lip.z, by.z)) * smoothstep(0.4, 0.7, way) * mix(0.4, 0.6, doubt);
         float isLip = smoothstep(0.16 + tooth, 0.62 + tooth, said);
         vec2 along = uCol[${PLACES - 1}].xy - uCol[0].xy;
         float across = length(along) / uMm, from0 = dot(vPx - uCol[0].xy, along) / (across * uMm * uMm);
@@ -466,7 +472,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         // What stands out of the lip's body there is shine: parted from it softly, or it ends in white patches.
         float k = l / max(here, 1e-4), over = max(0.0, k - 1.0), gleam = over * over / (over + mix(0.5, 1.5, dim));
         float rim = smoothstep(0.2, 1.8, vOn.y), around = 0.0; // rim: at the lip's edge what is brighter is skin
-        for (int i = 0; i < 8; i++) { float a = 0.7854 * float(i) + 0.39; around += 0.125 * luma(seen(at + vec2(cos(a), sin(a)) * 2.4 * uMm)); }
+        for (int i = 0; i < 4; i++) { float a = 0.7854 * float(i) + 0.39; vec2 o = vec2(cos(a), sin(a)) * 2.4 * uMm; around += 0.25 * max(luma(seen(at + o)), luma(seen(at - o))); } // (the brighter of two sides: beside the dark of an open mouth the whole edge of a lip stood out)
         float peak = smoothstep(0.95, 1.5, l / max(around, 1e-3)); // a glint stands out of what lies 2.4 mm away, a pale patch of a two-coloured lip, or one in the sun, does not: that is half taken for its body
         float body = k - gleam * mix(0.5, 1.0, peak), laid = mix(min(k, 1.0), body, rim);
         // How the light lies: here, beside the whole mouth (a lower lip far brighter than the upper one would glow, so up to a third
