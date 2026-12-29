@@ -65,6 +65,23 @@ test('each kind along the lashes of both eyes and nowhere else: a liner over the
   expect(await laid(page)).toMatchObject({ elsewhere: 0, lighter: 0, eyes: [{ over: 0, under: 0 }, { over: 0, under: 0 }] });
 });
 
+test('something more put on over a photo: the line stays where it is, in that very drawing', async ({ page }) => {
+  await onPhoto(page, '&sku=MU-LIP-08', /Classic Red/);
+  const line = wearing('liner', 'thin'), on = (await laid(page, line)).eyes[0].over;
+  expect(on).toBeGreaterThan(1);
+  const dark = await page.evaluate((look) => {
+    const w = window as unknown as Page_, view = w.vtoView, c = document.querySelector('canvas')!, dots = (shown: boolean) => {
+      view.makeup!.show(shown), view.render();
+      const x = Object.assign(document.createElement('canvas'), { width: c.width, height: c.height }).getContext('2d')!;
+      return x.drawImage(c, 0, 0), x.getImageData(0, 0, c.width, c.height).data;
+    };
+    w.put!(look), w.put!({ ...look, kajal: { color: '#0e0c0c', shape: 'lower' }, gems: { color: '#e8e8f0', shape: 'under' } }); // (nothing is waited for)
+    const [bare, now] = [dots(false), dots(true)];
+    return now.filter((v, i) => i % 4 === 0 && v < bare[i] - 12).length;
+  }, line);
+  expect(dark).toBeGreaterThan(100);
+});
+
 test('what is worn before the eyes: a strip lash stands in for mascara, not for a liner; and through a prescription lens both are seen', async ({ page }) => {
   await onPhoto(page, '&sku=MU-LASH-01', /./);
   await expect(page.locator('#prompt')).toBeHidden({ timeout: 30_000 });

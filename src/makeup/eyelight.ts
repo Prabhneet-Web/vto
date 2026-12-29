@@ -29,7 +29,7 @@ export function createLight(parts: Pick<ReturnType<typeof createParts>, 'cues' |
     eyed: -1e9, met: -1e9, // …when, and when for the first time
     was: [NaN, NaN], // the two witnesses of a lamp (below), each its mean of the last two seconds
   });
-  let of = fresh(0), at: number[] | undefined, seen = NaN, burst = 0, open = 0, told: Cues | undefined, now = NaN, photo: (() => void) | undefined; // photo: asks about the one in view
+  let of = fresh(0), at: number[] | undefined, seen = NaN, burst = 0, open = 0, told: Cues | undefined, toldOf: Points | undefined, now = NaN, photo: (() => void) | undefined; // photo: asks about the one in view
   function ask(from: CanvasImageSource, points: Points, t: number, live: boolean, w: number, h: number, brows: boolean, lids: boolean) {
     const round = [...EYES, ...(brows ? BROWS : []), ...(lids ? LIDS : [])], more = brows ? 0.14 * Math.hypot((points[33].x - points[263].x) * w, (points[33].y - points[263].y) * h) : 3; // (some 12 mm about them)
     const X = round.map((i) => points[i].x * w), Y = round.map((i) => points[i].y * h);
@@ -44,7 +44,7 @@ export function createLight(parts: Pick<ReturnType<typeof createParts>, 'cues' |
     draw.drawImage(from, x0, y0, eyes[0], eyes[1], 0, 0, eyes[0], eyes[1]);
     draw.drawImage(from, 0, 0, w, h, 0, eyes[1], 48, high);
     parts.cues(cut.transferToImageBitmap(), eyes, p, (cues) => {
-      if (who === of) read(cues, p, t, live), (told = cues);
+      if (who === of) read(cues, p, t, live), ([told, toldOf] = [cues, points]);
       else photo?.(); // (it, or another frame of the 180° view, came meanwhile: nothing else asks about it)
     }, brows, lids);
   }
@@ -87,7 +87,7 @@ export function createLight(parts: Pick<ReturnType<typeof createParts>, 'cues' |
       if (!from) return;
       const t = performance.now(), px = (i: number) => [points[i].x * w, points[i].y * h];
       const [a, b] = [px(33), px(263)], middle = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-      if (!live || !(t - seen < 1000) || (at && Math.hypot(middle[0] - at[0], middle[1] - at[1]) > 0.6 * Math.hypot(a[0] - b[0], a[1] - b[1]))) [of, told] = [fresh(t), undefined]; // somebody else
+      if (!live || !(t - seen < 1000) || (at && Math.hypot(middle[0] - at[0], middle[1] - at[1]) > 0.6 * Math.hypot(a[0] - b[0], a[1] - b[1]))) [of, told] = [fresh(t), points === toldOf ? told : undefined]; // somebody else (but the same photo with something more put on: its lines and brows went for a moment)
       [at, seen] = [middle, t];
       const look = () => ask(from, points, t, live, w, h, brows, lids), far = (i: number, j: number) => Math.hypot(px(i)[0] - px(j)[0], px(i)[1] - px(j)[1]);
       const gaps = lids ? far(159, 145) / far(33, 133) + far(386, 374) / far(263, 362) : open;
