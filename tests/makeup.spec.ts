@@ -283,6 +283,62 @@ test("lips that turn dark from one picture to the next, as a mouth's mean does w
   expect(red[12] / red[11], `${red}`).toBeGreaterThan(0.9);
 });
 
+/** The photo of openLips as a film, ten pictures a second, its head and points kept. window.reel shows one picture of it: drawn over (draw),
+ * and photo and points moved (move), in dots of the photo; it gives the picture as drawn, before the networks have seen it. */
+type Reel = { reel(draw?: (x: CanvasRenderingContext2D) => void, move?: (u: number, v: number) => number[], warp?: boolean): Promise<ImageData> };
+async function openFilm(page: Page) {
+  await page.goto('/c/makeup/?stats&delegate=CPU&sku=MU-LIP-08');
+  await page.waitForFunction(() => (window as unknown as Page_).vtoView);
+  await page.evaluate(() => {
+    const { vtoView: v } = window as unknown as Film, { setHead, setEyes } = v;
+    v.setHead = (...a) => setHead(...((v.at = a), a));
+    v.setEyes = (p) => setEyes((v.points = p));
+  });
+  await openLips(page, false);
+  await wearing(page, 'Matte Lipstick · Classic Red');
+  await page.evaluate(async (jpg) => {
+    const { vtoView: v } = window as unknown as Film, { at } = v, points = v.points as { x: number; y: number }[], img = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${jpg}`)).blob());
+    const [cam, out] = [[1620, 1080], [540, 360]].map(([width, height]) => Object.assign(document.createElement('canvas'), { width, height }).getContext('2d', { willReadFrequently: true })!), gl = document.querySelector('canvas')!;
+    let now = performance.now();
+    performance.now = () => now;
+    (window as unknown as Reel).reel = async (draw, move = (u, v) => [u, v], warp) => {
+      await v.makeup!.idle();
+      cam.drawImage(img, 0, 0, 1620, 1080), cam.save(), cam.scale(3, 3), draw?.(cam), cam.restore();
+      if (warp) { // (along the rows alone)
+        const was = cam.getImageData(0, 0, 1620, 1080), is = cam.getImageData(0, 0, 1620, 1080);
+        for (let y = 0; y < 1080; y++) for (let x = 0; x < 1619; x++) {
+          const [a, b] = [x, x + 1].map((x) => move(x / 3, y / 3)[0] * 3);
+          for (let i = Math.ceil(a); i <= b; i++) for (let c = 0; c < 3; c++) is.data[4 * (y * 1620 + i) + c] = was.data[4 * (y * 1620 + x) + c] * (b - i) / (b - a) + was.data[4 * (y * 1620 + x + 1) + c] * (i - a) / (b - a);
+        }
+        cam.putImageData(is, 0, 0);
+      }
+      now += 100;
+      v.setSource(cam.canvas), v.setHead(...at), v.setEyes(points.map((p) => { const [x, y] = move(p.x * 540, p.y * 360); return { ...p, x: x / 540, y: y / 360 }; })), v.render();
+      out.drawImage(gl, 0, 0, 540, 360);
+      return out.getImageData(0, 0, 540, 360);
+    };
+  }, readFileSync('tests/fixtures/head-shot.jpg').toString('base64'));
+}
+
+test('a mouth turned to the side: the far half of the lips, which bulges out past its corner, is painted to its edge', async ({ page }) => {
+  await openFilm(page);
+  const bare = await page.evaluate(async (LIPS) => {
+    const { reel } = window as unknown as Reel, step = (v: number, a: number, b: number) => ((t) => t * t * (3 - 2 * t))(Math.min(1, Math.max(0, (v - a) / (b - a))));
+    const move = (u: number, v: number) => [u - 18 * Math.exp(-(((v - 235) / 4) ** 2)) * step(u, 281, 311) * (1 - step(u, 316, 350)), v]; // the corner comes in by 14 mm
+    let p!: ImageData;
+    for (let i = 0; i < 10; i++) p = await reel(undefined, move, true);
+    const x = new OffscreenCanvas(540, 360).getContext('2d')!, corner = move(313.5, 234)[0];
+    x.beginPath(), LIPS.forEach(([u, v]) => x.lineTo(...(move(u, v) as [number, number]))), x.closePath(), x.fill();
+    x.globalCompositeOperation = 'destination-out', x.lineWidth = 3, x.stroke();
+    const lip = x.getImageData(0, 0, 540, 360).data;
+    let all = 0, bare = 0;
+    for (let v = 220; v < 260; v++) for (let u = Math.round(corner) + 2; u < 320; u++) { const i = 4 * (v * 540 + u); if (lip[i + 3] > 128) all++, (bare += Number(p.data[i] < 2.2 * p.data[i + 1])); }
+    return { all, bare };
+  }, LIPS);
+  expect(bare.all).toBeGreaterThan(10);
+  expect(bare.bare / bare.all, JSON.stringify(bare)).toBeLessThan(0.1);
+});
+
 test('Compare: each section its own shade, on the same mouth', async ({ page }) => {
   await openPhoto(page, '&sku=MU-LIP-01');
   await wearing(page, 'Satin Lipstick · Deep Red');
