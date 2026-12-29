@@ -553,6 +553,8 @@ These are known, so they don't need a report unless they look worse than describ
   a lit face.
 - In a nearly dark or very soft picture the line between lip and teeth is less exact. Teeth that only just show between the lips can be pink for a moment as the mouth opens.
 - Lips folded in can keep a thin line of colour where some of their own pink still shows between them.
+- Under a strongly orange or pink light a red leans to plum and a nude looks a little cool: a shade is never warmed by the colour of a face.
+- A red or henna moustache that hangs over the lip gets some of the colour.
 - Pulled wide with two fingers, or behind a beard, the lips' last few millimetres at the corners can stay bare; on a hanging moustache the colour can go 2 to 5 mm too far there.
 - A tongue put out far over the lower lip gets some of its colour.
 - As a hand leaves the mouth the colour comes back in a moment (about a tenth of a second), one part before the other.

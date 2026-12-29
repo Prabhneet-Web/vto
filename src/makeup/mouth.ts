@@ -9,7 +9,10 @@ import { linear, LIT_SHARE, type Shade, shadeOf, wearGlsl } from './shade';
 // Lipstick. Every dot: the picture × T + the light × S (shade.ts), in the one held light (eyelight.ts); the folds and the shine come
 // from the picture itself. What is lip and what is teeth, a tongue, a hand or a moustache is for the networks to say (parts.ts).
 const MOUTH_LIGHT = 0.62; // the mouth's light beside the cheeks'. A calibration knob: set it with real tubes
-const DARKEST = 0.1; // about what a very dark skin throws back of the light: where that beside the lips shows less, the mouth lies in shade, or the light was read too bright (0.07: a red glowed in a weak light)
+// About what a very dark skin throws back of the light: where that beside the lips shows less, the mouth lies in shade, or the light
+// was read too bright, as it is most in a weak one (there a red glowed). How weak is told from the light alone: in a good one a shade
+// is as bright on dark skin as on any.
+export const darkest = (light: number) => 0.1 - 0.03 * smoothstep(light, 0.75, 1.05);
 const RIM = [0.9, 2.6]; // the outer edge's softness, mm, half of it to either side of the line: in a sharp picture, and at most, in a soft one
 export type Finish = keyof typeof FINISH;
 /** As the shop's list has it. strength 0–1: how much of a black and white card a layer hides, by its finish if not said; sheen: a
@@ -655,12 +658,12 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
       u.uMm.value = mm;
       if (jumped || !live) [held, heard] = [createHeld(), -1];
       if (said && said.no !== heard && !Number.isNaN(said.skin)) {
-        const over = (MOUTH_LIGHT * lum(u.uLit.value.toArray()) * DARKEST) / Math.exp(said.skin);
+        const light = lum(u.uLit.value.toArray()), over = (MOUTH_LIGHT * light * darkest(light)) / Math.exp(said.skin);
         u.uShade.value = Math.exp(held(heard < 0 ? 0 : (said.no - heard) / 30, -Math.log1p(over ** 3) / 3)); // (softly up to the ceiling)
         heard = said.no;
       } else if (heard < 0) u.uShade.value = 1;
       // The inner lines go on into the mouth where the network is sure of lip (a smile, where the points lie too far out); and the upper
-      // one goes back by half of its step. The outer ones go to the network's edge, out or in: down to the inner line where a lip is
+      // one goes back by half of its step; in a mouth that is shut both go to the seam. The outer ones go to the network's edge, out or in: down to the inner line where a lip is
       // folded away.
       const more = parts.more;
       for (const [f, step, edge] of [[0, parts.step.map((v, i) => 0.5 * Math.min(0, v) + more[0][i]), parts.outer[0]], [PLACES, more[1], parts.outer[1]]] as const) {
@@ -677,7 +680,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
       }
       u.uCol.value.forEach((c, i) => c.set(outer[i][0], outer[i][1], inner[i][0], inner[i][1]));
       // Lips folded in: what is still drawn of both together, in the middle of the mouth, is their seam and the shade under it, no lip.
-      const left = smoothstep(outer.reduce((s, o, i) => s + (Math.abs((i % PLACES) - last_ / 2) < 6.5 ? Math.hypot(inner[i][0] - o[0], inner[i][1] - o[1]) / mm / 13 : 0), 0), 2.5, 4.5);
+      const left = smoothstep(outer.reduce((s, o, i) => s + (Math.abs((i % PLACES) - last_ / 2) < 6.5 ? Math.hypot(inner[i][0] - o[0], inner[i][1] - o[1]) / mm / 13 : 0), 0), 3.3, 4.6);
       const now = performance.now(), dt = Math.min(200, now - last), free = ease(dt / 1000, !live);
       last = now;
       const soft = Math.max(0.65 * mm, 1.3), rim = Math.max(RIM[1] * mm, 2.2); // the inner edge is sharp, or teeth get paint; the outer one as soft as the picture is (in the shader), so wide at most
@@ -697,7 +700,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         const shut = shuts[j], edge = Math.min(soft, 0.6 * thick) * (1 - shut), beyond = 0.35 * mm * (1 - wide) * (1 - shut);
         const over = [0, 1].map((k) => (1 - shut) * (0.5 * edge + beyond) * e[k] + 0.5 * shut * (other[k] - n[k]));
         const calm = Math.min(1, thick / (2.5 * mm), Math.min(j, last_ - j) / 2) * mm; // at the very corners the points alone: there both lips share one
-        const learnt = low ? calm * wide * (1 - shut) * Math.max(0, 1 - more[1][j]) : 0; // (where the network took the line up, the picture is not asked: a wet lip looks unlike a lip)
+        const learnt = low ? calm * wide * (1 - shut) * Math.max(0, 1 - Math.abs(more[1][j])) : 0; // (where the network moved the line, the picture is not asked: a wet lip looks unlike a lip)
         const rimIn = Math.min(0.5 * rim, 0.55 * thick);
         [
           { from: o, way: out, go: 0.5 * rim, mm: -0.5 * rim, with: [1, 0] },
@@ -712,8 +715,8 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
           side.setXYZW(k, out[0] * row.with[0] * calm, out[1] * row.with[0] * calm, e[0] * row.with[1] * learnt, e[1] * row.with[1] * learnt);
           on.setXYZ(k, j / last_, row.mm / mm, (r < 3 ? row.mm - thick : r < 4 ? row.go : Math.hypot(...over)) / mm);
         });
-        const whole = smoothstep(free[Number(low)], 0.08, 0.25) * smoothstep(thick / mm, 0.3, 0.9) * left; // a lip that is all but gone: no scraps of it
-        [whole, whole, whole, whole, shut * whole].forEach((v, r) => cover.setX(i * ROWS + r, v));
+        const laid = smoothstep(free[Number(low)], 0.08, 0.25) * smoothstep(thick / mm, 0.3, 0.9) * left; // a lip that is all but gone: no scraps of it
+        [laid, laid, laid, laid, shut * laid].forEach((v, r) => cover.setX(i * ROWS + r, v));
       }
       at.needsUpdate = bare.needsUpdate = cover.needsUpdate = side.needsUpdate = on.needsUpdate = news = true;
       if (jumped || !live) waiting = live;

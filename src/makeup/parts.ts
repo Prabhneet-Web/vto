@@ -148,7 +148,7 @@ export function createParts() {
     get reading() {
       return !up || Boolean(lit);
     },
-    /** Learnt, mm, PLACES of them: from the points' inner line of the upper lip to the network's; and how far each lip goes on (partsum.ts). */
+    /** Learnt, mm, PLACES of them: from the points' inner line of the upper lip to the network's; and how far each lip goes on, or back (partsum.ts). */
     step: steps.subarray(0, PLACES),
     more: [steps.subarray(PLACES, 2 * PLACES), steps.subarray(2 * PLACES, 3 * PLACES)],
     /** …and from each lip's outer line to the network's, + out of the mouth. */

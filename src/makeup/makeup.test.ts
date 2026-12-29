@@ -2,7 +2,7 @@ import type * as THREE from 'three';
 import { describe, expect, test, vi } from 'vitest';
 import { createLight } from './eyelight';
 import { createHeld, type Cues, dimmed, readCues, readLight, type RGB } from './facelight';
-import { createMouth, holdCalm, RIGID } from './mouth';
+import { createMouth, darkest, holdCalm, RIGID } from './mouth';
 import { createParts } from './parts';
 import { CORNER, LEAN, MOUTH_PX, mouthBox, OVAL, PLACES, readMouth, skinBeside, STEPS, TEETH as TOOTH, weigh, widen, type XY } from './partsum';
 import { linear, LIT_SHARE, shadeOf } from './shade';
@@ -88,13 +88,15 @@ test('a face lit in a room gone black still has a light', () => {
   expect(Math.exp(light.ln)).toBeGreaterThan(0.1);
 });
 
-test('a warm lamp is as warm as the skin under the eyes says, or a red comes out plum', () => {
+test("the light's colour is told from the white of the eye and the picture, never from the skin", () => {
   const p = Object.assign(Array.from({ length: 478 }, () => [0, 0]), { 234: [-10, 0], 454: [10, 0] });
-  const tint = (under?: RGB) => readLight({ eyes: [{ open: 0.3, white: [0.3, 0.27, 0.22], under }], pic: { p90: 0.4, p99: 0.8, g: [0.2, 0.17, 0.13], veil: 0 } }, p)!.tint;
-  tint([0.3, 0.17, 0.11]).forEach((v, k) => expect(v).toBeCloseTo(tint()[k], 6)); // a face in good light: as read
-  const [red, green, blue] = tint([0.3, 0.09, 0.05]);
-  expect(green / red).toBeCloseTo(0.3 / 0.45, 4);
-  expect(blue / red).toBeCloseTo(0.05 / 0.3 / 0.3, 4);
+  const tint = (under: RGB) => readLight({ eyes: [{ open: 0.3, white: [0.3, 0.27, 0.22], under }], pic: { p90: 0.4, p99: 0.8, g: [0.2, 0.17, 0.13], veil: 0 } }, p)!.tint;
+  expect(tint([0.3, 0.09, 0.05])).toEqual(tint([0.5, 0.35, 0.28]));
+});
+
+test('in a good light a shade is held down by the shade it lies in, not by dark skin; in a weak one sooner, or it glows', () => {
+  expect(darkest(1.2)).toBeCloseTo(0.07, 6);
+  expect(darkest(0.6)).toBeCloseTo(0.1, 6);
 });
 
 const mm = 4, n = MOUTH_PX, middle = PLACES >> 1;
@@ -412,10 +414,10 @@ describe("the lips as drawn, where the points' lines lie wrong", () => {
   RIGID.forEach(([i, x, y]) => (p[i] = [400 + x * mm, 400 + (y - 43) * mm]));
   const share = Float32Array.from({ length: n * n }, (_, i) => Number(Math.abs(((i / n) | 0) - n / 2) > 0.09 * n)), sure = new Float32Array(n * n).fill(1); // lip, from 9 mm up and down
   /** After so many pictures: the network's edge lies so far beyond the upper line, the lower one, and either corner, mm. */
-  const drawn = (live: boolean, pictures: number, edge: [number, number, number], is = share) => {
+  const drawn = (live: boolean, pictures: number, edge: [number, number, number], is = share, seam = 0) => {
     let no = 0, of = -1, it!: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>, now = 0;
     vi.spyOn(performance, 'now').mockImplementation(() => (now += 33));
-    const outer = [places(), places()], corner = new Float32Array(4), parts = { step: places(), more: [places(), places()], outer, teeth: places(), corner, mouth: undefined as object | undefined, hurry() {}, askedNow: true, get answered() { return of === no; } };
+    const outer = [places(), places()], corner = new Float32Array(4), parts = { step: places(), more: [places().fill(seam), places().fill(-seam)], outer, teeth: places(), corner, mouth: undefined as object | undefined, hurry() {}, askedNow: true, get answered() { return of === no; } };
     const mouth = createMouth({ add: (m: typeof it) => void (it = m) } as never, { value: 0 }, { uLit: { value: { toArray: () => [1, 1, 1] } }, uVeil: { value: 0 } } as never, parts as never);
     for (let i = 0; i < pictures; i++) {
       if (live) no++;
@@ -449,6 +451,15 @@ describe("the lips as drawn, where the points' lines lie wrong", () => {
     };
     expect(Math.max(...paint(1.5, 0.5))).toBe(0);
     expect(Math.min(...paint(1.5, 5))).toBeGreaterThan(0.95);
+  });
+
+  test("where the network moved the lower lip's inner line, either way, the picture's own step counts less, never more", () => {
+    const step = (seam: number) => {
+      const own = drawn(true, 3, [0, 0, 0], share, seam).geometry.getAttribute('side'), k = (PLACES + middle + 1) * (own.count / 2 / PLACES) - 1;
+      return Math.hypot(own.getZ(k), own.getW(k));
+    };
+    expect(step(0)).toBeGreaterThan(0);
+    for (const seam of [-0.6, 0.6]) expect(step(seam)).toBeLessThan(0.6 * step(0));
   });
 
   test("a photo's answer is laid on its lips' lines as that answer moved them, as the camera's next picture has it", () => {

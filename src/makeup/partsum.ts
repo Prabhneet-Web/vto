@@ -136,28 +136,29 @@ export function weigh(a: Float32Array, n: number, mm: number, p: XY[], px: Array
     [look[3 * i], look[3 * i + 1], look[3 * i + 2]] = [r - g, b - g, 0.5 * g + 0.4 * r + 0.1 * b];
   }
   /** Hair that is neither darker nor less red than the upper lip it hangs over is none: on dark skin, lit hard from a side, the network took
-   * it so half way down the lip. There the points have their say: within their line it is lip. (Not where that lip may be folded in.) */
+   * it so half way down the lip. There the points have their say: within their line it is lip. (Not where that lip may be folded in.)
+   * ponytail: a red moustache that hangs over the lip gets a third of its paint; telling the two apart takes a network taught on some. */
   const stubble = ({ upper, upperIn }: ReturnType<typeof lines>, shut: number) => {
     const B = mouthBox(p), unit = Math.hypot(B[0], B[1]) * n * mm, [out, inner] = [upper, upperIn].map(({ c }) => c.map(([x, y]) => [(B[0] * x + B[1] * y + B[2]) * n - 0.5, (B[3] * x + B[4] * y + B[5]) * n - 0.5]));
     const high = (line: number[][], x: number) => { // where a line passes that column
       const i = line.findIndex((q, k) => k > 0 && line[k - 1][0] <= x && q[0] > x), [a, b] = [line[i - 1], line[i]];
       return i < 0 ? NaN : a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0]);
     };
-    const columns = Array.from({ length: n }, (_, x) => [high(out, x), high(inner, x)]), less = [0, 0, 0];
+    const columns = Array.from({ length: n }, (_, x) => [high(out, x), high(inner, x)]), less = [0, 0, 0]; // hair less lip: red, –, light
     const mean = (part: number, x: number, wide: number, from: number, to: number) => {
       const s = [0, 0, 0, 0];
       for (let u = Math.max(0, x - wide); u <= Math.min(n - 1, x + wide); u++)
         for (let y = Math.max(0, Math.ceil(from)); y <= Math.min(n - 1, to); y++) if (a[(y * n + u) * C + part] > (part === 5 ? 0.6 : 0.8)) [0, 1, 2, 3].forEach((k) => (s[k] += k < 3 ? look[3 * (y * n + u) + k] : 1));
       return s[3] < 5 ? undefined : s.map((v) => v / s[3]);
     };
-    let lip = 0, all = 1e-6;
+    let lip = 0, all = 1e-6, pairs = 0;
     columns.forEach(([from, to], x) => {
       if (!(to > from)) return;
       for (let y = Math.max(0, Math.ceil(from)); y <= Math.min(n - 1, to); y++) [lip, all] = [lip + a[(y * n + x) * C + 1], all + 1];
       const [mine, hair] = [mean(1, x, 6, from, to + unit), mean(5, x, 3, from - 5 * unit, to)];
-      if (mine && hair) [0, 2].forEach((k) => (less[k] += hair[k] - mine[k])), less[1]++;
+      if (mine && hair) [0, 2].forEach((k) => (less[k] += hair[k] - mine[k])), pairs++;
     });
-    const [red, , light] = less.map((v) => v / Math.max(1, less[1])), none = soft(less[1], 3, 8) * soft(light + 3 * red, -0.6, -0.3) * soft(red, -0.27, -0.2) * Math.max(1 - shut, soft(lip / all, 0.3, 0.5));
+    const [red, , light] = less.map((v) => v / Math.max(1, pairs)), none = soft(pairs, 3, 8) * soft(light + 3 * red, -0.6, -0.3) * soft(red, -0.27, -0.2) * Math.max(1 - shut, soft(lip / all, 0.3, 0.5));
     if (none) columns.forEach(([from, to], x) => {
       if (to > from) for (let y = Math.max(0, Math.ceil(from)); y <= Math.min(n - 1, to); y++) {
         const z = (y * n + x) * C, go = none * soft((y - from) / unit, -0.5, 1) * a[z + 5];
@@ -242,7 +243,7 @@ function holes(lip: Float32Array, a: Float32Array, n: number) {
 /** steps: per row and place (STEPS) [mm; how sure]: from the points' line to the network's edge (the outer ones: + out of the mouth, and
  * where no lip is seen at all, down to the inner line); how far a lip goes on; how much of a tooth is seen between the lips (0-1); how far
  * beyond the points' corners the mouth is seen (widen; all else is measured from the lines as they lie then). share: lip against all else, dot by dot (a hint of a
- * tooth counts ninefold, where one can be): skin where the points show a lip is a lip folded in, unless the mouth is open. say: how much the network has to say
+ * tooth counts ninefold, where one can be): skin where the points show a lip is a lip folded in, unless the mouth is open, or a lip that runs out in a beard. say: how much the network has to say
  * there (where it is torn, what was drawn stays). bare, sayBare: the same without `thing` (a hand, a spoon): it is taken for one too
  * often on dark, pursed or wide-open lips, so the face's network has the last word (mouth.ts). odd: how much of the lips may lie
  * under a thing; near: how much of the crop surely does, on the face. side: as it was asked with. */
@@ -380,7 +381,7 @@ export function readMouth(a: Float32Array, n: number, B: Box, mm: number, p: XY[
     const about = (l: Float32Array, x: number) => l.subarray(Math.max(0, x - 3), x + 4), known = step.map((v, x) => (sure[x] > 0.2 ? v : -99)), high = known.map((_, x) => Math.max(...about(known, x)));
     put(3 + lip, step.map((v, x) => Math.max(v, Math.min(...about(high, x)) - 0.8)), sure, (x) => -thick[x] * (0.75 + 0.25 * folds[lip]));
   });
-  // more: how far each lip goes on into the mouth beyond the points' inner line (it lies up to 4 mm short in a smile): as far as the
+  // more: how far each lip goes on into the mouth (or back, to the seam of a mouth that is shut) beyond the points' inner line (it lies up to 4 mm short in a smile): as far as the
   // network is sure of that lip without a break. Not the upper one where teeth follow: red on a front tooth is worse than a bare line.
   // In a mouth that is shut the points' seam lies up to 2 mm beside the one that is seen: both lips meet where the upper turns into the lower.
   const seams = of.upperIn.c.map((u, x) => { // mm down to it, and how surely
@@ -407,8 +408,8 @@ export function readMouth(a: Float32Array, n: number, B: Box, mm: number, p: XY[
       }
       end = Math.min(end, gap);
       for (let d = end; d < end + 1.6; d += 0.4) near = Math.max(near, (share(d, 4) * tooth(c[0] + out[0] * d * mm, c[1] + out[1] * d * mm)) / 9);
-      const [seam, is] = seams[x], on = Math.max(0, end - TOOTH[row] * Math.min(1, near / 0.4));
-      more[x] = on + is * ((row ? -seam : seam) - on);
+      const [meet, is] = seams[x], on = Math.max(0, end - TOOTH[row] * Math.min(1, near / 0.4));
+      more[x] = on + is * ((row ? -meet : meet) - on);
     }
     for (let x = 0; x < PLACES; x++) {
       let v = 0;
@@ -427,7 +428,8 @@ export function readMouth(a: Float32Array, n: number, B: Box, mm: number, p: XY[
   const big = B[0] ** 2 + B[1] ** 2; // (the way back from the crop to the picture)
   const seam = mid(p[13], p[14]), level = B[3] * seam[0] + B[4] * seam[1] + B[5]; // (the crop lies level: above it is the upper lip)
   // In a beard a lip runs out sooner than the points say, into hair, shade and skin: towards the corners the skin counts there, twofold,
-  // and the paint thins out as the network grows unsure. (Not on a clean face: there lipstick goes right to the corners.)
+  // and the paint thins out as the network grows unsure. (Not on a clean face: there lipstick goes right to the
+  // corners. Deep lines over an old lip pass for some hair, and lose what of the paint lies over them.)
   let hairy = 0;
   for (let i = 5; i < n * n * C; i += C) hairy += a[i] / n / n;
   const mouth = sub(p[291], p[61]), wide = Math.max(len(mouth), 1e-6) / mm, beard = 2 * soft(hairy, 0.1, 0.25);
