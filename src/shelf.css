@@ -37,7 +37,7 @@ body[data-makeup]:not([data-compare]) #canvas {
   white-space: pre; /* (a word a line) */
 }
 /* A whole look: its disc, and its name beside it, which says more. */
-#dock #makeup .look {
+#dock #makeup .swatch.look[style] {
   grid-auto-flow: column;
   gap: 8px;
   width: auto;
@@ -64,6 +64,8 @@ body[data-makeup]:not([data-compare]) #canvas {
 #strength {
   --to: right;
   flex: none;
+  grid-area: 1 / 2 / span 2;
+  align-self: center;
   width: 112px;
   height: 44px;
   margin: 0;
@@ -113,15 +115,13 @@ body[data-makeup]:not([data-compare]) #canvas {
   gap: 0 12px;
   line-height: 20px;
 }
-#strength {
-  grid-area: 1 / 2 / span 2;
-}
-#strength:not([hidden]) {
-  align-self: center;
+#info:has(#strength:not([hidden])):has(#best:empty) #name {
+  grid-row: 1 / span 2;
 }
 #info:has(#strength:not([hidden])) #best {
+  align-self: start;
   font-size: 12px;
-  line-height: 15px;
+  line-height: 16px;
 }
 
 /* What is worn: a dot of its shade in the corner of its name and of its area's pill, so that neither moves. */
@@ -154,11 +154,13 @@ main {
 /* The kinds of an area, or a kind's ranges, by name along the top of their row. With the pills above, the two are as high as pills and a row of
    discs of the usual size. */
 #groups:has(~ #sorts:not([hidden])) {
-  gap: 6px;
+  gap: 4px;
   padding-bottom: 4px;
+  padding-inline: 8px;
 }
 #groups:has(~ #sorts) button {
-  padding: 0 12px; /* (all five areas on an iPhone) */
+  padding: 0 8px; /* (all six areas on an iPhone) */
+  font-size: 14px;
 }
 #sorts {
   position: relative; /* offsetLeft of the names */

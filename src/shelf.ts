@@ -95,7 +95,7 @@ export function createShelf(makeup: (Makeup | Whole)[], { card, button, centre, 
   for (const [name, ...all] of AREAS) {
     const kinds = all.filter((kind) => makeup.some((m) => m.kind === kind));
     if (!kinds.length) continue;
-    const area = button(t(kinds.length < 2 && all.length > 1 ? NAMES[kinds[0]][0] : name), () => open(areas.get(area)));
+    const area = button(t(kinds.length < 2 && all.length > 1 && kinds[0] !== 'lips' ? NAMES[kinds[0]][0] : name), () => open(areas.get(area)));
     areas.set(area, kinds[0]);
     for (const kind of kinds) {
       const own = makeup.filter((m) => m.kind === kind), ranged = own.every((m) => m.group);

@@ -231,6 +231,32 @@ First M1, M2, M6, M9, M11, M16, M18, M24, M29 and M54 to M64, on your own iPhone
 | M72 | 180° view with a lipstick: slide through all of it, then tap about on the slider | Every picture has its lips wholly painted, also the one you come back to | Preview |
 | M73 | Draw a finger, or a closed lipstick, slowly along your lips from below, with a red shade on | The colour does not lie on it for longer than a blink; the lip beside it keeps its colour | Preview |
 
+## K. Makeup: whole looks, and how strong
+
+**Looks**, the first area on the Makeup tab, and the slider beside the name of what you look at. As lipsticks, only on the preview link, in the test shop **Makeup Studio** (`/c/makeup/`), and not yet on a real phone.
+First K1, K2, K4, K8, K9 and K12, on your own iPhone.
+
+| # | Do this | You should see | Ready |
+|---|---|---|---|
+| K1 | Tap **Makeup**, then **Looks**, then each of the four | Nothing changes until you tap a look; then all of it is on at once: lips, cheeks, eyes and skin. Its button shows three of its colours and its name | Preview |
+| K2 | Look at each of the four in daylight and in the evening | The pieces belong together, and none shouts: Everyday Nude is hardly there, Evening Glam is the strongest | Preview |
+| K3 | Wear a coral blush and a bindi, tap a look, then tap the same look again | The look, with your bindi; then your coral blush and bindi are back, and nothing of the look is left | Preview |
+| K4 | Tap a look, then **Lips**, and choose another red; go back to **Looks** | Your red, with the rest of the look. No look is marked now, and it says **Your own look**. **No look** takes off the rest and leaves your red | Preview |
+| K5 | Tap a look, then **No blush** | Only the blush goes; as in K4 no look is marked | Preview |
+| K6 | From one look to another, back and forth, quickly | Always the last one tapped, whole: no lipstick of one with the liner of the other | Preview |
+| K7 | A look with strip lashes on | The lashes stay, the page says "Strip lashes cover the mascara", the rest of the look is on | Preview |
+| K8 | Wear a lipstick and draw the slider beside its name slowly from end to end and back | The lips follow your finger with no stutter: from a breath of colour to full, never to nothing, and at the full end still a lipstick, not a sticker. Nothing else on the face changes | Preview |
+| K9 | The same with a blush, a highlighter, a contour, a concealer, a finish, an eyeliner, a kajal, a mascara and a brow tint | Each from hardly there to its most, and none looks like paint at its most. A bindi and stones have no slider | Preview |
+| K10 | Set a lipstick to about half, then choose others, also in another range; go to **Glasses** and back | Every one of them is about half as strong as the shop has it. The blush is as it was | Preview |
+| K11 | With the slider at half: hold the round button on top (half white) and let go; **Save picture**; **Compare** and 2 | As strong as you set it in all three; in Compare the slider is for all of the sections | Preview |
+| K12 | The slider with your thumb, on a small phone (iPhone SE), and in Arabic | Easy to take hold of, never a swipe to the next shade by mistake; it covers neither your face nor a button. In Arabic stronger is to the left | Preview |
+| K13 | With the keys: Tab to the slider and press the arrows; then with VoiceOver or TalkBack | "Lipstick: how strong, 100%", and each step is heard and seen | Preview |
+| K14 | **Compare** on the **Looks** tab, 2 and 4, a look for each | The whole face from the brows to under the lips in each, with its look; **1** keeps the marked one | Preview |
+| K15 | **Save picture** in a look | Under the picture the look's name, and by their own names whatever else you wear | Preview |
+| K16 | `?sku=MU-LOOK-03` | It opens in that look, on the **Looks** tab | Preview |
+| K17 | Add to cart in a look (from a shop's page) | The set goes into the cart. In a shop that sells the pieces only the button is off on **Looks**: open a piece and add that | Preview |
+| K18 | Two people take turns before the camera with a look on | The same colours and the same strength on both: nothing is chosen by your skin | Preview |
+
 ## B. Makeup: cheeks and skin
 
 Blush, highlighter, contour, concealer, and a matte or dewy finish. As lipsticks, only on the preview link, in the test shop **Makeup Studio** (`/c/makeup/`), and not yet on a real phone.
@@ -289,11 +315,11 @@ First E1, E2, E12, E13, E17, E19, E24, E29 and E36, on your own iPhone.
 
 | # | Do this | You should see | Ready |
 |---|---|---|---|
-| E1 | Open the preview link, start the camera, tap **Makeup** and look for a kajal | **Lips**, **Face**, **Eyes**, **Brows** and **Bindi & gems** are all in sight. **Eyes** shows **Eyeliner**, **Kajal** and **Mascara**, and changes nothing on your face; **Kajal** puts the first one on, and all four lie beside **No kajal** | Preview |
+| E1 | Open the preview link, start the camera, tap **Makeup** and look for a kajal | **Looks**, **Lips**, **Face**, **Eyes**, **Brows** and **Bindi & gems** are all in sight. **Eyes** shows **Eyeliner**, **Kajal** and **Mascara**, and changes nothing on your face; **Kajal** puts the first one on, and all four lie beside **No kajal** | Preview |
 | E2 | Look at how much of your face the buttons cover, on **Glasses**, **Contacts** and **Makeup** | On **Makeup** no more than on **Contacts** in a shop with collections, and your eyes, brows and lips are clear of them | Preview |
 | E3 | In **Eyes**, push the discs along with your finger | The name above them goes with what you see: **Eyeliner**, then **Kajal**, then **Mascara**. What you wear and the name below stay as they were until you tap a disc | Preview |
 | E4 | Wear a kajal, go to **Lips**, to **Glasses**, and back to **Makeup** and **Eyes** | Each opens where you left it, with what you wear marked | Preview |
-| E5 | Wear a lipstick, a blush, a liner, a kajal, a brow tint and a bindi, and look at the five areas and at their names | A dot in its colour on each area and each name that you wear something of, and on no other | Preview |
+| E5 | Wear a lipstick, a blush, a liner, a kajal, a brow tint and a bindi, and look at the areas and at their names | A dot in its colour on each area and each name that you wear something of, and on no other | Preview |
 | E6 | The discs of eyeliner, kajal, mascara | Each says its shape in a word: Thin, Wing; Lower, Both, Smudged; Volume, Length. The word is inside the disc | Preview |
 | E7 | The discs of the bindis | The small dot is half as wide as the large one, in its colour; the others say Stone and Drop | Preview |
 | E8 | The first disc of each kind: **No eyeliner**, **No kajal**, **No mascara**, **Natural brows**, **No bindi**, **No gems** | Only that one goes, with no trace of it; all the others stay | Preview |

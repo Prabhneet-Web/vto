@@ -332,7 +332,9 @@ The try-on shows its own consent screen before the camera starts.
 The shopper's browser remembers which products they tried on (the SKUs, nothing about the face) until your page's tab is closed, so that the try-on opened again has them beside the product. Neither you nor we get that list.
 
 ## Makeup
-Lipsticks, blushes, highlighters, contours, concealers, matte or dewy finishes, eyeliners, kajals, mascaras, brow tints, bindis and face stones. A shopper can wear one of each at once, beside glasses or a lens, and lashes; the cart gets the one in view.
+Lipsticks, blushes, highlighters, contours, concealers, matte or dewy finishes, eyeliners, kajals, mascaras, brow tints, bindis and face stones. A shopper can wear one of each at once, beside glasses or a lens, and lashes, and set how strongly each is on; the cart gets the one in view.
+
+**Whole looks.** Name a few and we list them: "Evening Glam" is this lipstick, that blush and this eyeliner. One tap puts all of it on, and every piece can be changed after it. A look that you sell as a set has a SKU of its own: Add to cart sends that one, and `data-vto-sku` with it opens the try-on in the look. Without one, the shopper adds the pieces one by one.
 
 Makeup needs no pictures: each shade's SKU, name, kind and colour (the maker's `#rrggbb`, or a photo of a swatch), and for a lipstick its finish, for a line, a brow or a bindi its shape. What to send for each kind, and how to photograph a swatch: [upload-guide.md](upload-guide.md#makeup).
 

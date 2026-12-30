@@ -715,8 +715,8 @@ test('one of each kind, all at once: each name puts its first shade on or shows 
   await inApp(page);
   await openPhoto(page, '&sku=MU-ROUND');
   await page.getByRole('button', { name: 'Makeup', exact: true }).click();
-  await expect(page.locator('#groups button')).toHaveText(['Lips', 'Face', 'Eyes', 'Brows', 'Bindi & gems']);
-  expect((await page.locator('#sorts button').allTextContents()).slice(0, NAMES.length)).toEqual(NAMES);
+  await expect(page.locator('#groups button')).toHaveText(['Looks', 'Lips', 'Face', 'Eyes', 'Brows', 'Bindi & gems']);
+  expect((await page.locator('#sorts button').allTextContents()).slice(1, 1 + NAMES.length)).toEqual(NAMES);
   await expect(page.locator('#name')).toHaveText('Deep Red');
   for (const [name, off, first, sku] of KINDS) {
     await pick(page, name);
@@ -854,7 +854,7 @@ test('Compare goes by the kind in view: its shades in the sections, both cheeks 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('#views button').first().click();
   await wearing(page, 'Matte Lipstick · Classic Red and Blush · Berry');
-  await expect(page.locator('#groups button:visible')).toHaveCount(5);
+  await expect(page.locator('#groups button:visible')).toHaveCount(6);
   // The shop asks for another kind meanwhile: the usual view, with both.
   await page.locator('#split').click();
   await asked(page, 'MU-CT-02');
@@ -928,7 +928,7 @@ test('every area on every screen: nothing over anything else, all in sight or a 
     await openPhoto(page, '&sku=MU-CT-02', `makeup${lang}`);
     for (const [width, height] of [[375, 667], [390, 844], [320, 568], [320, 640], [667, 375], [844, 390], [1366, 657]]) {
       await page.setViewportSize({ width, height });
-      for (const n of [0, 1, 2, 3, 4]) {
+      for (const n of [0, 1, 2, 3, 4, 5]) {
         await page.locator('#groups button').nth(n).click();
         await page.locator('#sorts button:visible').last().click();
         await page.waitForTimeout(500);
@@ -950,7 +950,7 @@ test('every area on every screen: nothing over anything else, all in sight or a 
     await page.setViewportSize({ width: 390, height: 844 });
   }
   // Windows' contrast themes: the dot on a name keeps its shade.
-  await page.locator('#groups button').nth(1).click();
+  await page.locator('#groups button').nth(2).click();
   await page.locator('#sorts button:visible').first().click();
   const dot = () => page.locator('#sorts button:visible').first().evaluate((b) => getComputedStyle(b, '::before').backgroundColor);
   await expect.poll(dot).toBe('rgb(198, 83, 102)');
