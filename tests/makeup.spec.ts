@@ -349,18 +349,23 @@ test('a mouth turned to the side: the far half of the lips, which bulges out pas
   expect(bare.bare / bare.all, JSON.stringify(bare)).toBeLessThan(0.1);
 });
 
-test('a head nearly in profile: no paint on the wall behind it, where the far half of the lips would lie', async ({ page }) => {
+test('a head nearly in profile, or part turned: no paint on the wall behind it, where the far half of the lips would lie; the sun on their far end is no wall', async ({ page }) => {
   await openFilm(page);
   const n = await page.evaluate(async () => {
     const { reel, red, vtoView: v } = window as unknown as Reel & Film, head = v.at[0] as number[];
     const move = (x: number, y: number) => [x > 290 && x < 350 ? 290 + (x - 290) * (x < 320 ? 0.5 : 1.5) - (x < 320 ? 0 : 30) : x, y]; // the far half half as long
-    head[8] = head[10] = Math.SQRT1_2; // turned by 45 degrees
-    for (let i = 0; i < 10; i++) await reel(undefined, move, true);
-    const p = await reel((x) => { x.fillStyle = '#d5dcda', x.fillRect(292, 150, 100, 200); }, move);
-    return { wall: red(p, 293, 302, 240, 246), lip: red(p, 270, 290, 240, 246) };
+    const wall = (from: number) => (x: CanvasRenderingContext2D) => { x.fillStyle = '#d5dcda', x.fillRect(from, 150, 100, 200); };
+    const turn = async (degrees: number) => { [head[8], head[10]] = [Math.sin(degrees / 57.3), Math.cos(degrees / 57.3)]; for (let i = 0; i < 10; i++) await reel(undefined, move, true); };
+    await turn(45);
+    const p = await reel(wall(292), move);
+    await turn(26);
+    const sun = await reel((x) => { x.filter = 'blur(1px)', x.fillStyle = 'rgb(229,192,187)', x.fillRect(299, 236, 12, 8); }, move, true);
+    return { wall: red(p, 293, 302, 240, 246), lip: red(p, 270, 290, 240, 246), sun: red(sun, 295, 300, 238, 243), end: red(await reel(wall(296), move), 297, 301, 235, 242) };
   });
   expect(n.wall, JSON.stringify(n)).toBeLessThan(0.05);
   expect(n.lip, JSON.stringify(n)).toBeGreaterThan(0.95);
+  expect(n.sun, JSON.stringify(n)).toBeGreaterThan(0.8); // (0.92; 0.44 when only the dot itself was asked)
+  expect(n.end, JSON.stringify(n)).toBeLessThan(0.1); // (0; 0.82 when a head was asked about from 30 degrees on)
 });
 
 test('a lower lip pale in the sun, under the dark of an open mouth, is painted: it is neither tooth nor shine', async ({ page }) => {
@@ -386,11 +391,15 @@ test('a spot of sun across the lower lip is painted; teeth that come to sight be
     const teeth = (top: number, height: number) => (x: CanvasRenderingContext2D) => { x.fillStyle = '#f0e6c8', x.fillRect(272, top, 20, height); };
     const upper = red(await reel(teeth(234, 4)), 274, 290, 235, 238);
     for (let i = 0; i < 10; i++) p = await reel();
-    return { spot, upper, lower: red(await reel(teeth(238, 6)), 274, 290, 240, 243) };
+    const lower = red(await reel(teeth(238, 6)), 274, 290, 240, 243);
+    for (let i = 0; i < 10; i++) p = await reel();
+    p = await reel((x) => { x.fillStyle = '#2c2c2e', x.fillRect(272, 225, 20, 9), teeth(234, 4)(x); }); // a moustache over the rest of the upper lip there
+    return { spot, upper, lower, hair: p.data[4 * (236 * 540 + 281) + 1] };
   });
   expect(n.spot, JSON.stringify(n)).toBeGreaterThan(0.8); // (0.98; 0.56 when the lip's outer half beside it was not asked, 0.17 when that it is no yellower than that was not)
   expect(n.upper, JSON.stringify(n)).toBeLessThan(0.1);
   expect(n.lower, JSON.stringify(n)).toBeLessThan(0.1);
+  expect(n.hair, JSON.stringify(n)).toBeGreaterThan(200); // (230, a tooth's green; 112 when hair was taken for the lip's outer half)
 });
 
 test('lips that fold in, or come out again, faster than the networks answer: no paint on the skin in their place, and no shreds of it on them', async ({ page }) => {
