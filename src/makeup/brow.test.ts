@@ -85,6 +85,8 @@ test('a bindi that is worn is found; a mole, a frown, shine and the brows themse
     expect(Math.abs(m.r - r)).toBeLessThan(0.7);
   }
   expect(mark(spot(0, 0, 0.8))).toBeUndefined();
+  expect(mark(spot(-3, -16, 3))).toBeUndefined(); // high on the forehead: the skin's own
+  expect(mark((x, y) => mix(ramp(3 - Math.hypot(x, y)), [0.9, 0.8, 0.7]))).toBeUndefined(); // brighter
   expect(mark((x, y) => mix(0.8 * ramp(1.2 - Math.abs(x)) * ramp(14 - Math.abs(y + 2)), [0.1, 0.05, 0.03]))).toBeUndefined();
   expect(mark((x, y) => mix(0.1 * ramp(3 - Math.hypot(x, y)), [0.05, 0.03, 0.02]))).toBeUndefined(); // hardly darker
   expect(mark((x, y) => mix(0.7 * Math.exp(-(x * x + y * y) / 30), [1, 1, 1]))).toBeUndefined();
@@ -178,7 +180,12 @@ test("a brow's paint is laid where its edges were read, glides when they are rea
   brows.update(p, read({ up: Array(N).fill(10) }), 0.03, true); // a photo
   expect(edges()[1]).toBe(10);
   brows.update(p, read({ sure: Array(N).fill(0.2) }), 0.03, true);
-  expect(mesh.geometry.getAttribute('hair').array[4 * 18 + 2]).toBe(0);
+  expect(mesh.geometry.getAttribute('hair').array[3 * 18 + 1]).toBe(0);
+  // One that reads as the fuller, as it lies in the shade, takes no more than the other.
+  const one = read({}), uneven = { ...one, each: [one.each[0], { ...one.each[1], sure: Array(N).fill(0.4) }] };
+  brows.update(p, uneven, 0.03, true);
+  const [a, b] = [0, 1].map((side) => mesh.geometry.getAttribute('hair').array[3 * 2 * (side * N + 9) + 1] / uneven.each[side].sure[9]);
+  expect(a).toBeGreaterThan(0.5), expect(a).toBeCloseTo(b, 5);
   brows.update(undefined, undefined, 0, false);
   expect(mesh.visible).toBe(false);
   // The band's own way: along the brow and up from it, right-handed on neither side.

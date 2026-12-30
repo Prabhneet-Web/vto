@@ -284,7 +284,7 @@ First B2, B3, B5, B9, B13, B14, B16, B20 and B25, on your own iPhone.
 
 ## E. Makeup: eyes, brows, bindi and face stones
 
-Eyeliner, kajal, mascara, brow tint and pencil, bindis and small stones; and the shelf in two steps, with an area of the face first. As lipsticks, only on the preview link, in the test shop **Makeup Studio** (`/c/makeup/`), and not yet on a real phone.
+Eyeliner, kajal, mascara, brow tint, bindis and small stones; and the shelf in two steps, with an area of the face first. As lipsticks, only on the preview link, in the test shop **Makeup Studio** (`/c/makeup/`), and not yet on a real phone.
 First E1, E2, E12, E13, E17, E19, E24, E29 and E36, on your own iPhone.
 
 | # | Do this | You should see | Ready |
@@ -307,12 +307,12 @@ First E1, E2, E12, E13, E17, E19, E24, E29 and E36, on your own iPhone.
 | E16 | Eyeliner in brown and plum, beside black | You can tell each from black in daylight; in a dim room they are all nearly black, as in life | Preview |
 | E17 | **Kajal**: Lower, Both, Smudged | Lower: a line along the lower lid, close under the lashes. Both: the upper one as well. Smudged: soft, with no edge you can see. The white of the eye stays white | Preview |
 | E18 | Cry, laugh, look up with a kajal on | It stays under the eye, and never lies on the white or on the cheek | Preview |
-| E19 | **Mascara**: Volume, then Length, close up | Volume: your upper lashes thick, dark and close together. Length: longer, finer and further apart. You can tell one from the other. They grow from your own lash line with no gap, no two alike; your lower lashes stay as they are. In a soft or dim picture there are fewer single lashes to see, and a darker lash line | Preview |
+| E19 | **Mascara**: Volume, then Length, close up | Volume: your upper lashes thick, dark and close together. Length: longer towards the temple, in points that lean and cross. You can tell one from the other. They grow from your own lash line with no gap, no two alike; your lower lashes stay as they are. In a soft or dim picture there are fewer single lashes to see, and a darker lash line | Preview |
 | E20 | Wear a mascara, then a style on the **Lashes** tab; go back to **Mascara**; then **No lashes** | The strip lashes are seen, and the page says "Strip lashes cover the mascara", also beside the mascara's name. Without them the mascara is back | Preview |
 | E21 | A liner and a kajal with strip lashes, with a lens, with glasses | All of them at once; the lashes lie over the line, the lens is as it was, the glasses are in front | Preview |
 | E22 | Your own glasses on, by a window or a lamp that shines in them | No line drawn over the shine or the rim | Preview |
 | E23 | Half your face in shade; a dim room; a warm lamp | The lines are on both eyes, or on none; they never glow, and are as soft as the picture is | Preview |
-| E24 | **Brows**: Tint, then Pencil, in the shade that is for your hair, then in the others | Your own brows, fuller and in that shade: the hairs can still be seen. The pencil also fills the gaps between them, softly. No brow is a stamp with a hard edge, and none a comb of lines | Preview |
+| E24 | **Brows**: Tint, in the shade that is for your hair, then in the others | Your own brows, fuller and in that shade: the hairs can still be seen. Both brows take it alike. No brow is a stamp with a hard edge, and none a comb of lines | Preview |
 | E25 | Raise your brows, frown, turn your head | The colour stays on the brow and moves with it | Preview |
 | E26 | A fringe or a scarf over the brows; thick, thin, white, fair, plucked brows; a scar in one | White, grey and fair brows take the colour evenly, in their own shape, or hardly at all: no blotches. No colour on the hair or the cloth in front, nor past the brow's tail; the gap of a scar is filled softly or left, never bridged with a bar | Preview |
 | E27 | Brow colour with glasses whose rims lie over the brows | The rim is in front, as with your own brows | Preview |
@@ -320,7 +320,7 @@ First E1, E2, E12, E13, E17, E19, E24, E29 and E36, on your own iPhone.
 | E29 | Nod, turn, frown and talk with a bindi on, the phone in your hand | It sits on the skin as if glued there | Preview |
 | E30 | You wear a bindi already | Yours is seen, or ours that covers it wholly: never two. Where ours stays away the page says "Clear the space between your brows to see this one" | Preview |
 | E31 | A fringe, a scarf or a hand over the middle of the forehead | The bindi is behind it, or away; back when the skin is | Preview |
-| E32 | **Gems**: under the eyes, then the wing; the wing also with a **Wing** liner and a mascara on | Small stones on the skin on both sides, alike: looking straight, never on one side only, unless your hair hangs over the other cheek. They glint as you move, and are as dark as the room: they don't shine in the dark. The wing of stones begins past the liner's tip: none lies on the line or on the lashes | Preview |
+| E32 | **Gems**: under the eyes, then the wing; the wing also with a **Wing** liner and a mascara on | Small stones on the skin on both sides, alike: looking straight, never on one side only, unless your hair hangs over the other cheek. They glint as you move, and are as dark as the room: they don't shine in the dark. Each is a clear stone with a dark side and one spark, not a white bead. The wing of stones begins just past the eye's outer corner, under the liner's wing: none lies on the line, on the lashes or on the arm of your own glasses | Preview |
 | E33 | Turn your head with the stones on | Those on the far side go with it, and none hangs in the air beside the face | Preview |
 | E34 | Two people in the picture; hand the phone to somebody else with everything on | On one face only; on the next one within a second or two, with no scribble in between | Preview |
 | E35 | With all of it on, hold the round button on top (half white) | Your bare face; let go, and everything is back | Preview |
@@ -337,15 +337,15 @@ First E1, E2, E12, E13, E17, E19, E24, E29 and E36, on your own iPhone.
 | E46 | 10 minutes with everything on, on a phone, with `?stats` on | It stays smooth, and gets little hotter than with a lipstick alone (**not yet on a real phone**) | Preview |
 | E47 | Then open PRIMZEE's try-on and our demo page | Nothing about them has changed | Preview |
 | E48 | **Wing** with a kajal on both lines | The line ends in one point past the corner, never in two | Preview |
-| E49 | A mole or a spot between your brows, or a jewel that hangs down from the hair there, with a bindi on | Over a mole it is on as usual; under a hanging jewel it is away | Preview |
+| E49 | A mole or a spot between your brows, or a jewel that hangs down from the hair there, with a bindi on | Over a mole, or below a mark high on the forehead, it is on as usual, in the middle between the brows; under a hanging jewel it is away | Preview |
 | E50 | A dark room, or your back to a bright window, with a stone, a dot and the gems on | As dark as the room, and none glows; but a red dot is still red, never black, and a stone still a clear stone with a small glint, not a grey mole | Preview |
 | E51 | Turn your head away and back with the gems on; push your hair behind your ear | The stones that were hidden come back softly, within a moment, each in its place | Preview |
 | E52 | Your own sunglasses or dark lenses on, with a liner, a kajal and a mascara | None, or hardly any, is to be seen: no line drawn across the glass | Preview |
 | E53 | Smile broadly or narrow your eyes with a liner, a kajal and a mascara on; then wink | They stay on both narrowed eyes. In a wink they lie along the lashes of the shut eye, and the open one's don't move | Preview |
-| E54 | Wear a mascara and look slowly down at your chin, then up again | The lashes come down with the lid: shorter the lower it is, and never a row of lines standing up on it | Preview |
+| E54 | Wear a mascara and look slowly down at your chin, then up again | The lashes come down with the lid. Looking down, or with the eye shut, they hang over its edge as a short soft fringe, thinner towards both ends: no bar, and never a row of lines standing up on it | Preview |
 | E55 | **Use a photo**, a liner on; then add a lipstick, a blush and a bindi one after the other | The line stays as it is all the while: it never goes and comes back | Preview |
 | E56 | A dark brown brow tint, then a black felt bindi: by warm lamps in the evening, then at a window | Brown stays brown and black stays black in both: neither turns green, blue or purple | Preview |
-| E57 | A brow pencil, close up | Fuller, with your own hairs still to be seen in it and no hard edge, least of all along the top | Preview |
+| E57 | A brow tint, close up | Fuller, with your own hairs still to be seen in it and no hard edge, least of all along the top | Preview |
 | E58 | Your hair or a dupatta right beside a brow and beside the stones, while you turn and nod | The brow and the stones stay, and don't come and go. The stones of one side are there together or not at all, and none lies on your nose or on the rim of your glasses | Preview |
 | E59 | The stones on, and turn your head to and fro | Each keeps its gold rim and its look; none turns into a haze or a row of dots | Preview |
 | E60 | Two people take turns before the camera with a bindi on, one of whom wears her own | Each is right within a moment: ours on the one, hers on the other | Preview |
@@ -353,7 +353,7 @@ First E1, E2, E12, E13, E17, E19, E24, E29 and E36, on your own iPhone.
 | E62 | Your own glasses on, a window or a lamp shining in them, with a wing and then a kajal; move until the shine lies over your lashes | The shine lies over the line, which goes on at both sides of it: nothing is drawn on it | Preview |
 | E63 | A kajal, looked at from close up at the outer end of the lower lid, looking ahead and to the side | The line follows the lid's edge up to the corner: no white of the eye under it | Preview |
 | E64 | Black liner and kajal in daylight, by a warm lamp and by a screen, beside your own lashes | As black as your lashes are there, and never green, grey or blue | Preview |
-| E65 | Everything at once: a **Wing**, a kajal on both lines, **Volume**, a brow pencil, a bindi, stones and a lipstick; then blink, shut your eyes, look down | They fit each other: the lashes stand before the line, the kajal ends where the wing leaves the lid, and on shut lids there is one dark seam with the wing at its end, no second line above or below it | Preview |
+| E65 | Everything at once: a **Wing**, a kajal on both lines, **Volume**, a brow tint, a bindi, stones and a lipstick; then blink, shut your eyes, look down | They fit each other: the lashes stand before the line, the kajal ends where the wing leaves the lid, and on shut lids there is one dark seam with the wing at its end, no second line above or below it | Preview |
 
 ## W. Choosing and switching
 

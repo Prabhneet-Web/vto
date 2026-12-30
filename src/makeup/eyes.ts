@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { smooth } from '../contacts';
 import { LIDS } from '../lids';
 import { type createLashes, EDGES, farEdge, HIDING_DEG, NOSE_SIDE, noseEdge } from '../lashes';
-import { COLUMNS, loweredBy, type Mascara, mapOf, ribbonOf, STRIPS } from './eyehairs';
+import { COLUMNS, heightOf, highest, loweredBy, type Mascara, mapOf, ribbonOf, STRIPS } from './eyehairs';
 import { COLS, columns, createBare, createOpenness, createFall, createShown, type Edges, kajalEdges, linerEdges, lowerLine, upperLine } from './eyeline';
 import { type createGround, freeGlsl } from './brows';
 import { type createLight, lightGlsl } from './eyelight';
-import { createLidLine, frameOf, into, places } from './lidread';
+import { type Arch, createLidLine, frameOf, into, places } from './lidread';
 import { picture } from './mouth';
 import { createLidRide } from './ride';
 import { grainGlsl, linear } from './shade';
@@ -26,6 +26,14 @@ const CLEAR = [0.04, 0.09]; // how clearly the lashes' line is to be seen (lidre
 const LIMIT = 0.94; // the most a paint covers
 const ROOTS = { volume: 0.9, length: 0.5 }; // of the lash line that mascara darkens between the roots
 
+/** What mascara leaves between the roots: it thins out to nothing towards both ends of the lashes, as they do (with an end of its own it was a stick on a shut lid). */
+function coat(line: Arch, rim: Arch, wide: number) {
+  const edges = linerEdges(line, rim, 'coat', wide);
+  return (x: number) => {
+    const e = edges(x), t = (x - line.from) / (line.to - line.from), less = 0.6 * (1 - smooth(0.1, 0.35, t) * (1 - smooth(0.6, 0.98, t)));
+    return { ...e, low: e.low + less, high: e.high - less };
+  };
+}
 const EASE = 0.05; // s: so slowly the lashes come down and go up again: the lid's height trembles with the tracker's depth
 // A corner of either mesh: where it lies, px; at: which eye, and two numbers of its own, mm.
 const vertex = /* glsl */ `
@@ -148,9 +156,10 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
         float s = vEye.y * uMm * (1.0 + 0.3 * smoothstep(0.4, 0.65, vEye.y)) / length(dFdx(vPx)), k = 0.0;
         vec2 dx = s * dFdx(vAt), dy = s * dFdy(vAt);
         for (int i = -1; i < 2; i++) for (int j = -1; j < 2; j++) k += (i == 0 ? 0.6667 : 0.1667) * (j == 0 ? 0.6667 : 0.1667) * textureGrad(uLashes, vAt + 1.5 * (float(i) * dx + float(j) * dy), 1.7 * dx, 1.7 * dy).r;
-        k = 1.0 - pow(1.0 - k, 1.5 + smoothstep(0.4, 0.9, vEye.y));
+        bool hangs = dot(vec2(dFdx(vAt.y), -dFdy(vAt.y)), uUp[vWhich]) < 0.0; // (over the cheek, eye shut)
+        k = 1.0 - pow(max(1.0 - k, 0.0), hangs ? 0.9 : 1.5 + smoothstep(0.4, 0.9, vEye.y)); // (the blur's weights come to a little over 1, and a power of less than nothing is no number on a phone)
         vec2 end = vec2(vAt.y, 1.0 - vAt.y) / length(vec2(dx.y, dy.y)); // how far off the ribbon's lower and upper edge is, in that softness: neither shows, and hairs seen from their tips are no more than the line at their roots
-        lay(vec3(0.0), 0.0, uBrush.rgb, uBrush.a * k * smoothstep(0.0, 1.5, end.x) * smoothstep(0.0, 1.5, end.y));
+        lay(vec3(0.0), 0.0, uBrush.rgb, uBrush.a * k * (1.0 - (hangs ? 0.7 : 0.35) * smoothstep(0.2, 1.0, vAt.y)) * smoothstep(0.0, 1.5, end.x) * smoothstep(0.0, 1.5, end.y));
       }`,
   }));
   paint.renderOrder = -1.5; // after the lenses (-2), before the view through a prescription lens (-0.5), strip lashes (-0.45) and the frame
@@ -161,7 +170,7 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
   const ride = createLidRide(), shown = [0, 1].map(createShown);
   const maps: { [K in Mascara]?: THREE.Texture } = {};
   let strip = false, look: EyesLook = {}, off = false, lost = false, there = false, age = 0, last = 0, mm = 0, laid: (() => void) | undefined, lids = [0, 1].map(createLidLine), openness = createOpenness(), bare = [0, 1].map(createBare), falls = createFall(), heard = light.cues?.lids;
-  const down: (number | undefined)[] = []; // how far each eye's lashes have come down with its lid, degrees
+  const tops: (number | undefined)[] = [], down: (number | undefined)[] = []; // how high each eye's lid has been lately, and how far its lashes have come down with it, degrees
   const lines: ({ up: number[]; low: number[] } | undefined)[] = []; // both of an eye's lines as last laid, px of the picture (tests)
   // Of a wing whose lid lies under a lamp in the wearer's own glasses a loose wedge was left, at one eye: then neither has one (lost). Mascara is not worn under a strip lash. The roots are darkened by it as by the thinnest liner, where none is worn.
   const brush = () => (strip ? undefined : look.mascara), line = () => (look.liner && (lost ? { ...look.liner, shape: 'thin' as const } : look.liner)) ?? (brush() && { ...brush()!, shape: 'coat' as const, strength: ROOTS[brush()!.shape] * (brush()!.strength ?? 1) });
@@ -221,7 +230,7 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
       const seen = [0, 1].map((k) => {
         const e = found[k], r = held[k];
         lines[k] = undefined;
-        if (!e || anew || !live) down[k] = undefined;
+        if (!e || anew || !live) tops[k] = down[k] = undefined;
         if (!e) return void shown[k](); // (turned away)
         const show = shown[k](ready ? clear : 0, dt, live);
         if (!r || !ready) return;
@@ -233,7 +242,7 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
         u.uEdge.value[k].fromArray(hides ? farEdge(e.inner, e.outer, up, EDGES[k].map((g) => g.map(dot)), e.line.band, e.away) : [0, 0, 1]);
         const lid = eyes[k].slice(0, 9), frame = frameOf(lid[0], lid[8], up, mm), tracked = (p: number[][]) => places(p.map((p) => into(frame, p)), frame.wide), { x, h } = tracked(lid);
         u.uUp.value[k].set(frame.N[0] * mm, frame.N[1] * mm);
-        const fell = loweredBy(lid.map((p, j) => [...p, (points[LIDS[k][j]].z ?? 0) * w]), e.turn);
+        const over = heightOf(lid.map((p, j) => [...p, (points[LIDS[k][j]].z ?? 0) * w]), e.turn), fell = loweredBy(over, (tops[k] = highest(over, tops[k], dt)));
         down[k] = fell + ((down[k] ?? fell) - fell) * Math.exp(-dt / EASE);
         const low = tracked([lid[0], ...eyes[k].slice(9), lid[8]]).h; // (the upper one stays over the lower lid: what was read of an eye as it shut had it on the cheek as it opened)
         const line = upperLine(x, h.map((v, i) => Math.max(v + r.over[i], low[i] + 0.35 * (v - low[i]) - 0.5)), r.end), under = lowerLine(x, low.map((v, i) => v + r.under[i]), line, frame.wide);
@@ -245,7 +254,7 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
         const L = line(), K = look.kajal, M = brush(), set = (a: THREE.BufferAttribute, v: number, e?: Edges) => (e ? a.setXYZW(v, e.low, e.high, e.lowCos, e.highCos) : a.setXYZW(v, 99, 98, 1, 1));
         seen.forEach((s, k) => {
           if (!s) return void (u.uShow.value[k] = 0);
-          const { eye, frame, line, under, reach, open, tilt } = s, x = columns(frame), l = L && linerEdges(line, under, L.shape, frame.wide, reach, open, tilt), up = x.map(line.at), down = x.map(under.at), span = [Math.min(...down) - 5, Math.max(...up) + 6];
+          const { eye, frame, line, under, reach, open, tilt } = s, x = columns(frame), l = L && (L.shape === 'coat' ? coat(line, under, frame.wide) : linerEdges(line, under, L.shape, frame.wide, reach, open, tilt)), up = x.map(line.at), down = x.map(under.at), span = [Math.min(...down) - 5, Math.max(...up) + 6];
           const pic = (h: number[]) => x.flatMap((x, i) => [0, 1].map((c) => frame.o[c] + (frame.A[c] * x + frame.N[c] * h[i]) * frame.mm));
           lines[k] = { up: pic(up), low: pic(down) };
           x.forEach((x, i) => {

@@ -103,24 +103,25 @@ function softness(at: ReturnType<typeof reader>, p: ArrayLike<number>[], mm: num
 }
 
 const RAYS = Array.from({ length: 12 }, (_, i) => [Math.cos((i * Math.PI) / 6), Math.sin((i * Math.PI) / 6)]);
-/** A bindi, or a stone, between the brows: a round spot of 3 to 14 mm that is of another colour than all the skin round it, with an edge. A mole is smaller, a frown long, a gleam has none. */
+const PLACE = [6, 9]; // mm: so far beside point 9 and so high over it (some 12 over the brows' middle) lies the middle of a bindi that is worn (on a turned head the points lie beside it)
+/** A bindi, or a stone, between the brows: a round spot of 3 to 14 mm that is clearly darker, or redder, than all the skin round it, with an edge. A mole is smaller, a frown long, what is brighter is shine, and what lies higher, or far to a side, is the skin's own. */
 export function readMark(at: ReturnType<typeof reader>, p: ArrayLike<number>[]): Mark | undefined {
   const mm = sizeOf(p), down = [p[8][0] - p[151][0], p[8][1] - p[151][1]], long = Math.hypot(down[0], down[1]) || 1, U = [-down[0] / long, -down[1] / long], R = [-U[1], U[0]];
   const log = (x: number, y: number) => [0, 1, 2].map((k) => Math.log(at(p[9][0] + (R[0] * x + U[0] * y) * mm, p[9][1] + (R[1] * x + U[1] * y) * mm, k) + DARK)); // mm right and up of 9
   let best: Mark | undefined, most = 0;
-  for (let y = -8; y <= 16; y += 1.5)
-    for (let x = -7.5; x <= 7.5; x += 1.5) { // (on a turned head the points lie beside it)
-      const own = log(x, y), far = RAYS.filter((_, i) => i % 2 === 0).map(([c, s]) => log(x + 8 * c, y + 8 * s)), k = [0, 1, 2].reduce((b, i) => (Math.abs(own[i] - far[0][i]) > Math.abs(own[b] - far[0][b]) ? i : b), 0);
-      const off = far.map((v) => v[k] - own[k]), sign = Math.sign(off[0]), least = Math.min(...off.map((v) => v * sign)), limit = sign > 0 ? 0.25 : 0.5; // (what is brighter than skin may be its shine)
-      if (least < limit || least <= most) continue;
+  for (let y = -8; y <= PLACE[1]; y += 1.5)
+    for (let x = -PLACE[0]; x <= PLACE[0]; x += 1.25) {
+      const own = log(x, y), far = RAYS.filter((_, i) => i % 2 === 0).map(([c, s]) => log(x + 8 * c, y + 8 * s)), k = [0, 1, 2].reduce((b, i) => (far[0][i] - own[i] > far[0][b] - own[b] ? i : b), 0);
+      const least = Math.min(...far.map((v) => v[k] - own[k]));
+      if (least < 0.3 || least <= most) continue;
       // Out along each ray to where it has changed by half; and how soon after that it is all skin.
       const edges = RAYS.map(([c, s]) => {
-        const v = Array.from({ length: 17 }, (_, i) => (log(x + 0.5 * i * c, y + 0.5 * i * s)[k] - own[k]) * sign), end = v[16], i = v.findIndex((q) => q > end / 2);
+        const v = Array.from({ length: 17 }, (_, i) => log(x + 0.5 * i * c, y + 0.5 * i * s)[k] - own[k]), end = v[16], i = v.findIndex((q) => q > end / 2);
         return { r: 0.5 * i, sharp: end > 0 ? (v[Math.min(16, i + 2)] - v[Math.max(0, i - 2)]) / end : 0 };
       }), r = edges.map((e) => e.r), size = r.reduce((s, v) => s + v / 12, 0);
       if (size < 1.3 || size > 7 || Math.max(...r) > 2.1 * Math.max(Math.min(...r), 0.6) + 0.5 || edges.filter((e) => e.sharp > 0.6).length < 10) continue;
-      most = least;
-      best = { x: x + RAYS.reduce((s, [c], i) => s + (c * r[i]) / 6, 0), y: y + RAYS.reduce((s, [, v], i) => s + (v * r[i]) / 6, 0), r: size };
+      const here = { x: x + RAYS.reduce((s, [c], i) => s + (c * r[i]) / 6, 0), y: y + RAYS.reduce((s, [, v], i) => s + (v * r[i]) / 6, 0), r: size };
+      if (here.y <= PLACE[1]) (most = least), (best = here);
     }
   if (best) return best;
   let rough = 0;

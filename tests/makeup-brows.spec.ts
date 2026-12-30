@@ -6,7 +6,7 @@ import { expect, type Page, test } from '@playwright/test';
 test.use({ viewport: { width: 390, height: 844 }, launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--enable-unsafe-swiftshader', `--use-file-for-fake-video-capture=${resolve('tests/fixtures/head-shot.mjpeg')}`] } });
 
 type Page_ = { vtoView: { render(): void; setMakeup(l?: object): void; eyesDrawn: number[][]; makeup?: { idle(): Promise<void>; show(on: boolean): void } }; lost?: WEBGL_lose_context; kept: Record<string, Uint8ClampedArray>; hidden?: boolean };
-const TINT = { brows: { color: '#3a271d', shape: 'tint' } }, PENCIL = { brows: { color: '#3a271d', shape: 'pencil' } }, BINDI = { bindi: { color: '#a8121c', shape: 'dot', size: 8 } }, GEMS = { gems: { color: '#eef3ff', shape: 'under' } }, ALL = { ...PENCIL, ...BINDI, ...GEMS };
+const TINT = { brows: { color: '#3a271d', shape: 'tint' } }, BINDI = { bindi: { color: '#a8121c', shape: 'dot', size: 8 } }, GEMS = { gems: { color: '#eef3ff', shape: 'under' } }, ALL = { ...TINT, ...BINDI, ...GEMS };
 
 /** The picture as drawn once the networks have spoken, kept in the page as `name`. Of its dots that differ from the one kept as `than`: how many; how
  *  many of them got lighter; how bright they are, 0–255; and the box they lie in, in eyes' distances right of and over the middle between the eyes. */
@@ -44,14 +44,12 @@ test('on a photo each lies in its own place, a brow gets no lighter, and all are
   await wear();
   await drawn(page, 'bare');
   const of = async (look: object, name: string) => (await wear(look), drawn(page, name, 'bare'));
-  const tint = await of(TINT, 'tint'), pencil = await of(PENCIL, 'pencil'), bindi = await of(BINDI, 'bindi'), gems = await of(GEMS, 'gems');
-  for (const { n, lighter, box: [left, right, low, high] } of [tint, pencil]) {
-    expect(n).toBeGreaterThan(300);
-    expect(lighter / n).toBeLessThan(0.02);
-    expect([left < -0.5, left > -1.1, right > 0.5, right < 1.1]).toEqual([true, true, true, true]); // on both
-    expect(low).toBeGreaterThan(0.05), expect(high).toBeLessThan(0.75);
-  }
-  expect(pencil.n).toBeGreaterThan(tint.n); // it fills
+  const tint = await of(TINT, 'tint'), bindi = await of(BINDI, 'bindi'), gems = await of(GEMS, 'gems');
+  const [left, right, low, high] = tint.box;
+  expect(tint.n).toBeGreaterThan(300);
+  expect(tint.lighter / tint.n).toBeLessThan(0.02);
+  expect([left < -0.5, left > -1.1, right > 0.5, right < 1.1]).toEqual([true, true, true, true]); // on both
+  expect(low).toBeGreaterThan(0.05), expect(high).toBeLessThan(0.75);
   expect(bindi.n).toBeGreaterThan(50);
   expect(Math.max(-bindi.box[0], bindi.box[1])).toBeLessThan(0.25), expect(bindi.box[2]).toBeGreaterThan(0.15), expect(bindi.box[3]).toBeLessThan(0.75);
   expect(gems.n).toBeGreaterThan(50);
@@ -108,7 +106,7 @@ test('under a hand, hair or cloth nothing is painted', async ({ page }) => {
   const wear = wearOn(page);
   await wear();
   await drawn(page, 'bare');
-  await wear({ ...PENCIL, ...GEMS });
+  await wear({ ...TINT, ...GEMS });
   const { n, box } = await drawn(page, 'half', 'bare');
   expect(n).toBeGreaterThan(200);
   expect(box[0]).toBeGreaterThan(-0.1);
