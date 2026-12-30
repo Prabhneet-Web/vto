@@ -223,7 +223,7 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
       // bronzer: over the cheekbone from the cheek's middle to the ear and up the temple to the forehead's side, where the sun falls, none under
       // the eye; a breath on the jaw and over the nose
       w[3] = uOn[3] > 0.0 ? min(1.0, max(along(p, vec3(5.3, -0.1, 2.9), vec3(7.0, 1.6, 0.6), 1.9), 0.6 * along(p, vec3(6.9, 2.6, 0.7), vec3(5.0, 6.6, 2.9), 1.8)) + 0.3 * jaw * along(p, vec3(5.9, -5.8, -0.4), vec3(3.6, -7.7, 2.4), 1.5) + 0.3 * bell(p, vec3(0.0, 0.8, 6.4), 1.1)) * smoothstep(0.0, 1.0, vMarks.x) * (1.0 - vMarks.z) : 0.0;
-      float off = smoothstep(0.0, 0.35, vMarks.y), all = smoothstep(0.0, 1.0, vMarks.x) * smoothstep(0.1, 1.0, vMarks.y) * free, based = smoothstep(0.0, 1.0, vBase) * smoothstep(0.0, 0.25, vMarks.y) * smoothstep(0.0, 0.15, vFacing) * skin * uOn[5], most = max(all * max(uMatte, uDewy), based);
+      float off = smoothstep(0.0, 0.35, vMarks.y), all = smoothstep(0.0, 1.0, vMarks.x) * smoothstep(0.1, 1.0, vMarks.y) * free, based = smoothstep(0.0, 1.0, vBase) * smoothstep(0.0, 0.25, vMarks.y) * skin * uOn[5], most = max(all * max(uMatte, uDewy), based);
       float under = smoothstep(0.0, 1.0, vMarks.z) * off * free * uOn[4] * smoothstep(0.3, 0.65, vFacing); // (on the far eye of a turned face it lay as a line)
       most = max(most, under);
       for (int i = 0; i < 4; i++) { w[i] *= uOn[i] * free * uTurned * off; most = max(most, w[i]); }
@@ -243,7 +243,8 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
       vec3 lit = lamp * clamp(share, 0.1, 1.3) * relief;
       // foundation, and a powder's colour: they change what colour the skin throws back, and by how much on the whole; the picture keeps its light,
       // shade, pores and spots, for each dot gets as much of the layer's light as it has of the face's own. What stands out of the skin is shine, and
-      // goes on through it; what is far darker than the skin round it is a brow, stubble, a nostril, and has less. The lamp is the one of the whole face:
+      // goes on through it; what is far darker than the skin round it is a brow, stubble, a nostril, and has less. (Not less where the mesh turns away: beside
+      // the nose that left a thin line of bare skin.) The lamp is the one of the whole face:
       // a red cheek is not to pass for a red light. Only what is further from the face's own hue than any skin is a coloured lamp on this side.
       float made = 1.0;
       if (uOn[5] > 0.0) {
