@@ -270,7 +270,7 @@ function within(line: XY[], B: Box, n: number, by = 1) {
     return s !== (b > y !== d > y && x < a + ((c - a) * (y - b)) / (d - b));
   }, false);
 }
-const HANDY = 0.2, ARM = 8; // dots with so much of a hand hang together; so many beyond the face's edge, more hand than not, are its arm
+const ARM = { comes: 0.65, stays: 0.3, wide: 3, lately: 0.5 }; // how much of a hand the dots of an arm are at least, when it comes and once it is there; dots across; s
 const told = (share: number) => soft(Math.abs(share - 0.5), 0.03, 0.2); // one half: torn
 const C = 7; // its shares: skin, upper lip, lower lip, inside, teeth, hair, thing
 /** The mouth network's answer `a` (n × n × C), read at the points p of the picture it was asked about. side (0–1): the head is turned
@@ -502,8 +502,8 @@ export function skinBeside(a: Float32Array, n: number, B: Box, mm: number, p: XY
  * there: no brow, beard, hair, cloth, hand or rim of glasses. free: how surely nothing lies before the skin, a brow or an eye there; both −1 under a hand.
  * hand: mm² of one, wherever in the crop; wears: how surely the person has glasses of their own. */
 export type FaceRead = { front: Float32Array; round: number; on: number; skin: Float32Array; free: Float32Array; hand: number; wears: number };
-/** What is known of this person: mm² of beard, of glasses (dt: s since the last answer; none: the first). */
-export type Person = { beard?: number; glasses?: number };
+/** What is known of this person: mm² of beard, of glasses; s for which an arm that was seen still counts (dt: s since the last answer; none: the first). */
+export type Person = { beard?: number; glasses?: number; arm?: number };
 /** A plane blurred by a dot either way, `times` over. */
 export function blurred(v: Float32Array, n: number, times: number) {
   for (let k = 0; k < 2 * times; k++) {
@@ -524,32 +524,29 @@ export function lift(px: Uint8ClampedArray, n: number, B: Box, p: XY[]) {
   for (let z = 0; z < px.length; z += 4) (px[z] = to[px[z]]), (px[z + 1] = to[px[z + 1]]), (px[z + 2] = to[px[z + 2]]);
   return true;
 }
-/** A hand has an arm: it comes from beyond the face, or from beyond the picture (size). What lies wholly within its edge is a fold, a shine or a shade of the skin that the
- * network took for one, and is skin, in place. */
-function armless(a: Float32Array, n: number, B: Box, p: XY[], size: XY) {
+/** A hand has an arm: it comes in over the face's edge, or over the picture's (size). Where none is seen, what the network takes for a hand is a fold, a shine or a shade of the
+ * skin, or a wall of that colour beside it, and is skin, in place. An arm that comes must be seen more surely than one that was there just now, or than the one in a photo. */
+function armless(a: Float32Array, n: number, B: Box, p: XY[], size: XY, who: Person, dt: number) {
   const face = within(OVAL.map((i) => p[i]), B, n), big = B[0] ** 2 + B[1] ** 2, rim = 3 / n / Math.sqrt(big), high = Math.round((B[3] * p[151][0] + B[4] * p[151][1] + B[5]) * n);
-  const out = (i: number, j: number) => {
-    const u = (i + 0.5) / n - B[2], v = (j + 0.5) / n - B[5], x = (B[0] * u + B[3] * v) / big, y = (B[1] * u + B[4] * v) / big;
+  const out = (z: number) => {
+    const i = z % n, j = (z / n) | 0, u = (i + 0.5) / n - B[2], v = (j + 0.5) / n - B[5], x = (B[0] * u + B[3] * v) / big, y = (B[1] * u + B[4] * v) / big;
     return Math.min(x, y, size[0] - x, size[1] - y) < rim || !face(i, Math.max(j, high)); // (straight up from the forehead is more of it, up to the hair: a frown there reaches past the points)
   };
-  const seen = new Uint8Array(n * n);
-  for (let i = 0; i < n * n; i++) {
-    if (seen[i] || a[i * 11 + 9] <= HANDY) continue;
-    const all = [i];
-    let beyond = 0;
-    seen[i] = 1;
-    for (const z of all) { // (grows as it goes)
-      if (beyond < ARM && a[z * 11 + 9] > 0.5 && out(z % n, (z / n) | 0)) beyond++;
-      for (const q of [z % n && z - 1, z % n < n - 1 && z + 1, z >= n && z - n, z < n * (n - 1) && z + n]) if (q && !seen[q] && a[q * 11 + 9] > HANDY) (seen[q] = 1), all.push(q);
-    }
-    if (beyond < ARM) for (const z of all) (a[z * 11 + 1] += a[z * 11 + 9]), (a[z * 11 + 9] = 0);
-  }
+  const arm = (least: number) => { // so sure of it on both sides of the edge, as wide as a finger
+    const on = (z: number) => a[z * 11 + 9] > least;
+    let wide = 0;
+    for (let z = n; z < n * (n - 1); z++) if (on(z) && out(z) && [z - 1, z + 1, z - n, z + n].some((q) => on(q) && !out(q))) wide++;
+    return wide >= ARM.wide;
+  };
+  const seen = arm(ARM.comes), stays = seen || (who.arm !== 0 && arm(ARM.stays));
+  who.arm = seen ? ARM.lately : Math.max(0, (who.arm ?? 0) - dt);
+  if (!stays) for (let z = 0; z < a.length; z += 11) (a[z + 1] += a[z + 9]), (a[z + 9] = 0);
 }
 /** The face network's answer (n × n × 11 shares: other, skin, lips, inside, eye, brow, beard, hair, cloth, hand, body; glasses and their
  * rims, each a share of its own). Whether there is a beard, or glasses, is asked of the person, over 1.5 s: a shadow under a nose is
  * no moustache, a brow no rim. size: the picture's, px. */
-export function readFace(a: Float32Array, glasses: Float32Array, rims: Float32Array, n: number, B: Box, mm: number, p: XY[], who: Person, dt: number, size: XY = [Infinity, Infinity]): FaceRead {
-  armless(a, n, B, p, size);
+export function readFace(a: Float32Array, glasses: Float32Array, rims: Float32Array, n: number, B: Box, mm: number, p: XY[], who: Person, dt: number, size: XY): FaceRead {
+  armless(a, n, B, p, size, who, dt);
   const dot = (1 / Math.hypot(B[0], B[1]) / n / mm) ** 2, [skin, free] = [0, 1].map(() => new Float32Array(n * n));
   let beard = 0, wide = 0, held = 0;
   for (let i = 0; i < n * n; i++) {

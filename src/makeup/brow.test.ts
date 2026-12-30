@@ -4,7 +4,7 @@ import { type Brows, browLine, N, readBrows } from './brow';
 import { createBrows, createGround, shownBy, trusted } from './brows';
 import type { Picture } from './facelight';
 import { createLittle, over } from './little';
-import { readFace, type XY } from './partsum';
+import { OVAL, readFace, type XY } from './partsum';
 
 // A plain face 140 mm wide and 185 high, 3 px a mm, point 9 at 300, 200: its brows 40 mm long, their points 6 mm apart.
 const MM = 3, W = 600, H = 420, LINES = [[[55, 65, 52, 53, 46], [107, 66, 105, 63, 70]], [[285, 295, 282, 283, 276], [336, 296, 334, 293, 300]]];
@@ -146,8 +146,9 @@ test('of a face that looks at us both sides have their stones or none, but where
 
 test('nothing lies before a brow, an eye or skin; hair, cloth and a hand do, but not the bit of one that is seen in a frown', () => {
   const n = 40, p = Array.from({ length: 478 }, (): XY => [0, 0]), none = new Float32Array(n * n);
+  OVAL.forEach((i, k) => (p[i] = ([[100, 0], [100, 200], [0, 200], [0, 0]] as XY[])[Math.floor(k / 9)])); // the face's edge goes through the middle: an arm would cross it
   const said = (kind: number, side: number) => Float32Array.from({ length: n * n * 11 }, (_, i) => Number(i % 11 === (Math.hypot(((i / 11) | 0) % n - 20, ((i / 11 / n) | 0) - 20) < side ? kind : 1)));
-  const at = (kind: number, side = 8) => readFace(said(kind, side), none, none, n, [1 / 200, 0, 0, 0, 1 / 200, 0] as never, 1, p, {}, 0).free[20 * n + 20]; // 5 mm a dot
+  const at = (kind: number, side = 8) => readFace(said(kind, side), none, none, n, [1 / 200, 0, 0, 0, 1 / 200, 0] as never, 1, p, {}, 0, [200, 200]).free[20 * n + 20]; // 5 mm a dot
   expect([1, 4, 5].map((k) => at(k))).toEqual([1, 1, 1]);
   expect([0, 7, 8].map((k) => at(k))).toEqual([0, 0, 0]);
   expect(at(9)).toBe(-1);
@@ -156,10 +157,10 @@ test('nothing lies before a brow, an eye or skin; hair, cloth and a hand do, but
   const bit = (much: number) => {
     const a = said(1, 0);
     for (let y = 19; y < 22; y++) for (let x = 19; x < 22; x++) (a[11 * (y * n + x) + 9] = much), (a[11 * (y * n + x) + 1] = 1 - much);
-    return readFace(a, none, none, n, [1 / 200, 0, 0, 0, 1 / 200, 0] as never, 1, p, {}, 0);
+    return readFace(a, none, none, n, [1 / 200, 0, 0, 0, 1 / 200, 0] as never, 1, p, {}, 0, [200, 200]);
   };
-  expect(bit(0.4).free[20 * n + 20]).toBeGreaterThan(0.9);
-  expect(bit(0.4).skin[20 * n + 20]).toBeGreaterThan(0.9);
+  expect(bit(0.25).free[20 * n + 20]).toBeGreaterThan(0.9);
+  expect(bit(0.25).skin[20 * n + 20]).toBeGreaterThan(0.9);
   expect([20, 14].map((x) => bit(1).free[20 * n + x])).toEqual([-1, 1]);
 });
 
