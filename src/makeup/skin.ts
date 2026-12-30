@@ -23,8 +23,8 @@ export type SkinLook = { foundation?: Base; powder?: Dusting; blush?: Powder; br
 
 const OPENS = { blush: 0.6, bronzer: 0.6, contour: 0.8, highlighter: 0.8, concealer: 0.5, powder: 0.7, foundation: 0.8 };
 // The most of each at its strongest place: an amount; of concealer, foundation and a powder's colour how much of a black and white card the layer hides.
-const FULL = { blush: 1.1, bronzer: 1.5, highlighter: 2.2, contour: 1.25, concealer: 0.9 }, HIDES = { sheer: 0.45, medium: 0.75, powder: 0.08 };
-const MATTE = 0.65; // how much of the skin's shine a matte finish takes
+const FULL = { blush: 1.1, bronzer: 1.5, highlighter: 2.2, contour: 1.25, concealer: 0.9 }, HIDES = { sheer: 0.45, medium: 0.75, powder: 0.035 }; // (more of a pale powder lay on deep skin as a khaki veil)
+const TAKES = { matte: 0.65, powder: 1.15 }; // how much of the skin's shine a matte finish takes, and a powder
 /** Something of this goes on the skin. */
 export const onSkin = (l: SkinLook | undefined) => Boolean(l && (l.foundation || l.powder || l.blush || l.bronzer || l.highlighter || l.contour || l.concealer || l.finish));
 
@@ -349,7 +349,7 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
         }
         const finish = (what: string) => (l.finish?.finish === what ? l.finish.strength ?? 1 : 0);
         u.uDewy.value = finish('dewy');
-        u.uMatte.value = MATTE * Math.max(finish('matte'), share('powder')); // (a powder is that, with a colour)
+        u.uMatte.value = Math.max(TAKES.matte * finish('matte'), TAKES.powder * share('powder')); // (a powder is that, with a colour)
       }
       show();
     },

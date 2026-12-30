@@ -132,10 +132,7 @@ test('paint goes where a hand comes, and is back only when that has been away fo
   vi.restoreAllMocks();
 });
 
-  skin.put({ foundation: { color: '#c8a188', cover: 'sheer' } }); // skin left bare in one is a patch with an end
-  expect(after(4, hand)[0]).toBeLessThan(30);
-  expect(after(8, bare)[0]).toBeGreaterThan(220);
-test('a powder without a colour calms the shine and lays nothing; with a matte finish they take more, never all of it', () => {
+test('a powder without a colour calms the shine and lays nothing; it takes more than a matte finish does, never all of it, and no more with one', () => {
   const made: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[] = [];
   const skin = createSkin({ add: (m: (typeof made)[0]) => void made.push(m) } as never, { value: 0 }, { uLit: { value: 0 } } as never, {} as never, [0, 1, 2], new Float32Array(3 * 478)), u = made[0].material.uniforms;
   const put = (l: Parameters<typeof skin.put>[0]) => (skin.put(l), { matte: u.uMatte.value as number, laid: u.uOn.value[5] as number });
@@ -143,7 +140,8 @@ test('a powder without a colour calms the shine and lays nothing; with a matte f
   expect(plain.laid).toBe(0);
   expect(plain.matte).toBeGreaterThan(0.3);
   expect(banana).toEqual({ matte: plain.matte, laid: 1 });
-  expect(both.matte).toBeGreaterThan(plain.matte);
+  expect(put({ finish: { finish: 'matte' } }).matte).toBeLessThan(plain.matte);
+  expect(both.matte).toBe(plain.matte);
   expect(both.matte).toBeLessThan(0.9);
   expect(put({ finish: { finish: 'dewy' } }).matte).toBe(0);
 });
