@@ -285,19 +285,19 @@ First B2, B3, B5, B9, B13, B14, B16, B20 and B25, on your own iPhone.
 
 ## E. Makeup: eyes, brows, bindi and face stones
 
-Eyeliner, kajal, mascara, brow tint, bindis and small stones; and the shelf in two steps, with an area of the face first. As lipsticks, only on the preview link, in the test shop **Makeup Studio** (`/c/makeup/`), and not yet on a real phone.
+Eyeshadow, eyeliner, kajal, mascara, brow tint, bindis and small stones; and the shelf in two steps, with an area of the face first. As lipsticks, only on the preview link, in the test shop **Makeup Studio** (`/c/makeup/`), and not yet on a real phone.
 First E1, E2, E12, E13, E17, E19, E24, E29 and E36, on your own iPhone.
 
 | # | Do this | You should see | Ready |
 |---|---|---|---|
-| E1 | Open the preview link, start the camera, tap **Makeup** and look for a kajal | **Lips**, **Face**, **Eyes**, **Brows** and **Bindi & gems** are all in sight. **Eyes** shows **Eyeliner**, **Kajal** and **Mascara**, and changes nothing on your face; **Kajal** puts the first one on, and all four lie beside **No kajal** | Preview |
+| E1 | Open the preview link, start the camera, tap **Makeup** and look for a kajal | **Lips**, **Face**, **Eyes**, **Brows** and **Bindi & gems** are all in sight. **Eyes** shows **Eyeshadow**, **Eyeliner**, **Kajal** and **Mascara**, and changes nothing on your face; **Kajal** puts the first one on, and all four lie beside **No kajal** | Preview |
 | E2 | Look at how much of your face the buttons cover, on **Glasses**, **Contacts** and **Makeup** | On **Makeup** no more than on **Contacts** in a shop with collections, and your eyes, brows and lips are clear of them | Preview |
-| E3 | In **Eyes**, push the discs along with your finger | The name above them goes with what you see: **Eyeliner**, then **Kajal**, then **Mascara**. What you wear and the name below stay as they were until you tap a disc | Preview |
+| E3 | In **Eyes**, push the discs along with your finger | The name above them goes with what you see: **Eyeshadow**, **Eyeliner**, then **Kajal**, then **Mascara**. What you wear and the name below stay as they were until you tap a disc | Preview |
 | E4 | Wear a kajal, go to **Lips**, to **Glasses**, and back to **Makeup** and **Eyes** | Each opens where you left it, with what you wear marked | Preview |
 | E5 | Wear a lipstick, a blush, a liner, a kajal, a brow tint and a bindi, and look at the five areas and at their names | A dot in its colour on each area and each name that you wear something of, and on no other | Preview |
-| E6 | The discs of eyeliner, kajal, mascara | Each says its shape in a word: Thin, Wing; Lower, Both, Smudged; Volume, Length. The word is inside the disc | Preview |
+| E6 | The discs of eyeshadow, eyeliner, kajal, mascara | Each says its shape in a word: Wash, Crease, Smoky; Thin, Wing; Lower, Both, Smudged; Volume, Length. The word is inside the disc | Preview |
 | E7 | The discs of the bindis | The small dot is half as wide as the large one, in its colour; the others say Stone and Drop | Preview |
-| E8 | The first disc of each kind: **No eyeliner**, **No kajal**, **No mascara**, **Natural brows**, **No bindi**, **No gems** | Only that one goes, with no trace of it; all the others stay | Preview |
+| E8 | The first disc of each kind: **No eyeshadow**, **No eyeliner**, **No kajal**, **No mascara**, **Natural brows**, **No bindi**, **No gems** | Only that one goes, with no trace of it; all the others stay | Preview |
 | E9 | A small phone (iPhone SE), the same in Safari, on its side, a laptop, letters set large, and in Arabic | Areas and names are in sight or a swipe away, nothing lies over anything else, Save picture and the shop's button are whole. On a phone on its side in Safari the names are away for want of room: the first disc of each kind says it | Preview |
 | E10 | With the keys only: Tab from the areas to the names to the discs, the arrows along each; then with VoiceOver or TalkBack | One stop for each row. It says "Eyes: Kajal · Black, Both Lines, on your face", "Kajal, on your face", "Black, Both Lines, selected", and which kind a disc belongs to | Preview |
 | E11 | Swipe over the picture on **Kajal**, to its end | The next kajal each time; at the end it stops, and never goes on to mascara | Preview |
@@ -362,6 +362,19 @@ First E1, E2, E12, E13, E17, E19, E24, E29 and E36, on your own iPhone.
 | E70 | The garnet stone and drop, the phone held low with a lamp above you; then daylight | A deep red with a gold edge, a little lighter where the lamp is in it, never pink | Preview |
 | E71 | A **Wing** and a kajal with one eye in shade, or with deep lines beside the eye | The wing is whole from the lid to its tip: no gap before the tip | Preview |
 | E72 | A bindi and a blush on: lay a hand flat on your forehead from above; then lay your knuckles on a cheek with a long sleeve pulled over the hand | None lies on the hand for longer than a blink | Preview |
+| E73 | **Eyeshadow**: Taupe, Brown, Plum and Terracotta, in daylight, from arm's length and close up | Powder on the upper lid of both eyes, most at the lashes, thinner over the fold, gone below the brow with no edge you can see. Your fold, fine lines and lashes are still there. Not chalky, not like a bruise, nothing in the eye | Preview |
+| E74 | **Champagne**, **Copper**, **Bronze**, **Rose**; turn your head a little under a lamp | The shine is where your lid shines already, in the shade's colour, and moves with the light. No glitter, no white patch; in shade it is quiet | Preview |
+| E75 | **Brown Crease**, then **Smoky Brown** and **Smoky Bronze** | Crease: deeper in the fold and at the outer corner, the lid itself nearly bare. Smoky: darkest along the lashes, softer upwards, a little under the outer half of the eye. Both eyes alike | Preview |
+| E76 | Blink fast and slowly, shut your eyes for two seconds, look down, look up | As the lid comes down more of the colour is seen on it, as in life; it goes back under the fold as the eye opens. No jump, no flash, none left on the eye or the cheek | Preview |
+| E77 | Hold still, walk, nod and turn with an eyeshadow on, the phone in your hand | The colour stays on the lid as if it were in the skin; the far eye's goes softly as you turn away | Preview |
+| E78 | An eyeshadow with a **Wing**, a kajal and a mascara; with strip lashes; with a lens and with glasses | The shadow lies under all of them: the line is as black as without it. Under glasses with lenses for your eyes it is still there | Preview |
+| E79 | An eyeshadow over a concealer | The shadow lies on it; the concealer beside it doesn't change | Preview |
+| E80 | **No eyeshadow** with everything else on | Only the shadow goes; the lines, the lashes and the skin don't change at all | Preview |
+| E81 | An eyeshadow with hooded or deep-set eyes, eyes without a fold, with lines, and with light or very dark skin | It is seen above the lashes in all of them, at least a narrow band, and always belongs to the picture's light | Preview |
+| E82 | An eyeshadow and your own glasses, clear ones, with a lamp in them; then dark ones | No colour on the rim or on the shine; through dark lenses little or none | Preview |
+| E83 | Half your face in shade; a dim room; a warm lamp; your screen at night | The colour is as light and dark as the lid is; it never glows. In a dark room it is hardly seen | Preview |
+| E84 | Pass a hand over one eye with an eyeshadow on, take it away | The colour is off the hand almost at once, and back on the lid within about half a second | Preview |
+| E85 | Compare four eyeshadows | From near, as the liners in E36: the shades are told apart, and the eye stays in its picture | Preview |
 
 ## W. Choosing and switching
 
@@ -719,6 +732,8 @@ These are known, so they don't need a report unless they look worse than describ
 - Brown liner and kajal lean a little to olive under a pink or violet light.
 - When the rim of your own glasses passes over the lid as you nod, some points of a mascara can show above the rim for a moment.
 - In a dark room, or on very dark lashes, a liner and a mascara are hardly seen, as in life.
+- Eyeshadow is hardly seen in a dark room and through dark lenses. In very cold or coloured light a copper, a rose or a champagne can look a little warmer than the room.
+- A hand that goes quickly over an eye can have the eyeshadow on it for up to a tenth of a second.
 - On a phone in Safari, on its side, the kinds' names are away for want of room; the first disc of each kind says which it is.
 - On a phone Compare shows one eye, not both: two would be too small to tell one line from another.
 

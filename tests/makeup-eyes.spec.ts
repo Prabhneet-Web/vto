@@ -66,6 +66,34 @@ test('each kind along the lashes of both eyes and nowhere else: a liner over the
   expect(await laid(page)).toMatchObject({ elsewhere: 0, lighter: 0, eyes: [{ over: 0, under: 0 }, { over: 0, under: 0 }] });
 });
 
+const SHADOW = { color: '#5a2c26', finish: 'matte' }, smoky = { shadow: { ...SHADOW, color2: '#261817', shape: 'smoky' } };
+
+test('eyeshadow on both lids and nowhere else, not in the eye; the lines lie over it and lose nothing; off, dot for dot', async ({ page }) => {
+  await onPhoto(page, '&sku=MU-LIP-08', /Classic Red/);
+  for (const shape of ['wash', 'crease', 'smoky']) {
+    const { eyes, elsewhere, lighter } = await laid(page, { shadow: { ...SHADOW, shape } });
+    expect(elsewhere, shape).toBeLessThan(10), expect(lighter, shape).toBe(0); // (its last trace may touch the box that is meant for lines)
+    for (const e of eyes) expect(e.over, shape).toBeGreaterThan(3), expect(e.over, shape).toBeGreaterThan(3 * e.under);
+    expect(Math.min(...eyes.map((e) => e.over)) / Math.max(...eyes.map((e) => e.over)), shape).toBeGreaterThan(0.5);
+  }
+  const line = wearing('liner', 'wing'), [alone, both] = [await laid(page, line), await laid(page, { ...line, ...smoky })];
+  for (const k of [0, 1]) expect(both.eyes[k].over).toBeGreaterThan(alone.eyes[k].over + 1);
+  // Beneath the line: where it is darkest it is the same with a shadow or none.
+  const over = await page.evaluate(async ([line, both]) => {
+    const w = window as unknown as Page_, { vtoView: view } = w, c = document.querySelector('canvas')!, seen = async (l?: object) => {
+      w.put!(l), await view.makeup!.idle(), view.render();
+      const x = Object.assign(document.createElement('canvas'), { width: c.width, height: c.height }).getContext('2d')!;
+      return x.drawImage(c, 0, 0), x.getImageData(0, 0, c.width, c.height).data;
+    };
+    const [bare, a, b] = [await seen(), await seen(line), await seen(both)];
+    const most = [...a.keys()].filter((i) => i % 4 === 0).sort((i, j) => a[i] - bare[i] - (a[j] - bare[j])).slice(0, 60);
+    return most.map((i) => [bare[i], a[i], b[i]]);
+  }, [line, { ...line, ...smoky }]);
+  const middle = (of: (dot: number[]) => number) => over.map(of).sort((a, b) => a - b)[30];
+  expect(middle(([bare]) => bare)).toBeGreaterThan(120), expect(middle(([, a]) => a)).toBeLessThan(90), expect(middle(([, a, b]) => Math.abs(a - b))).toBeLessThan(10);
+  expect(await laid(page)).toMatchObject({ elsewhere: 0, lighter: 0, eyes: [{ over: 0, under: 0 }, { over: 0, under: 0 }] });
+});
+
 test('something more put on over a photo: the line stays where it is, in that very drawing', async ({ page }) => {
   await onPhoto(page, '&sku=MU-LIP-08', /Classic Red/);
   const line = wearing('liner', 'thin'), on = (await laid(page, line)).eyes[0].over;
@@ -89,13 +117,17 @@ test('what is worn before the eyes: a strip lash stands in for mascara, not for 
   await seenAt(page, 'over', wearing('liner', 'thin'));
   const none = await laid(page, wearing('mascara', 'volume'));
   expect(none.eyes.map((e) => e.over + e.under)).toEqual([0, 0]);
+  await seenAt(page, 'over', smoky); // (a strip lash hides no lid)
   await onPhoto(page, '&sku=MU-RECT', /Rectangle black/);
   const both = { ...wearing('kajal', 'both'), ...wearing('mascara', 'volume') };
   await seenAt(page, 'under', both);
   const plain = await laid(page, both);
+  const lids = (await laid(page, smoky)).eyes;
   await page.evaluate(() => (window as unknown as Page_).vtoView.setRx(-4));
   const through = await laid(page, both);
   for (const k of [0, 1]) expect(plain.eyes[k].under).toBeGreaterThan(1), expect(through.eyes[k].under).toBeGreaterThan(0.5 * plain.eyes[k].under);
+  const lensed = (await laid(page, smoky)).eyes;
+  for (const k of [0, 1]) expect(lids[k].over).toBeGreaterThan(2), expect(lensed[k].over).toBeGreaterThan(0.5 * lids[k].over);
 });
 
 test('on the live camera: the lids’ own move comes with every picture while a line is on, and it lies on both eyes', async ({ page }) => {
