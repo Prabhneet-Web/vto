@@ -155,18 +155,23 @@ The try-on paints the shopper's own face in the shade's colour, in the light of 
 | --- | --- | --- |
 | **Lipstick** (`lips`) | Its colour, and its finish: satin, matte, gloss, stain, balm, metal or glitter | For a metal or a glitter also the colour of its glint |
 | **Blush** (`blush`) | Its colour | One colour for each shade; a palette is a row for each of its colours |
+| **Lip liner** (`lipliner`) | Its colour | |
+| **Bronzer** (`bronzer`) | Its colour | |
 | **Highlighter** (`highlighter`) | Its colour, as it shines on the skin | |
-| **Contour** (`contour`) | Its colour | Send it in the depths you sell (light, medium, deep), with your words on whom each suits: one contour doesn't suit every skin |
-| **Concealer** (`concealer`) | Its colour | Every depth you sell, with your words on whom each suits: as in life, one much lighter or darker than the skin shows as a patch |
+| **Contour** (`contour`) | Its colour | Send it in the depths you sell (light, medium, deep): they differ much on one face |
+| **Concealer** (`concealer`) | Its colour | Every depth you sell: as in life, one much lighter or darker than the skin shows as a patch |
+| **Foundation** (`foundation`) | Its colour, and its cover: `sheer` or `medium` | As the concealer: every depth you sell |
+| **Powder** (`powder`) | Its colour | One without any colour is a skin finish: `matte` |
 | **Skin finish** (`finish`) | `matte` or `dewy` | A setting powder, a primer or a spray that has no colour of its own |
+| **Eyeshadow** (`shadow`) | Its colour, where it goes: `wash` (the lid), `crease` or `smoky`, and `matte` or `shimmer` | A duo has a second colour. A palette is a row for each look of it |
 | **Eyeliner** (`liner`) | Its colour, and the line: `thin`, `wing` or `bold` | One pen can be several rows, one for each line that it is sold for |
 | **Kajal** (`kajal`) | Its colour, and where it goes: `lower` line, `both` lines or `smudged` | |
 | **Mascara** (`mascara`) | Its colour, and what it does: `volume` or `length` | Not seen under strip lashes, as in life |
-| **Brows** (`brows`) | Its colour, and `tint`: a gel, a powder or a pencil, which look the same worn | With your words on the hair that each suits. It darkens brows and cannot lighten them |
+| **Brows** (`brows`) | Its colour, and `tint`: a gel, a powder or a pencil, which look the same worn | It darkens brows and cannot lighten them |
 | **Bindi** (`bindi`) | Its colour, its shape: `dot`, `drop` or `stone`, and its size in mm | Measure across it: 3 to 4 is small, 8 is large |
 | **Face stones** (`gems`) | Their colour, and where they go: `under` the eyes or as a `wing` beside them | |
 
-Not yet: foundation, bronzer and eye shadow.
+**Whole looks:** send us a name and the SKUs of its pieces, one of each kind ("Evening Glam": LIP-07, BLUSH-04, LINER-02), and its own SKU if you sell it as a set. Shoppers put all of it on in one tap.
 
 ### The colour (one per shade)
 
@@ -189,15 +194,17 @@ A plain tile of the colour from your web shop does as well, if it is the maker's
 | --- | --- | --- | --- |
 | sku | `LIP-04` | all | Letters, digits and dashes only. One SKU per shade. |
 | name | `Deep Red` | all | As shoppers should read it. |
-| kind | `blush` | all | One of `lips`, `blush`, `highlighter`, `contour`, `concealer`, `finish`, `liner`, `kajal`, `mascara`, `brows`, `bindi`, `gems`. A sheet of lipsticks only can leave the column out. |
+| kind | `blush` | all | One of `lips`, `lipliner`, `blush`, `bronzer`, `highlighter`, `contour`, `foundation`, `concealer`, `powder`, `finish`, `shadow`, `liner`, `kajal`, `mascara`, `brows`, `bindi`, `gems`. A sheet of lipsticks only can leave the column out. |
 | color | `#861019` or `swatches/lip-04.jpg` | all but `finish` | As above: the value, a file or a link. |
-| finish | `satin` | `lips`, `finish` | A lipstick's: `satin`, `matte`, `gloss`, `stain`, `balm`, `metal`, `glitter`. A skin finish's: `matte`, `dewy`. |
-| shape | `wing` | `liner` to `gems` | One of those in the table above for its kind. |
+| color2 | `#5a3a28` | `shadow` | Optional: the second colour of a duo. |
+| finish | `satin` | `lips`, `finish`, `shadow` | A lipstick's: `satin`, `matte`, `gloss`, `stain`, `balm`, `metal`, `glitter`. A skin finish's: `matte`, `dewy`. An eyeshadow's: `matte`, `shimmer`. |
+| cover | `sheer` | `foundation` | `sheer` or `medium`. |
+| shape | `wing` | `shadow` to `gems` | One of those in the table above for its kind. |
 | size | `8` | `bindi`, `gems` | In mm. A round bindi needs it. |
-| strength | `0.9` | all but `bindi`, `gems` | Optional, above 0 and up to 1: how much one coat covers, or how much is laid on. Without it, what is usual. |
+| strength | `0.9` | all but `bindi`, `gems` | Optional, above 0 and up to 1: how much one coat covers, or how much is laid on. Without it, what is usual. The shopper's slider starts there. |
 | sheen | `#f0b08a` | `lips` | Optional, for metal and glitter: the colour of the glint or the flakes. |
 | group | `Velvet Lipstick` | all | Optional: its range. Shoppers pick a range, then a shade. Give it to every shade of a kind, or to none: that kind then stands under its own name. |
-| best | `Best on medium to dark skin` | all | Optional: your own words on whom it suits. Short: shown beside the name where there is room for all of it. |
+| best | `Stays on for eight hours` | all | Optional: a few words of your own on what it does, never on whom or which skin it suits. Short: shown beside the name where there is room for all of it. |
 
 Arabic names: send them in the same sheet, under any heading. The developer puts them in.
 

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { namesOf } from '../tools/frame-library.mjs';
-import { SHAPES } from '../tools/makeup-list.mjs';
+import { COVERS, FINISHES, SHAPES } from '../tools/makeup-list.mjs';
 import main from './main.ts?raw';
 import shelf from './shelf.ts?raw';
 import ar from './words/ar.json';
@@ -23,8 +23,8 @@ test('no text goes on the page past its translation', () => {
   expect(`${main}\n${shelf}`.split('\n').filter((line) => asIs.test(line.replace(/\bt\((['"]).*?\1/g, 't(')))).toEqual([]);
 });
 
-test('every shape that makeup can have is said in a word on its disc (a dot is drawn)', () => {
-  for (const shape of Object.values(SHAPES).flat()) if (shape && shape !== 'dot') expect(Object.keys(ar), shape).toContain(shape[0].toUpperCase() + shape.slice(1));
+test('every shape, finish and cover that is said in a word on a disc has one (a dot is drawn)', () => {
+  for (const shape of [SHAPES, { ...FINISHES, lips: [] }, COVERS].flatMap((of) => Object.values(of).flat())) if (shape && shape !== 'dot') expect(Object.keys(ar), shape).toContain(shape[0].toUpperCase() + shape.slice(1));
 });
 
 test("a shop's page gives its product's name, and a lens shade's after its collection's", () => {

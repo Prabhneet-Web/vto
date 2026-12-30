@@ -42,7 +42,7 @@ test('a kajal in two taps: every area in sight on a phone, its kinds by name; an
   await openPhoto(page, '&sku=MU-LIP-01');
   await wearing(page, 'Satin Lipstick · Deep Red');
   for (const b of await page.locator('#groups button').all()) await expect(b).toBeInViewport({ ratio: 1 });
-  await expect(page.locator('#groups button')).toHaveText(['Lips', 'Face', 'Eyes', 'Brows', 'Bindi & gems']);
+  await expect(page.locator('#groups button')).toHaveText(['Looks', 'Lips', 'Face', 'Eyes', 'Brows', 'Bindi & gems']);
   await area(page, 'Eyes').click();
   await expect(page.locator('#sorts button:visible')).toHaveText(['Eyeliner', 'Kajal', 'Mascara']);
   for (const b of await page.locator('#sorts button:visible').all()) await expect(b).toBeInViewport({ ratio: 1 });
@@ -258,7 +258,7 @@ test('on every screen: the names of an area in one line, no word past its disc, 
     await openPhoto(page, '&sku=MU-LN-01', `makeup${lang}`);
     for (const [width, height] of [[320, 568], [320, 454], [390, 844], [667, 375], [667, 331], [568, 320], [1366, 657]]) {
       await page.setViewportSize({ width, height });
-      for (const n of [0, 1, 2, 3, 4]) {
+      for (const n of [0, 1, 2, 3, 4, 5]) {
         await page.locator('#groups button').nth(n).click();
         const wrong = await page.evaluate(() => {
           const out: string[] = [];

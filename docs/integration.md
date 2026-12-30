@@ -54,7 +54,7 @@ Agree / Maybe Later buttons). The first language is at your try-on address; each
 
 In Arabic, everything after the start screen is in Arabic too, for a screen reader as well: tabs, buttons, tints, the
 fit, hints and errors. Your products show the Arabic names we hold for them, taken from your shop. If you send us your
-product list, each product can carry its own, which comes first (`group`: a lens's collection or a shade's range; `best`: on whom a shade suits, your own words):
+product list, each product can carry its own, which comes first (`group`: a lens's collection or a shade's range; `best`: a few words of your own beside a shade's name):
 ```json
 { "sku": "LENS-1", "name": "Blue & Aqua Sky Blue", "group": "Blue & Aqua", "names": { "ar": { "name": "أزرق سماوي", "group": "أزرق ومائي" } } }
 ```
@@ -332,11 +332,13 @@ The try-on shows its own consent screen before the camera starts.
 The shopper's browser remembers which products they tried on (the SKUs, nothing about the face) until your page's tab is closed, so that the try-on opened again has them beside the product. Neither you nor we get that list.
 
 ## Makeup
-Lipsticks, blushes, highlighters, contours, concealers, matte or dewy finishes, eyeliners, kajals, mascaras, brow tints, bindis and face stones. A shopper can wear one of each at once, beside glasses or a lens, and lashes; the cart gets the one in view.
+Lipsticks, blushes, highlighters, contours, concealers, matte or dewy finishes, eyeliners, kajals, mascaras, brow tints, bindis and face stones. A shopper can wear one of each at once, beside glasses or a lens, and lashes, and set how strongly each is on; the cart gets the one in view.
+
+**Whole looks.** Name a few and we list them: "Evening Glam" is this lipstick, that blush and this eyeliner. One tap puts all of it on, and every piece can be changed after it. A look that you sell as a set has a SKU of its own: Add to cart sends that one, and `data-vto-sku` with it opens the try-on in the look. Without one, the shopper adds the pieces one by one.
 
 Makeup needs no pictures: each shade's SKU, name, kind and colour (the maker's `#rrggbb`, or a photo of a swatch), and for a lipstick its finish, for a line, a brow or a bindi its shape. What to send for each kind, and how to photograph a swatch: [upload-guide.md](upload-guide.md#makeup).
 
-The colour, and how much of it, come from your list only. The try-on never reads a shopper's skin to choose a shade, and never tells them which one they need: that is for your own words (`best`).
+The colour, and how much of it, come from your list only. The try-on never reads a shopper's skin to choose a shade, and never tells them which one they need. A few words of your own can stand beside a shade's name (`best`): what it does ("Stays on for eight hours"), not whose skin it is for.
 
 A screen can't promise a shade: the camera, the light in the room and the screen each change it a little. In your own words to shoppers, say "See how it may look, and compare shades side by side", never "your exact shade".
 
