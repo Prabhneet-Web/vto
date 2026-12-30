@@ -64,7 +64,7 @@ const LIPS = [...UPPER, ...LOWER.slice(1, -1).reverse()];
 const EYES = [33, 246, 161, 160, 159, 158, 157, 173, 133, 155, 154, 153, 145, 144, 163, 7, 263, 466, 388, 387, 386, 385, 384, 398, 362, 382, 381, 380, 374, 373, 390, 249];
 const UNDER = { 0.3: [25, 112, 244, 255, 341, 464, 117, 118, 119, 120, 121, 346, 347, 348, 349, 350], 0.6: [110, 24, 23, 22, 26, 31, 233, 339, 254, 253, 252, 256, 261, 453], 1: [228, 229, 230, 231, 232, 448, 449, 450, 451, 452] }; // under the eye: how much concealer lies on a point (at the corners little: a light line round them looked drawn)
 // The mesh ends below the hairline: a foundation goes on past it, and the face's network says where the hair begins. Each point of its upper end, with the one within.
-const BROW = [[54, 68], [103, 104], [67, 69], [109, 108], [10, 151], [338, 337], [297, 299], [332, 333], [284, 298]], PAST = 1.2; // so many times the way between the two
+const BROW = [[162, 139], [21, 71], [54, 68], [103, 104], [67, 69], [109, 108], [10, 151], [338, 337], [297, 299], [332, 333], [284, 298], [251, 301], [389, 368]], PAST = [1.2, 2.7]; // so many times the way between the two: as far it lies whole, and as far it has thinned out (a forehead goes on for 25 mm, a bald one for more)
 const HELD = [10, 152, 33, 133, 362, 263, 228, 232, 448, 452, 234, 454]; // the points the frames go by
 
 /** Per point of the mesh: 0 on the face's outline; 0 on the lips and the eyes; 1 under the eye. */
@@ -125,20 +125,21 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
     uBlush: V3(2), uBronze: V3(2), uBase: V3(2), uContour: { value: new THREE.Vector3(1, 1, 1) }, uConceal: V3(2), uGlint: { value: new THREE.Vector3(1, 1, 1) }, // (a layer's T and S: shade.ts)
   };
 
-  const geo = new THREE.BufferGeometry(), count = at.length / 3, px = new THREE.BufferAttribute(new Float32Array(2 * (count + BROW.length)), 2);
-  /** With the points past the forehead's end (BROW) after them: as far on, or as the end itself. */
-  const further = (a: ArrayLike<number>, past: number) => Float32Array.from([...Array.from(a), ...BROW.flatMap(([i, j]) => [0, 1, 2].map((k) => a[3 * i + k] + past * (a[3 * i + k] - a[3 * j + k])))]);
+  const geo = new THREE.BufferGeometry(), count = at.length / 3, px = new THREE.BufferAttribute(new Float32Array(2 * (count + 2 * BROW.length)), 2);
+  /** With the points past the forehead's end (BROW) after them, two rows: as far on, or as the end itself. */
+  const further = (a: ArrayLike<number>, past: number[]) => Float32Array.from([...Array.from(a), ...past.flatMap((by) => BROW.flatMap(([i, j]) => [0, 1, 2].map((k) => a[3 * i + k] + by * (a[3 * i + k] - a[3 * j + k]))))]);
   geo.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(at), 3));
   geo.setIndex(Array.from(index));
   geo.computeVertexNormals();
   geo.setAttribute('position', new THREE.BufferAttribute(further(at, PAST), 3));
-  geo.setAttribute('normal', new THREE.BufferAttribute(further(geo.attributes.normal.array, 0), 3));
-  geo.setAttribute('marks', new THREE.BufferAttribute(further(marks(at), 0), 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(further(geo.attributes.normal.array, [0, 0]), 3));
+  geo.setAttribute('marks', new THREE.BufferAttribute(further(marks(at), [0, 0]), 3));
   geo.setAttribute('px', px);
   const full = geo.clone(), ends = new Set(BROW.slice(1, -1).map(([i]) => i)), rim = new Set(OVAL); // for the paint alone: what is read of the skin is read of the mesh
   for (const [name, a] of Object.entries(geo.attributes)) full.setAttribute(name, a);
-  full.setAttribute('base', new THREE.BufferAttribute(Float32Array.from({ length: count + BROW.length }, (_, i) => Number(i < count && (ends.has(i) || !rim.has(i)))), 1));
-  full.setIndex([...Array.from(index), ...BROW.slice(1).flatMap(([b], k) => [BROW[k][0], b, count + k, b, count + k + 1, count + k])]);
+  full.setAttribute('base', new THREE.BufferAttribute(Float32Array.from({ length: count + 2 * BROW.length }, (_, i) => Number(i < count ? ends.has(i) || !rim.has(i) : i - count > 0 && i - count < BROW.length - 1)), 1));
+  const rows = [BROW.map(([i]) => i), BROW.map((_, k) => count + k), BROW.map((_, k) => count + BROW.length + k)];
+  full.setIndex([...Array.from(index), ...[0, 1].flatMap((r) => BROW.slice(1).flatMap((_, k) => [rows[r][k], rows[r][k + 1], rows[r + 1][k], rows[r][k + 1], rows[r + 1][k + 1], rows[r + 1][k]]))]);
   const material = (vertexShader: string, fragmentShader: string, more: THREE.ShaderMaterialParameters = {}) =>
     new THREE.ShaderMaterial({ uniforms: u, vertexShader, fragmentShader, depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending, ...more });
   const still = <T extends THREE.Mesh>(m: T) => Object.assign(m, { frustumCulled: false });
@@ -311,7 +312,7 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
       a[2 * i] += go * dx;
       a[2 * i + 1] += go * dy;
     }
-    BROW.forEach(([i, j], k) => [0, 1].forEach((c) => (a[2 * (count + k) + c] = a[2 * i + c] + PAST * (a[2 * i + c] - a[2 * j + c]))));
+    PAST.forEach((by, r) => BROW.forEach(([i, j], k) => [0, 1].forEach((c) => (a[2 * (count + r * BROW.length + k) + c] = a[2 * i + c] + by * (a[2 * i + c] - a[2 * j + c])))));
     px.needsUpdate = true;
     for (const i of HELD) held[i] = [a[2 * i], a[2 * i + 1]];
     const [top, low, l, r] = [10, 152, 234, 454].map((i) => held[i]), tall = Math.hypot(top[0] - low[0], top[1] - low[1]) || 1, up = [(top[0] - low[0]) / tall, (top[1] - low[1]) / tall];
