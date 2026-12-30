@@ -403,7 +403,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         vCover = cover;
         // A hand moves faster than the networks answer: what is far brighter than this lip gets no paint at once…
         if (uHand > 0.0) vCover *= 1.0 - smoothstep(0.45, 0.9, told(calm(vPx, 0.8 * uMm)).z - texelFetch(uKnown, ivec2(f > 0 ? 3 : 0, 0), 0).z);
-        if (uFold > 0.0) { // …nor lips that no longer look like themselves as they fold in: skin, or a beard, comes in their place. Both of them: one alone lies in a shadow, or in the sun
+        if (uFold > 0.0) { // …nor lips that no longer look like themselves as they fold in: skin, a beard, or a hand that passes, comes in their place. Both of them: one alone lies in a shadow, or in the sun
           float gone = 1.0; // ponytail: the same sum for each of the band's 250 points, though only while lips thin; a dot of its own as uOwn has, if it is ever felt
           for (int l = 0; l < 2; l++) {
             float sep, is = 0.0;
@@ -705,8 +705,8 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
       // They thin fast: they may be folding in, some pictures before the network says so. And lips that have come out again since it was asked: what it saw
       // of them folded in lay on them in shreds, so until it speaks again the lines alone say what is lip.
       full = jumped || !live ? both : Math.max(both, full + (both - full) * (1 - Math.exp(-dt / 400)));
-      u.uFold.value = smoothstep(1 - both / Math.max(full, 0.1), 0.1, 0.2) * (1 - smoothstep(Math.hypot(...[0, 1].map((k) => inner[last_ / 2][k] - inner[PLACES + last_ / 2][k])) / mm, 2, 4)); // (in a mouth that is shut)
-      u.uSprung.value = smoothstep(both / Math.max(middle((i) => laid[5 * i + 4]), 0.1), 1.3, 1.6) * (1 - u.uHand.value);
+      u.uFold.value = smoothstep(1 - both / Math.max(full, 0.1), 0.1, 0.2);
+      u.uSprung.value = smoothstep(both / Math.max(middle((i) => laid[5 * i + 4]), 0.1), 1.3, 1.6);
       last = now;
       const soft = Math.max(0.65 * mm, 1.3), rim = Math.max(RIM[1] * mm, 2.4); // the inner edge is sharp, or teeth get paint; the outer one as soft as the picture is (in the shader), which has faded out at 0.6 of this
       // Shut, or so nearly that the points cannot tell: there the two lips meet on one line, half way between theirs. Evened out along the
