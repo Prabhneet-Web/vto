@@ -9,7 +9,7 @@ export const lightGlsl = /* glsl */ `
   uniform vec4 uLit; // linear, soft above 1, half tinted; 1 = a white card is shown as white. a: how far paint has faded in
   uniform float uVeil; // the grey that lies over the whole picture, linear: paint has it too`;
 
-const EVERY = 200, EARLY = 1000, BURST = 500, FADE = 130, EASE = 350; // ms
+const EVERY = 200, EARLY = 1000, BURST = 500, FADE = 130, EASE = 150; // ms
 const JUMP = 0.15; // ln
 // The eye's part (ln) on a face whose eyes were never read (turned, looking down). A middling one made lips glow there.
 const UNREAD = -0.5;
@@ -25,7 +25,6 @@ export function createLight(parts: Pick<ReturnType<typeof createParts>, 'cues' |
     first: NaN, last: NaN, since: t, // first and last reading; this face since
     part: UNREAD, tint: [1, 1, 1] as RGB, // the eye's share, beside the room's (ln), and the tint, as last read…
     eyed: -1e9, met: -1e9, // …when, and when for the first time
-    from: undefined as THREE.Vector4 | undefined, // the light shown till then, told from the room alone
     was: [NaN, NaN], // the two witnesses of a lamp (below), each its mean of the last two seconds
   });
   let of = fresh(0), at: number[] | undefined, seen = NaN, burst = 0, now = NaN, photo: (() => void) | undefined; // photo: asks about the one in view
@@ -50,9 +49,8 @@ export function createLight(parts: Pick<ReturnType<typeof createParts>, 'cues' |
     // No eye to read (turned far, shut, laughing): for half a second what was read last stays; then the room's two numbers go on
     // alone, beside the eye's part as last read. Without them a lamp switched on was never seen on a face with narrow eyes.
     const room = roomLight(cues.pic), eye = readLight(cues, p);
-    // The first word of an eye on this face counts at once, as a lamp does; but where paint was shown in the room's light alone nothing in
-    // the picture has changed, so there it comes in over EASE.
-    if (eye && of.eyed < of.since) [of.met, of.held, of.from] = [t, [0, 1, 2].map(createHeld), Number.isNaN(of.last) ? undefined : uLit.value.clone()];
+    // The first word of an eye on this face counts at once, as a lamp does.
+    if (eye && of.eyed < of.since) [of.met, of.held] = [t, [0, 1, 2].map(createHeld)];
     if (eye) [of.part, of.tint, of.eyed] = [eye.ln - room, eye.tint, t];
     const wait = of.eyed > of.since ? 500 : 100;
     const r = eye ?? (!live || t - Math.max(of.eyed, of.since) > wait ? { ln: room + of.part, tint: of.tint } : undefined);
@@ -81,15 +79,16 @@ export function createLight(parts: Pick<ReturnType<typeof createParts>, 'cues' |
     update(points: Points, video: THREE.Texture, w: number, h: number, live: boolean) {
       const from = video.image as CanvasImageSource | undefined;
       if (!from) return;
-      const t = performance.now(), px = (i: number) => [points[i].x * w, points[i].y * h];
+      const t = performance.now(), dt = t - seen, px = (i: number) => [points[i].x * w, points[i].y * h];
       const [a, b] = [px(33), px(263)], middle = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-      if (!live || !(t - seen < 1000) || (at && Math.hypot(middle[0] - at[0], middle[1] - at[1]) > 0.6 * Math.hypot(a[0] - b[0], a[1] - b[1]))) of = fresh(t); // somebody else
+      if (!live || !(dt < 1000) || (at && Math.hypot(middle[0] - at[0], middle[1] - at[1]) > 0.6 * Math.hypot(a[0] - b[0], a[1] - b[1]))) of = fresh(t); // somebody else
       [at, seen] = [middle, t];
       const look = () => ask(from, points, t, live, w, h);
       photo = live ? undefined : look;
       if (!parts.reading && (!(t - of.last < EVERY - 5) || t - of.first < EARLY || t < burst)) look();
       if (!live) return; // (a photo's light comes with its answer; till then the last one's stays)
-      uLit.value.copy(lit).lerp(of.from ?? lit, Math.max(0, 1 - (t - of.met) / EASE)); // by the picture, for the readings may be few
+      // Towards what was last read, picture by picture: the readings may be few, or late, and one that differs (an eye read at last, or again) showed as a jump.
+      uLit.value.lerp(lit, uLit.value.w > 0 ? 1 - Math.exp(-dt / EASE) : 1);
       uLit.value.w = Number.isNaN(of.first) ? 0 : Math.min(1, (t - of.first) / FADE);
     },
   };
