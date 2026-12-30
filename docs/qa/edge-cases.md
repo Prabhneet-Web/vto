@@ -329,7 +329,7 @@ First E1, E2, E12, E13, E17, E19, E24, E29 and E36, on your own iPhone.
 | E38 | Compare bindis, then the stones | Your face from the forehead to the nose in each picture | Preview |
 | E39 | **Save picture** with a liner, a kajal, a brow tint and a bindi on; the same in Compare | Every name can be read under the picture, with its kind: "Kajal · Black, Both Lines" | Preview |
 | E40 | **180° view** and **Use a photo** with all of it on | It is on every picture of the turn, and on the photo, as live | Preview |
-| E41 | The address with a SKU: `?sku=MU-KJ-02`, `?sku=MU-BR-05`, `?sku=MU-BI-07` | It opens on that one, in its area, with its name marked; the start screen shows a disc of its colour | Preview |
+| E41 | The address with a SKU: `?sku=MU-KJ-02`, `?sku=MU-BR-02`, `?sku=MU-BI-07` | It opens on that one, in its area, with its name marked; the start screen shows a disc of its colour | Preview |
 | E42 | From a shop's page: **Try on** beside a kajal; a page that shows only kajals and bindis; a shop with bindis alone | It opens on it. Two areas, **Kajal** and **Bindi**, and no names under them; with bindis alone neither, only the discs | Preview |
 | E43 | Close the try-on and open it again on a kajal | The ones you wore are the first in their row | Preview |
 | E44 | Slow internet, first visit, straight to **Eyes** | As M43: the picture first, the line a little later by itself | Preview |
@@ -350,10 +350,12 @@ First E1, E2, E12, E13, E17, E19, E24, E29 and E36, on your own iPhone.
 | E59 | The stones on, and turn your head to and fro | Each keeps its gold rim and its look; none turns into a haze or a row of dots | Preview |
 | E60 | Two people take turns before the camera with a bindi on, one of whom wears her own | Each is right within a moment: ours on the one, hers on the other | Preview |
 | E61 | Shut your eyes, then start the camera with a kajal on both lines, and open them | A dark seam between the shut lids, and a line above and below as they open | Preview |
-| E62 | Your own glasses on, a window or a lamp shining in them, with a wing and then a kajal; move until the shine lies over your lashes | The shine lies over the line, which goes on at both sides of it: nothing is drawn on it | Preview |
+| E62 | Your own glasses on, a window or a lamp shining in them, with a wing and then a kajal; move until the shine lies over your lashes | The shine lies over the line, which goes on at both sides of it: nothing is drawn on it. Where it hides much of a wing's place, both eyes have the plain thin line till it has gone | Preview |
 | E63 | A kajal, looked at from close up at the outer end of the lower lid, looking ahead and to the side | The line follows the lid's edge up to the corner: no white of the eye under it | Preview |
 | E64 | Black liner and kajal in daylight, by a warm lamp and by a screen, beside your own lashes | As black as your lashes are there, and never green, grey or blue | Preview |
 | E65 | Everything at once: a **Wing**, a kajal on both lines, **Volume**, a brow tint, a bindi, stones and a lipstick; then blink, shut your eyes, look down | They fit each other: the lashes stand before the line, the kajal ends where the wing leaves the lid, and on shut lids there is one dark seam with the wing at its end, no second line above or below it | Preview |
+| E66 | A wing, a kajal and a mascara on, one side of your face in deep shade; blink, then shut your eyes for a second | The makeup of the shaded eye stays on as long as the other one's | Preview |
+| E67 | The same, and rub an eye or pass a hand over both | None is left on the hand after a moment, and all is back as soon as the eyes are seen | Preview |
 
 ## W. Choosing and switching
 
@@ -705,7 +707,10 @@ These are known, so they don't need a report unless they look worse than describ
 **Eyes, brows, bindi and face stones**
 - Mascara is not seen under strip lashes, and brow colours only darken: they can't make brows lighter.
 - On thin, grey or fair brows much of the brow can stay as it is, and where no brow is found none is drawn.
-- A hand that goes quickly over the stones can have them on it for a moment (about a tenth of a second).
+- A hand that goes quickly over the stones can have them on it for a moment (about a tenth of a second), and one that covers an eye its liner and kajal for up to a third of a second.
+- On half-shut eyes a kajal on both lines can show skin between the two for a moment.
+- Brown liner, kajal and mascara lean a little to olive under a pink or violet light.
+- In a dark room, or on very dark lashes, a liner and a mascara are hardly seen, as in life.
 - On a phone in Safari, on its side, the kinds' names are away for want of room; the first disc of each kind says which it is.
 - On a phone Compare shows one eye, not both: two would be too small to tell one line from another.
 
