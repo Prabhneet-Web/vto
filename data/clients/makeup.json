@@ -589,7 +589,7 @@
       "color": "#935643",
       "shape": "wash",
       "finish": "shimmer",
-      "strength": 0.65
+      "strength": 0.55
     },
     {
       "sku": "MU-SH-07",
@@ -863,6 +863,10 @@
           "strength": 0.35
         },
         {
+          "sku": "MU-SH-01",
+          "strength": 0.35
+        },
+        {
           "sku": "MU-MA-01",
           "strength": 0.6
         }
@@ -892,6 +896,10 @@
         {
           "sku": "MU-FI-02",
           "strength": 0.6
+        },
+        {
+          "sku": "MU-SH-05",
+          "strength": 0.28
         },
         {
           "sku": "MU-LN-03"
@@ -926,6 +934,10 @@
           "sku": "MU-FI-01"
         },
         {
+          "sku": "MU-SH-10",
+          "strength": 0.55
+        },
+        {
           "sku": "MU-LN-02"
         },
         {
@@ -957,6 +969,10 @@
         {
           "sku": "MU-BZ-01",
           "strength": 0.4
+        },
+        {
+          "sku": "MU-SH-07",
+          "strength": 0.35
         },
         {
           "sku": "MU-LN-03"

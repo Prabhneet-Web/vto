@@ -137,7 +137,7 @@ test('a look in two taps: all of it on, over what is worn; the same tap takes it
   await expect(disc(page, 'Evening Glam')).toHaveAttribute('aria-pressed', 'true');
   await expect(slider(page)).toBeHidden();
   const on = Object.keys((await worn(page))!).sort();
-  expect(on).toEqual(expect.arrayContaining(['blush', 'liner', 'lips', 'mascara']));
+  expect(on).toEqual(expect.arrayContaining(['blush', 'liner', 'lips', 'mascara', 'shadow']));
   expect(await page.locator('#groups button').evaluateAll((all) => all.filter((b) => b.getAttribute('aria-label')!.endsWith(', on your face')).map((b) => b.textContent))).toEqual(['Looks', 'Lips', 'Face', 'Eyes']);
   await page.locator('#cart').click();
   expect(await inCart(page)).toEqual(['MU-LOOK-03']);
@@ -233,7 +233,7 @@ test('a look taken off piece by piece is gone; and the next look, and a shade ch
   await area(page, 'Looks').click();
   await disc(page, 'Everyday Nude').click();
   await wearing(page, 'Everyday Nude');
-  for (const [on, none] of [['Lips', 'No lipstick'], ['Face', 'No blush'], ['Face', 'No highlighter'], ['Eyes', 'No mascara']]) {
+  for (const [on, none] of [['Lips', 'No lipstick'], ['Face', 'No blush'], ['Face', 'No highlighter'], ['Eyes', 'No eyeshadow'], ['Eyes', 'No mascara']]) {
     await area(page, on).click();
     await page.locator('#makeup > div:visible').getByRole('button', { name: none }).first().click();
   }

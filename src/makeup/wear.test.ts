@@ -4,6 +4,7 @@ import arabic from '../../data/clients/names/makeup.ar.json';
 import { FINISHES, SHAPES } from '../../tools/makeup-list.mjs';
 import type { Makeup, Whole } from '../catalog';
 import brows from './brows.ts?raw';
+import eyes from './eyes.ts?raw';
 import mouth from './mouth.ts?raw';
 import skin from './skin.ts?raw';
 import { amountOf, lookOf, type Made, put, reach } from './wear';
@@ -91,6 +92,7 @@ test('the slider starts where the drawings do: their own strengths where a list 
   for (const kind of ['blush', 'bronzer', 'contour', 'highlighter', 'concealer', 'powder', 'foundation'] as const) expect(` ${said(skin, 'OPENS')} `).toMatch(new RegExp(`[ {]${kind}: ${amountOf({ kind } as Makeup)![0]}[, ]`));
   expect(said(mouth, 'LINE')).toContain(`strength: ${amountOf({ kind: 'lipliner' } as Makeup)![0]},`);
   for (const kind of ['finish', 'liner', 'kajal', 'mascara'] as const) expect(amountOf({ kind } as Makeup)![0], `${kind}: \`strength ?? 1\` in skin.ts and eyes.ts`).toBe(1);
+  expect(eyes).toContain(`POWDER = ${amountOf({ kind: 'shadow' } as Makeup)![0]};`);
   expect(Number(said(brows, 'COVERS'))).toBe(amountOf({ kind: 'brows' } as Makeup)![0]);
   for (const kind of Object.keys(SHAPES)) expect(Boolean(amountOf({ kind, finish: 'satin' } as Makeup)), kind).toBe(!['bindi', 'gems'].includes(kind));
 });
