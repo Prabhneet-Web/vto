@@ -230,6 +230,7 @@ First M1, M2, M6, M9, M11, M16, M18, M24, M29 and M54 to M64, on your own iPhone
 | M71 | Tilt the phone slowly to one side and back, lips closed | Both corners of the mouth keep their colour in place, one as well as the other | Preview |
 | M72 | 180° view with a lipstick: slide through all of it, then tap about on the slider | Every picture has its lips wholly painted, also the one you come back to | Preview |
 | M73 | Draw a finger, or a closed lipstick, slowly along your lips from below, with a red shade on | The colour does not lie on it for longer than a blink; the lip beside it keeps its colour | Preview |
+| M74 | Blush, a bindi and face stones on: go into a dim room, then beside a window, and frown, smile and turn a little. Then lay a hand on your cheek | All of it stays on the bare face in any light. On the hand, for longer than a blink, there is none | Preview |
 
 ## B. Makeup: cheeks and skin
 
@@ -705,6 +706,7 @@ These are known, so they don't need a report unless they look worse than describ
 - Mascara is not seen under strip lashes, and brow colours only darken: they can't make brows lighter.
 - On thin, grey or fair brows much of the brow can stay as it is, and where no brow is found none is drawn.
 - A hand that goes quickly over the stones can have them on it for a moment (about a tenth of a second).
+- A reddish or skin-coloured wall right behind a cheek can be taken for a hand there: the blush or the stones on that side then stay away.
 - On a phone in Safari, on its side, the kinds' names are away for want of room; the first disc of each kind says which it is.
 - On a phone Compare shows one eye, not both: two would be too small to tell one line from another.
 
