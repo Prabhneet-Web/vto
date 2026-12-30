@@ -105,7 +105,7 @@ function softness(at: ReturnType<typeof reader>, p: ArrayLike<number>[], mm: num
 const RAYS = Array.from({ length: 12 }, (_, i) => [Math.cos((i * Math.PI) / 6), Math.sin((i * Math.PI) / 6)]);
 const PLACE = [6, 9]; // mm: so far beside point 9 and so high over it (some 12 over the brows' middle) lies the middle of a bindi that is worn (on a turned head the points lie beside it)
 const BRIGHT = 0.7; // ln
-/** A bindi, or a stone, between the brows: a round spot of 3 to 14 mm that is clearly darker, or redder, than all the skin round it, with an edge; or a small one twice as bright, all round as sharp: a crystal, silver. A mole is smaller, a frown long, shine is broad and has no edge, and what lies higher, or far to a side, is the skin's own. */
+/** A bindi, or a stone, between the brows: a round spot of 3 to 14 mm that is clearly darker, or redder, than all the skin round it, with an edge; or a small one twice as bright, all round as sharp: a crystal, silver (but no lower than the brows: there it is the bridge of glasses that shines). A mole is smaller, a frown long, shine is broad and has no edge, and what lies higher, or far to a side, is the skin's own. */
 export function readMark(at: ReturnType<typeof reader>, p: ArrayLike<number>[]): Mark | undefined {
   const mm = sizeOf(p), down = [p[8][0] - p[151][0], p[8][1] - p[151][1]], long = Math.hypot(down[0], down[1]) || 1, U = [-down[0] / long, -down[1] / long], R = [-U[1], U[0]];
   const log = (x: number, y: number) => [0, 1, 2].map((k) => Math.log(at(p[9][0] + (R[0] * x + U[0] * y) * mm, p[9][1] + (R[1] * x + U[1] * y) * mm, k) + DARK)); // mm right and up of 9
@@ -122,7 +122,7 @@ export function readMark(at: ReturnType<typeof reader>, p: ArrayLike<number>[]):
       }), r = edges.map((e) => e.r), size = r.reduce((s, v) => s + v / 12, 0);
       if (size < 1.3 || size > (bright ? 4 : 7) || Math.max(...r) > 2.1 * Math.max(Math.min(...r), 0.6) + 0.5 || edges.filter((e) => e.sharp > (bright ? 0.75 : 0.6)).length < (bright ? 12 : 10)) continue;
       const here = { x: x + RAYS.reduce((s, [c], i) => s + (c * r[i]) / 6, 0), y: y + RAYS.reduce((s, [, v], i) => s + (v * r[i]) / 6, 0), r: size };
-      if (here.y <= PLACE[1]) (most = least), (best = here);
+      if (here.y <= PLACE[1] && !(bright && here.y < -5)) (most = least), (best = here);
     }
   if (best) return best;
   let rough = 0;

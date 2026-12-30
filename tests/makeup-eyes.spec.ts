@@ -37,7 +37,7 @@ const laid = (page: Page, look?: object) =>
       const [d, r] = [0, 1].map((k) => on[i + k] - bare[i + k]), x = (i / 4) % c.width, y = Math.floor(i / 4 / c.width);
       if (!d && !r) continue;
       const k = Number(Math.abs(x - eyes[1][0]) < Math.abs(x - eyes[0][0])), way = Math.sign(eyes[k][0] - eyes[1 - k][0]), out = (way * (x - eyes[k][0])) / wide, down = (y - eyes[k][1]) / wide;
-      if (out < -0.7 || out > 1 || Math.abs(down) > 0.6) elsewhere++;
+      if (out < -0.7 || out > 1 || down < -0.65 || down > 0.6) elsewhere++;
       else if (Math.max(d, r) > 2) (lighter = Math.max(lighter, d, r));
       else if (d < -12) (sums[k][down < 0 ? 'over' : 'under'] += 100 / wide ** 2), (sums[k].far = Math.max(sums[k].far, out));
     }
