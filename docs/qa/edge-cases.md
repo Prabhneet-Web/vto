@@ -307,7 +307,7 @@ First E1, E2, E12, E13, E17, E19, E24, E29 and E36, on your own iPhone.
 | E16 | Eyeliner in brown and plum, beside black | You can tell each from black in daylight; in a dim room they are all nearly black, as in life | Preview |
 | E17 | **Kajal**: Lower, Both, Smudged | Lower: a line along the lower lid, close under the lashes. Both: the upper one as well. Smudged: soft, with no edge you can see. The white of the eye stays white | Preview |
 | E18 | Cry, laugh, look up with a kajal on | It stays under the eye, and never lies on the white or on the cheek | Preview |
-| E19 | **Mascara**: Volume, then Length, close up | Volume: a darker line along your upper lashes and a dense dark fringe on it, thickest over the outer half, with some points of lashes standing out of it, no two alike. Length: the same, clearly longer towards the temple. Never an even row of single lines. They grow from your own lash line with no gap; your lower lashes stay as they are. From arm's length, in a soft picture or on a hooded lid you see the darker line and fringe, not single lashes; in a dark room a little deeper line and no more. **Volume Brown** is a very dark brown, near black | Preview |
+| E19 | **Mascara**: Volume, then Length, close up | Volume: thick, dark points of lashes close together, short, on roots a little darkened. Length: thinner ones, more skin between them, clearly longer towards the temple. No two alike, dark at the root and gone at the tip: never an even row of single lines, and never a solid black band as of an eyeliner. They grow from your own lash line with no gap; your lower lashes stay as they are. From arm's length, in a soft picture or on a hooded lid you see a soft darker edge, not single lashes; in a dark room a little deeper line and no more. **Volume Brown** is a dark brown, softer than black | Preview |
 | E20 | Wear a mascara, then a style on the **Lashes** tab; go back to **Mascara**; then **No lashes** | The strip lashes are seen, and the page says "Strip lashes cover the mascara", also beside the mascara's name. Without them the mascara is back | Preview |
 | E21 | A liner and a kajal with strip lashes, with a lens, with glasses | All of them at once; the lashes lie over the line, the lens is as it was, the glasses are in front | Preview |
 | E22 | Your own glasses on, by a window or a lamp that shines in them | No line drawn over the shine or the rim | Preview |
@@ -360,6 +360,11 @@ First E1, E2, E12, E13, E17, E19, E24, E29 and E36, on your own iPhone.
 | E69 | **Gems** on, and your hair over both temples, or both hands beside your eyes | No stones, and the page says "Clear the skin beside your eyes to see these" | Preview |
 | E70 | The garnet stone and drop, the phone held low with a lamp above you; then daylight | A deep red with a gold edge, a little lighter where the lamp is in it, never pink | Preview |
 | E71 | A **Wing** and a kajal with one eye in shade, or with deep lines beside the eye | The wing is whole from the lid to its tip: no gap before the tip | Preview |
+| E72 | A **Wing** on a lid with a deep fold, or a hooded one; look up and down, blink slowly | The line lies at the lashes, right over the eye, never on the fold with bare skin under it; and it stays there as the eye opens | Preview |
+| E73 | A liner on, and blink quickly several times | No strip of pale skin between the line and the lashes as the lid goes down and up | Preview |
+| E74 | A kajal on both lines; half shut your eyes, hold them so, then open them slowly | The two lines go apart smoothly; the lower one never jumps from one place to another | Preview |
+| E75 | **Gems** on, hair over the outer stones of both sides; then someone else, and you again | The same stones are seen on you each time, whoever was there before you | Preview |
+| E76 | **Thin Plum**, then **Thin Brown** and **Thin Black** | In daylight you can tell the three apart; plum is a dark plum, not pink | Preview |
 
 ## W. Choosing and switching
 
@@ -713,6 +718,7 @@ These are known, so they don't need a report unless they look worse than describ
 - On thin, grey or fair brows much of the brow can stay as it is, and where no brow is found none is drawn.
 - A hand that goes quickly over the stones can have them on it for a moment (about a tenth of a second), and one that covers an eye its liner and kajal for up to a third of a second.
 - On half-shut eyes a kajal on both lines can show skin between the two for a moment.
+- When the shine in your own glasses hides the middle of a line, its outer end can stand by itself for a moment, as the line does in life.
 - Brown liner and kajal lean a little to olive under a pink or violet light.
 - When the rim of your own glasses passes over the lid as you nod, some points of a mascara can show above the rim for a moment.
 - In a dark room, or on very dark lashes, a liner and a mascara are hardly seen, as in life.

@@ -37,6 +37,16 @@ test("the lashes' line is read where it is, not where the tracker has it, to the
   expect(readLid(picture(), points().map(([x, y]) => [x / 6, y / 6]), 0)).toBeUndefined(); // an eye of a few dots
 });
 
+test("of two dark lines over an eye the lower one is the lashes', the upper the lid's fold, though it is the darker", () => {
+  const img = picture(0, 100) as { data: Uint8ClampedArray; width: number; height: number };
+  for (let j = 0; j < img.height; j++) for (let i = 0; i < img.width; i++) {
+    const x = (i + 0.5 - 40) / MM, h = (120 - j - 0.5) / MM, over = h - upper(x);
+    if (x > 0 && x < WIDE && over < 2.2 && h > lower(x)) img.data.fill(over > 1.2 ? 50 : over > 0 ? 90 : 66, 4 * (j * img.width + i), 4 * (j * img.width + i) + 3); // (a dark eye under lashes hardly darker, and lid between them and the fold)
+  }
+  const p = points(-1.3), read = readLid(img as never, p, 0)!, { x, h } = places(LIDS[0].map((i) => into(frameOf(at(0, 0), at(WIDE, 0), [0, -1], MM), p[i])), WIDE); // (the tracker's line between the two, nearer to the fold)
+  for (const i of [8, 10, 12]) expect(h[i] + read.over[i] - upper(x[i])).toBeLessThan(0.6);
+});
+
 test('how much of a wing lies under a lamp in own glasses is told by the skin under the eye: a white one, a green one, or a pale patch; over the wing, not the lid', () => {
   const lost = (skin: number[], light?: number[], [from, to] = [24, 36]) => {
     const img = picture() as { data: Uint8ClampedArray; width: number; height: number };
@@ -177,8 +187,14 @@ test('two eyes that do the same are as open as each other, whatever grain the tr
 test("a lid that falls takes its line with it: what was read of the open eye shrinks, and there is no waiting", () => {
   const read: LidRead = { over: [2], under: [1], end: 1, soft: 0.3, open: 0.3, clear: 1, lost: 0 }, line = createLidLine(), falls: number[] = [];
   for (let i = 0; i < 60; i++) line(0.3, 0.033, i % 6 ? undefined : read);
+  expect(line(0.3, 0.033)!.loose).toBe(0);
   for (const open of [0.2, 0.1, 0.02]) falls.push(line(open, 0.033)!.over[0]);
   expect(falls[0]).toBeLessThan(2), expect(falls[2]).toBeLessThan(1), expect(line(0.3, 0.033)!.over[0]).toBeGreaterThan(1.9);
+  expect(line(0.3, 0.033)!.loose, 'just moved: it may lie above the lashes').toBeGreaterThan(0.7);
+  for (let i = 0; i < 6; i++) line(0.3, 0.033);
+  expect(line(0.3, 0.033)!.loose).toBe(0);
+  const [calm, stirs] = [0, 1].map((loose) => linerEdges(upperLine(x, h, 1.5), rim, 'thin', WIDE, 1, 1, 0, loose)(15));
+  expect(stirs.high).toBe(calm.high), expect(stirs.low).toBeLessThan(calm.low - 0.7); // (no skin between the two)
 });
 test('the lower line stays on the rim until just before the corner, however far over it the upper one ends', () => {
   const far = upperLine(x, h.map((v, i) => v + 0.6 * i), 1.5), low = lowerLine(x, x.map(lower), far, WIDE), plain = through(x, x.map(lower));
@@ -192,11 +208,14 @@ test('of a liner more is seen on a shut lid, of a kajal below it less', () => {
   const below = (open: number) => thick(kajalEdges(15, upperLine(x, x.map(rim.at), 1.5), rim, 'lower', false, open)[1]);
   expect(below(0)).toBeLessThan(0.6 * below(1)), expect(below(0)).toBeGreaterThan(0.4);
 });
-test('lids that have met part only when the eye is well open again, and not for longer than a second: an eye that is no wider is a narrow one', () => {
+test('lids that have met part when the eye is well open again, or after a moment: an eye that is no wider is a narrow one; and slowly, no jump of the line', () => {
   const met = createMet(), next = (open: number, n = 1) => { let v = 0; for (let i = 0; i < n; i++) v = met(1 / 30, open); return v; };
   expect(next(1)).toBe(0), expect(next(0.5)).toBe(0); // it only narrows
-  expect(next(0.2)).toBe(1), expect(next(0.5)).toBe(1), expect(next(0.6)).toBe(1), expect(next(0.7)).toBe(0), expect(next(0.5)).toBe(0);
-  next(0.2), expect(next(0.5, 40)).toBe(0);
+  expect(next(0.2, 2)).toBe(1), expect(next(0.5)).toBe(1), expect(next(0.7)).toBeCloseTo(0.5), expect(next(0.5)).toBeLessThan(0.5), expect(next(0.9)).toBe(0), expect(next(0.5)).toBe(0); // (with the lid, in a blink)
+  next(0.2, 2);
+  const still = Array.from({ length: 30 }, () => next(0.5));
+  expect(still[7]).toBe(1), expect(still[29]).toBe(0);
+  for (let i = 1; i < 30; i++) expect(still[i - 1] - still[i]).toBeLessThan(0.15);
   const both = kajalEdges(15, upperLine(x, x.map((X) => rim.at(X) + 3), 1.5), rim, 'both', false, 0.5, 1);
   expect(both[1].high, 'one line').toBeGreaterThan(both[0]!.low);
 });

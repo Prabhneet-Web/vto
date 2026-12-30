@@ -163,18 +163,19 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
   let bindi: Jewel | undefined, gems: Jewel | undefined, off = false;
   let held: { at: XY; seen: XY; pull: ReturnType<typeof follower> }[] | undefined, looked: Brows | undefined, mark: Mark | undefined, says: (Mark | undefined)[] = [];
   const trust = new Float32Array(count), drawn = new Float32Array(count); // how surely nothing lies before each spot (brows.ts), and how much of it is drawn: none under a hand
-  type Side = { each: number[][]; for_: number[]; well: boolean[]; ahead: boolean; shown: number[] }; // well: enough of a side is seen; for_: s for which it has looked otherwise
+  type Side = { each: number[][]; for_: number[]; well: boolean[]; told: boolean[]; ahead: boolean; shown: number[] }; // well: enough of a side is seen; told: it was, once; for_: s for which it has looked otherwise
   const worn: Record<string, Side> = {}; // each set put on so far, on either side: how much of each stone is seen on the face, and of the whole
   let shade = 0; // s for which its word on what is between the brows is not taken
   let size = 0, turned: number[] | undefined; // how the face is turned, steadied: a degree is a third of a mm where a stone lies farthest from its place's middle, and the tracker's trembles by as much
   let view: { places: NonNullable<typeof held>; mm: number; turn: THREE.Vector3[]; p: XY[] } | undefined; // the face in the last picture
+  const forget = () => ([mark, says, shade] = [undefined, [], 0], trust.fill(0), Object.keys(worn).forEach((k) => delete worn[k]));
   const show = () => (paint.visible = Boolean((bindi || gems) && view) && !off);
 
   /** The three places, px, steadied. moves: [x, y, likely error] px at each since the last picture. */
   function ride(p: XY[], mm: number, dt: number, moves: ArrayLike<number> | undefined, once: boolean) {
     const now = RINGS.map((ring): XY => [0, 1].map((k) => ring.reduce((s, i) => s + p[i][k] / ring.length, 0)) as XY);
-    const other = held && !once && Math.hypot(now[0][0] - held[0].seen[0], now[0][1] - held[0].seen[1]) > 40 * mm; // another face: what the last one wore between the brows is no word on it
-    if (other) [mark, says] = [undefined, []];
+    const other = held && !once && Math.hypot(now[0][0] - held[0].seen[0], now[0][1] - held[0].seen[1]) > 40 * mm; // another face: nothing that was seen of the last one is a word on it
+    if (other) forget();
     if (once || !held || dt > 0.3 || other) return (held = now.map((v) => ({ at: v, seen: v, pull: follower() })));
     const g = (share: number) => 1 - (1 - share) ** Math.min(4, dt * 30);
     held.forEach((h, k) => {
@@ -205,10 +206,10 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
   function look(name: string, was: Side | undefined, dt: number): Side {
     const open = (points: number[]) => points.map((i) => ground.freeAt(view!.p[i])[0]), each = SIDES[name].map((set) => onFace(set).map((v, i) => v * drawn[set[i].no]));
     const much = each.map((v, k) => v.reduce((s, x) => s + x / v.length, 0) * step(SIDES[name][k].reduce((s, q) => s + facing(q).z / v.length, 0), 0.3, 0.42));
-    const for_ = much.map((v, k) => (was && v > (was.well[k] ? 0.4 : 0.65) !== was.well[k] ? was.for_[k] + dt : 0)), well = much.map((v, k) => (was && for_[k] < HOLD ? was.well[k] : v > 0.5)); // (or they came and went with a head half turned)
+    const for_ = much.map((v, k) => (was && v > (was.well[k] ? 0.4 : was.told[k] ? 0.65 : 0.5) !== was.well[k] ? was.for_[k] + dt : 0)), well = much.map((v, k) => (was && for_[k] < HOLD ? was.well[k] : v > 0.5)); // (or they came and went with a head half turned; at first the middle counts, or one that is seen by half was never worn)
     const ahead = Math.abs(view!.turn[2].x) < (was?.ahead ? 0.36 : 0.28), hung = CHEEKS.map((c) => Math.max(...open(c)) < 0.3 && Math.min(...open(RIDGE.slice(2))) > 0.5);
     const on = well.map((v, k) => v && (!ahead || well[1 - k] || hung[1 - k]));
-    return { each, for_, well, ahead, shown: on.map((v, k) => (was ? Math.min(1, Math.max(0, was.shown[k] + (v ? dt : -dt) / 0.2)) : Number(v))) };
+    return { each, for_, well, told: well.map((v, k) => v || Boolean(was?.told[k])), ahead, shown: on.map((v, k) => (was ? Math.min(1, Math.max(0, was.shown[k] + (v ? dt : -dt) / 0.2)) : Number(v))) };
   }
 
   /** What is worn, laid where the last picture's face is: with each picture, and at each thing put on (every section of Compare has its own). */
@@ -256,7 +257,7 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
     },
     /** Every camera picture, after createGround's lay. p: the points, px (none: no face); head: its matrix; read: what was last read between the brows; hand: mm² of one near the face. */
     update(p: XY[] | undefined, mm: number, head: ArrayLike<number>, read: Brows | undefined, dt: number, once: boolean, moves?: ArrayLike<number>, hand?: number) {
-      if (!p) return void ([held, looked, mark, says, view] = [undefined, undefined, undefined, [], undefined], (shade = 0), trust.fill(0), Object.keys(worn).forEach((k) => delete worn[k]), show());
+      if (!p) return void ([held, looked, view] = [undefined, undefined, undefined], forget(), show());
       if (read && read !== looked) {
         [looked, says] = [read, [...says, read.mark].slice(-SURE)];
         if (once || says.every((m) => Boolean(m) !== Boolean(mark))) mark = read.mark;

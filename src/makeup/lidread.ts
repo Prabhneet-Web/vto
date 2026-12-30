@@ -51,11 +51,11 @@ export const calmed = (h: number[]) => {
 
 /** over, under: the upper lashes' line over the tracker's own at each place, mm, and the lower lid's rim over its; end: how far past the outer corner it goes, mm; soft: how blurred the picture is, mm (sd); open: lid gap ÷ width; lost: how much of a wing's length lies under a lamp in the wearer's own glasses, 0–1. */
 export type LidRead = { over: number[]; under: number[]; end: number; soft: number; open: number; clear: number; lost: number };
-/** …held; known: an eye as open as this was read, or a wider one. */
-export type LidLine = LidRead & { known: boolean };
+/** …held; known: an eye as open as this was read, or a wider one; loose, 0–1: the lid has just moved, and the line may lie a mm above the lashes until it is read again. */
+export type LidLine = LidRead & { known: boolean; loose: number };
 
 const ROWS = Array.from({ length: 25 }, (_, i) => -3 + 0.25 * i); // mm over the tracker's line
-const NEAR = 0.045, BEND = 0.6; // what it costs to lie a mm off that; to go up or down by one from place to place
+const NEAR = 0.045, HIGHER = 0.05, BEND = 0.6; // what it costs to lie a mm off that; and a mm higher: of two dark lines over an eye the upper is the lid's fold; to go up or down by one from place to place
 const RIMS = [[469, 471], [474, 476]], GAPS = [[159, 145], [386, 374]];
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -108,7 +108,7 @@ export function readLid({ data, width, height }: Picture, p: ArrayLike<number>[]
     const H = h[i] + r, dark = seen(X, H - 0.35), lid = (seen(X, H + 0.55) + seen(X, H + 1)) / 2, under = Math.max(seen(X, H - 1.4), seen(X, H - 1.9));
     return clamp(lid - dark, -0.1, 0.7) + (i < ALONG ? 0.45 : 0.9) * clamp(under - dark, -0.1, 0.5);
   }));
-  const way = best(like, x, (i, r) => NEAR * (i < ALONG ? 1 : 0.35) * r * r), over = calmed(calmed(way.map((r, i) => h[i] + ROWS[r]))).map((v, i) => v - h[i]);
+  const way = best(like, x, (i, r) => NEAR * (i < ALONG ? 1 : 0.35) * r * r + HIGHER * r), over = calmed(calmed(way.map((r, i) => h[i] + ROWS[r]))).map((v, i) => v - h[i]);
   // The lower lid's rim: under it the roots of its lashes, darker than the skin below and than the white of the eye. It is seen far worse than
   // the upper line, and the tracker's own lies well but for wide open eyes, where white is left under it: so it only goes down, and only by a
   // bow of two numbers, none at the corners.
@@ -132,13 +132,14 @@ export function readLid({ data, width, height }: Picture, p: ArrayLike<number>[]
 }
 
 const LIKE = [0.04, 0.08], KEPT = 5, FEW = 3, FREE = 0.4, GLIDE = [8, 0.4], CLEARS = 0.05, PLAIN = 0.5; // openness apart; reads; so many at least; s; mm a second, for so long and from then on; how much clearer or less so a second; of the usual clearness: less is a blur, in which the line was read anywhere
+const STIRS = 0.06, STAYS = 0.2; // openness in one picture that is a lid quite on its way; s
 const MOVES = 20, closed = (open: number, read: number) => Math.min(1, (open + 0.1) / (0.8 * read + 0.1)); // mm more for all of an eye's opening; what is left of an offset read on a wider eye: a falling lid takes the line along with the points before it is read again
 /** The line as the last reads have it: a single one lies up to half a mm beside the next, so the middle one of those of an eye as open as now
  * counts, and the line goes there slowly; quickly at first, and when the eye has opened or narrowed (the tracker's own line is then off by
  * as much again). open: gap ÷ width; read: a new one; dt: s since the last picture; hidden: nothing
  * is drawn along it now, so it may jump. */
 export function createLidLine() {
-  let reads: LidRead[] = [], old: LidRead[] = [], line: LidLine | undefined, age = 0, since = 0, was = 0, sure = false; // since: how open when it last set out; sure: an eye as open as this was read
+  let reads: LidRead[] = [], old: LidRead[] = [], line: LidLine | undefined, age = 0, since = 0, was = 0, loose = 0, sure = false; // since: how open when it last set out; sure: an eye as open as this was read
   return (open: number, dt: number, read?: LidRead, hidden = false): LidLine | undefined => {
     if (read && (reads = [...reads, read]).length > 20) old = [...old, reads.shift()!].filter((r, _, all) => all.filter((s) => s.clear > r.clear && Math.abs(s.open - r.open) < LIKE[0]).length < KEPT); // (the clearest: a blink fills the last ones with what is read of a shut eye, and as it opened its line stood off the lashes)
     // Those of an eye as open as this; if hardly one was (alone it may be anything), the nearest that were wider: what was read of a shut eye says nothing of one that opens, of a wider one all but how much (`closed`).
@@ -148,11 +149,12 @@ export function createLidLine() {
     if (Math.abs(open - since) > LIKE[0] || (how >= 0 && how < 2 && !sure)) (since = open), (age = 0);
     sure = how >= 0 && how < 2;
     const to = (goal: number, now?: number) => (now === undefined ? goal : now + clamp(goal - now, -step, step)), step = hidden ? Infinity : GLIDE[Number(age > FREE)] * dt + MOVES * Math.max(0, Math.abs(open - was) - 0.01);
+    loose = Math.max(loose - dt / STAYS, line ? Math.min(1, Math.abs(open - was) / STIRS) : 0);
     was = open;
     age = line ? age + dt : 0;
     const each = (of: 'over' | 'under') => like[0][of].map((_, i) => to(mid((r) => r[of][i] * closed(open, r.open)), line?.[of][i]));
     const goal = mid((r) => r.clear, reads.slice(-2 * KEPT)), clear = line ? line.clear + clamp(goal - line.clear, -CLEARS * dt, CLEARS * dt) : goal;
-    return (line = { over: each('over'), under: each('under'), end: to(mid((r) => r.end), line?.end), soft: to(mid((r) => r.soft), line?.soft), open, clear, known: how >= 0 || wider.length >= FEW, lost: reads.reduce((s, r) => s + r.lost, 0) / reads.length });
+    return (line = { over: each('over'), under: each('under'), end: to(mid((r) => r.end), line?.end), soft: to(mid((r) => r.soft), line?.soft), open, clear, known: how >= 0 || wider.length >= FEW, loose, lost: reads.reduce((s, r) => s + r.lost, 0) / reads.length });
   };
 }
 
