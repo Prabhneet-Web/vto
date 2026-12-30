@@ -715,13 +715,26 @@ describe("the lips as drawn, where the points' lines lie wrong", () => {
     const mouth = createMouth({ add: (m: typeof it) => void (it = m) } as never, { value: 0 }, { uLit: { value: 0 }, uVeil: { value: 0 } } as never, {} as never), red = { color: '#b8181f', finish: 'gloss' } as const, line = { color: '#74101c' };
     const put = (...l: Parameters<typeof mouth.put>) => (mouth.put(...l), it.material.uniforms.uLine.value.toArray());
     expect([put(red), put(red, line), put(undefined, line)]).toEqual([[0, 0], [1, 0], [1, 1]]); // (is there one; is it alone)
-    const { uLineT, uMetal } = it.material.uniforms;
+    const { uLineT, uMetal } = it.material.uniforms, hides = () => 1 - uLineT.value.x;
+    const alone = hides();
+    put(red, line);
+    expect(alone, 'a pencil blended in').toBeLessThan(0.9 * hides());
     put({ color: '#a8433f', finish: 'metal' }, line);
     expect(uMetal.value).toBeGreaterThan(0);
     const deep = uLineT.value.clone();
     put(undefined, { color: '#a34a55' });
     expect(uMetal.value).toBe(0); // nothing of the lipstick that was there before
     expect(uLineT.value).not.toEqual(deep);
+  });
+
+  test("a metal's shine and a glitter's flakes go with the strength: less of a thinner layer, never more than their own", () => {
+    let it!: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+    const mouth = createMouth({ add: (m: typeof it) => void (it = m) } as never, { value: 0 }, { uLit: { value: 0 }, uVeil: { value: 0 } } as never, {} as never);
+    for (const [finish, of] of [['metal', () => it.material.uniforms.uMetal.value], ['glitter', () => it.material.uniforms.uGlitter.value.x]] as const) {
+      const [own, half, most] = [undefined, 0.44, 1].map((strength) => (mouth.put({ color: '#8a3a2e', finish, strength }), of()));
+      expect(half / own, finish).toBeCloseTo(0.5, 1);
+      expect(most, finish).toBe(own);
+    }
   });
 
   test('a line of a lip that is left of a mouth folded in gets no paint; a thin lip beside a whole one does', () => {

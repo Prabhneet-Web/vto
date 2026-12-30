@@ -23,7 +23,7 @@ export type SkinLook = { foundation?: Base; powder?: Dusting; blush?: Powder; br
 
 const OPENS = { blush: 0.6, bronzer: 0.6, contour: 0.8, highlighter: 0.8, concealer: 0.5, powder: 0.7, foundation: 0.8 };
 // The most of each at its strongest place: an amount; of concealer, foundation and a powder's colour how much of a black and white card the layer hides.
-const FULL = { blush: 1.1, bronzer: 1.5, highlighter: 2.2, contour: 1.25, concealer: 0.9 }, HIDES = { sheer: 0.45, medium: 0.75, powder: 0.035 }; // (more of a pale powder lay on deep skin as a khaki veil)
+const FULL = { blush: 1.1, bronzer: 1.8, highlighter: 2.2, contour: 1.25, concealer: 0.9 }, HIDES = { sheer: 0.45, medium: 0.75, powder: 0.035 }; // (more of a pale powder lay on deep skin as a khaki veil)
 const TAKES = { matte: 0.65, powder: 1.15 }; // how much of the skin's shine a matte finish takes, and a powder
 /** Something of this goes on the skin. */
 export const onSkin = (l: SkinLook | undefined) => Boolean(l && (l.foundation || l.powder || l.blush || l.bronzer || l.highlighter || l.contour || l.concealer || l.finish));
@@ -36,7 +36,7 @@ export function blushOf(color: string) {
 /** A bronzer is laid as a blush is: the skin's own light, warmer and a little less of it, and hardly any powder seen. */
 export function bronzerOf(color: string) {
   const { C } = blushOf(color), top = Math.max(...C);
-  return { C, T: C.map((v) => (v / top) ** 0.1 * top ** 0.14) };
+  return { C: C.map((v) => v / 3), T: C.map((v) => (v / top) ** 0.1 * top ** 0.14) }; // (as much of a golden one's own light as of a blush's lay on deep skin as an olive patch)
 }
 /** A foundation, or a powder's colour: so much of the skin is hidden, by so much of the shade. (Its white pigment scatters all light alike: by the
  * sum of a thin film, shadeOf, a shade too dark let the red through and lay as an orange one.) */
@@ -249,7 +249,7 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
       // a red cheek is not to pass for a red light. Only what is further from the face's own hue than any skin is a coloured lamp on this side.
       float made = 1.0;
       if (uOn[5] > 0.0) {
-        float a = based * smoothstep(0.25, 0.6, mix(own, Y1, smoothstep(0.02, 0.2, s.a)) / Y9), k = own / Y9, laid = min(k, 1.2);
+        float a = based * smoothstep(0.12, 0.35, mix(own, Y1, smoothstep(0.02, 0.2, s.a)) / Y9), k = own / Y9, laid = min(k, 1.2);
         vec3 S = uBase[1] * hueOf(around, ${SHOWS}), stray = hue / max(vWhole / whole, 0.02);
         stray = clamp(stray / clamp(stray, 0.75, 1.33), 0.4, 2.5);
         S *= luma(uBase[1]) / max(luma(S), 1e-4);

@@ -30,7 +30,7 @@ const LIPS: Record<string, Amount> = {
   satin: [0.82, 0.1, 0.97], matte: [0.9, 0.1, 1], gloss: [0.5, 0.12, 0.9], stain: [0.35, 0.12, 0.65], balm: [0.18, 0.08, 0.4], metal: [0.88, 0.2, 1], glitter: [0.86, 0.2, 1],
 };
 const AMOUNTS: { [P in Place]?: Amount } = {
-  lipliner: [0.7, 0.2, 1], blush: [0.6, 0.2, 0.8], bronzer: [0.6, 0.2, 0.8], highlighter: [0.8, 0.35, 1], contour: [0.8, 0.35, 1], foundation: [0.8, 0.3, 1], concealer: [0.5, 0.25, 0.8], powder: [0.7, 0.3, 1],
+  lipliner: [0.7, 0.2, 1], blush: [0.6, 0.2, 0.8], bronzer: [0.6, 0.3, 0.8], highlighter: [0.8, 0.35, 1], contour: [0.8, 0.35, 1], foundation: [0.8, 0.3, 1], concealer: [0.5, 0.25, 0.8], powder: [0.7, 0.3, 0.8],
   finish: [1, 0.4, 1], shadow: [0.7, 0.15, 1], liner: [1, 0.35, 1], kajal: [1, 0.35, 1], mascara: [1, 0.4, 1], brows: [0.55, 0.25, 0.8],
 };
 export const amountOf = (m: Makeup) => (m.kind === 'lips' ? LIPS[m.finish] : AMOUNTS[m.kind]);

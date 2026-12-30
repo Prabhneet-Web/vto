@@ -89,7 +89,7 @@ test('the slider starts where the drawings do: their own strengths where a list 
   const said = (code: string, name: string) => code.match(new RegExp(`const ${name}[^=]* = ([^;]+);`))![1];
   for (const finish of FINISHES.lips!) expect(said(mouth, 'FINISH'), finish).toContain(`${finish}: { strength: ${amountOf({ kind: 'lips', finish } as Makeup)![0]},`);
   for (const kind of ['blush', 'bronzer', 'contour', 'highlighter', 'concealer', 'powder', 'foundation'] as const) expect(` ${said(skin, 'OPENS')} `).toMatch(new RegExp(`[ {]${kind}: ${amountOf({ kind } as Makeup)![0]}[, ]`));
-  expect(said(mouth, 'LINE')).toContain(`strength: ${amountOf({ kind: 'lipliner' } as Makeup)![0]} `);
+  expect(said(mouth, 'LINE')).toContain(`strength: ${amountOf({ kind: 'lipliner' } as Makeup)![0]},`);
   for (const kind of ['finish', 'liner', 'kajal', 'mascara'] as const) expect(amountOf({ kind } as Makeup)![0], `${kind}: \`strength ?? 1\` in skin.ts and eyes.ts`).toBe(1);
   expect(Number(said(brows, 'COVERS'))).toBe(amountOf({ kind: 'brows' } as Makeup)![0]);
   for (const kind of Object.keys(SHAPES)) expect(Boolean(amountOf({ kind, finish: 'satin' } as Makeup)), kind).toBe(!['bindi', 'gems'].includes(kind));

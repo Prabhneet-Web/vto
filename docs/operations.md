@@ -53,7 +53,7 @@ For the shop's team: [upload-guide.md](upload-guide.md), how to photograph and p
    | `lipliner` | the pencil, drawn thick on white | |
    | `blush`, `bronzer`, `highlighter`, `contour`, `concealer` | the powder or cream, swatched thick on white | |
    | `foundation` | the shade, swatched thick on white | `cover`: `sheer` or `medium` |
-   | `powder` | the powder, pressed; of one without a colour, its button's | |
+   | `powder` | the powder, pressed (one without a colour is a `finish`: `matte`) | |
    | `finish` (a matte powder, a dewy spray) | its button's only: it has none on the skin | `finish`: `matte` or `dewy` |
    | `shadow` | the powder, swatched thick on white | `shape`: `wash` (the lid), `crease` or `smoky`. `finish`: `matte` or `shimmer`. `color2` (optional): the second colour of a duo |
    | `liner` | the line, dry | `shape`: `thin`, `wing` or `bold` (a wide line with a wing) |

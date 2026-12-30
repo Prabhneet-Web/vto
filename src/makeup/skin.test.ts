@@ -66,13 +66,15 @@ test('a powder over a foundation is the two layers, one after the other', () => 
 });
 
 test('a bronzer is a tan: darker and warmer, never a yellow or orange stain, and never the cool shadow a contour is', () => {
-  for (const pan of ['#b98352', '#a0623c', '#74432a']) {
-    const { T } = bronzerOf(pan), [r, g, b] = T.map((v) => -Math.log(v)); // what it takes of each
-    expect(luma(T)).toBeLessThan(0.87);
+  for (const pan of ['#c99a5c', '#a35c36', '#6a3823']) {
+    const { C, T } = bronzerOf(pan), [r, g, b] = T.map((v) => -Math.log(v)); // what it takes of each
+    expect(luma(T)).toBeLessThan(0.89);
     expect(r).toBeGreaterThan(0.25 * b); // a stain takes the blue alone
     expect(g).toBeGreaterThan(r);
     expect(b).toBeGreaterThan(g);
     expect(T[0] / T[2]).toBeGreaterThan(1.15);
+    const deep = [0.032, 0.02, 0.013]; // (with a blush's powder a golden one was a pale olive patch on it)
+    expect(luma(deep.map((v, k) => 0.935 * v * T[k] + 0.065 * C[k])) / luma(deep)).toBeLessThan(1.25);
   }
   expect(bronzerOf('#000000').T.every(Number.isFinite)).toBe(true);
 });

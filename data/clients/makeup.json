@@ -383,19 +383,19 @@
       "sku": "MU-BZ-01",
       "name": "Golden",
       "kind": "bronzer",
-      "color": "#b98352"
+      "color": "#c99a5c"
     },
     {
       "sku": "MU-BZ-02",
       "name": "Warm",
       "kind": "bronzer",
-      "color": "#a0623c"
+      "color": "#a35c36"
     },
     {
       "sku": "MU-BZ-03",
       "name": "Deep",
       "kind": "bronzer",
-      "color": "#74432a"
+      "color": "#6a3823"
     },
     {
       "sku": "MU-HI-01",
@@ -750,8 +750,8 @@
       },
       "wear": [
         {
-          "sku": "MU-LIP-10",
-          "strength": 0.4
+          "sku": "MU-LIP-18",
+          "strength": 0.2
         },
         {
           "sku": "MU-BL-03",
@@ -759,7 +759,7 @@
         },
         {
           "sku": "MU-HI-01",
-          "strength": 0.4
+          "strength": 0.35
         },
         {
           "sku": "MU-MA-01",
@@ -786,10 +786,11 @@
         },
         {
           "sku": "MU-HI-01",
-          "strength": 0.7
+          "strength": 0.35
         },
         {
-          "sku": "MU-FI-02"
+          "sku": "MU-FI-02",
+          "strength": 0.6
         },
         {
           "sku": "MU-LN-03"
@@ -842,15 +843,19 @@
       "wear": [
         {
           "sku": "MU-LIP-05",
-          "strength": 0.4
+          "strength": 0.5
         },
         {
           "sku": "MU-BL-02",
-          "strength": 0.45
+          "strength": 0.35
         },
         {
           "sku": "MU-HI-02",
-          "strength": 0.35
+          "strength": 0.3
+        },
+        {
+          "sku": "MU-BZ-01",
+          "strength": 0.4
         },
         {
           "sku": "MU-LN-03"
