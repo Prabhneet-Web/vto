@@ -51,7 +51,7 @@ function dots({ data, width: w, height: h }: Picture, places: XY[]) {
 }
 const mean = (v: RGB[]) => [0, 1, 2].map((k) => v.reduce((s, c) => s + c[k], 0) / v.length) as RGB;
 
-export type Eye = { open: number; white?: RGB; under?: RGB; black?: RGB }; // open: lid gap ÷ width; black: its darkest dots, by which a camera's black is told in this light
+export type Eye = { open: number; white?: RGB; under?: RGB; black?: number }; // open: lid gap ÷ width; black: how bright its darkest dots are, by which a camera's black is told in this light (never their hue: that is the wearer's)
 export type Cues = { eyes: Eye[]; brows?: Brows; lids?: (LidRead | undefined)[]; pic: { p90: number; p99: number; g: RGB; veil: number } }; // brows: if they were asked for (brow.ts); lids: where the lashes grow, if that was (lidread.ts); the picture's bright tenth and hundredth, its mean colour, and the grey that lies over its darkest hundredth (a dusty or cheap lens, a lamp in view)
 /** small: the whole picture 48 dots wide. p: the 478 points in dots of `img`. */
 export function readCues(img: Picture, small: Picture, p: ArrayLike<number>[]): Cues {
@@ -71,7 +71,7 @@ export function readCues(img: Picture, small: Picture, p: ArrayLike<number>[]): 
     const u = dots(img, between(all(E.lower), all(E.under), 16, 5, 0.35, 0.85)).sort((x, y) => lum(x) - lum(y)), n = u.length;
     // The darkest there is about the eye: its pupil, or the roots of the lashes where a lamp's reflection lies over that, or it is shut.
     const dark = dots(img, between(all(E.upper), all(E.lower), 26, 9, -0.2, 1)).sort((x, y) => lum(x) - lum(y));
-    if (dark.length >= 60) { const all = mean(dark.slice(0, 0.1 * dark.length)), much = lum(dark[Math.floor(0.03 * dark.length)]) / Math.max(lum(all), 1e-5); eye.black = all.map((v) => v * much) as RGB; } // (its cast from more of them: one dot's flickered)
+    if (dark.length >= 60) eye.black = lum(dark[Math.floor(0.03 * dark.length)]);
     if (n >= 8) eye.under = mean(u.slice(Math.floor(0.35 * n), Math.max(Math.floor(0.85 * n), Math.floor(0.35 * n) + 1)));
     return eye;
   });

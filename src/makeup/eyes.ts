@@ -3,7 +3,7 @@ import { smooth } from '../contacts';
 import { LIDS } from '../lids';
 import { type createLashes, EDGES, farEdge, HIDING_DEG, NOSE_SIDE, noseEdge } from '../lashes';
 import { COLUMNS, heightOf, highest, loweredBy, type Mascara, mapOf, ribbonOf, STRIPS } from './eyehairs';
-import { COLS, columns, createBare, createOpenness, createFall, createShown, type Edges, kajalEdges, linerEdges, lowerLine, upperLine } from './eyeline';
+import { COLS, columns, createBare, createBlack, createOpenness, createFall, createShown, type Edges, kajalEdges, linerEdges, lowerLine, upperLine } from './eyeline';
 import { type createGround, freeGlsl } from './brows';
 import { type createLight, lightGlsl } from './eyelight';
 import { type Arch, createLidLine, frameOf, into, places } from './lidread';
@@ -51,7 +51,7 @@ const vertex = /* glsl */ `
 const fragment = /* glsl */ `
   ${picture}
   ${lightGlsl} ${freeGlsl}
-  uniform vec3 uNose[2], uEdge[2], uUnder[2]; uniform vec2 uUp[2]; uniform vec3 uBlack[2]; uniform float uBare[2], uOwn;
+  uniform vec3 uNose[2], uEdge[2], uUnder[2]; uniform vec2 uUp[2]; uniform float uBlack[2], uBare[2], uOwn;
   varying vec2 vPx, vAt; flat varying vec2 vEye; flat varying int vWhich;
   ${grainGlsl}
   float Phi(float x) { return 0.5 + 0.5 * tanh(clamp(0.851 * x, -9.0, 9.0)); } // an edge, x in its own softness (of large numbers tanh is none on some graphics)
@@ -80,10 +80,9 @@ const fragment = /* glsl */ `
       show *= 1.0 - glare(0.2 * (bare + seen(vPx + a) + seen(vPx - a) + seen(vPx + b) + seen(vPx - b)));
     }
     // A paint is seen in the room's light, with a little of the hue of the skin under the eye, the same for everybody. (Not of this very dot: that may be a green iris's, or the white of the eye's.)
-    // Black has no hue: what a camera shows for it is the light that strays over the picture there, told by the darkest dots about the eye, whatever they are; never by skin. Nothing black is greener than grey but by a lens's coating, nor bluer than the light: that is an iris.
-    vec3 light = uLit.rgb * hueOf(own, 0.22), dark = uBlack[vWhich];
-    dark.b = min(dark.b, dark.r * max(1.0, uLit.b / uLit.r));
-    dark.g = min(dark.g, 0.5 * (dark.r + dark.b));
+    // Black has no hue: what a camera shows for it is the light that strays over the picture there: as bright as eyeline.ts createBlack has it, by the darkest dots about the eye (their hue is the wearer's own, and is not asked), and of the light's whole tint (uLit has half of it: black in a warm room was a greenish grey).
+    vec3 light = uLit.rgb * hueOf(own, 0.22), dark = uLit.rgb * light;
+    dark *= uBlack[vWhich] / luma(dark);
     a *= light; b *= light; dark *= dark;
     ka *= show; kb *= show;
     w = mix(w, min(sqrt(a * a + dark), w), ka); // (nowhere lighter than it was)
@@ -96,7 +95,7 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
   const V = <T,>(make: () => T) => ({ value: [make(), make()] });
   const u = {
     ...ground.u,
-    uShow: { value: [0, 0] }, uBlur: { value: [0.25, 0.25] }, uUnder: V(() => new THREE.Vector3(1, 1, 1)), uBlack: V(() => new THREE.Vector3()), uUp: V(() => new THREE.Vector2()), uBare: { value: [0, 0] }, uOwn: { value: 0 }, // (the skin under each eye; the darkest about it; a mm up; nothing lies before it; the wearer has glasses of their own)
+    uShow: { value: [0, 0] }, uBlur: { value: [0.25, 0.25] }, uUnder: V(() => new THREE.Vector3(1, 1, 1)), uBlack: { value: [0, 0] }, uUp: V(() => new THREE.Vector2()), uBare: { value: [0, 0] }, uOwn: { value: 0 }, // (the skin under each eye; the darkest about it; a mm up; nothing lies before it; the wearer has glasses of their own)
     uNose: V(() => new THREE.Vector3(0, 0, 1)), uEdge: V(() => new THREE.Vector3(0, 0, 1)),
     uBrush: { value: new THREE.Vector4() }, uLiner: { value: new THREE.Vector4() }, uKajal: { value: new THREE.Vector4() }, uSmudge: { value: 0 },
     uLashes: { value: null as THREE.Texture | null },
@@ -169,7 +168,7 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
 
   const ride = createLidRide(), shown = [0, 1].map(createShown);
   const maps: { [K in Mascara]?: THREE.Texture } = {};
-  let strip = false, look: EyesLook = {}, off = false, lost = false, there = false, age = 0, last = 0, mm = 0, laid: (() => void) | undefined, lids = [0, 1].map(createLidLine), openness = createOpenness(), bare = [0, 1].map(createBare), falls = createFall(), heard = light.cues?.lids;
+  let strip = false, look: EyesLook = {}, off = false, lost = false, there = false, age = 0, last = 0, mm = 0, laid: (() => void) | undefined, lids = [0, 1].map(createLidLine), openness = createOpenness(), bare = [0, 1].map(createBare), blacks = [0, 1].map(createBlack), falls = createFall(), heard = light.cues?.lids;
   const tops: (number | undefined)[] = [], down: (number | undefined)[] = []; // how high each eye's lid has been lately, and how far its lashes have come down with it, degrees
   const lines: ({ up: number[]; low: number[] } | undefined)[] = []; // both of an eye's lines as last laid, px of the picture (tests)
   // Of a wing whose lid lies under a lamp in the wearer's own glasses a loose wedge was left, at one eye: then neither has one (lost). Mascara is not worn under a strip lash. The roots are darkened by it as by the thinnest liner, where none is worn.
@@ -214,11 +213,11 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
       const iris = found.find(Boolean)?.iris.radii[1];
       if (iris) mm = age && Math.abs(iris / 5.85 / mm - 1) < 0.15 ? mm + 0.1 * (iris / 5.85 - mm) : iris / 5.85;
       const dot = (i: number) => [points[i].x * w, points[i].y * h], read = light.cues?.lids, news = read !== heard ? (heard = read) : undefined;
-      if (anew) (lids = [0, 1].map(createLidLine)), (openness = createOpenness()), (bare = bare.map(createBare)), shown.forEach((s) => s());
-      if (news || anew) light.cues?.eyes.forEach(({ under, black }, k) => {
+      if (anew) (lids = [0, 1].map(createLidLine)), (openness = createOpenness()), (bare = bare.map(createBare)), (blacks = blacks.map(createBlack)), shown.forEach((s) => s());
+      if (news || anew) light.cues?.eyes.forEach(({ under, black, open }, k) => {
         const by = anew ? 1 : 0.3;
         if (under) u.uUnder.value[k].lerp(new THREE.Vector3().fromArray(under).clampScalar(0.004, 1), by);
-        if (black) u.uBlack.value[k].lerp(new THREE.Vector3().fromArray(black).clampScalar(0.001, 1), by);
+        u.uBlack.value[k] = blacks[k](black, open, by);
       });
       // (Both of an eye's lines are followed though it is not drawn: a lid that opens again finds them ready.)
       const held = eyes.map((e, k) => lids[k](Math.hypot(e[4][0] - e[12][0], e[4][1] - e[12][1]) / Math.hypot(e[0][0] - e[8][0], e[0][1] - e[8][1]), dt, (live ? news : heard)?.[k], u.uShow.value[k] < 0.3));

@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import { LIDS, LOWER } from '../lids';
 import { createLight } from './eyelight';
-import { createBare, createOpenness, createFall, createShown, KAJAL, kajalEdges, linerEdges, lowerLine, through, upperLine } from './eyeline';
+import { createBare, createBlack, createOpenness, createFall, createShown, KAJAL, kajalEdges, linerEdges, lowerLine, through, upperLine } from './eyeline';
 import type { Cues } from './facelight';
 import { ALONG, createLidLine, frameOf, into, type LidRead, places, readLid } from './lidread';
 import type { XY } from './partsum';
@@ -156,6 +156,13 @@ test('of a liner more is seen on a shut lid, of a kajal below it less', () => {
   expect(both[1].high, 'one line, no skin between two').toBeGreaterThan(both[0]!.low);
   const below = (open: number) => thick(kajalEdges(15, upperLine(x, x.map(rim.at), 1.5), rim, 'lower', false, open)[1]);
   expect(below(0)).toBeLessThan(0.6 * below(1)), expect(below(0)).toBeGreaterThan(0.4);
+});
+test("the picture's black: never brighter than a haze, and what was read of an open eye stays while it is shut", () => {
+  const black = createBlack();
+  expect(black(0.2, 0.05, 1)).toBeGreaterThan(0.03); // it came with its eyes shut
+  const open = black(0.01, 0.3, 0.3);
+  expect(open).toBeCloseTo(0.0083, 3), expect(black(0.2, 0.05, 0.3)).toBe(open), expect(black(undefined, 0.3, 0.3)).toBe(open);
+  expect(black(0.2, 0.3, 1)).toBeLessThan(0.05);
 });
 test("a shaded lid that is taken for a hand keeps its paint as long as its lashes are read, and through a blink; under a hand it goes", () => {
   const eye = createBare(), next = (open: number, clear?: number, n = 1) => { let on = false; for (let i = 0; i < n; i++) on = eye(1 / 30, open, 0.4, i ? undefined : clear); return on; };

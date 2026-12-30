@@ -149,19 +149,20 @@ test('the grey that lies over a whole picture is read from its darkest dots, and
   expect(veil(160, 160)).toBe(0.03);
 });
 
-test("the picture's black is the darkest about the eye, with its cast and none of the skin's: its pupil's, or its lashes' where a lamp lies over that", () => {
+test("the picture's black is as bright as the darkest about the eye, its pupil or, where a lamp lies over that, its lashes; whatever hue they have", () => {
   const p = Array.from({ length: 478 }, () => [0, 0]), at = [50, 40], small = { width: 48, height: 4, data: new Uint8ClampedArray(48 * 4 * 4) };
   LIDS[0].forEach((i, k) => (p[i] = [at[0] - 30 + 7.5 * k, at[1] - 14 * Math.sin((Math.PI * k) / 8)])), LOWER_LID[0].forEach((i, k) => k % 8 && (p[i] = [at[0] - 30 + 7.5 * k, at[1] + 9 * Math.sin((Math.PI * k) / 8)]));
   for (const [i, x, y] of [[468, 0, 0], [469, 12, 0], [470, 0, -12], [471, -12, 0], [472, 0, 12]]) p[i] = [at[0] + x, at[1] + y];
-  const black = (lamp: boolean) => {
+  const black = (dark: number[], lamp = false) => {
     const img = { width: 100, height: 80, data: Uint8ClampedArray.from({ length: 100 * 80 * 4 }, (_, i) => {
       const x = ((i >> 2) % 100) + 0.5 - at[0], y = Math.floor((i >> 2) / 100) + 0.5 - at[1], lid = -14 * Math.cos((Math.PI * x) / 60);
-      return (Math.abs(y - lid) < 1.5 || (!lamp && Math.hypot(x, y) < 5) ? [30, 18, 12, 255] : Math.hypot(x, y) < 6 ? [250, 250, 250, 255] : [120, 80, 40, 255])[i & 3];
+      return (Math.abs(y - lid) < 1.5 || (!lamp && Math.hypot(x, y) < 5) ? [...dark, 255] : Math.hypot(x, y) < 6 ? [250, 250, 250, 255] : [120, 80, 40, 255])[i & 3];
     }) };
-    const eye = readCues(img, small, p).eyes[0], dark = linear('#1e120c');
-    return eye.black!.map((v, k) => v / dark[k]);
+    return readCues(img, small, p).eyes[0].black;
   };
-  for (const lamp of [false, true]) black(lamp).forEach((v) => expect(v).toBeCloseTo(1, 1));
+  const grey = black([30, 30, 30])!;
+  expect(grey).toBeCloseTo(lum(linear('#1e1e1e')), 3), expect(black([30, 30, 30], true)).toBeCloseTo(grey, 3);
+  for (const cast of [[54, 20, 10], [42, 22, 48], [10, 34, 26]]) expect(Math.abs((black(cast) as number) / grey - 1), `${cast}`).toBeLessThan(0.1); // (one number: a warm, a purple and a green iris of the same brightness)
 });
 
 test('an eye that shuts hands the light over to the other one without a jump', () => {

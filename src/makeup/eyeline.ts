@@ -131,6 +131,18 @@ export function createBare() {
     return bare && since < HOLD;
   };
 }
+const SHUT = 0.12, HAZE = 0.05; // gap ÷ width; linear: a black is never brighter
+/** How bright the picture's black is at an eye, by its darkest dots, which are the less of a black the brighter they are: in a soft or bright picture lashes and iris are mixed with
+ * skin, and a line as bright as they was a grey one. Of an eye that is shut, or nearly, they are shaded skin: what was read of it open stays.
+ * by: how much of the way it goes. */
+export function createBlack() {
+  let held = 0, opened = false;
+  return (read: number | undefined, open: number, by: number) => {
+    if (read === undefined || (opened && open < SHUT)) return held;
+    if (!opened && open >= SHUT) (opened = true), (by = 1);
+    return (held += by * (Math.max(0.001, read / (1 + read / HAZE)) - held));
+  };
+}
 const FAST = 2; // gap ÷ width a second: a blink
 /** How much is shown of paint on a lid, picture by picture: a third while both eyes shut quickly, for the points lie up to 5 mm over the lashes then; not
  * once the lid was read as it is now. gap: the wider eye's lid gap ÷ width; read: at the last read. */
