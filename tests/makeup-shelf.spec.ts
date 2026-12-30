@@ -282,7 +282,7 @@ test('a round bindi is drawn as large as it is worn; shapes are told in a word w
   await area(page, 'Brows').click();
   await expect(discs(page)).toHaveText(['Natural brows', '', '', '', '']);
   await area(page, 'Eyes').click();
-  await expect(discs(page)).toHaveText(['No eyeshadow', ...Array(8).fill('Wash'), 'Crease', 'Smoky', 'Smoky']);
+  await expect(discs(page)).toHaveText(['No eyeshadow', ...Array(4).fill('Wash Matte'), ...Array(4).fill('Wash Shimmer'), 'Crease Matte', 'Smoky Matte', 'Smoky Shimmer']);
 });
 
 test('a shop of bindis alone has neither areas nor names; one without makeup asks for nothing of the shelf', async ({ page }) => {
