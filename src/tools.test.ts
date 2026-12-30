@@ -118,7 +118,7 @@ test("makeup from a shop's own admin goes into its catalogue, each kind with its
   expect(await publish([{ ...kajal, size: 3 }, { ...bindi, strength: 0.5 }, stone])).toMatchObject({ stopped: false });
   expect(listed()).toEqual([kajal, bindi, JSON.parse(JSON.stringify(stone))]);
   // …and stops the build in our own.
-  const { said: own } = await publish(undefined, { makeup: [{ ...blush, finish: 'shimmer' }, { ...matte, finish: 'satin' }, { ...blush, sku: 'X-1', kind: 'shadow' }, { ...concealer, sheen: '#ffffff' }, { ...kajal, shape: 'wing' }, { ...bindi, size: undefined }, { ...bindi, sku: 'BI-3', size: 40 }, { ...bindi, sku: 'BI-4', strength: 0.5 }] });
+  const { said: own } = await publish(undefined, { makeup: [{ ...blush, finish: 'shimmer' }, { ...matte, finish: 'satin' }, { ...blush, sku: 'X-1', kind: 'eyelid' }, { ...concealer, sheen: '#ffffff' }, { ...kajal, shape: 'wing' }, { ...bindi, size: undefined }, { ...bindi, sku: 'BI-3', size: 40 }, { ...bindi, sku: 'BI-4', strength: 0.5 }] });
   for (const why of ['makeup BL-1: finish is not for blush', 'makeup FI-1: finish must be one of matte, dewy', 'makeup X-1: kind must be one of lips, blush, highlighter, contour, concealer, finish', 'makeup CO-1: sheen is not for concealer', 'makeup KJ-1: shape must be one of lower, both, smudged', 'makeup BI-1: size must be in mm', 'makeup BI-3: size must be in mm', 'makeup BI-4: strength is not for bindi']) expect(own).toContain(why);
   const { stopped, said } = await publish([shade, { ...shade, sku: 'lip-1' }, { ...shade, sku: 'LIP-2', color: 'red', finish: 'velvet', strength: 90 }, { ...shade, sku: 12345, color: ['#861019'], strength: '0.9' }]);
   expect(stopped).toBe(true);
@@ -184,7 +184,7 @@ BL-1,Rose,Blush,#c65366,shimmer,0.5,,
 CO-1,Light,concealer,#c1a08d,,,,
 FI-1,Powder,finish,,matte,,,
 FI-2,Shine,finish,,glossy,,,
-SH-1,Smoky,shadow,#333333,,,,
+SH-1,Smoky,eyelid,#333333,,,,
 KJ-1,Black,kajal,#14100f,,,Both,
 BI-1,Red,bindi,#a3142a,,,dot,4
 BI-2,Red,bindi,#a3142a,,,dot,big
