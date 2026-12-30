@@ -391,11 +391,15 @@ test('a spot of sun across the lower lip is painted; teeth that come to sight be
     const teeth = (top: number, height: number) => (x: CanvasRenderingContext2D) => { x.fillStyle = '#f0e6c8', x.fillRect(272, top, 20, height); };
     const upper = red(await reel(teeth(234, 4)), 274, 290, 235, 238);
     for (let i = 0; i < 10; i++) p = await reel();
-    return { spot, upper, lower: red(await reel(teeth(238, 6)), 274, 290, 240, 243) };
+    const lower = red(await reel(teeth(238, 6)), 274, 290, 240, 243);
+    for (let i = 0; i < 10; i++) p = await reel();
+    p = await reel((x) => { x.fillStyle = '#2c2c2e', x.fillRect(272, 225, 20, 9), teeth(234, 4)(x); }); // a moustache over the rest of the upper lip there
+    return { spot, upper, lower, hair: p.data[4 * (236 * 540 + 281) + 1] };
   });
   expect(n.spot, JSON.stringify(n)).toBeGreaterThan(0.8); // (0.98; 0.56 when the lip's outer half beside it was not asked, 0.17 when that it is no yellower than that was not)
   expect(n.upper, JSON.stringify(n)).toBeLessThan(0.1);
   expect(n.lower, JSON.stringify(n)).toBeLessThan(0.1);
+  expect(n.hair, JSON.stringify(n)).toBeGreaterThan(200); // (230, a tooth's green; 112 when hair was taken for the lip's outer half)
 });
 
 test('lips that fold in, or come out again, faster than the networks answer: no paint on the skin in their place, and no shreds of it on them', async ({ page }) => {
