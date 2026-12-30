@@ -134,7 +134,7 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
           float rim = kind == 3 ? 0.0 : 0.12 * r + 0.25;
           vec2 p = vQ - vec2(0.0, kind == 2 ? 0.3 * r : 0.0);
           p = kind == 2 ? vec2(p.x, p.y * 0.72) / (r * 0.95) : p / r;
-          c = stone(p, vWhat.z, body, vTo, kind == 3 ? vec2(0.7, 99.0) : vec2(3.0, 5.5)); // (a coloured one only some of the lamp: with all of it, a window and the ceiling a garnet was pink)
+          c = stone(p, vWhat.z, body, vTo, kind == 3 ? vec2(0.7, 99.0) : vec2(3.0, 4.0)); // (a coloured one only some of the lamp: with all of it, a window and the ceiling a garnet was pink)
           vec2 to = vec2(dot(vTo, vX), dot(vTo, vY)); to /= max(length(to), 0.05); // (none, where it faces the lamp)
           if (kind == 3) { vec2 k = clear(p, vWhat.z, to); c = 0.75 * c * k.x + k.y; } // (all facets it was a hollow ring, without them a pearl)
           c *= vRoom;

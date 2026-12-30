@@ -78,7 +78,7 @@ const fragment = /* glsl */ `
   void lay(vec3 a, float ka, vec3 b, float kb) {
     vec3 p = vec3(vPx, 1.0);
     float show = vEye.x * uLit.a * clamp(dot(uNose[vWhich], p) + 0.5, 0.0, 1.0) * clamp(dot(uEdge[vWhich], p) + 0.5, 0.0, 1.0);
-    if (show * max(ka, kb) > 0.004) show *= max(freeHere(vPx), uBare[vWhich] * (1.0 - noHand(vPx))); // (a shaded lid passes for a hand)
+    if (show * max(ka, kb) > 0.004) show *= min(1.0, freeHere(vPx) + uBare[vWhich] * (1.0 - noHand(vPx))); // (a shaded lid passes for a hand; the two together, or a wing is cut through along that hand's edge)
     if (show * max(ka, kb) < 0.004) discard;
     vec3 bare = seen(vPx), w = bare, own = uUnder[vWhich];
     if (uOwn > 0.0) { // (as soft as a reflection is: told by one dot alone, the paint was cut out round it)
@@ -86,8 +86,8 @@ const fragment = /* glsl */ `
       show *= 1.0 - glare(0.2 * (bare + seen(vPx + a) + seen(vPx - a) + seen(vPx + b) + seen(vPx - b)));
     }
     // A paint is seen in the room's light, with a little of the hue of the skin under the eye, the same for everybody. (Not of this very dot: that may be a green iris's, or the white of the eye's.)
-    // Black has no hue: what a camera shows for it is the light that strays over the picture there: as bright as eyeline.ts createBlack has it, by the darkest dots about the eye (their hue is the wearer's own, and is not asked), and of the light's whole tint (uLit has half of it: black in a warm room was a greenish grey).
-    vec3 light = uLit.rgb * hueOf(own, 0.22), dark = uLit.rgb * light;
+    // Black has no hue: what a camera shows for it is the light that strays over the picture there: as bright as eyeline.ts createBlack has it, by the darkest dots about the eye (their hue is the wearer's own, and is not asked), and of the light's whole tint (uLit has half of it: black in a warm room was a greenish grey; in a cold one that half is enough: with all of it black was navy).
+    vec3 light = uLit.rgb * hueOf(own, 0.22), dark = mix(vec3(1.0), uLit.rgb, smoothstep(0.8, 1.0, uLit.r / uLit.b)) * light;
     dark *= uBlack[vWhich] / luma(dark);
     a *= light; b *= light; dark *= dark;
     ka *= show; kb *= show;
@@ -163,11 +163,11 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
         for (int i = -1; i < 2; i++) for (int j = -1; j < 2; j++) k += (i == 0 ? 0.6667 : 0.1667) * (j == 0 ? 0.6667 : 0.1667) * textureGrad(uLashes, vAt + 1.5 * (float(i) * dx + float(j) * dy), 1.7 * dx, 1.7 * dy).r;
         bool hangs = dot(vec2(dFdx(vAt.y), -dFdy(vAt.y)), uUp[vWhich]) < 0.0; // (over the cheek, eye shut)
         k = 1.0 - pow(max(1.0 - k, 0.0), hangs ? 0.9 : 1.9); // (the blur's weights come to a little over 1, and a power of less than nothing is no number on a phone)
-        const float ROOT = ${inMap(0, 0)[1].toFixed(4)};
+        const float ROOT = ${inMap(0, 0)[1].toFixed(4)}, RIM = 0.1; // (from so far up, or their own dark roots are the rim)
         vec2 g = vec2(dFdx(vAt.y), dFdy(vAt.y)), way = (dFdx(vPx) * g.x + dFdy(vPx) * g.y) / max(dot(g, g), 1e-9); // px up a whole hair
-        if (uOwn > 0.0 && vAt.y > ROOT + 0.2) { // They end at the rim of the wearer's own glasses, which lies over them: at a dot a lid never is as dark as, here or on the way from the roots.
+        if (uOwn > 0.0 && vAt.y > ROOT + RIM) { // They end at the rim of the wearer's own glasses, which lies over them: at a dot a lid never is as dark as, here or on the way from the roots.
           float least = 9.0;
-          for (int i = 0; i < 6; i++) least = min(least, luma(seen(vPx - way * (vAt.y - ROOT - 0.2) * float(i) / 6.0)));
+          for (int i = 0; i < 6; i++) least = min(least, luma(seen(vPx - way * (vAt.y - ROOT - RIM) * float(i) / 6.0)));
           k *= mix(1.0, smoothstep(0.12, 0.24, least / luma(uUnder[vWhich])), uOwn);
         }
         vec2 end = vec2(vAt.y - (hangs ? ROOT - 0.05 : 0.0), 1.0 - vAt.y) / length(vec2(dx.y, dy.y)); // how far off the ribbon's lower and upper edge is, in that softness: neither shows, and hairs seen from their tips are no more than the line at their roots (hanging they shade no eye)

@@ -358,6 +358,8 @@ First E1, E2, E12, E13, E17, E19, E24, E29 and E36, on your own iPhone.
 | E67 | The same, and rub an eye or pass a hand over both | None is left on the hand after a moment, and all is back as soon as the eyes are seen | Preview |
 | E68 | Your own glasses on, a mascara, and a rim that lies low over the eye; open your eyes wide | The lashes end at the rim: none lies on it or on the skin above it | Preview |
 | E69 | **Gems** on, and your hair over both temples, or both hands beside your eyes | No stones, and the page says "Clear the skin beside your eyes to see these" | Preview |
+| E70 | The garnet stone and drop, the phone held low with a lamp above you; then daylight | A deep red with a gold edge, a little lighter where the lamp is in it, never pink | Preview |
+| E71 | A **Wing** and a kajal with one eye in shade, or with deep lines beside the eye | The wing is whole from the lid to its tip: no gap before the tip | Preview |
 
 ## W. Choosing and switching
 
@@ -712,6 +714,7 @@ These are known, so they don't need a report unless they look worse than describ
 - A hand that goes quickly over the stones can have them on it for a moment (about a tenth of a second), and one that covers an eye its liner and kajal for up to a third of a second.
 - On half-shut eyes a kajal on both lines can show skin between the two for a moment.
 - Brown liner and kajal lean a little to olive under a pink or violet light.
+- When the rim of your own glasses passes over the lid as you nod, some points of a mascara can show above the rim for a moment.
 - In a dark room, or on very dark lashes, a liner and a mascara are hardly seen, as in life.
 - On a phone in Safari, on its side, the kinds' names are away for want of room; the first disc of each kind says which it is.
 - On a phone Compare shows one eye, not both: two would be too small to tell one line from another.

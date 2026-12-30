@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { hairsOf, heightOf, highest, longAt, loweredBy, MASCARA, type Mascara, ribbonOf } from './eyehairs';
 import eyes from './eyes.ts?raw';
+import little from './little.ts?raw';
 import { frameOf } from './lidread';
 
 const KINDS = Object.keys(MASCARA) as Mascara[], MM = 5, WIDE = 28, frame = frameOf([0, 0], [WIDE * MM, 0], [0, -1], MM);
@@ -78,4 +79,8 @@ test('over a shut lid the fringe hangs to its end: at the outer corner it comes 
 });
 test('no power of less than nothing in the lashes\' shader: on an iPhone that is no number, and a black dot', () => {
   expect(eyes).toContain('pow(max(1.0 - k, 0.0)'), expect(eyes).toContain('tanh(clamp(');
+});
+test('what the drawings hold to: black is no navy in a cold light, a lid that passes for a hand cuts no wing through, lashes end at a rim close over their roots, and a garnet with the lamp in it is red', () => {
+  expect(eyes).toContain('dark = mix(vec3(1.0), uLit.rgb, smoothstep(0.8, 1.0, uLit.r / uLit.b)) * light'), expect(eyes).toContain('min(1.0, freeHere(vPx) + uBare[vWhich] * (1.0 - noHand(vPx)))');
+  expect(Number(eyes.match(/RIM = ([.\d]+)/)![1])).toBeLessThan(0.15), expect(Number(little.match(/vec2\(0\.7, 99\.0\) : vec2\(3\.0, ([.\d]+)\)/)![1])).toBeLessThan(4.5);
 });
