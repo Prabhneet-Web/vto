@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import { LIDS, LOWER } from '../lids';
 import { createLight } from './eyelight';
-import { createOpenness, createShown, KAJAL, kajalEdges, LINER, linerEdges, lowerLine, through, upperLine } from './eyeline';
+import { createBare, createOpenness, createFall, createShown, KAJAL, kajalEdges, linerEdges, lowerLine, through, upperLine } from './eyeline';
 import type { Cues } from './facelight';
 import { ALONG, createLidLine, frameOf, into, type LidRead, places, readLid } from './lidread';
 import type { XY } from './partsum';
@@ -37,8 +37,13 @@ test("the lashes' line is read where it is, not where the tracker has it, to the
   expect(readLid(picture(), points().map(([x, y]) => [x / 6, y / 6]), 0)).toBeUndefined(); // an eye of a few dots
 });
 
+test('how much of a liner\'s place lies under a lamp is told by the skin under the eye', () => {
+  const lost = (skin: number) => readLid(picture(), points(), 0, [skin, skin, skin])!.lost;
+  expect(lost(0.4)).toBeLessThan(0.05), expect(lost(0.1)).toBeGreaterThan(0.8);
+});
+
 test("the line held: the middle of the last reads of an eye as open as now, gone to slowly once it is known", () => {
-  const read = (v: number, open = 0.3): LidRead => ({ over: [v], under: [v], end: 1, soft: 0.3, open, clear: 1 });
+  const read = (v: number, open = 0.3): LidRead => ({ over: [v], under: [v], end: 1, soft: 0.3, open, clear: 1, lost: 0 });
   const line = createLidLine();
   expect(line(0.3, 0.033)).toBeUndefined();
   expect(line(0.3, 0.033, read(1))!.over[0]).toBe(1); // the first word counts at once
@@ -88,19 +93,23 @@ test('the lids are asked about five times a second, and at once when the eyes ha
 
 test('a liner lies on the roots of the lashes, thin at the inner corner, thickest at the outer, and ends evenly', () => {
   for (const shape of ['thin', 'wing', 'bold'] as const) {
-    const e = (x: number) => linerEdges(x, line, shape, WIDE);
+    const e = linerEdges(line, rim, shape, WIDE);
     for (let x = 4; x < 28; x += 1) expect(e(x).low < line.at(x) && e(x).high > line.at(x)).toBe(true); // no skin left between the line and the lashes
     expect(thick(e(5))).toBeLessThan(thick(e(24)));
     for (let x = -3; x < 43; x += 0.25) for (const of of ['low', 'high'] as const) expect(Math.abs(e(x + 0.25)[of] - e(x)[of])).toBeLessThan(0.7); // no step anywhere
     expect(thick(e(-2))).toBe(0), expect(thick(e(43))).toBe(0);
   }
-  expect(thick(linerEdges(12, line, 'thin', WIDE))).toBeGreaterThan(1), expect(thick(linerEdges(24, line, 'thin', WIDE))).toBeLessThan(1.8);
+  expect(thick(linerEdges(line, rim, 'thin', WIDE)(12))).toBeGreaterThan(1), expect(thick(linerEdges(line, rim, 'thin', WIDE)(24))).toBeLessThan(1.8);
 });
-test('a wing goes on past the corner, up to a point, and shorter where the temple turns away', () => {
-  const { long, deg } = LINER.wing, tip = (WIDE + line.to) / 2 + long * Math.cos((deg * Math.PI) / 180), e = linerEdges(tip - 0.1, line, 'wing', WIDE);
-  expect(thick(e)).toBeLessThan(0.3), expect(thick(linerEdges(WIDE + 2, line, 'wing', WIDE))).toBeGreaterThan(1);
-  expect(e.low).toBeGreaterThan(line.at(WIDE) + 2);
-  expect(thick(linerEdges(tip - 0.5, line, 'wing', WIDE, 0.5))).toBe(0);
+test('a wing goes straight on from the lower lid to a point, its upper edge one run that never dips; and shorter where the temple turns away', () => {
+  const e = linerEdges(line, rim, 'wing', WIDE), tip = Array.from({ length: 130 }, (_, i) => WIDE + 0.1 * i).filter((x) => thick(e(x)) > 0).pop()!;
+  expect(tip).toBeGreaterThan(WIDE + 5), expect(tip).toBeLessThan(WIDE + 11);
+  expect(thick(e(tip - 0.3))).toBeLessThan(0.4), expect(thick(e(WIDE + 2))).toBeGreaterThan(1), expect(e(tip).low).toBeGreaterThan(line.at(WIDE) + 1);
+  const run = Array.from({ length: 30 }, (_, i) => e(17 + (i * (tip - 17.5)) / 29).high), steps = run.slice(1).map((v, i) => v - run[i]);
+  expect(Math.max(...steps)).toBeLessThan(0.05); // (it only comes down, to a tip lower than the lid's height)
+  expect(Math.max(...steps.slice(1).map((v, i) => v - steps[i]))).toBeLessThan(0.1); // no hook
+  expect(thick(linerEdges(line, rim, 'wing', WIDE, 0.5)(tip - 0.5))).toBe(0);
+  expect(linerEdges(line, rim, 'wing', WIDE, 1, 1, 15)(tip - 1).high, 'an eye that stands steeper has no steeper wing').toBeLessThan(e(tip - 1).high - 1);
 });
 test('kajal: on the rim of the lower lid, joined with the upper line at the corner, and never over it', () => {
   for (const shape of Object.keys(KAJAL) as (keyof typeof KAJAL)[]) {
@@ -131,7 +140,7 @@ test('two eyes that do the same are as open as each other, whatever grain the tr
   expect(a).toBe(b), expect(wink[0]).toBeLessThan(0.2), expect(wink[1]).toBe(1);
 });
 test("a lid that falls takes its line with it: what was read of the open eye shrinks, and there is no waiting", () => {
-  const read: LidRead = { over: [2], under: [1], end: 1, soft: 0.3, open: 0.3, clear: 1 }, line = createLidLine(), falls: number[] = [];
+  const read: LidRead = { over: [2], under: [1], end: 1, soft: 0.3, open: 0.3, clear: 1, lost: 0 }, line = createLidLine(), falls: number[] = [];
   for (let i = 0; i < 60; i++) line(0.3, 0.033, i % 6 ? undefined : read);
   for (const open of [0.2, 0.1, 0.02]) falls.push(line(open, 0.033)!.over[0]);
   expect(falls[0]).toBeLessThan(2), expect(falls[2]).toBeLessThan(1), expect(line(0.3, 0.033)!.over[0]).toBeGreaterThan(1.9);
@@ -142,7 +151,22 @@ test('the lower line stays on the rim until just before the corner, however far 
   expect(low.at(low.to) - plain.at(low.to)).toBeLessThan(1.6);
 });
 test('of a liner more is seen on a shut lid, of a kajal below it less', () => {
-  for (const shape of ['thin', 'wing', 'bold'] as const) expect(thick(linerEdges(15, line, shape, WIDE, 1, 0))).toBeGreaterThan(1.2 * thick(linerEdges(15, line, shape, WIDE)));
-  const below = (open: number) => rim.at(15) - kajalEdges(15, line, rim, 'lower', false, open)[1].low;
+  for (const shape of ['thin', 'wing', 'bold'] as const) expect(thick(linerEdges(line, rim, shape, WIDE, 1, 0)(15))).toBeGreaterThan(1.2 * thick(linerEdges(line, rim, shape, WIDE)(15)));
+  const both = kajalEdges(15, upperLine(x, x.map((X) => rim.at(X) + 3), 1.5), rim, 'both', false, 0.1); // the lid down, its lashes over the lower rim
+  expect(both[1].high, 'one line, no skin between two').toBeGreaterThan(both[0]!.low);
+  const below = (open: number) => thick(kajalEdges(15, upperLine(x, x.map(rim.at), 1.5), rim, 'lower', false, open)[1]);
   expect(below(0)).toBeLessThan(0.6 * below(1)), expect(below(0)).toBeGreaterThan(0.4);
+});
+test("a shaded lid that is taken for a hand keeps its paint as long as its lashes are read, and through a blink; under a hand it goes", () => {
+  const eye = createBare(), next = (open: number, clear?: number, n = 1) => { let on = false; for (let i = 0; i < n; i++) on = eye(1 / 30, open, 0.4, i ? undefined : clear); return on; };
+  expect(next(1, 0.35)).toBe(true);
+  expect(next(0.15, 0.02, 6)).toBe(true), expect(next(0.1, 0.03, 6)).toBe(true); // it falls: a blur
+  expect(next(0.1, 0.3, 6)).toBe(true); // shut, and read again
+  expect(next(1, 0.1, 6)).toBe(true), expect(next(1, 0.1, 6)).toBe(false); // open, and no lashes there twice
+  expect(next(1, 0.35)).toBe(true), expect(next(0.1, 0.05, 24)).toBe(false); // not for longer than a blink
+});
+test('while a lid falls, and was not read since, its line is a third of itself; not when it only narrows, lies shut or goes up', () => {
+  const fall = createFall(), next = (gap: number, read = 0.3) => fall(1 / 30, gap, read);
+  expect([0.3, 0.28, 0.15, 0.05, 0.05, 0.2].map((g) => Math.round(9 * next(g)) / 9)).toEqual([1, 1, 1 / 3, 1 / 3, 1, 1]);
+  next(0.3), expect(next(0.15, 0.16)).toBe(1); // read as it is
 });

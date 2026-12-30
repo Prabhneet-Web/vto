@@ -149,7 +149,7 @@ test('the grey that lies over a whole picture is read from its darkest dots, and
   expect(veil(160, 160)).toBe(0.03);
 });
 
-test("the picture's black is the darkest about the eye: its pupil's, or its lashes' where a lamp lies over that", () => {
+test("the picture's black is the darkest about the eye, with its cast and none of the skin's: its pupil's, or its lashes' where a lamp lies over that", () => {
   const p = Array.from({ length: 478 }, () => [0, 0]), at = [50, 40], small = { width: 48, height: 4, data: new Uint8ClampedArray(48 * 4 * 4) };
   LIDS[0].forEach((i, k) => (p[i] = [at[0] - 30 + 7.5 * k, at[1] - 14 * Math.sin((Math.PI * k) / 8)])), LOWER_LID[0].forEach((i, k) => k % 8 && (p[i] = [at[0] - 30 + 7.5 * k, at[1] + 9 * Math.sin((Math.PI * k) / 8)]));
   for (const [i, x, y] of [[468, 0, 0], [469, 12, 0], [470, 0, -12], [471, -12, 0], [472, 0, 12]]) p[i] = [at[0] + x, at[1] + y];
@@ -158,9 +158,10 @@ test("the picture's black is the darkest about the eye: its pupil's, or its lash
       const x = ((i >> 2) % 100) + 0.5 - at[0], y = Math.floor((i >> 2) / 100) + 0.5 - at[1], lid = -14 * Math.cos((Math.PI * x) / 60);
       return (Math.abs(y - lid) < 1.5 || (!lamp && Math.hypot(x, y) < 5) ? [30, 18, 12, 255] : Math.hypot(x, y) < 6 ? [250, 250, 250, 255] : [120, 80, 40, 255])[i & 3];
     }) };
-    return readCues(img, small, p).eyes[0].black! / lum(linear('#1e120c'));
+    const eye = readCues(img, small, p).eyes[0], dark = linear('#1e120c');
+    return eye.black!.map((v, k) => v / dark[k]);
   };
-  expect(black(false)).toBeCloseTo(1, 1), expect(black(true)).toBeCloseTo(1, 1);
+  for (const lamp of [false, true]) black(lamp).forEach((v) => expect(v).toBeCloseTo(1, 1));
 });
 
 test('an eye that shuts hands the light over to the other one without a jump', () => {

@@ -80,7 +80,8 @@ async function answer(m: Ask): Promise<[Answer, Transferable[]]> {
     bright.drawImage(image, 0, 0);
     image.close();
     const near = bright.getImageData(0, 0, eyes[0], eyes[1]);
-    return [{ type: 'light', cues: { ...readCues(near, bright.getImageData(0, eyes[1], 48, height - eyes[1]), p), brows: m.brows ? readBrows(near, p) : undefined, lids: m.lids ? [0, 1].map((k) => readLid(near, p, k)) : undefined } }, []];
+    const cues = readCues(near, bright.getImageData(0, eyes[1], 48, height - eyes[1]), p);
+    return [{ type: 'light', cues: { ...cues, brows: m.brows ? readBrows(near, p) : undefined, lids: m.lids ? [0, 1].map((k) => readLid(near, p, k, cues.eyes[k].under)) : undefined } }, []];
   }
   if (m.type === 'mouth') look?.drawImage(m.image, 0, 0, look.canvas.width, look.canvas.height);
   const t = performance.now(), { planes, n } = run(m.type, m.image), shares = softmax(planes, SHARES[m.type]);

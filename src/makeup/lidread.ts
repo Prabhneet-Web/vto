@@ -1,5 +1,5 @@
 import { LIDS, LOWER } from '../lids';
-import { decoded, type Picture } from './facelight';
+import { decoded, lum, type Picture } from './facelight';
 import type { XY } from './partsum';
 
 // Where the upper lashes grow, read from one camera picture in the networks' worker: the tracker's line lies up to 3 mm off it, and a drawn
@@ -49,8 +49,8 @@ export const calmed = (h: number[]) => {
   return h.map((_, i) => FIT.reduce((s, k, j) => s + (k / 21) * at(i + j - 3), 0));
 };
 
-/** over, under: the upper lashes' line over the tracker's own at each place, mm, and the lower lid's rim over its; end: how far past the outer corner it goes, mm; soft: how blurred the picture is, mm (sd); open: lid gap ÷ width. */
-export type LidRead = { over: number[]; under: number[]; end: number; soft: number; open: number; clear: number };
+/** over, under: the upper lashes' line over the tracker's own at each place, mm, and the lower lid's rim over its; end: how far past the outer corner it goes, mm; soft: how blurred the picture is, mm (sd); open: lid gap ÷ width; lost: how much of a liner's place lies under a lamp in the wearer's own glasses, 0–1. */
+export type LidRead = { over: number[]; under: number[]; end: number; soft: number; open: number; clear: number; lost: number };
 
 const ROWS = Array.from({ length: 25 }, (_, i) => -3 + 0.25 * i); // mm over the tracker's line
 const NEAR = 0.045, BEND = 0.6; // what it costs to lie a mm off that; to go up or down by one from place to place
@@ -77,8 +77,10 @@ function best(like: number[][], x: number[], far: (place: number, mm: number) =>
   return way;
 }
 
-/** img: the picture round the eyes; p: the 478 points in its dots. Undefined: too small or too far off the picture to say. */
-export function readLid({ data, width, height }: Picture, p: ArrayLike<number>[], eye: number): LidRead | undefined {
+/** Whether a lamp lies there (as eyes.ts glare draws it): c, by the skin under the eye; linear. */
+const lamp = (c: number[], own: ArrayLike<number>) => { const more = lum(c) / lum(own); return more > 2.5 || (more > 1.1 && Math.min(...c) > 0.6) || (more > 0.8 && 2 * c[1] > 1.07 * (c[0] + c[2]) && c[1] * (own[0] + own[2]) > 1.3 * own[1] * (c[0] + c[2])); };
+/** img: the picture round the eyes; p: the 478 points in its dots; skin: under the eye. Undefined: too small or too far off the picture to say. */
+export function readLid({ data, width, height }: Picture, p: ArrayLike<number>[], eye: number, skin?: ArrayLike<number>): LidRead | undefined {
   const ids = LIDS[eye], far = (a: number, b: number) => Math.hypot(p[a][0] - p[b][0], p[a][1] - p[b][1]), mm = (far(...(RIMS[0] as XY)) + far(...(RIMS[1] as XY))) / 2 / 11.7;
   const f = frameOf(p[ids[0]], p[ids[8]], [p[10][0] - p[152][0], p[10][1] - p[152][1]], mm), { x, h } = places(ids.map((i) => into(f, p[i])), f.wide);
   const at = (x: number, h: number): XY => [f.o[0] + (f.A[0] * x + f.N[0] * h) * mm, f.o[1] + (f.A[1] * x + f.N[1] * h) * mm];
@@ -121,7 +123,8 @@ export function readLid({ data, width, height }: Picture, p: ArrayLike<number>[]
   const clear = way.map((r, i) => like[i][r]), usual = [...clear.slice(0, ALONG)].sort((a, b) => a - b)[ALONG >> 1];
   let end = 0, on = 1;
   for (let i = ALONG; i < PLACES; i++) end += (on *= smooth(0.35, 0.65, clear[i] / Math.max(usual, 0.2))) * (x[i] - x[i - 1]);
-  return { over, under, end, soft: softness(own, w, high, (i, j) => { const [X, H] = into(f, [x0 + i, y0 + j]); return X > -1 && X < f.wide + 1 && H > floor - 2 && H < roof + 2; }) / mm, open: far(...(GAPS[eye] as XY)) / (f.wide * mm), clear: usual };
+  const wing = x.flatMap((X, i) => (X < f.wide / 3 ? [] : [0.3, 1.2].map((r) => at(X, h[i] + over[i] + r)))).map(([a, b]) => 4 * (clamp(b | 0, 0, height - 1) * width + clamp(a | 0, 0, width - 1))), lost = skin ? wing.filter((z) => lamp([0, 1, 2].map((k) => decoded(data[z + k])), skin)).length / wing.length : 0;
+  return { lost, over, under, end, soft: softness(own, w, high, (i, j) => { const [X, H] = into(f, [x0 + i, y0 + j]); return X > -1 && X < f.wide + 1 && H > floor - 2 && H < roof + 2; }) / mm, open: far(...(GAPS[eye] as XY)) / (f.wide * mm), clear: usual };
 }
 
 const LIKE = [0.04, 0.08], KEPT = 5, FREE = 0.4, GLIDE = [8, 0.4], CLEARS = 0.05; // openness apart; reads; s; mm a second, for so long and from then on; how much clearer or less so a second
@@ -142,7 +145,7 @@ export function createLidLine() {
     age = line ? age + dt : 0;
     const all = (of: 'over' | 'under') => like[0][of].map((_, i) => to(mid((r) => r[of][i] * closed(open, r.open)), line?.[of][i]));
     const goal = mid((r) => r.clear, reads.slice(-2 * KEPT)), clear = line ? line.clear + clamp(goal - line.clear, -CLEARS * dt, CLEARS * dt) : goal;
-    return (line = { over: all('over'), under: all('under'), end: to(mid((r) => r.end), line?.end), soft: to(mid((r) => r.soft), line?.soft), open, clear });
+    return (line = { over: all('over'), under: all('under'), end: to(mid((r) => r.end), line?.end), soft: to(mid((r) => r.soft), line?.soft), open, clear, lost: reads.reduce((s, r) => s + r.lost, 0) / reads.length });
   };
 }
 

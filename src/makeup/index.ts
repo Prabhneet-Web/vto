@@ -41,7 +41,7 @@ export function createMakeup(scene: THREE.Scene, place: THREE.IUniform, index: A
       ground.lay(p, mm, video, w, h, parts.free, read, dt, !live);
       if (on.brows) brows.update(p, read, dt, !live);
       if (on.little) little.update(p, mm, head, read, dt, !live, upper);
-      if (on.lines) lines.update(points, w, h, live, lids);
+      if (on.lines) lines.update(points, w, h, live, lids, parts.glasses);
     }
   };
   /** All that is read of a camera picture, once for each, whoever wears what. */

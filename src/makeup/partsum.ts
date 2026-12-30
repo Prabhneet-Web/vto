@@ -494,8 +494,8 @@ export function skinBeside(a: Float32Array, n: number, B: Box, mm: number, p: XY
  * round the mouth (chin, jaw, cheeks) a hand or a thing: a real one on the lips is there too, a dark pursed mouth taken for one is not; on: the most of `front`
  * at a point of the lips. skin: how surely cheek paint may lie
  * there: no brow, beard, hair, cloth, hand or rim of glasses. free: how surely nothing lies before the skin, a brow or an eye there; both −1 under a hand.
- * hand: mm² of one, wherever in the crop. */
-export type FaceRead = { front: Float32Array; round: number; on: number; skin: Float32Array; free: Float32Array; hand: number };
+ * hand: mm² of one, wherever in the crop; wears: how surely the person has glasses of their own. */
+export type FaceRead = { front: Float32Array; round: number; on: number; skin: Float32Array; free: Float32Array; hand: number; wears: number };
 /** What is known of this person: mm² of beard, of glasses (dt: s since the last answer; none: the first). */
 export type Person = { beard?: number; glasses?: number };
 /** A plane blurred by a dot either way, `times` over. */
@@ -532,7 +532,7 @@ export function readFace(a: Float32Array, glasses: Float32Array, rims: Float32Ar
   }
   const front = new Float32Array(n * n), at = ([x, y]: XY) => clamp(Math.round((B[3] * x + B[4] * y + B[5]) * n - 0.5), 0, n - 1) * n + clamp(Math.round((B[0] * x + B[1] * y + B[2]) * n - 0.5), 0, n - 1);
   for (let i = 0; i < n * n; i++) front[i] = a[i * 11 + 8] + a[i * 11 + 9];
-  return { skin, free, hand: held, front, round: [200, 199, 57, 287, 214, 434, 205, 425].reduce((s, i) => s + a[at(p[i]) * 11 + 9] / 8, 0), on: Math.max(...LIPS.map((i) => front[at(p[i])])) };
+  return { skin, free, hand: held, wears, front, round: [200, 199, 57, 287, 214, 434, 205, 425].reduce((s, i) => s + a[at(p[i]) * 11 + 9] / 8, 0), on: Math.max(...LIPS.map((i) => front[at(p[i])])) };
 }
 
 /** All points held still within a twentieth of the iris's radius, as the lash line is: the crops go with them. The lips' are steady as they come (ride.ts).
