@@ -1132,6 +1132,9 @@ function fitView() {
   canvas.classList.toggle('boxed', screen < 1 && camera > 1);
   canvas.classList.toggle('whole', screen >= 1 && Math.min(camera / screen, screen / camera) < 0.8);
 }
+// What cuts off a photo wider than the screen can be scrolled all the same: a browser that brought a half-hidden button into view moved
+// the whole page sideways with it. (Not `overflow: clip`: under it Chrome fetches no picture of a row before it is seen.)
+document.querySelector('main')!.addEventListener('scroll', (e) => (e.currentTarget as Element).scrollTo(0, 0));
 addEventListener('resize', fitView);
 addEventListener('resize', ghost);
 addEventListener('resize', () => centreChosen('instant')); // a turned phone: the strip may fit now, or no longer
@@ -1144,7 +1147,7 @@ const asSelfie = (w: number, h: number, span: number) => Math.min(0.4 * w, 0.2 *
 function framePhoto() {
   if (!photoFace) return;
   const { x, y, lips, span, w, h } = photoFace, H = innerHeight;
-  const W = $('controls').getBoundingClientRect().left || innerWidth; // beside them on a phone on its side: half the face was under them
+  const W = $('controls').offsetLeft || innerWidth; // beside them on a phone on its side: half the face was under them
   const s = Math.max(Math.min(innerWidth / w, H / h), asSelfie(W, H, span)); // screen px per photo px
   // Eyes at the middle across and 38% down (the controls cover the bottom third), the photo kept on screen.
   const edge = (size: number, screen: number, want: number) => Math.min(Math.max(want, Math.min(0, screen - size)), Math.max(0, screen - size));

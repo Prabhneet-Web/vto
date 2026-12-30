@@ -1005,8 +1005,11 @@ test.describe('the paint of the new kinds', () => {
 
   test('a photo wider than the screen: nothing the browser brings into view moves the page sideways', async ({ page }) => {
     await openPhoto(page, '&sku=MU-LIP-08');
-    const moved = await page.evaluate(() => { const m = document.querySelector('main')!; m.scrollLeft = 100; return [m.scrollWidth > m.clientWidth, m.scrollLeft, document.querySelector('#controls')!.getBoundingClientRect().left]; });
-    expect(moved).toEqual([true, 0, 0]);
+    const canvas = page.locator('#canvas'), was = await canvas.boundingBox();
+    expect(was!.width).toBeGreaterThan(500);
+    await page.evaluate(() => (document.querySelector('main')!.scrollLeft = 100));
+    await pill(page, 'Blush').click(); // (fits the photo anew)
+    await expect.poll(() => canvas.boundingBox()).toEqual(was);
   });
 
   test('all of them with a lipstick: the lips as with the lipstick alone, and every section of Compare has its own blush', async ({ page }) => {
