@@ -4,33 +4,33 @@ import { at, compiled, onRuntime, type Runtime } from '../runtime';
 import { readBrows } from './brow';
 import { type Cues, readCues } from './facelight';
 import { readLid } from './lidread';
-import { type Box, FACE_PX, type FaceRead, MOUTH_PX, type MouthRead, type Person, readFace, readMouth, skinBeside, softmax, weigh, type XY } from './partsum';
+import { type Box, FACE_PX, type FaceRead, MOUTH_PX, type MouthRead, type Person, lift, readFace, readMouth, skinBeside, softmax, weigh, type XY } from './partsum';
 
 // Two small networks of our own, off the page's thread and on the processor: the mouth's (which dot is lip) and the face's (what
 // lies in front of it). Each crop comes ready cut (parts.ts) and is answered once, in order. A classic worker, as
 // track.worker.ts and for the same reasons.
 export type Ask =
   | { type: 'init'; mp: string; wasm: Runtime; nets: Partial<Record<Net, ArrayBuffer>> } // wasm: main.ts getRuntime
-  | { type: Net; id: number; image: ImageBitmap; box: Box; mm: number; p: Float32Array; side: number } // p: the points, px of the picture; side: partsum.ts readMouth
+  | { type: Net; id: number; image: ImageBitmap; box: Box; mm: number; p: Float32Array; side: number; size: XY } // p: the points, px of the picture; size: its own; side: partsum.ts readMouth
   | { type: 'light'; image: ImageBitmap; eyes: number[]; p: Float32Array; brows: boolean; lids: boolean }; // eyes: how large, at the image's top; below them the whole picture 48 dots wide (eyelight.ts); p: px of the eyes; brows: they are in it too, and to be read (brow.ts); lids: so is the lashes' line (lidread.ts)
 export type Answer = { type: 'ready' } | { type: 'error'; error: string } | ({ type: 'mouth'; id: number; ms: number; skin: number } & MouthRead) | ({ type: 'face'; id: number; ms: number } & FaceRead) | { type: 'light'; cues: Cues };
 export type Net = 'mouth' | 'face';
 
 const PLANES = { mouth: 7, face: 13 }, SHARES = { mouth: 7, face: 11 }; // (the face's last two, glasses and their rims, are shares by themselves)
 const nets: Partial<Record<Net, ImageSegmenter>> = {};
-let who: Person = {}, whose = -1, then = 0; // the person last seen, and when
+let who: Person = {}, whose = -1, then = 0, dim = true, seen = 0; // the person last seen, and when; whether the face is a dim one, and answers since it was asked
 const plain = (w: number, h: number) => new OffscreenCanvas(w, h).getContext('2d', { alpha: false, willReadFrequently: true });
-const look = plain(MOUTH_PX / 2, MOUTH_PX / 2), bright = plain(1, 1); // the crop as small as the answer (skinBeside, weigh); what the light is read from
+const look = plain(MOUTH_PX / 2, MOUTH_PX / 2), bright = plain(1, 1), whole = plain(FACE_PX, FACE_PX); // the crop as small as the answer (skinBeside, weigh); what the light is read from; the face's crop (lift)
 
 /** The network's planes for this crop: half its size a side. */
-function run(net: Net, image: ImageBitmap) {
+function run(net: Net, image: ImageBitmap | ImageData) {
   let planes: Float32Array[] = [], w = 0;
   const px = image.width;
   nets[net]!.segment(image, (r) => {
     w = r.confidenceMasks![0].width;
     planes = r.confidenceMasks!.slice(0, PLANES[net]).map((m) => (w === px ? halved(m.getAsFloat32Array(), w) : m.getAsFloat32Array().slice())); // (only valid in here)
   });
-  image.close();
+  if ('close' in image) image.close();
   return { planes, n: w === px ? w >> 1 : w };
 }
 /** MediaPipe hands an answer half the crop's size back blown up to it: its own dots again. */
@@ -84,7 +84,15 @@ async function answer(m: Ask): Promise<[Answer, Transferable[]]> {
     return [{ type: 'light', cues: { ...cues, brows: m.brows ? readBrows(near, p) : undefined, lids: m.lids ? [0, 1].map((k) => readLid(near, p, k, cues.eyes[k].under)) : undefined } }, []];
   }
   if (m.type === 'mouth') look?.drawImage(m.image, 0, 0, look.canvas.width, look.canvas.height);
-  const t = performance.now(), { planes, n } = run(m.type, m.image), shares = softmax(planes, SHARES[m.type]);
+  const t = performance.now();
+  let crop: ImageBitmap | ImageData = m.image;
+  if (m.type === 'face' && whole && (dim || m.id !== whose || ++seen > 3)) { // (a bright one is looked at every fourth time: to read a picture back takes a while)
+    seen = 0;
+    whole.drawImage(m.image, 0, 0);
+    m.image.close();
+    dim = lift((crop = whole.getImageData(0, 0, FACE_PX, FACE_PX)).data, FACE_PX, m.box, p);
+  }
+  const { planes, n } = run(m.type, crop), shares = softmax(planes, SHARES[m.type]);
   if (m.type === 'mouth') {
     const px = look?.getImageData(0, 0, n, n).data;
     const hint = px && shares.filter((_, i) => i % 7 === 4);
@@ -93,7 +101,7 @@ async function answer(m: Ask): Promise<[Answer, Transferable[]]> {
     return [{ type: 'mouth', id: m.id, skin, ...r, ms: performance.now() - t }, [r.steps, r.share, r.say, r.bare, r.sayBare].map((v) => v.buffer)];
   }
   if (m.id !== whose) [who, whose] = [{}, m.id];
-  const [glasses, rims] = planes.slice(11).map((q) => q.map((v) => 1 / (1 + Math.exp(-v)))), r = readFace(shares, glasses, rims, n, m.box, m.mm, p, who, (t - then) / 1000);
+  const [glasses, rims] = planes.slice(11).map((q) => q.map((v) => 1 / (1 + Math.exp(-v)))), r = readFace(shares, glasses, rims, n, m.box, m.mm, p, who, (t - then) / 1000, m.size);
   then = t;
   return [{ type: 'face', id: m.id, ...r, ms: performance.now() - t }, [r.front.buffer, r.skin.buffer, r.free.buffer]];
 }

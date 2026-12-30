@@ -230,6 +230,7 @@ First M1, M2, M6, M9, M11, M16, M18, M24, M29 and M54 to M64, on your own iPhone
 | M71 | Tilt the phone slowly to one side and back, lips closed | Both corners of the mouth keep their colour in place, one as well as the other | Preview |
 | M72 | 180° view with a lipstick: slide through all of it, then tap about on the slider | Every picture has its lips wholly painted, also the one you come back to | Preview |
 | M73 | Draw a finger, or a closed lipstick, slowly along your lips from below, with a red shade on | The colour does not lie on it for longer than a blink; the lip beside it keeps its colour | Preview |
+| M74 | Blush, a bindi and face stones on: go into a dim room, then beside a window, and frown, smile and turn a little. Then lay a hand on your cheek | All of it stays on the bare face in any light. On the hand, for longer than a blink, there is none | Preview |
 
 ## B. Makeup: cheeks and skin
 
@@ -365,6 +366,7 @@ First E1, E2, E12, E13, E17, E19, E24, E29 and E36, on your own iPhone.
 | E74 | A kajal on both lines; half shut your eyes, hold them so, then open them slowly | The two lines go apart smoothly; the lower one never jumps from one place to another | Preview |
 | E75 | **Gems** on, hair over the outer stones of both sides; then someone else, and you again | The same stones are seen on you each time, whoever was there before you | Preview |
 | E76 | **Thin Plum**, then **Thin Brown** and **Thin Black** | In daylight you can tell the three apart; plum is a dark plum, not pink | Preview |
+| E77 | A bindi and a blush on: lay a hand flat on your forehead from above; then lay your knuckles on a cheek with a long sleeve pulled over the hand | None lies on the hand for longer than a blink | Preview |
 
 ## W. Choosing and switching
 
@@ -717,6 +719,7 @@ These are known, so they don't need a report unless they look worse than describ
 - Mascara is not seen under strip lashes, and brow colours only darken: they can't make brows lighter.
 - On thin, grey or fair brows much of the brow can stay as it is, and where no brow is found none is drawn.
 - A hand that goes quickly over the stones can have them on it for a moment (about a tenth of a second), and one that covers an eye its liner and kajal for up to a third of a second.
+- A reddish or skin-coloured wall right behind a cheek can be taken for a hand there for a few seconds: the blush or the stones on that side are away as long.
 - On half-shut eyes a kajal on both lines can show skin between the two for a moment.
 - When the shine in your own glasses hides the middle of a line, its outer end can stand by itself for a moment, as the line does in life.
 - Brown liner and kajal lean a little to olive under a pink or violet light.

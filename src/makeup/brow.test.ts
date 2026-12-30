@@ -4,7 +4,7 @@ import { type Brows, browLine, N, readBrows } from './brow';
 import { createBrows, createGround, shownBy, trusted } from './brows';
 import type { Picture } from './facelight';
 import { createLittle, over } from './little';
-import { readFace, type XY } from './partsum';
+import { OVAL, readFace, type XY } from './partsum';
 
 // A plain face 140 mm wide and 185 high, 3 px a mm, point 9 at 300, 200: its brows 40 mm long, their points 6 mm apart.
 const MM = 3, W = 600, H = 420, LINES = [[[55, 65, 52, 53, 46], [107, 66, 105, 63, 70]], [[285, 295, 282, 283, 276], [336, 296, 334, 293, 300]]];
@@ -33,7 +33,7 @@ const middle = (v: number[]) => v.slice(4, 13).reduce((s, x) => s + x / 9, 0);
 type Mesh = THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
 const light = { uLit: { value: 0 }, uVeil: { value: 0 } } as never, read = (each: Partial<Brows['each'][0]>, mark?: Brows['mark']): Brows => {
   const b = { lo: Array(N).fill(-1), up: Array(N).fill(7), sure: Array(N).fill(1), deep: 1, ...each };
-  return { each: [b, b], soft: 1, dark: 0.3, mark };
+  return { each: [b, b], soft: 1, mark };
 };
 
 /** What brows, bindi and stones go by; free: what the network says of each dot of the face, by its place (0–1 across and down it). */
@@ -133,9 +133,11 @@ test('of a face that looks at us both sides have their stones or none, but where
   const to = ground.u.uFreeAt.value[0], from = (mm: number) => (hairy = to.x * (300 + MM * mm) + to.y * p[10][1] + to.z);
   from(43); // three of the right side's five under hair, its cheek half seen
   expect(after(6)).toEqual([5, 5]);
-  expect(after(60)).toEqual([0, 0]), expect(little.covered).toBe(true);
+  expect(after(32)).toEqual([5, 1]); // (0.6 s till the network's word counts at each stone, then half a second)
+  expect(after(28)).toEqual([0, 0]), expect(little.covered).toBe(true);
   hairy = 1;
-  expect(after(40)).toEqual([5, 5]), expect(little.covered).toBe(false);
+  expect(after(18)).toEqual([0, 0]);
+  expect(after(22)).toEqual([5, 5]), expect(little.covered).toBe(false);
   from(20);
   expect(after(60)).toEqual([5, 0]);
   hairy = 1, after(40, -0.4);
@@ -163,33 +165,24 @@ test('whether stones are worn does not hang on whose face was there before: a si
   for (const first of [false, true]) expect(wear(first).sort()).toEqual([3, 4]);
 });
 
-test('in deep shade the skin of the nose is taken for hair or a hand, and the bindi is worn all the same; in light neither is painted over', () => {
-  let mesh!: Mesh, hand: number | undefined = 3000;
-  const p = face(), ground = grounded(() => 0), little = createLittle({ add: (m: Mesh) => void (mesh = m) } as never, ground, new Float32Array(3 * 478));
-  little.put({ color: '#a8121c', shape: 'dot', size: 8 }, undefined);
-  ground.say(p);
-  const shown = (dark: number) => (little.update(p, MM, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], { ...read({}), dark }, 0.033, true, undefined, hand), mesh.geometry.getAttribute('what').array[3]);
-  expect([0.3, 0.01, 0.3].map(shown)).toEqual([0, 1, 0]);
-  for (hand of [9000, undefined]) expect(shown(0.01)).toBe(0); // (a real one before the nose; nothing said yet)
-});
-
 test('nothing lies before a brow, an eye or skin; hair, cloth and a hand do, but not the bit of one that is seen in a frown', () => {
   const n = 40, p = Array.from({ length: 478 }, (): XY => [0, 0]), none = new Float32Array(n * n);
+  OVAL.forEach((i, k) => (p[i] = ([[100, 0], [100, 200], [0, 200], [0, 0]] as XY[])[Math.floor(k / 9)])); // the face's edge goes through the middle: an arm would cross it
   const said = (kind: number, side: number) => Float32Array.from({ length: n * n * 11 }, (_, i) => Number(i % 11 === (Math.hypot(((i / 11) | 0) % n - 20, ((i / 11 / n) | 0) - 20) < side ? kind : 1)));
-  const at = (kind: number, side = 8) => readFace(said(kind, side), none, none, n, [1 / 200, 0, 0, 0, 1 / 200, 0] as never, 1, p, {}, 0).free[20 * n + 20]; // 5 mm a dot
+  const at = (kind: number, side = 8) => readFace(said(kind, side), none, none, n, [1 / 200, 0, 0, 0, 1 / 200, 0] as never, 1, p, {}, 0, [200, 200]).free[20 * n + 20]; // 5 mm a dot
   expect([1, 4, 5].map((k) => at(k))).toEqual([1, 1, 1]);
   expect([0, 7, 8].map((k) => at(k))).toEqual([0, 0, 0]);
   expect(at(9)).toBe(-1);
   expect(at(9, 5)).toBe(-1); // 2000 mm²
-  // A bit of one, 5 dots a side, more or less sure: only that itself is left out, not what is beside it; on a cheek it counts, for a finger's tip may be painted there.
+  // A bit of one, 3 dots a side: when the network is not sure of it (a frown), all is seen there.
   const bit = (much: number) => {
     const a = said(1, 0);
     for (let y = 19; y < 22; y++) for (let x = 19; x < 22; x++) (a[11 * (y * n + x) + 9] = much), (a[11 * (y * n + x) + 1] = 1 - much);
-    return readFace(a, none, none, n, [1 / 200, 0, 0, 0, 1 / 200, 0] as never, 1, p, {}, 0);
+    return readFace(a, none, none, n, [1 / 200, 0, 0, 0, 1 / 200, 0] as never, 1, p, {}, 0, [200, 200]);
   };
-  expect(bit(0.4).free[20 * n + 20]).toBeGreaterThan(0.9);
-  expect(bit(0.4).skin[20 * n + 20]).toBeLessThan(0.5);
-  expect([20, 18].map((x) => bit(1).free[20 * n + x])).toEqual([0, 1]);
+  expect(bit(0.25).free[20 * n + 20]).toBeGreaterThan(0.9);
+  expect(bit(0.25).skin[20 * n + 20]).toBeGreaterThan(0.9);
+  expect([20, 14].map((x) => bit(1).free[20 * n + x])).toEqual([-1, 1]);
 });
 
 test("a brow's paint is laid where its edges were read, glides when they are read elsewhere, and there is none on a brow without hair", () => {

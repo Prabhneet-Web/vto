@@ -13,8 +13,8 @@ const LIDS = [[33, 160, 158, 133, 153, 144], [263, 387, 385, 362, 380, 373]];
 export type Brow = { lo: number[]; up: number[]; sure: number[]; deep: number };
 /** A spot between the brows: its middle, mm right of and above point 9, and its radius. */
 export type Mark = { x: number; y: number; r: number };
-/** soft: the picture's own blur, px (sd); dark: how bright it is between the brows, linear. */
-export type Brows = { each: Brow[]; soft: number; dark: number; mark?: Mark };
+/** soft: the picture's own blur, px (sd). */
+export type Brows = { each: Brow[]; soft: number; mark?: Mark };
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)), step = (v: number, a: number, b: number) => ((v = clamp((v - a) / (b - a), 0, 1)), v * v * (3 - 2 * v));
 const mean = (a: ArrayLike<number>[]) => [0, 1].map((k) => a.reduce((s, p) => s + p[k] / a.length, 0));
@@ -133,5 +133,5 @@ export function readMark(at: ReturnType<typeof reader>, p: ArrayLike<number>[]):
 
 export function readBrows(img: Picture, p: ArrayLike<number>[]): Brows {
   const at = reader(img), mm = sizeOf(p);
-  return { dark: [-3, 0, 3].reduce((s, x) => s + at(p[9][0] + x * mm, p[9][1]) / 3, 0), each: [0, 1].map((side) => readBrow(at, p, side)), soft: softness(at, p, mm), mark: readMark(at, p) };
+  return { each: [0, 1].map((side) => readBrow(at, p, side)), soft: softness(at, p, mm), mark: readMark(at, p) };
 }

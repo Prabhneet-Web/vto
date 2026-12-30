@@ -683,7 +683,7 @@ test('a shop without makeup sees no tab of it and loads nothing of it; one with 
   expect(ours()).toEqual([]);
   await page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
   await expect.poll(() => ours().length, { timeout: 30_000 }).toBeGreaterThanOrEqual(4);
-  expect(ours().map((u) => u.replace(/-[\w-]{8}\.js$/, '')).sort()).toEqual(['/assets/makeup', '/assets/parts.worker', '/makeup/5/face.tflite', '/makeup/5/mouth.tflite']);
+  expect(ours().map((u) => u.replace(/-[\w-]{8}\.js$/, '')).sort()).toEqual(['/assets/makeup', '/assets/parts.worker', '/makeup/6/face.tflite', '/makeup/6/mouth.tflite']);
 });
 
 // ---------- all kinds of makeup ----------

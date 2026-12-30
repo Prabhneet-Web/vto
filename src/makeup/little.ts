@@ -28,10 +28,9 @@ type Spot = { ring: number; s: number[]; no: number }; // no: its own, over all 
 let count = 1;
 const BINDI: Spot = { ring: 0, s: KNOT, no: 0 }, SIDES = Object.fromEntries(Object.entries(SETS).map(([name, set]) => [name, [1, -1].map((side) => set.map(([x, y, z, a, b, c, big]): Spot => ({ ring: side > 0 ? 1 : 2, s: [side * x, y, z, side * a, b, c, big], no: count++ })))]));
 const RIDGE = [168, 6, 197, 195, 5, 4]; // down the nose
-const HOLD = 0.4; // s: so long it takes to say that a side's set is seen, or is not
+const HOLD = 0.5; // s: so long it takes to say that a side's set is seen, or is not (at 0.4 a face half in shade lost and got its stones half as often again)
 const CHEEKS = [[143, 116, 50], [372, 345, 280]]; // beside each eye, and down from there
 const FELT = { pure: 0.9, light: 0.85 }; // as felt is in a camera's picture: a shade less pure and bright than its swatch, or it shone out of the face
-const PALM = 6000; // mm²: a hand before the face is larger, what the network takes for one in deep shade smaller
 const SURE = 3; // answers on end, a fifth of a second apart, that say there is a bindi already, or none any more (of a new face the first)
 
 /** Where a bindi goes that would lie over one that is worn: right on that one if it hides it whole; nowhere (undefined) if it can't. r: its radius, mm. */
@@ -165,10 +164,9 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
   const trust = new Float32Array(count), drawn = new Float32Array(count); // how surely nothing lies before each spot (brows.ts), and how much of it is drawn: none under a hand
   type Side = { each: number[][]; for_: number[]; well: boolean[]; told: boolean[]; ahead: boolean; shown: number[] }; // well: enough of a side is seen; told: it was, once; for_: s for which it has looked otherwise
   const worn: Record<string, Side> = {}; // each set put on so far, on either side: how much of each stone is seen on the face, and of the whole
-  let shade = 0; // s for which its word on what is between the brows is not taken
   let size = 0, turned: number[] | undefined; // how the face is turned, steadied: a degree is a third of a mm where a stone lies farthest from its place's middle, and the tracker's trembles by as much
   let view: { places: NonNullable<typeof held>; mm: number; turn: THREE.Vector3[]; p: XY[] } | undefined; // the face in the last picture
-  const forget = () => ([mark, says, shade] = [undefined, [], 0], trust.fill(0), Object.keys(worn).forEach((k) => delete worn[k]));
+  const forget = () => ([mark, says] = [undefined, []], trust.fill(0), Object.keys(worn).forEach((k) => delete worn[k]));
   const show = () => (paint.visible = Boolean((bindi || gems) && view) && !off);
 
   /** The three places, px, steadied. moves: [x, y, likely error] px at each since the last picture. */
@@ -255,8 +253,8 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
       off = !on;
       show();
     },
-    /** Every camera picture, after createGround's lay. p: the points, px (none: no face); head: its matrix; read: what was last read between the brows; hand: mm² of one near the face. */
-    update(p: XY[] | undefined, mm: number, head: ArrayLike<number>, read: Brows | undefined, dt: number, once: boolean, moves?: ArrayLike<number>, hand?: number) {
+    /** Every camera picture, after createGround's lay. p: the points, px (none: no face); head: its matrix; read: what was last read between the brows. */
+    update(p: XY[] | undefined, mm: number, head: ArrayLike<number>, read: Brows | undefined, dt: number, once: boolean, moves?: ArrayLike<number>) {
       if (!p) return void ([held, looked, view] = [undefined, undefined, undefined], forget(), show());
       if (read && read !== looked) {
         [looked, says] = [read, [...says, read.mark].slice(-SURE)];
@@ -268,10 +266,8 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
       const now = (turned = was && g < 1 ? was.map((v, i) => v + g * (to[i] - v)) : to);
       size = once || !held || Math.abs(mm / size - 1) > 0.1 ? mm : size + 0.1 * (mm - size); // (its size trembles too, and the stones farthest from their place's middle with it)
       view = { places: ride(p, mm, dt, moves, once), mm: size, p, turn: [0, 3, 6].map((c) => new THREE.Vector3().fromArray(now, c).normalize()) };
-      // No hair hangs down a nose: in deep shade the network takes the skin there for some, or for a hand, and what lies between the brows and beside the eyes is seen all the same. (But a real hand before the nose lies on the cheeks too, and until the network has spoken there may be one.)
-      shade = !((read?.dark ?? 1) < 0.03) || !(hand! <= PALM) ? 0 : RIDGE.slice(2, 4).every((i) => ground.freeAt(p[i])[0] < 0.5) ? 1.5 : Math.max(0, shade - dt);
       for (const q of [BINDI, ...Object.values(SIDES).flat(2)]) {
-        const [free, bare] = shade ? [1, 1] : ground.freeAt(placeOf(q));
+        const [free, bare] = ground.freeAt(placeOf(q));
         trust[q.no] = trusted(trust[q.no], free, q.ring ? 0.8 : 1.5, dt, once), (drawn[q.no] = shownBy(trust[q.no]) * step(bare, 0.35, 0.9));
       }
       for (const name in worn) worn[name] = look(name, once ? undefined : worn[name], dt);
