@@ -8,7 +8,6 @@ import type { Arch, Frame } from './lidread';
 
 // tufts: how many; hairs: in each, at least and more; thick: a hair at its root, mm; long: the longest, mm; stray: single fine ones between them.
 export const MASCARA = {
-  natural: { tufts: 30, hairs: [1, 2], thick: 0.16, long: 7.5, stray: 40 },
   volume: { tufts: 31, hairs: [2, 5], thick: 0.36, long: 8, stray: 120 },
   length: { tufts: 29, hairs: [1, 2], thick: 0.24, long: 12, stray: 40 },
 };

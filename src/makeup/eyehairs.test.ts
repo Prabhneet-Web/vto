@@ -14,7 +14,7 @@ test('brushed lashes: each a point at its tip, none past the lid, no two alike, 
     expect(hairsOf(kind)).toEqual(all);
   }
   const cover = (kind: Mascara) => hairsOf(kind).reduce((s, h) => s + h[6][2], 0); // half way up
-  expect(cover('volume')).toBeGreaterThan(1.8 * cover('length')), expect(cover('length')).toBeGreaterThan(cover('natural'));
+  expect(cover('volume')).toBeGreaterThan(1.8 * cover('length'));
   expect(MASCARA.length.long).toBeGreaterThan(1.3 * MASCARA.volume.long);
 });
 test('a tuft: its hairs stand apart at the roots and meet at the tip', () => {

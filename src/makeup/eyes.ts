@@ -19,15 +19,14 @@ import { grainGlsl, linear } from './shade';
 //   when    on a lid that falls or is shut too, as paint stays on it; not until a face that has just come is followed
 export type Line = { color: string; shape: 'thin' | 'wing' | 'bold'; strength?: number };
 export type Kohl = { color: string; shape: 'lower' | 'both' | 'smudged'; strength?: number };
-export type Brush = { color: string; shape: 'natural' | 'volume' | 'length'; strength?: number };
+export type Brush = { color: string; shape: 'volume' | 'length'; strength?: number };
 export type EyesLook = { liner?: Line; kajal?: Kohl; mascara?: Brush };
 
 const CLEAR = [0.04, 0.09]; // how clearly the lashes' line is to be seen (lidread.ts): not through dark lenses, nor behind a full reflection
 const LIMIT = 0.94; // the most a paint covers
-const ROOTS = { natural: 0.5, volume: 0.9, length: 0.5 }; // of the lash line that mascara darkens between the roots
+const ROOTS = { volume: 0.9, length: 0.5 }; // of the lash line that mascara darkens between the roots
 
 const EASE = 0.05; // s: so slowly the lashes come down and go up again: the lid's height trembles with the tracker's depth
-const f = (x: number) => x.toFixed(4);
 // A corner of either mesh: where it lies, px; at: which eye, and two numbers of its own, mm.
 const vertex = /* glsl */ `
   #include <colorspace_pars_fragment>
@@ -128,7 +127,7 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
         li.y += 0.5 * slow * clamp(li.y - li.x, 0.0, 2.0) + 0.22 * fine;
         up.y += 0.5 * slow * clamp(up.y - up.x, 0.0, 2.0) + 0.22 * fine;
         lo.x -= 0.6 * slow * clamp(lo.y - lo.x, 0.0, 2.0) + 0.5 * fine;
-        float line = uLiner.a * open(max(0.0, li.y - vAt.x)) * (1.0 - pow(1.0 - between(li, vec2(s, length(vec2(s, 0.2))), 0.0), 1.7)) * (1.0 - (0.1 + 0.2 * grain(vec2(1.1 * vAt.y, 1.5 * vAt.x))) * smoothstep(0.35, 1.0, (vAt.x - li.x) / max(li.y - li.x, 0.5)));
+        float line = uLiner.a * open(max(0.0, li.y - vAt.x)) * (1.0 - pow(1.0 - between(li, vec2(s, length(vec2(s, 0.2))), 0.0), 1.7)) * (1.0 - (0.03 + 0.14 * grain(vec2(1.1 * vAt.y, 1.5 * vAt.x))) * smoothstep(0.35, 1.0, (vAt.x - li.x) / max(li.y - li.x, 0.5)));
         float upon = open(max(0.0, up.y - vAt.x)), below = open(min(0.0, lo.x - vAt.x)), kohl = max(upon * between(up, vec2(s, s + 0.3), 0.0), below * between(lo, vec2(s + 0.7, s), 0.0)); // (a pencil's: rubbed out on the skin)
         kohl = (1.0 - pow(1.0 - kohl, 2.2)) * (1.0 - 0.2 * grain(vec2(0.8 * vAt.y, 7.0 + vAt.x)) * smoothstep(0.0, 0.8, 0.5 * (lo.x + lo.y) - vAt.x)); // (gone over more than once: over the bright rim of the lid it was grey; and patchy on the skin)
         if (uSmudge > 0.0) kohl = 1.0 - (1.0 - kohl) * (1.0 - uSmudge * max(upon * between(vUpper, vec2(s, s + 0.9), 1.0), below * between(vLower, vec2(s + 1.0, s), 1.0)));
