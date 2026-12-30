@@ -178,7 +178,12 @@ test("a brow's paint is laid where its edges were read, glides when they are rea
   brows.update(p, read({ up: Array(N).fill(10) }), 0.03, true); // a photo
   expect(edges()[1]).toBe(10);
   brows.update(p, read({ sure: Array(N).fill(0.2) }), 0.03, true);
-  expect(mesh.geometry.getAttribute('hair').array[4 * 18 + 2]).toBe(0);
+  expect(mesh.geometry.getAttribute('hair').array[3 * 18 + 1]).toBe(0);
+  // One that reads as the fuller, as it lies in the shade, takes no more than the other.
+  const one = read({}), uneven = { ...one, each: [one.each[0], { ...one.each[1], sure: Array(N).fill(0.4) }] };
+  brows.update(p, uneven, 0.03, true);
+  const [a, b] = [0, 1].map((side) => mesh.geometry.getAttribute('hair').array[3 * 2 * (side * N + 9) + 1] / uneven.each[side].sure[9]);
+  expect(a).toBeGreaterThan(0.5), expect(a).toBeCloseTo(b, 5);
   brows.update(undefined, undefined, 0, false);
   expect(mesh.visible).toBe(false);
   // The band's own way: along the brow and up from it, right-handed on neither side.

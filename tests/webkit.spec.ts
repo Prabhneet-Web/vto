@@ -115,7 +115,7 @@ test('WebKit: a lipstick on a photo, no errors', async ({ page }) => {
     for (let i = 0; i < a.length; i += 4) n += Number(Math.max(...[0, 1, 2].map((k) => Math.abs(a[i + k] - b[i + k]))) > 8);
     return n / (c.width * c.height);
   }, look);
-  for (const look of [{ liner: { color: '#0e0d0d', shape: 'wing' } }, { brows: { color: '#3a271d', shape: 'pencil' } }, { gems: { color: '#ebe8e6', shape: 'under' } }]) {
+  for (const look of [{ liner: { color: '#0e0d0d', shape: 'wing' } }, { brows: { color: '#3a271d', shape: 'tint' } }, { gems: { color: '#ebe8e6', shape: 'under' } }]) {
     const share = await changed(look);
     expect([share > 0.0002, share < 0.03], `${JSON.stringify(look)}: ${share}`).toEqual([true, true]);
   }

@@ -587,24 +587,6 @@
       "best": "For red and henna hair"
     },
     {
-      "sku": "MU-BR-05",
-      "name": "Soft Black",
-      "kind": "brows",
-      "color": "#2a2422",
-      "shape": "pencil",
-      "group": "Brow Pencil",
-      "best": "For black hair"
-    },
-    {
-      "sku": "MU-BR-06",
-      "name": "Dark Brown",
-      "kind": "brows",
-      "color": "#3b2e27",
-      "shape": "pencil",
-      "group": "Brow Pencil",
-      "best": "For dark brown hair"
-    },
-    {
       "sku": "MU-BI-01",
       "name": "Small Red",
       "kind": "bindi",
