@@ -672,7 +672,8 @@
           "strength": 0.4
         },
         {
-          "sku": "MU-MA-02"
+          "sku": "MU-MA-01",
+          "strength": 0.6
         }
       ]
     },
@@ -718,7 +719,8 @@
       },
       "wear": [
         {
-          "sku": "MU-LIP-07"
+          "sku": "MU-LIP-03",
+          "strength": 0.65
         },
         {
           "sku": "MU-BL-04",
@@ -726,7 +728,7 @@
         },
         {
           "sku": "MU-HI-01",
-          "strength": 0.7
+          "strength": 0.6
         },
         {
           "sku": "MU-FI-01"
@@ -749,8 +751,8 @@
       },
       "wear": [
         {
-          "sku": "MU-LIP-04",
-          "strength": 0.55
+          "sku": "MU-LIP-05",
+          "strength": 0.4
         },
         {
           "sku": "MU-BL-02",
@@ -758,10 +760,7 @@
         },
         {
           "sku": "MU-HI-02",
-          "strength": 0.6
-        },
-        {
-          "sku": "MU-FI-02"
+          "strength": 0.35
         },
         {
           "sku": "MU-LN-03"
