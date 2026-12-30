@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import { expect, test, vi } from 'vitest';
-import { type Box, type Person, readFace, type XY } from './partsum';
+import { type Box, lift, OVAL, type Person, readFace, type XY } from './partsum';
 import { linear, shadeOf } from './shade';
 import { blushOf, contourOf, createSkin, glintOf } from './skin';
 
@@ -71,6 +71,41 @@ test('where cheek paint may lie: not on a hand nor right beside it, on a shaded 
   const frame = none.map((_, i) => Number(i % n > 8 && i % n < 30 && i > 10 * n && i < 22 * n)), rims = none.map((_, i) => Number(i > 21 * n && i < 22 * n)), plain = said(skin, [0, 0, 0, 0]);
   expect([at(read(plain, {}, 0, frame, rims), 15, 21), at(read(plain, {}, 0, frame, rims), 15, 15)]).toEqual([0, 1]);
   expect(at(read(plain, {}, 0, none, rims), 15, 21)).toBe(1); // a brow taken for a rim, on a face without glasses
+});
+
+const round = (r = 48) => { // a face of that many mm round 80, 80
+  const p = Array.from({ length: 478 }, (): XY => [80, 80]);
+  OVAL.forEach((i, k) => (p[i] = [80 + r * Math.sin((2 * Math.PI * k) / OVAL.length), 80 - r * Math.cos((2 * Math.PI * k) / OVAL.length)]));
+  return p;
+};
+
+test('a face in the dark is lifted to a middling one before the network sees it, whatever is behind it; a bright one is left as it is', () => {
+  const n = 40, to = (face: number, wall: number) => {
+    const px = Uint8ClampedArray.from({ length: n * n * 4 }, (_, k) => (k % 4 === 3 ? 255 : Math.hypot(((k >> 2) % n) - 20, (k >> 2) / n - 20) < 13 ? face : wall));
+    lift(px, n, [1 / 160, 0, 0, 0, 1 / 160, 0], round());
+    return [px[4 * (20 * n + 20)], px[0], px[3]];
+  };
+  expect(to(30, 200)[0]).toBeCloseTo(128, -1);
+  expect(to(30, 200)[1]).toBeGreaterThan(200);
+  expect(to(30, 200)[2]).toBe(255);
+  expect(to(170, 20)).toEqual([170, 20, 255]);
+});
+
+test('a hand comes from beyond the face: what is taken for one wholly within its edge is skin, and keeps its paint and its stones', () => {
+  const n = 40, B: Box = [1 / 160, 0, 0, 0, 1 / 160, 0], none = new Float32Array(n * n), p = round(); // a dot is 4 mm wide; the face is 12 dots round 20, 20
+  p[151] = [80, 52]; // the forehead's middle
+  const at = (from: number, to: number, size?: XY, sure = 1) => { // over the nose, dots from–to down; sure: of a hand beyond the chin
+    const r = readFace(Float32Array.from({ length: n * n * 11 }, (_, k) => {
+      const i = Math.floor(k / 11), x = i % n, y = (i - x) / n, hand = x >= 16 && x < 24 && y >= from && y < to ? (y < 32 ? 1 : sure) : 0;
+      return k % 11 === 9 ? hand : k % 11 === 1 ? 1 - hand : 0;
+    }), none, none, n, B, 1, p, {}, 0, size);
+    return [r.skin[20 * n + 20], r.free[20 * n + 20], r.hand];
+  };
+  expect(at(16, 24)).toEqual([1, 1, 0]);
+  expect(at(16, 38).slice(0, 2)).toEqual([-1, -1]);
+  expect([at(16, 24, [160, 160])[0], at(16, 24, [160, 100])[0]]).toEqual([1, -1]); // the picture ends there: so may the arm
+  expect(at(4, 24)[0]).toBe(1); // a frown, up to the hair
+  expect(at(16, 38, undefined, 0.4)[0]).toBe(1); // a wall beside the face that looks a little like one
 });
 
 test('paint goes where a hand comes, and is back only when that has been away for a while; a new face has it softly, a photo at once', () => {

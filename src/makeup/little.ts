@@ -160,7 +160,6 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
   const trust = new Float32Array(count), drawn = new Float32Array(count); // how surely nothing lies before each spot (brows.ts), and how much of it is drawn: none under a hand
   type Side = { each: number[][]; for_: number[]; well: boolean[]; ahead: boolean; shown: number[] }; // well: enough of a side is seen; for_: s for which it has looked otherwise
   const worn: Record<string, Side> = {}; // each set put on so far, on either side: how much of each stone is seen on the face, and of the whole
-  let shade = 0; // s for which its word on what is between the brows is not taken
   let size = 0, turned: number[] | undefined; // how the face is turned, steadied: a degree is a third of a mm where a stone lies farthest from its place's middle, and the tracker's trembles by as much
   let view: { places: NonNullable<typeof held>; mm: number; turn: THREE.Vector3[]; p: XY[] } | undefined; // the face in the last picture
   const show = () => (paint.visible = Boolean((bindi || gems) && view) && !off);
@@ -251,7 +250,7 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
     },
     /** Every camera picture, after createGround's lay. p: the points, px (none: no face); head: its matrix; read: what was last read between the brows. */
     update(p: XY[] | undefined, mm: number, head: ArrayLike<number>, read: Brows | undefined, dt: number, once: boolean, moves?: ArrayLike<number>) {
-      if (!p) return void ([held, looked, mark, says, view] = [undefined, undefined, undefined, [], undefined], (shade = 0), trust.fill(0), Object.keys(worn).forEach((k) => delete worn[k]), show());
+      if (!p) return void ([held, looked, mark, says, view] = [undefined, undefined, undefined, [], undefined], trust.fill(0), Object.keys(worn).forEach((k) => delete worn[k]), show());
       if (read && read !== looked) {
         [looked, says] = [read, [...says, read.mark].slice(-SURE)];
         if (once || says.every((m) => Boolean(m) !== Boolean(mark))) mark = read.mark;
@@ -262,10 +261,8 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
       const now = (turned = was && g < 1 ? was.map((v, i) => v + g * (to[i] - v)) : to);
       size = once || !held || Math.abs(mm / size - 1) > 0.1 ? mm : size + 0.1 * (mm - size); // (its size trembles too, and the stones farthest from their place's middle with it)
       view = { places: ride(p, mm, dt, moves, once), mm: size, p, turn: [0, 3, 6].map((c) => new THREE.Vector3().fromArray(now, c).normalize()) };
-      // No hair hangs down a nose: in deep shade the network takes the skin there for some, or for a hand, and what is between the brows is seen all the same.
-      shade = !((read?.dark ?? 1) < 0.03) ? 0 : RIDGE.slice(2, 4).every((i) => ground.freeAt(p[i])[0] < 0.5) ? 1.5 : Math.max(0, shade - dt);
       for (const q of [BINDI, ...Object.values(SIDES).flat(2)]) {
-        const [free, bare] = q.ring || !shade ? ground.freeAt(placeOf(q)) : [1, 1];
+        const [free, bare] = ground.freeAt(placeOf(q));
         trust[q.no] = trusted(trust[q.no], free, q.ring ? 0.8 : 1.5, dt, once), (drawn[q.no] = shownBy(trust[q.no]) * step(bare, 0.35, 0.9));
       }
       for (const name in worn) worn[name] = look(name, once ? undefined : worn[name], dt);
