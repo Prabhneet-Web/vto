@@ -485,10 +485,17 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         // Nobody paints into the very corners (two places in, as the crow flies: on a turned head the far half of the lips bulges out past its corner).
         isLip *= smoothstep(-1.5, 1.5, mix(min(from0, across - from0), distance(vPx, uCol[vOn.x < 0.5 ? 0 : ${PLACES - 1}].xy) / uMm, smoothstep(0.0, 2.0, min(vOn.x, 1.0 - vOn.x) * ${PLACES - 1}.0)));
         // Nearly in profile the points' far half runs out past the face (part turned, only their far end): no paint on the wall behind it, by this very picture.
-        // ponytail: a wall that is no paler than the lips keeps it, as a dark one hardly shows it; the face's own outline would tell, had a network learnt it.
+        // A wall goes on outwards, where shine or the sun on that end of the lip is soon over: so three dots further out, up to 8 mm (the more the head is turned, the less), are asked too.
+        // They may be a little darker, but have to be far less red than the lip, as the skin beside it is not.
+        // ponytail: a wall that is no paler than the lips keeps its paint, as a dark one hardly shows it; the face's own outline would tell, had a network learnt it.
         vec2 middle = uCol[${PLACES >> 1}].xy;
-        float side = smoothstep(30.0, 38.0, abs(uGlitter.y)), aside = smoothstep(18.0, 26.0, abs(uGlitter.y)) * smoothstep(mix(0.75, 0.3, side), mix(0.9, 0.5, side), distance(uCol[0].xy, middle) > distance(uCol[${PLACES - 1}].xy, middle) ? vOn.x : 1.0 - vOn.x);
-        if (aside > 0.0) isLip *= 1.0 - aside * paler(told(calm(vPx, 0.3 * uMm)), lip.x, lip.z, 0.5);
+        float far = distance(uCol[0].xy, middle) > distance(uCol[${PLACES - 1}].xy, middle) ? 1.0 : -1.0, turned = cos(radians(uGlitter.y));
+        float side = smoothstep(30.0, 38.0, abs(uGlitter.y)), aside = smoothstep(18.0, 26.0, abs(uGlitter.y)) * smoothstep(mix(0.75, 0.3, side), mix(0.9, 0.5, side), 0.5 + far * (vOn.x - 0.5)), wall = 1.0;
+        for (int i = 0; i < 4 && aside * wall > 0.0; i++) {
+          vec3 there = told(calm(vPx + 2.7 * float(i) * turned * turned * far * along / across, 0.3 * uMm));
+          wall = min(wall, i == 0 ? paler(there, lip.x, lip.z, 0.5) : paler(there, lip.x, lip.z - 0.2, 0.5) * smoothstep(0.55, 0.75, 1.0 - there.x / max(lip.x, 0.12)));
+        }
+        isLip *= 1.0 - aside * wall;
         vec4 about = bodyAt(0) + 0.004;
         float here = about.x - 0.004; // the lip's own brightness hereabouts
         // What stands out of the lip's body there is shine: parted from it softly, or it ends in white patches.

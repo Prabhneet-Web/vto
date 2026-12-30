@@ -349,18 +349,23 @@ test('a mouth turned to the side: the far half of the lips, which bulges out pas
   expect(bare.bare / bare.all, JSON.stringify(bare)).toBeLessThan(0.1);
 });
 
-test('a head nearly in profile: no paint on the wall behind it, where the far half of the lips would lie', async ({ page }) => {
+test('a head nearly in profile, or part turned: no paint on the wall behind it, where the far half of the lips would lie; the sun on their far end is no wall', async ({ page }) => {
   await openFilm(page);
   const n = await page.evaluate(async () => {
     const { reel, red, vtoView: v } = window as unknown as Reel & Film, head = v.at[0] as number[];
     const move = (x: number, y: number) => [x > 290 && x < 350 ? 290 + (x - 290) * (x < 320 ? 0.5 : 1.5) - (x < 320 ? 0 : 30) : x, y]; // the far half half as long
-    head[8] = head[10] = Math.SQRT1_2; // turned by 45 degrees
-    for (let i = 0; i < 10; i++) await reel(undefined, move, true);
-    const p = await reel((x) => { x.fillStyle = '#d5dcda', x.fillRect(292, 150, 100, 200); }, move);
-    return { wall: red(p, 293, 302, 240, 246), lip: red(p, 270, 290, 240, 246) };
+    const wall = (from: number) => (x: CanvasRenderingContext2D) => { x.fillStyle = '#d5dcda', x.fillRect(from, 150, 100, 200); };
+    const turn = async (degrees: number) => { [head[8], head[10]] = [Math.sin(degrees / 57.3), Math.cos(degrees / 57.3)]; for (let i = 0; i < 10; i++) await reel(undefined, move, true); };
+    await turn(45);
+    const p = await reel(wall(292), move);
+    await turn(26);
+    const sun = await reel((x) => { x.filter = 'blur(1px)', x.fillStyle = 'rgb(229,192,187)', x.fillRect(299, 236, 12, 8); }, move, true);
+    return { wall: red(p, 293, 302, 240, 246), lip: red(p, 270, 290, 240, 246), sun: red(sun, 295, 300, 238, 243), end: red(await reel(wall(296), move), 297, 301, 235, 242) };
   });
   expect(n.wall, JSON.stringify(n)).toBeLessThan(0.05);
   expect(n.lip, JSON.stringify(n)).toBeGreaterThan(0.95);
+  expect(n.sun, JSON.stringify(n)).toBeGreaterThan(0.8); // (0.92; 0.44 when only the dot itself was asked)
+  expect(n.end, JSON.stringify(n)).toBeLessThan(0.1); // (0; 0.82 when a head was asked about from 30 degrees on)
 });
 
 test('a lower lip pale in the sun, under the dark of an open mouth, is painted: it is neither tooth nor shine', async ({ page }) => {
