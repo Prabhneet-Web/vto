@@ -320,7 +320,7 @@ First E1, E2, E12, E13, E17, E19, E24, E29 and E36, on your own iPhone.
 | E29 | Nod, turn, frown and talk with a bindi on, the phone in your hand | It sits on the skin as if glued there | Preview |
 | E30 | You wear a bindi already | Yours is seen, or ours that covers it wholly: never two. Where ours stays away the page says "Clear the space between your brows to see this one" | Preview |
 | E31 | A fringe, a scarf or a hand over the middle of the forehead | The bindi is behind it, or away; back when the skin is | Preview |
-| E32 | **Gems**: under the eyes, then the wing | Small stones on the skin on both sides, alike: looking straight, never on one side only, unless your hair hangs over the other cheek. They glint as you move, and are as dark as the room: they don't shine in the dark | Preview |
+| E32 | **Gems**: under the eyes, then the wing; the wing also with a **Wing** liner and a mascara on | Small stones on the skin on both sides, alike: looking straight, never on one side only, unless your hair hangs over the other cheek. They glint as you move, and are as dark as the room: they don't shine in the dark. The wing of stones begins past the liner's tip: none lies on the line or on the lashes | Preview |
 | E33 | Turn your head with the stones on | Those on the far side go with it, and none hangs in the air beside the face | Preview |
 | E34 | Two people in the picture; hand the phone to somebody else with everything on | On one face only; on the next one within a second or two, with no scribble in between | Preview |
 | E35 | With all of it on, hold the round button on top (half white) | Your bare face; let go, and everything is back | Preview |
@@ -353,6 +353,7 @@ First E1, E2, E12, E13, E17, E19, E24, E29 and E36, on your own iPhone.
 | E62 | Your own glasses on, a window or a lamp shining in them, with a wing and then a kajal; move until the shine lies over your lashes | The shine lies over the line, which goes on at both sides of it: nothing is drawn on it | Preview |
 | E63 | A kajal, looked at from close up at the outer end of the lower lid, looking ahead and to the side | The line follows the lid's edge up to the corner: no white of the eye under it | Preview |
 | E64 | Black liner and kajal in daylight, by a warm lamp and by a screen, beside your own lashes | As black as your lashes are there, and never green, grey or blue | Preview |
+| E65 | Everything at once: a **Wing**, a kajal on both lines, **Volume**, a brow pencil, a bindi, stones and a lipstick; then blink, shut your eyes, look down | They fit each other: the lashes stand before the line, the kajal ends where the wing leaves the lid, and on shut lids there is one dark seam with the wing at its end, no second line above or below it | Preview |
 
 ## W. Choosing and switching
 
