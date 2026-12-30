@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { type createLight, lightGlsl } from './eyelight';
-import { picture, turnOf } from './mouth';
+import { picture, SHOWS, turnOf } from './mouth';
 import type { createParts } from './parts';
 import { faceBox, LOWER, OVAL, UPPER, type XY } from './partsum';
 import { linear, type Shade, shadeOf, wearGlsl } from './shade';
@@ -250,7 +250,7 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
       float made = 1.0;
       if (uOn[5] > 0.0) {
         float a = based * smoothstep(0.25, 0.6, mix(own, Y1, smoothstep(0.02, 0.2, s.a)) / Y9), k = own / Y9, laid = min(k, 1.2);
-        vec3 S = uBase[1] * hueOf(around, 0.22), stray = hue / max(vWhole / whole, 0.02);
+        vec3 S = uBase[1] * hueOf(around, ${SHOWS}), stray = hue / max(vWhole / whole, 0.02);
         stray = clamp(stray / clamp(stray, 0.75, 1.33), 0.4, 2.5);
         S *= luma(uBase[1]) / max(luma(S), 1e-4);
         vec3 on = uLit.rgb * stray * min(share, 1.6) * S;
@@ -328,8 +328,8 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
     /** What is worn at the next drawing, or none of it. */
     put(l: SkinLook | undefined) {
       worn = onSkin(l);
-      if (l && worn) {
       based = Boolean(l?.foundation);
+      if (l && worn) {
         const set = (to: { value: THREE.Vector3[] }, ...of: number[][]) => of.forEach((v, i) => to.value[i].fromArray(v));
         const share = (kind: keyof typeof OPENS) => (l[kind] ? l[kind].strength ?? OPENS[kind] : 0), on = (kind: keyof typeof FULL) => share(kind) * FULL[kind], layer = ({ T, S }: Shade) => [T, S];
         const base = l.foundation && veilOf(l.foundation.color, share('foundation') * HIDES[l.foundation.cover]), dust = l.powder?.color && veilOf(l.powder.color, share('powder') * HIDES.powder);

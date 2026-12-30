@@ -31,9 +31,9 @@ const FINISH = {
   metal: { strength: 0.88, film: 0.01, glow: 0.05, tight: 0.3, keep: 0.7, relief: 1.15, metal: 1, glitter: 0 },
   glitter: { strength: 0.86, film: 0.01, glow: 0.05, tight: 0.3, keep: 0.7, relief: 1.15, metal: 0, glitter: 0.45 },
 };
-// A little of the lips' own hue shows in the paint, the same for everyone: this power of their colour (brightness left as it is). It is
+// A little of the lips' own hue (and of the skin's in a foundation: skin.ts) shows in the paint, the same for everyone: this power of their colour (brightness left as it is). It is
 // mostly their red, and hardly takes a picture's cast. A knob: 0.32 turned nude to orange on some, 0.6 to coral, and brown to red.
-const SHOWS = 0.22;
+export const SHOWS = 0.22;
 const LIPS_DARKEST = 0.09; // paint is never lit as if the lips under it threw back less than this, or it glows in a dark picture. A knob, by eye: the darkest do throw back less (0.055), but there peach and red glowed
 type P = { x: number; y: number };
 

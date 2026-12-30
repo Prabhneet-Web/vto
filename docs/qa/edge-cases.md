@@ -289,7 +289,7 @@ First T1, T2, T5, T8, T10, T11 and T15, on your own iPhone.
 
 | # | Do this | You should see | Ready |
 |---|---|---|---|
-| T1 | **Lips**, then **Lip liner**: each of the three, with no lipstick | A pencil line on your own lip line, under 2 mm wide, soft towards the lip, the rest of the lip bare. It is never sharper than the picture, and there is none along the inside of the lips | Preview |
+| T1 | **Lips**, then **Lip liner**: each of the three, with no lipstick | A pencil line on your own lip line, under 2 mm wide, soft towards the lip, the rest of the lip bare. It is never sharper than the picture, and there is none along the inside of the lips. On lips with a broad band of shine, or paler towards their edge, it can stand some mm inside the edge for a moment, as the lipstick does; with a lipstick over it that is seen less (known) | Preview |
 | T2 | A liner, then a lipstick over it; then the other way round | The same both ways: the lipstick, a little deeper at the rim, melting in. A brown liner with a bright red is seen as a brown rim, as in life | Preview |
 | T3 | Talk, smile, laugh, press your lips together and purse them with a liner on | It stays on the lip line with the lipstick's own edge. On lips folded in it goes, as the lipstick does | Preview |
 | T4 | Turn your head to both sides, nod, walk with the phone in your hand | As steady as a lipstick; on the far side it narrows with the lip and never lies on the cheek | Preview |
@@ -299,20 +299,20 @@ First T1, T2, T5, T8, T10, T11 and T15, on your own iPhone.
 | T8 | **Bronzer**: the three, one after the other, in daylight | A soft tan from the cheekbones up to the temples, with a breath on the jaw and the nose; you can't say where it ends. Golden is the lightest, Deep the strongest. Never an orange or yellow patch | Preview |
 | T9 | Bronzer beside a contour (put one on, take it off, put the other on) | Two different things: bronzer is warm and high on the cheek, contour is a cooler shade under the cheekbone | Preview |
 | T10 | Bronzer on fair, brown and deep skin | A warmer, slightly deeper skin on each; on very deep skin it is hardly seen, as in life. Never paler than the bare skin, and never dirt | Preview |
-| T11 | **Powder** by a window or a lamp that shines on your forehead and nose: the three | The shine is calmer on forehead, nose and chin, not gone, and your pores are still there. **Translucent** has no colour; **Banana** is a touch yellow (pale on deep skin, as in life), **Cocoa** a touch deeper | Preview |
-| T12 | Powder and the **Matte Powder** finish, one at a time, then both | Nearly the same without a colour, the finish a little stronger; both together no more than the finish alone | Preview |
+| T11 | **Powder** by a window or a lamp that shines on your forehead and nose: the two | The small shine on forehead, nose and chin is calmer, not gone, and your pores are still there; a broad white patch stays. **Banana** is a breath of yellow, no veil on any skin; **Cocoa** is a touch deeper | Preview |
+| T12 | Powder and the **Matte Powder** finish, one at a time, then both | Nearly the same, the powder a little stronger and with its breath of colour; both together no more than the powder alone. There is no powder without a colour in the list: the finish is that | Preview |
 | T13 | Powder with a **Dewy Glow** finish | The oily shine is less, and the glow is on the high places | Preview |
 | T14 | **Foundation**: all six, one after the other | Each shade is seen as it is: too light, near, or too dark on you. The page doesn't say which is yours, and none is made to fit you | Preview |
 | T15 | The shade nearest your neck, close up, in daylight | Redness and patches are calmer; pores, moles, freckles, a scar, stubble, and the light and shade are all still yours. It fades out at the hair, the jaw, the ears, the lips and the eyes; no mask with an edge | Preview |
 | T16 | A shade much too light, then one much too dark | You see at once that it is wrong: a paler or a darker face over your own neck. Not grey, not orange | Preview |
-| T17 | A beard, a fringe, a scarf, your own glasses, a bald head, with a foundation | None on hair, cloth or glasses. On a bald head it thins out above the forehead | Preview |
-| T18 | Pass a hand over your cheek with a foundation on | None on the hand; the cheek has it again a moment after the hand has gone | Preview |
-| T19 | Half your face by a window and half by a warm lamp; then a dim room; then a coloured light, as from a screen | Each side keeps its own light, and it doesn't glow in the dark. In strongly coloured light the face looks a little too natural: less of the lamp's colour on it than on the neck (known) | Preview |
+| T17 | A beard, a fringe, a scarf, your own glasses, a bald head, with a foundation | None on hair, cloth or glasses. It goes on up to the hair; on a bald head it thins out over the crown | Preview |
+| T18 | Pass a hand over your cheek with a foundation on; then laugh, frown and turn without a hand | None on the hand and a little way round it; the cheek has it again within a quarter of a second. Without a hand no part of the face goes bare | Preview |
+| T19 | Half your face by a window and half by a warm lamp; then a dim room; then a coloured light, as from a screen | Each side keeps its own light, and it doesn't glow in the dark. **Strongly coloured light is not supported**: under a red or blue lamp the face looks beige beside a neck in the lamp's colour (known). Bronzer and powder keep the lamp's colour | Preview |
 | T20 | Foundation, powder, concealer, contour, bronzer, blush, highlighter, a lipstick with a liner and everything for the eyes, at once | One made-up face: each can still be told, none lies under the foundation | Preview |
 | T21 | All of T20, and talk, turn and nod for a minute with `?stats` on | Nothing swims, comes or goes; as smooth as with a blush alone (**not yet on a real phone**) | Preview |
 | T22 | Take off each by its own first disc, then hold the round button on top (half white) | Only that one goes, with no trace; held, your bare face | Preview |
 | T23 | **Compare** with foundations, bronzers and powders; then with liners | The face from the eyes to the mouth for the first three, the mouth close up for liners; only what is compared differs | Preview |
-| T24 | `?sku=MU-FN-03`, `?sku=MU-LL-02`, `?sku=MU-PW-03`; the same in Arabic | It opens on that one, with its name marked and in the page's language | Preview |
+| T24 | `?sku=MU-FN-03`, `?sku=MU-LL-02`, `?sku=MU-PW-02`; the same in Arabic | It opens on that one, with its name marked and in the page's language | Preview |
 
 ## E. Makeup: eyes, brows, bindi and face stones
 

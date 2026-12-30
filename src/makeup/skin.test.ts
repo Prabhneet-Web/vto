@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import { expect, test, vi } from 'vitest';
+import { SHOWS } from './mouth';
 import { type Box, type Person, readFace, type XY } from './partsum';
 import { linear, shadeOf } from './shade';
 import { blushOf, bronzerOf, contourOf, createSkin, glintOf, onSkin, over, veilOf } from './skin';
@@ -47,6 +48,10 @@ test("a foundation is the shop's own colour: the skin's own shade changes nothin
   const deep = on('#5f3f30');
   expect(luma(deep)).toBeLessThan(0.75 * luma(skin));
   expect(deep[0] / luma(deep)).toBeLessThan(1.05 * (skin[0] / luma(skin)));
+});
+
+test("of a lip's or a skin's own hue one small power shows through, the same for everybody; how a shade lies is never fitted to them by more", () => {
+  expect(SHOWS).toBe(0.22);
 });
 
 test('a powder over a foundation is the two layers, one after the other', () => {
@@ -127,6 +132,9 @@ test('paint goes where a hand comes, and is back only when that has been away fo
   expect(beside).toBe(255);
   expect(after(8, bare)[0]).toBeLessThan(30); // a quarter of a second
   expect(after(25, bare)[0]).toBeGreaterThan(245);
+  skin.put({ foundation: { color: '#c8a188', cover: 'sheer' } }); // skin left bare in one is a patch with an end
+  expect(after(4, hand)[0]).toBeLessThan(30);
+  expect(after(8, bare)[0]).toBeGreaterThan(220);
   skin.update(undefined, [], {} as never, 400, 400, true); // nobody
   expect(after(1, hand, false)).toEqual([0, 255]);
   vi.restoreAllMocks();
