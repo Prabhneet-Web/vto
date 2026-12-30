@@ -40,7 +40,7 @@ export function createMakeup(scene: THREE.Scene, place: THREE.IUniform, index: A
       last = now;
       ground.lay(p, mm, video, w, h, parts.free, read, dt, !live);
       if (on.brows) brows.update(p, read, dt, !live);
-      if (on.little) little.update(p, mm, head, read, dt, !live, upper);
+      if (on.little) little.update(p, mm, head, read, dt, !live, upper, parts.hand);
       if (on.lines) lines.update(points, w, h, live, lids, parts.glasses);
     }
   };
@@ -122,6 +122,10 @@ export function createMakeup(scene: THREE.Scene, place: THREE.IUniform, index: A
     /** …a bindi that is kept away by the shopper's own. */
     get bindiHidden() {
       return little.hidden;
+    },
+    /** …stones that hair, a hand or glasses keep away on both sides. */
+    get gemsHidden() {
+      return little.covered;
     },
     /** …or something along the lashes: at the lids. */
     get lidsWorn() {

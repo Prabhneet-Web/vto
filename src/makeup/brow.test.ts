@@ -86,7 +86,11 @@ test('a bindi that is worn is found; a mole, a frown, shine and the brows themse
   }
   expect(mark(spot(0, 0, 0.8))).toBeUndefined();
   expect(mark(spot(-3, -16, 3))).toBeUndefined(); // high on the forehead: the skin's own
-  expect(mark((x, y) => mix(ramp(3 - Math.hypot(x, y)), [0.9, 0.8, 0.7]))).toBeUndefined(); // brighter
+  const white = [0.9, 0.85, 0.8];
+  expect(mark((x, y) => mix(ramp(3 - Math.hypot(x, y)), white))!.r).toBeCloseTo(3, 0); // a crystal
+  expect(mark((x, y) => mix(ramp(6 - Math.hypot(x, y)), white))).toBeUndefined(); // too broad for one
+  expect(mark((x, y) => mix(ramp((3 - Math.hypot(x, y)) / 5), white))).toBeUndefined(); // shine: no edge
+  for (const [k, seen] of [[0.77, false], [0.62, true]] as const) expect(Boolean(mark((x, y) => skin.map((v) => v * (1 - (1 - k) * ramp(3 - Math.hypot(x, y)))))), `${k} as bright`).toBe(seen);
   expect(mark((x, y) => mix(0.8 * ramp(1.2 - Math.abs(x)) * ramp(14 - Math.abs(y + 2)), [0.1, 0.05, 0.03]))).toBeUndefined();
   expect(mark((x, y) => mix(0.1 * ramp(3 - Math.hypot(x, y)), [0.05, 0.03, 0.02]))).toBeUndefined(); // hardly darker
   expect(mark((x, y) => mix(0.7 * Math.exp(-(x * x + y * y) / 30), [1, 1, 1]))).toBeUndefined();
@@ -140,12 +144,13 @@ test('of a face that looks at us both sides have their stones or none, but where
 });
 
 test('in deep shade the skin of the nose is taken for hair or a hand, and the bindi is worn all the same; in light neither is painted over', () => {
-  let mesh!: Mesh;
+  let mesh!: Mesh, hand: number | undefined = 3000;
   const p = face(), ground = grounded(() => 0), little = createLittle({ add: (m: Mesh) => void (mesh = m) } as never, ground, new Float32Array(3 * 478));
   little.put({ color: '#a8121c', shape: 'dot', size: 8 }, undefined);
   ground.say(p);
-  const shown = (dark: number) => (little.update(p, MM, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], { ...read({}), dark }, 0.033, true), mesh.geometry.getAttribute('what').array[3]);
+  const shown = (dark: number) => (little.update(p, MM, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], { ...read({}), dark }, 0.033, true, undefined, hand), mesh.geometry.getAttribute('what').array[3]);
   expect([0.3, 0.01, 0.3].map(shown)).toEqual([0, 1, 0]);
+  for (hand of [9000, undefined]) expect(shown(0.01)).toBe(0); // (a real one before the nose; nothing said yet)
 });
 
 test('nothing lies before a brow, an eye or skin; hair, cloth and a hand do, but not the bit of one that is seen in a frown', () => {
