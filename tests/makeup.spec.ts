@@ -258,7 +258,7 @@ test('in a hazy picture a strong red is less pure than the haze alone would leav
   for (const haze of [0, 0.25]) {
     await openLips(page, false, haze);
     for (const shade of ['Classic Red', 'Cool Brown']) {
-      await page.locator('#makeup').getByRole('button', { name: shade }).locator('visible=true').click();
+      await page.locator('#makeup').getByRole('group', { name: 'Matte Lipstick' }).getByRole('button', { name: shade }).click();
       await wearing(page, `Matte Lipstick · ${shade}`);
       await snap(page, 'on');
       pure.push(await page.evaluate(() => { // the lower lip's middle: how far its least colour lies under its most, linear
