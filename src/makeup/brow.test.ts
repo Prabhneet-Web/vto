@@ -89,7 +89,7 @@ test('a bindi that is worn is found; a mole, a frown, shine and the brows themse
   const white = [0.9, 0.85, 0.8];
   expect(mark((x, y) => mix(ramp(3 - Math.hypot(x, y)), white))!.r).toBeCloseTo(3, 0); // a crystal
   expect(mark((x, y) => mix(ramp(6 - Math.hypot(x, y)), white))).toBeUndefined(); // too broad for one
-  expect(mark((x, y) => mix(ramp(1.8 - Math.hypot(x, y - 8)), white))).toBeUndefined(); // the bridge of glasses, shining
+  for (const v of [white, [0.03, 0.02, 0.02]]) expect(mark((x, y) => mix(ramp(1.8 - Math.hypot(x, y - 8)), v))).toBeUndefined(); // the bridge of glasses, shining or dark
   expect(mark((x, y) => mix(ramp((3 - Math.hypot(x, y)) / 5), white))).toBeUndefined(); // shine: no edge
   for (const [k, seen] of [[0.77, false], [0.62, true]] as const) expect(Boolean(mark((x, y) => skin.map((v) => v * (1 - (1 - k) * ramp(3 - Math.hypot(x, y)))))), `${k} as bright`).toBe(seen);
   expect(mark((x, y) => mix(0.8 * ramp(1.2 - Math.abs(x)) * ramp(14 - Math.abs(y + 2)), [0.1, 0.05, 0.03]))).toBeUndefined();
