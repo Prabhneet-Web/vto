@@ -4,7 +4,7 @@ import { expect, type Page, test } from '@playwright/test';
 test.use({ viewport: { width: 390, height: 844 }, launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--enable-unsafe-swiftshader'] } });
 
 type Worn = { [kind: string]: { color: string; strength?: number } | undefined };
-type Page_ = { worn?: Worn; sections?: { makeup?: Worn }[]; faces: number; sent: { type: string; sku?: string }[]; vtoView: { setMakeup(l?: Worn): void; setSections(s?: { parts: { makeup?: Worn }[] }): void; setEyes(...a: unknown[]): void } };
+type Page_ = { worn?: Worn; sections?: { makeup?: Worn }[]; faces: number; sent: { type: string; sku?: string }[]; vtoView: { setMakeup(l?: Worn): void; setSections(s?: { parts: { makeup?: Worn }[] }): void; setEyes(...a: unknown[]): void; render(now: number): void } };
 async function openPhoto(page: Page, query = '', client = 'makeup') {
   await page.goto(`/c/${client}/?stats&delegate=CPU${query}`);
   await page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
@@ -41,7 +41,10 @@ test('the slider starts at the shop\'s own strength, goes from barely there to t
   await page.waitForLoadState('networkidle');
   const asked: string[] = [];
   page.on('request', (r) => asked.push(r.url()));
-  const box = (await slider(page).boundingBox())!, seen: number[] = [], shot = () => page.locator('#canvas').evaluate((c: HTMLCanvasElement) => c.toDataURL('image/png').length + c.toDataURL('image/png').slice(-2000));
+  const box = (await slider(page).boundingBox())!, seen: number[] = [], shot = () => page.evaluate(() => {
+    (window as unknown as Page_).vtoView.render(performance.now()); // (its canvas is empty once shown)
+    return (document.getElementById('canvas') as HTMLCanvasElement).toDataURL();
+  });
   await page.evaluate(() => ((window as unknown as Page_).faces = 0));
   await page.mouse.move(box.x + box.width - 14, box.y + 22);
   await page.mouse.down();
@@ -60,16 +63,15 @@ test('the slider starts at the shop\'s own strength, goes from barely there to t
   const faint = await shot();
   await drag(page, 100);
   const full = await shot();
-  expect(full).not.toBe(faint);
+  expect(full === faint).toBe(false); // (a picture is no message)
   await drag(page, 50);
   const half = await shot();
-  expect([faint, full]).not.toContain(half);
-  await page.locator('#compare').dispatchEvent('pointerdown', { pointerId: 1 }).catch(() => {});
+  expect([faint, full].includes(half)).toBe(false);
   await page.locator('#compare').focus();
   await page.keyboard.down('Enter');
-  expect(await shot()).not.toBe(half);
+  expect((await shot()) === half).toBe(false);
   await page.keyboard.up('Enter');
-  expect(await shot()).toBe(half);
+  expect((await shot()) === half).toBe(true);
   await kind(page, 'Matte Lipstick').click();
   await disc(page, 'Cool Brown').click();
   await expect(slider(page)).toHaveValue('50');
@@ -139,9 +141,6 @@ test('a look in two taps: all of it on, over what is worn; the same tap takes it
   expect(await page.locator('#groups button').evaluateAll((all) => all.filter((b) => b.getAttribute('aria-label')!.endsWith(', on your face')).map((b) => b.textContent))).toEqual(['Looks', 'Lips', 'Face', 'Eyes']);
   await page.locator('#cart').click();
   expect(await inCart(page)).toEqual(['MU-LOOK-03']);
-  const download = page.waitForEvent('download');
-  await page.locator('#save').click();
-  expect((await download).suggestedFilename()).toBe('Evening Glam.jpg');
   await disc(page, 'Soft Glam').click();
   await wearing(page, 'Soft Glam');
   await disc(page, 'Soft Glam').click();
@@ -154,6 +153,9 @@ test('a piece of a look changed: it is the shopper\'s own look then, and "No loo
   await openPhoto(page, '&sku=mu-look-03');
   await wearing(page, 'Evening Glam');
   await expect(page.locator('#groups [aria-pressed="true"]')).toHaveText('Looks');
+  const download = page.waitForEvent('download');
+  await page.locator('#save').click();
+  expect((await download).suggestedFilename()).toBe('Evening Glam.jpg');
   await area(page, 'Lips').click();
   await kind(page, 'Lip Gloss').click();
   await expect(page.locator('#name')).toHaveText('Pink');
@@ -192,7 +194,7 @@ test('a look the shop sells by its pieces only has no SKU: nothing for the cart;
   await expect(page.locator('#cart')).toBeDisabled();
   await openPhoto(page, '&sku=MU-LIP-07&only=MU-LIP-07,MU-LIP-02,MU-BL-01');
   await wearing(page, 'Matte Lipstick · Deep Red');
-  await expect(page.locator('#groups button')).toHaveText(['Lipstick', 'Blush']);
+  await expect(page.locator('#groups button')).toHaveText(['Lips', 'Blush']);
 });
 
 test('on a phone 360 wide any product in at most two taps and a swipe, and the name, its words and the slider beside each other', async ({ page }) => {
@@ -209,7 +211,7 @@ test('on a phone 360 wide any product in at most two taps and a swipe, and the n
       await expect(page.locator('#name')).toHaveText((await last.getAttribute('aria-label'))!);
     }
     await areas.nth(1).click();
-    await page.locator('#makeup > div').nth(0).locator('button').nth(4).click(); // a lipstick with the shop's words on it
+    await page.locator('#makeup > div:visible').first().locator('button').nth(4).click(); // a lipstick with the shop's words on it
     const [info, name, best, range, save] = await page.evaluate(() => ['info', 'name', 'best', 'strength', 'save'].map((id) => { const { left, right, top, bottom } = document.getElementById(id)!.getBoundingClientRect(); return { left, right, top, bottom }; }));
     expect(info.bottom - info.top).toBeLessThanOrEqual(48.5);
     for (const b of [name, best]) {

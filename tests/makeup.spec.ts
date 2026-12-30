@@ -953,9 +953,9 @@ test('every area on every screen: nothing over anything else, all in sight or a 
   await page.locator('#groups button').nth(2).click();
   await page.locator('#sorts button:visible').first().click();
   const dot = () => page.locator('#sorts button:visible').first().evaluate((b) => getComputedStyle(b, '::before').backgroundColor);
-  await expect.poll(dot).toBe('rgb(198, 83, 102)');
+  await expect.poll(dot).toBe('rgb(224, 141, 109)'); // (the blush of the look put on above)
   await page.emulateMedia({ forcedColors: 'active' });
-  expect(await dot()).toBe('rgb(198, 83, 102)');
+  expect(await dot()).toBe('rgb(224, 141, 109)');
   const ring = (b: string) => page.locator(b).evaluate((e) => getComputedStyle(e).outlineStyle); // …and the chosen one can be told
   expect(await ring('#groups [aria-pressed="true"]')).toBe('solid');
   expect(await ring('#groups [aria-pressed="false"] >> nth=0')).toBe('none');
@@ -1023,7 +1023,7 @@ test.describe('the paint of the new kinds', () => {
     const canvas = page.locator('#canvas'), was = await canvas.boundingBox();
     expect(was!.width).toBeGreaterThan(500);
     await page.evaluate(() => (document.querySelector('main')!.scrollLeft = 100));
-    await pill(page, 'Blush').click(); // (fits the photo anew)
+    await pick(page, 'Blush'); // (fits the photo anew)
     await expect.poll(() => canvas.boundingBox()).toEqual(was);
   });
 
