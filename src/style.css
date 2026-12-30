@@ -21,6 +21,7 @@ main {
 }
 main {
   position: relative; /* cuts off an enlarged photo (main.ts framePhoto), which widened the page: it slid sideways */
+  overflow: clip; /* …and can't be scrolled: a browser that brought a half-hidden button into view moved the whole page with it (iOS before 16: hidden, as above) */
 }
 [hidden] {
   display: none !important;

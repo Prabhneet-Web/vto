@@ -1003,6 +1003,12 @@ test.describe('the paint of the new kinds', () => {
       }
     });
 
+  test('a photo wider than the screen: nothing the browser brings into view moves the page sideways', async ({ page }) => {
+    await openPhoto(page, '&sku=MU-LIP-08');
+    const moved = await page.evaluate(() => { const m = document.querySelector('main')!; m.scrollLeft = 100; return [m.scrollWidth > m.clientWidth, m.scrollLeft, document.querySelector('#controls')!.getBoundingClientRect().left]; });
+    expect(moved).toEqual([true, 0, 0]);
+  });
+
   test('all of them with a lipstick: the lips as with the lipstick alone, and every section of Compare has its own blush', async ({ page }) => {
     await openPhoto(page, '&sku=MU-LIP-08');
     await wearing(page, 'Matte Lipstick · Classic Red');
