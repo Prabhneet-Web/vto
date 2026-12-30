@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { hairsOf, heightOf, highest, longAt, loweredBy, MASCARA, type Mascara, ribbonOf } from './eyehairs';
+import eyes from './eyes.ts?raw';
 import { frameOf } from './lidread';
 
 const KINDS = Object.keys(MASCARA) as Mascara[], MM = 5, WIDE = 28, frame = frameOf([0, 0], [WIDE * MM, 0], [0, -1], MM);
@@ -10,12 +11,31 @@ test('brushed lashes: each a point at its tip, none past the lid, no two alike, 
   for (const kind of KINDS) {
     const all = hairsOf(kind);
     for (const h of all) expect(h[0][0]).toBeGreaterThan(1), expect(h[0][0]).toBeLessThan(WIDE), expect(h.at(-1)![2]).toBe(0), expect(h[0][2]).toBeGreaterThan(0.04), expect(h.at(-1)![1]).toBeLessThan(1.15);
-    expect(new Set(all.map((h) => h.at(-1)![1].toFixed(4))).size).toBeGreaterThan(0.95 * all.length);
+    expect(new Set(all.map((h) => h.at(-1)!.join())).size).toBeGreaterThan(0.95 * all.length);
     expect(hairsOf(kind)).toEqual(all);
   }
   const root = (kind: Mascara) => Math.max(...hairsOf(kind).map((h) => h[0][2]));
   expect(root('length')).toBeCloseTo(root('volume'), 1);
-  expect(longAt('length', 0.85) / longAt('volume', 0.85)).toBeGreaterThan(1.4), expect(longAt('length', 0.2)).toBeCloseTo(longAt('volume', 0.2), 5);
+  expect(longAt('length', 0.85) / longAt('volume', 0.85)).toBeGreaterThan(1.3), expect(longAt('length', 0.2)).toBeCloseTo(longAt('volume', 0.2), 5);
+});
+test('a dark fringe with some points standing out of it, no comb: at the roots little skin is left between the hairs, half way up much; thicker to the temple than to the nose', () => {
+  for (const kind of KINDS) {
+    const all = hairsOf(kind);
+    /** How much of the lid is hidden at a height, between two places of it. */
+    const hidden = (high: number, from: number, to: number) => {
+      const dots = Array.from({ length: 400 }, (_, i) => WIDE * (from + ((to - from) * i) / 400));
+      return dots.filter((x) => all.some((h) => {
+        const j = h.findIndex((p) => p[1] >= high);
+        if (j < 1) return false;
+        const [a, b] = [h[j - 1], h[j]], u = (high - a[1]) / (b[1] - a[1]);
+        return Math.abs(x - a[0] - u * (b[0] - a[0])) < a[2] + u * (b[2] - a[2]);
+      })).length / 400;
+    };
+    expect(hidden(0.03, 0.4, 0.9)).toBeGreaterThan(0.8), expect(hidden(0.5, 0.4, 0.9)).toBeLessThan(0.6), expect(hidden(0.9, 0.4, 0.9)).toBeLessThan(0.15);
+    const among = (all: number[], from: number, to: number) => all.filter((v) => v > from && v < to).length, roots = all.map((h) => h[0][0] / WIDE), points = all.filter((h) => h[0][2] > 0.08).map((h) => h.at(-1)![1]);
+    expect(among(roots, 0.55, 0.9)).toBeGreaterThan(1.4 * among(roots, 0.12, 0.47));
+    for (const [from, to] of [[0, 0.6], [0.8, 2]]) expect(among(points, from, to)).toBeGreaterThan(0.1 * points.length); // (short ones and long ones)
+  }
 });
 test('a tuft: its hairs stand apart at the roots and meet at the tip', () => {
   const [a, b] = hairsOf('volume'), apart = (j: number) => Math.abs(a[j][0] - b[j][0]);
@@ -51,4 +71,11 @@ test("the ribbon: rooted on the lid's edge; up and fanned out over an open eye, 
     expect(open[6][0]).toBeLessThan(-0.5), expect(open[34][0]).toBeGreaterThan(2);
     for (const t of open) expect(Math.hypot(...t)).toBeLessThan(1.1 * longAt(kind, 0.85));
   }
+});
+test('over a shut lid the fringe hangs to its end: at the outer corner it comes down as well', () => {
+  const out = ribbonOf('volume', { turn: FACING, side: 1, down: 80 }, frame, lid)[34], [root, tip] = [out[1].at, out[8].at];
+  expect((tip[1] - root[1]) / MM).toBeGreaterThan(3);
+});
+test('no power of less than nothing in the lashes\' shader: on an iPhone that is no number, and a black dot', () => {
+  expect(eyes).toContain('pow(max(1.0 - k, 0.0)'), expect(eyes).toContain('tanh(clamp(');
 });

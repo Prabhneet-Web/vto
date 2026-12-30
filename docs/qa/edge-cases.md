@@ -307,7 +307,7 @@ First E1, E2, E12, E13, E17, E19, E24, E29 and E36, on your own iPhone.
 | E16 | Eyeliner in brown and plum, beside black | You can tell each from black in daylight; in a dim room they are all nearly black, as in life | Preview |
 | E17 | **Kajal**: Lower, Both, Smudged | Lower: a line along the lower lid, close under the lashes. Both: the upper one as well. Smudged: soft, with no edge you can see. The white of the eye stays white | Preview |
 | E18 | Cry, laugh, look up with a kajal on | It stays under the eye, and never lies on the white or on the cheek | Preview |
-| E19 | **Mascara**: Volume, then Length, close up | Volume: your upper lashes thick, dark and close together. Length: longer towards the temple, in points that lean and cross. You can tell one from the other. They grow from your own lash line with no gap, no two alike; your lower lashes stay as they are. In a soft or dim picture there are fewer single lashes to see, and a darker lash line | Preview |
+| E19 | **Mascara**: Volume, then Length, close up | Volume: a darker line along your upper lashes and a dense dark fringe on it, thickest over the outer half, with some points of lashes standing out of it, no two alike. Length: the same, clearly longer towards the temple. Never an even row of single lines. They grow from your own lash line with no gap; your lower lashes stay as they are. From arm's length, in a soft picture or on a hooded lid you see the darker line and fringe, not single lashes; in a dark room a little deeper line and no more. **Volume Brown** is a very dark brown, near black | Preview |
 | E20 | Wear a mascara, then a style on the **Lashes** tab; go back to **Mascara**; then **No lashes** | The strip lashes are seen, and the page says "Strip lashes cover the mascara", also beside the mascara's name. Without them the mascara is back | Preview |
 | E21 | A liner and a kajal with strip lashes, with a lens, with glasses | All of them at once; the lashes lie over the line, the lens is as it was, the glasses are in front | Preview |
 | E22 | Your own glasses on, by a window or a lamp that shines in them | No line drawn over the shine or the rim | Preview |
@@ -318,7 +318,7 @@ First E1, E2, E12, E13, E17, E19, E24, E29 and E36, on your own iPhone.
 | E27 | Brow colour with glasses whose rims lie over the brows | The rim is in front, as with your own brows | Preview |
 | E28 | **Bindi**: a small dot, a large one, the stone, the drop | In the middle between the brows, a little above them, as large as it is in life; round when you look straight, narrower as you turn | Preview |
 | E29 | Nod, turn, frown and talk with a bindi on, the phone in your hand | It sits on the skin as if glued there | Preview |
-| E30 | You wear a bindi already | Yours is seen, or ours that covers it wholly: never two. Where ours stays away the page says "Clear the space between your brows to see this one" | Preview |
+| E30 | You wear a bindi already | Yours is seen, or ours that covers it wholly: never two, also when yours is a clear, silver or golden stone. Where ours stays away the page says "Clear the space between your brows to see this one" | Preview |
 | E31 | A fringe, a scarf or a hand over the middle of the forehead | The bindi is behind it, or away; back when the skin is | Preview |
 | E32 | **Gems**: under the eyes, then the wing; the wing also with a **Wing** liner and a mascara on | Small stones on the skin on both sides, alike: looking straight, never on one side only, unless your hair hangs over the other cheek. They glint as you move, and are as dark as the room: they don't shine in the dark. Each is a clear stone with a dark side and one spark, not a white bead. The wing of stones begins just past the eye's outer corner, under the liner's wing: none lies on the line, on the lashes or on the arm of your own glasses | Preview |
 | E33 | Turn your head with the stones on | Those on the far side go with it, and none hangs in the air beside the face | Preview |
@@ -356,6 +356,8 @@ First E1, E2, E12, E13, E17, E19, E24, E29 and E36, on your own iPhone.
 | E65 | Everything at once: a **Wing**, a kajal on both lines, **Volume**, a brow tint, a bindi, stones and a lipstick; then blink, shut your eyes, look down | They fit each other: the lashes stand before the line, the kajal ends where the wing leaves the lid, and on shut lids there is one dark seam with the wing at its end, no second line above or below it | Preview |
 | E66 | A wing, a kajal and a mascara on, one side of your face in deep shade; blink, then shut your eyes for a second | The makeup of the shaded eye stays on as long as the other one's | Preview |
 | E67 | The same, and rub an eye or pass a hand over both | None is left on the hand after a moment, and all is back as soon as the eyes are seen | Preview |
+| E68 | Your own glasses on, a mascara, and a rim that lies low over the eye; open your eyes wide | The lashes end at the rim: none lies on it or on the skin above it | Preview |
+| E69 | **Gems** on, and your hair over both temples, or both hands beside your eyes | No stones, and the page says "Clear the skin beside your eyes to see these" | Preview |
 
 ## W. Choosing and switching
 
@@ -709,7 +711,7 @@ These are known, so they don't need a report unless they look worse than describ
 - On thin, grey or fair brows much of the brow can stay as it is, and where no brow is found none is drawn.
 - A hand that goes quickly over the stones can have them on it for a moment (about a tenth of a second), and one that covers an eye its liner and kajal for up to a third of a second.
 - On half-shut eyes a kajal on both lines can show skin between the two for a moment.
-- Brown liner, kajal and mascara lean a little to olive under a pink or violet light.
+- Brown liner and kajal lean a little to olive under a pink or violet light.
 - In a dark room, or on very dark lashes, a liner and a mascara are hardly seen, as in life.
 - On a phone in Safari, on its side, the kinds' names are away for want of room; the first disc of each kind says which it is.
 - On a phone Compare shows one eye, not both: two would be too small to tell one line from another.

@@ -1650,6 +1650,7 @@ function guide(now: number) {
   else if (glasses && eyeDistanceCm(glasses, scale) < 25) say('Hold your phone a little further away');
   else if (!pd) say('Look straight at the camera');
   else if (tab === 'makeup' && place === 'bindi' && made.bindi && view.makeup?.bindiHidden) say('Clear the space between your brows to see this one'); // (their own bindi, a jewel, a fringe)
+  else if (tab === 'makeup' && place === 'gems' && made.gems && view.makeup?.gemsHidden) say('Clear the skin beside your eyes to see these');
   else say(level >= 4 ? 'Your phone is struggling. A photo works better.' : '');
 }
 

@@ -31,6 +31,7 @@ const RIDGE = [168, 6, 197, 195, 5, 4]; // down the nose
 const HOLD = 0.4; // s: so long it takes to say that a side's set is seen, or is not
 const CHEEKS = [[143, 116, 50], [372, 345, 280]]; // beside each eye, and down from there
 const FELT = { pure: 0.9, light: 0.85 }; // as felt is in a camera's picture: a shade less pure and bright than its swatch, or it shone out of the face
+const PALM = 6000; // mm²: a hand before the face is larger, what the network takes for one in deep shade smaller
 const SURE = 3; // answers on end, a fifth of a second apart, that say there is a bindi already, or none any more (of a new face the first)
 
 /** Where a bindi goes that would lie over one that is worn: right on that one if it hides it whole; nowhere (undefined) if it can't. r: its radius, mm. */
@@ -52,7 +53,7 @@ const cutGlsl = /* glsl */ `
     float wide = 0.03 + 0.45 * uSoft * uSoft / (vWhat.x * vWhat.x), dark = smoothstep(-0.5, 0.8, dot(p, to) + 0.9 * (grain(1.7 * p + 9.0 * seed) - 0.5));
     return vec2(1.0 - 0.68 * dark, (0.4 + 0.7 * rough(vec2(seed, 7.0))) * 0.1 / wide * exp(-0.5 * dot(p - at, p - at) / wide));
   }
-  vec3 stone(vec2 p, float seed, vec3 body, vec3 to) {
+  vec3 stone(vec2 p, float seed, vec3 body, vec3 to, vec2 white) { // white: how bright a thing is that its face throws back as it is, from and to
     vec3 s = vec3(0.0);
     float all = 0.0;
     for (int i = -3; i <= 3; i++) for (int j = -3; j <= 3; j++) { // (as soft as the picture is, and no facet that comes and goes between two dots)
@@ -60,7 +61,7 @@ const cutGlsl = /* glsl */ `
       vec2 q = p + vec2(i, j) * min(0.5 * uSoft / vWhat.x, 0.16); // (farther apart they pass its facets by)
       vec3 f = facet(q, seed, k), n = normalize(vX * f.x + vY * f.y + vN), m = normalize(vX * (rough(vec2(k, 3.0)) * 1.3 - 0.65) + vY * (rough(vec2(k, 8.0)) * 1.3 - 0.65) + vN);
       all += g;
-      s += g * (0.04 * max(room(reflect(vec3(0.0, 0.0, -1.0), n), to) - 0.7, 0.0) + body * min(room(reflect(vec3(0.0, 0.0, -1.0), m), to), 2.0)); // off its face; and out of its depth, in its colour
+      s += g * (0.04 * clamp(room(reflect(vec3(0.0, 0.0, -1.0), n), to) - white.x, 0.0, white.y - white.x) + body * min(room(reflect(vec3(0.0, 0.0, -1.0), m), to), 2.0)); // off its face; and out of its depth, in its colour
     }
     return s / all;
   }`;
@@ -133,7 +134,7 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
           float rim = kind == 3 ? 0.0 : 0.12 * r + 0.25;
           vec2 p = vQ - vec2(0.0, kind == 2 ? 0.3 * r : 0.0);
           p = kind == 2 ? vec2(p.x, p.y * 0.72) / (r * 0.95) : p / r;
-          c = stone(p, vWhat.z, body, vTo);
+          c = stone(p, vWhat.z, body, vTo, kind == 3 ? vec2(0.7, 99.0) : vec2(3.0, 5.5)); // (a coloured one only some of the lamp: with all of it, a window and the ceiling a garnet was pink)
           vec2 to = vec2(dot(vTo, vX), dot(vTo, vY)); to /= max(length(to), 0.05); // (none, where it faces the lamp)
           if (kind == 3) { vec2 k = clear(p, vWhat.z, to); c = 0.75 * c * k.x + k.y; } // (all facets it was a hollow ring, without them a pearl)
           c *= vRoom;
@@ -253,8 +254,8 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
       off = !on;
       show();
     },
-    /** Every camera picture, after createGround's lay. p: the points, px (none: no face); head: its matrix; read: what was last read between the brows. */
-    update(p: XY[] | undefined, mm: number, head: ArrayLike<number>, read: Brows | undefined, dt: number, once: boolean, moves?: ArrayLike<number>) {
+    /** Every camera picture, after createGround's lay. p: the points, px (none: no face); head: its matrix; read: what was last read between the brows; hand: mm² of one near the face. */
+    update(p: XY[] | undefined, mm: number, head: ArrayLike<number>, read: Brows | undefined, dt: number, once: boolean, moves?: ArrayLike<number>, hand?: number) {
       if (!p) return void ([held, looked, mark, says, view] = [undefined, undefined, undefined, [], undefined], (shade = 0), trust.fill(0), Object.keys(worn).forEach((k) => delete worn[k]), show());
       if (read && read !== looked) {
         [looked, says] = [read, [...says, read.mark].slice(-SURE)];
@@ -266,8 +267,8 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
       const now = (turned = was && g < 1 ? was.map((v, i) => v + g * (to[i] - v)) : to);
       size = once || !held || Math.abs(mm / size - 1) > 0.1 ? mm : size + 0.1 * (mm - size); // (its size trembles too, and the stones farthest from their place's middle with it)
       view = { places: ride(p, mm, dt, moves, once), mm: size, p, turn: [0, 3, 6].map((c) => new THREE.Vector3().fromArray(now, c).normalize()) };
-      // No hair hangs down a nose: in deep shade the network takes the skin there for some, or for a hand, and what lies between the brows and beside the eyes is seen all the same.
-      shade = !((read?.dark ?? 1) < 0.03) ? 0 : RIDGE.slice(2, 4).every((i) => ground.freeAt(p[i])[0] < 0.5) ? 1.5 : Math.max(0, shade - dt);
+      // No hair hangs down a nose: in deep shade the network takes the skin there for some, or for a hand, and what lies between the brows and beside the eyes is seen all the same. (But a real hand before the nose lies on the cheeks too, and until the network has spoken there may be one.)
+      shade = !((read?.dark ?? 1) < 0.03) || !(hand! <= PALM) ? 0 : RIDGE.slice(2, 4).every((i) => ground.freeAt(p[i])[0] < 0.5) ? 1.5 : Math.max(0, shade - dt);
       for (const q of [BINDI, ...Object.values(SIDES).flat(2)]) {
         const [free, bare] = shade ? [1, 1] : ground.freeAt(placeOf(q));
         trust[q.no] = trusted(trust[q.no], free, q.ring ? 0.8 : 1.5, dt, once), (drawn[q.no] = shownBy(trust[q.no]) * step(bare, 0.35, 0.9));
@@ -279,6 +280,10 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
     /** A bindi is chosen, and what is worn between the brows, or hangs there, keeps it away. */
     get hidden() {
       return Boolean(bindi && view && !over(mark, (bindi.size ?? SIZE.bindi) / 2));
+    },
+    /** Stones are chosen, and none is seen on either side: hair, a hand or glasses lie there. */
+    get covered() {
+      return Boolean(gems && view && worn[gems.shape]?.shown.every((v) => !v));
     },
     /** Where they lie, px (tests). */
     get places() {

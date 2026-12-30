@@ -206,6 +206,10 @@ export function createParts() {
     get free() {
       return face && face.no > since ? face.free : undefined;
     },
+    /** How much of a hand is near the face, mm²; undefined: not said yet. */
+    get hand() {
+      return face && face.no > since ? face.hand : undefined;
+    },
     /** How surely they wear glasses of their own, 0–1; till that is known they do. */
     get glasses() {
       return face?.wears ?? 1;
