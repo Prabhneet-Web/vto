@@ -206,9 +206,9 @@ export function createParts() {
     get free() {
       return face && face.no > since ? face.free : undefined;
     },
-    /** How surely they wear glasses of their own, 0–1. */
+    /** How surely they wear glasses of their own, 0–1; till that is known they do. */
     get glasses() {
-      return face?.wears ?? 0;
+      return face?.wears ?? 1;
     },
     /** Lipstick, or paint for the skin or the eyes, is put on (again) beside the other: what was said before is not to be drawn. */
     anew(lips: boolean, skin: boolean) {

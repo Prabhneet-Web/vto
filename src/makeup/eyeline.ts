@@ -144,13 +144,14 @@ export function createBlack() {
   };
 }
 const FAST = 2; // gap ÷ width a second: a blink
-/** How much is shown of paint on a lid, picture by picture: a third while both eyes shut quickly, for the points lie up to 5 mm over the lashes then; not
+/** How much is shown of paint on a lid, picture by picture: a third while both eyes shut quickly, for the points lie up to 5 mm over the lashes then; and
+ * while where the lashes are is not known, no eye as open as this or wider having been read (known). Not
  * once the lid was read as it is now. gap: the wider eye's lid gap ÷ width; read: at the last read. */
 export function createFall() {
   let was = NaN;
-  return (dt: number, gap: number, read: number) => {
-    const fast = was - gap > FAST * dt && read - gap > 0.05;
+  return (dt: number, gap: number, read: number, known = true) => {
+    const falls = was - gap > FAST * dt && read - gap > 0.05;
     was = gap;
-    return fast ? 1 / 3 : 1;
+    return falls || (!known && Math.abs(read - gap) > 0.05) ? 1 / 3 : 1;
   };
 }

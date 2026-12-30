@@ -64,9 +64,15 @@ const fragment = /* glsl */ `
   }
   /** …or as told by the skin beside the paint, mm up from here (its own place may be the white of the eye): brighter, and with less of the skin's red. */
   float open(float mm) {
-    vec2 up = uUp[vWhich], at = vPx + (mm + 0.5 * sign(mm)) * up, by = 0.6 * vec2(up.y, -up.x); // (a wet spot on the rim is no lamp)
-    vec3 c = 0.5 * (seen(at + by) + seen(at - by)), own = uUnder[vWhich];
-    return 1.0 - max(glare(c), uOwn * smoothstep(1.15, 1.6, luma(c) / luma(own)) * smoothstep(0.75, 0.6, c.r / (c.g + c.b) * (own.g + own.b) / own.r));
+    if (uOwn <= 0.0) return 1.0;
+    vec2 up = uUp[vWhich], at = vPx + (mm + 0.5 * sign(mm)) * up, by = vec2(up.y, -up.x);
+    vec3 own = uUnder[vWhich];
+    float lies = 0.0;
+    for (int i = -3; i < 4; i++) { // (along the line, so that paint thins out towards it: cut off, a loose wedge stood beside it. A wet spot on the rim is no lamp)
+      vec3 c = seen(at + float(i) * by);
+      lies += (4.0 - abs(float(i))) / 16.0 * max(glare(c), uOwn * smoothstep(1.15, 1.6, luma(c) / luma(own)) * smoothstep(0.75, 0.6, c.r / (c.g + c.b) * (own.g + own.b) / own.r));
+    }
+    return 1.0 - smoothstep(0.1, 0.5, lies);
   }
   /** Two paints, the second over the first: their colours, and what they cover. */
   void lay(vec3 a, float ka, vec3 b, float kb) {
@@ -225,7 +231,7 @@ export function createEyes(scene: THREE.Scene, ground: ReturnType<typeof createG
       lost = under > (lost ? 0.03 : 0.16); // (no wing that comes and goes)
       const ready = found.every((e, k) => !e || held[k]), clear = Math.min(...found.map((e, k) => (e && held[k] ? smooth(CLEAR[0], CLEAR[1], held[k].clear) : 1))); // both eyes or none
       const wide = openness(found.map((e) => e?.iris.open), dt);
-      const falling = falls(dt, Math.max(...found.map((e) => e?.iris.open ?? 0)), Math.max(...(heard ?? []).map((r) => r?.open ?? 0)));
+      const falling = falls(dt, Math.max(...found.map((e) => e?.iris.open ?? 0)), Math.max(...(heard ?? []).map((r) => r?.open ?? 0)), held.every((r) => r?.known ?? true));
       const seen = [0, 1].map((k) => {
         const e = found[k], r = held[k];
         lines[k] = undefined;
