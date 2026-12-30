@@ -689,7 +689,7 @@ test('a shop without makeup sees no tab of it and loads nothing of it; one with 
 // ---------- all kinds of makeup ----------
 
 const PHOTO = [540, 360]; // head-shot.jpg, px
-const NAMES = ['Satin Lipstick', 'Matte Lipstick', 'Lip Gloss', 'Stain and Balm', 'Metal and Glitter', 'Blush', 'Highlighter', 'Contour', 'Concealer', 'Skin finish']; // (the kinds after them: makeup-shelf.spec.ts)
+const NAMES = ['Satin Lipstick', 'Matte Lipstick', 'Lip Gloss', 'Stain and Balm', 'Metal and Glitter', 'Blush', 'Highlighter', 'Contour', 'Concealer', 'Skin finish']; // (the rest: makeup-face.spec.ts, makeup-shelf.spec.ts)
 const KINDS = [['Blush', 'No blush', 'Rose', 'BL-01'], ['Highlighter', 'No highlighter', 'Champagne', 'HI-01'], ['Contour', 'No contour', 'Light', 'CT-01'], ['Concealer', 'No concealer', 'Light', 'CO-01'], ['Skin finish', 'Natural skin', 'Matte Powder', 'FI-01']];
 /** The name of a kind, or of a range: along the top of its area's row. */
 const nameOf = (page: Page, name: string) => page.locator('#sorts button', { hasText: name });
@@ -716,7 +716,7 @@ test('one of each kind, all at once: each name puts its first shade on or shows 
   await openPhoto(page, '&sku=MU-ROUND');
   await page.getByRole('button', { name: 'Makeup', exact: true }).click();
   await expect(page.locator('#groups button')).toHaveText(['Lips', 'Face', 'Eyes', 'Brows', 'Bindi & gems']);
-  expect((await page.locator('#sorts button').allTextContents()).slice(0, NAMES.length)).toEqual(NAMES);
+  expect((await page.locator('#sorts button').allTextContents()).filter((name) => NAMES.includes(name))).toEqual(NAMES);
   await expect(page.locator('#name')).toHaveText('Deep Red');
   for (const [name, off, first, sku] of KINDS) {
     await pick(page, name);
@@ -784,7 +784,7 @@ test("opened on a shade of any kind; the last tried first in each kind's row; th
   await wearing(page, 'Blush · Plum and Highlighter · Gold and Concealer · Deep');
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem('vto-tried')), { timeout: 30_000 }).toContain('MU-BL-06'); // (worn for 3 s)
   await page.goto('/c/makeup/?stats&delegate=CPU&sku=MU-LIP-03');
-  const blushes = () => page.locator('#makeup [style*="--shade"]').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')).slice(20, 22)); // (after the 20 lipsticks)
+  const blushes = () => page.locator('#makeup [style*="--shade"]').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')).slice(23, 25)); // (after the 20 lipsticks and 3 liners)
   await expect.poll(blushes).toEqual(['Plum', 'Rose']);
   await page.goto('/c/makeup/?stats&delegate=CPU&only=MU-LIP-02,mu-bl-02,MU-BL-04,MU-FI-01&sku=MU-BL-04');
   await page.locator('#photo-input').setInputFiles('tests/fixtures/head-shot.jpg');
@@ -812,11 +812,11 @@ test('swiped over and with the keys: along the row in view, and along the names 
   await expect(page.locator('#name')).toHaveText('No blush');
   await nameOf(page, 'Blush').focus();
   await page.keyboard.press('ArrowRight');
-  await expect(nameOf(page, 'Highlighter')).toBeFocused();
+  await expect(nameOf(page, 'Bronzer')).toBeFocused();
   await page.keyboard.press('Enter');
-  await wearing(page, 'Highlighter · Champagne');
+  await wearing(page, 'Bronzer · Golden');
   await page.keyboard.press('Tab');
-  await expect(page.locator('#makeup [data-here]').getByRole('button', { name: 'Champagne' })).toBeFocused(); // one Tab stop for each row
+  await expect(page.locator('#makeup [data-here]').getByRole('button', { name: 'Golden' })).toBeFocused(); // one Tab stop for each row
 });
 
 test('Compare goes by the kind in view: its shades in the sections, both cheeks and the eyes in the cut, the lipstick on all of them', async ({ page }) => {
@@ -1023,7 +1023,7 @@ test.describe('the paint of the new kinds', () => {
     const canvas = page.locator('#canvas'), was = await canvas.boundingBox();
     expect(was!.width).toBeGreaterThan(500);
     await page.evaluate(() => (document.querySelector('main')!.scrollLeft = 100));
-    await pill(page, 'Blush').click(); // (fits the photo anew)
+    await pick(page, 'Blush'); // (fits the photo anew)
     await expect.poll(() => canvas.boundingBox()).toEqual(was);
   });
 
