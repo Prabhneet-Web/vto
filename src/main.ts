@@ -844,7 +844,7 @@ async function wearMakeup(kind: Shelved, m?: Makeup | Whole) {
     view.setMakeup(shelf!.lookOf((onSkin = view.makeup?.lipsOnly ? { lips: made.lips } : { ...made }))); // (all that was chosen while the engine was on its way)
   });
   // As wearLash. In Compare too, opened meanwhile: what the others were to have is not on; the marked section's own is its own matter.
-  if (!on && (parts.length || pick === layers.makeup.pick)) (made = parts.length && tab === 'makeup' ? shelf!.put(onSkin, place, made[place]) : { ...onSkin }), showTab(tab);
+  if (!on && (parts.length || pick === layers.makeup.pick)) (made = parts.length && tab === 'makeup' ? shelf!.put((usualMade = onSkin), place, made[place]) : { ...onSkin }), showTab(tab);
 }
 // Makeup's engine (scene.ts startMakeup), its worker and two small networks (0.3 MB): for a shop that sells it, once a shade is
 // chosen or the first picture is up (makeupAhead), and after the tracker, whose compiled runtime its worker shares.
@@ -1993,6 +1993,7 @@ let calm = calmCut();
 let cutAt = ''; // how the sections lie on the screen; '' while all of the picture is shown
 let usual = 1; // the screen's px for one of the picture's in the usual view
 let fine = 1, fineAt = 0; // the canvas's px for one of the screen's, and the cut's zoom that was for
+let usualMade: Made = {}; // the makeup as Compare opened: a section's own shade goes on over that, whichever were marked before it (a look keeps its strengths: makeup/wear.ts)
 let usualQuality = { level, drops, moveOff, lipsOff }; // as Compare opened
 
 /** What the tabs' row and the products leave of the screen for n sections; on a phone on its side, all beside them. */
@@ -2059,6 +2060,7 @@ function showSections(n: number) {
   if (!from) {
     peek(false);
     usualQuality = { level, drops: { ...drops }, moveOff, lipsOff };
+    usualMade = made;
     if (tab === 'contact' && !onEyes) view.lensOn.dispose(); // (the last one worn: nothing else has it once a section puts on its own)
     if (share() < 1) calm = calmCut(); // (whole pictures from here on)
     parts = [{ product, on, picture, pick: 0, late: false, tint, tapped }];
@@ -2104,7 +2106,7 @@ function leaveCompare() {
   parts.forEach(discard);
   parts = [];
   if (tab === 'lash') lash = onLids = on as Lash | undefined;
-  else if (tab === 'makeup') [made, onSkin] = [made, onSkin].map((m) => shelf!.put(m, place, on as Makeup | undefined));
+  else if (tab === 'makeup') [made, onSkin] = [usualMade, onSkin].map((m) => shelf!.put(m, place, on as Makeup | undefined));
   else if (tab === 'contact') contact = onEyes = on as Contact | undefined;
   else {
     frame = onFace = on as Frame | undefined;
@@ -2127,7 +2129,7 @@ function mark(i: number) {
   marked = i;
   const s = parts[i];
   if (tab === 'lash') lastLash = (lash = s.product as Lash | undefined) ?? lastLash;
-  else if (tab === 'makeup') (made = shelf!.put(made, place, s.product as Makeup | undefined)), Object.assign(lastMade, s.product && { [place]: s.product });
+  else if (tab === 'makeup') (made = shelf!.put(usualMade, place, s.product as Makeup | undefined)), Object.assign(lastMade, s.product && { [place]: s.product });
   else if (tab === 'contact') lastContact = (contact = s.product as Contact | undefined) ?? lastContact;
   else {
     lastFrame = (frame = s.product as Frame | undefined) ?? lastFrame;

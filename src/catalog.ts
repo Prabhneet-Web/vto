@@ -20,7 +20,7 @@ export type Contact = { sku: string; name: string; texture: string; opacity: num
 // as a share of its band (or in mm, when known) and its curl. Worn on its own or with a lens or glasses.
 export type Lash = { sku: string; name: string; texture: string; thumb?: string; ratio: number; lengthMm?: number; curl?: 'J' | 'C' | 'D'; worn?: number[] };
 // Makeup, drawn by its colour and its finish or shape alone (src/makeup): no pictures. kind: where it goes; one of each is worn, beside anything else.
-// group: its range, as a lens's collection; best: the shop's own words on whom it suits. color: of a finish, its button's only.
+// group: its range, as a lens's collection; best: a few words of the shop's own beside its name. color: of a finish, its button's only.
 export type Makeup = { [P in Place]: { sku: string; name: string; kind: P; color: string; group?: string; best?: string } & NonNullable<Look[P]> }[Place];
 /** A whole look out of the shop's list, one tap: some of its shades, one of a kind, each with the strength it has there where that is another. color: the start screen's disc. */
 export type Whole = { sku: string; name: string; kind: 'looks'; color: string; group?: undefined; best?: string; wear: [Makeup, number?][] };
@@ -86,11 +86,12 @@ function named(c: Catalog): Catalog {
 }
 
 /** ?only=A,B,C: the shop's filtered list (sdk.js data-vto-only), so the try-on shows just those, and ?sku. Tabs left
- *  empty hide themselves. A list the try-on has none of (out of date) shows everything rather than nothing. */
+ *  empty hide themselves. A look asked for comes with its shades. A list the try-on has none of (out of date) shows everything rather than nothing. */
 function only(c: Catalog, params: URLSearchParams): Catalog {
   const list = params.get('only');
   if (!list) return c;
   const keep = new Set([...list.split(','), params.get('sku') ?? ''].map((s) => s.toLowerCase())); // any case, as main.ts sameSku
+  for (const l of c.looks ?? []) if (l.sku && keep.has(l.sku.toLowerCase())) l.wear.forEach((w) => keep.add(w.sku.toLowerCase()));
   const kept = <T extends { sku: string }>(items: T[] = []) => items.filter((p) => keep.has(p.sku.toLowerCase()));
   const shown = { ...c, frames: kept(c.frames), contacts: kept(c.contacts), lashes: kept(c.lashes), makeup: kept(c.makeup) };
   return shown.frames.length + shown.contacts.length + shown.lashes.length + shown.makeup.length ? shown : c;

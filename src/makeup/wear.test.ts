@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import shop from '../../data/clients/makeup.json';
+import arabic from '../../data/clients/names/makeup.ar.json';
 import { FINISHES, SHAPES } from '../../tools/makeup-list.mjs';
 import type { Makeup, Whole } from '../catalog';
 import brows from './brows.ts?raw';
@@ -35,13 +36,35 @@ test('a piece changed or taken off after it is the shopper\'s: the look is no lo
   expect(put(changed, 'lips', wine).looks, 'its own shade put back').toBe(evening);
 });
 
+test('a look is gone once nothing of it has stayed on, and what is chosen after a change is as strong as the shop has it', () => {
+  const own = put({}, 'blush', coral), strength = (made: Made) => (lookOf(made, {})!.lips as { strength: number }).strength;
+  const bare = put(put(put(own, 'looks', evening), 'lips'), 'liner');
+  expect(bare).toEqual({ ...own, lips: undefined, liner: undefined }); // (no "Your own look" over a bare face)
+  expect(strength(put(bare, 'lips', wine)), 'its shade, on its own').toBe(0.82);
+  const both = put(put(put({}, 'looks', whole('Three', [wine, 0.6], [rose], [thin])), 'lips', red), 'blush', coral);
+  expect(strength(put(both, 'lips', wine)), 'changed, and chosen again').toBe(0.82);
+  expect(on(put(put(both, 'lips', wine), 'looks')), 'and then the shopper\'s own').toEqual({ lips: 'Wine', blush: 'Coral' });
+  expect(strength(put(put({}, 'looks', evening), 'liner')), 'what has stayed on').toBe(0.6);
+});
+
+test("the shopper's setting for a piece of a look stays with that look: the next one, and a shade chosen after it, are as the shop has them", () => {
+  const worn = put({}, 'looks', evening), { kept } = reach(worn, 'lips')!, share = { lips: 50, [kept]: 150 }, strength = (made: Made) => (lookOf(made, share)!.lips as { strength: number }).strength;
+  expect(strength(worn)).toBeCloseTo(0.9);
+  expect(strength(put(worn, 'looks', whole('Night', [wine, 0.4])))).toBeCloseTo(0.4);
+  expect(strength(put(worn, 'lips', red)), 'the setting for lipsticks').toBeCloseTo(0.41);
+});
+
+test("no word of the shop's says a shade suits a skin or a hair", () => {
+  for (const words of [shop, arabic]) expect(JSON.stringify(words)).not.toMatch(/\b(skin|hair|suits?|best)\b|بشرة|للشعر|الأنسب/i);
+});
+
 test("the shop's strength is what is drawn until the shopper moves it: then a share of it, for whichever shade of the kind comes next", () => {
   const worn = put(put({}, 'blush', rose), 'lips', red), bindi = put({}, 'bindi', of('MU-BI-01'));
   expect(lookOf({}, {})).toBeUndefined();
   expect(lookOf(worn, {})).toMatchObject({ blush: { strength: 0.6 }, lips: { strength: 0.82 } });
   expect(lookOf(worn, { blush: 50 })).toMatchObject({ blush: { strength: 0.3 }, lips: { strength: 0.82 } });
   expect(lookOf(put(worn, 'blush', of('MU-BL-04')), { blush: 50 })!.blush, 'its own is .4').toMatchObject({ strength: 0.2 });
-  // Of a look, the strength it has there; the same shade put on in its place is that look's again.
+  // Of a look, the strength it has there; another shade put on in its place has its own.
   expect(lookOf(put({}, 'looks', evening), {})).toMatchObject({ lips: { color: wine.color, strength: 0.6 } });
   expect(lookOf(put(put({}, 'looks', evening), 'lips', red), {})!.lips).toMatchObject({ strength: 0.82 });
   expect(Object.keys(lookOf(put({}, 'looks', evening), {})!), 'nothing for the engine but the kinds').toEqual(['lips', 'liner']);

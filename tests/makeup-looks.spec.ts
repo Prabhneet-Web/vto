@@ -195,10 +195,65 @@ test('a look the shop sells by its pieces only has no SKU: nothing for the cart;
   await openPhoto(page, '&sku=MU-LIP-07&only=MU-LIP-07,MU-LIP-02,MU-BL-01');
   await wearing(page, 'Matte Lipstick · Deep Red');
   await expect(page.locator('#groups button')).toHaveText(['Lips', 'Blush']);
+  // Asked for by its SKU it is, with its shades.
+  await page.unroute('**/c/makeup/catalog.json');
+  await openPhoto(page, '&sku=mu-look-03&only=MU-LIP-07,MU-LIP-02,MU-BL-01');
+  await wearing(page, 'Evening Glam');
+  await expect(page.locator('#makeup [data-here] button')).toHaveText(['No look', 'Evening Glam']);
+  await page.locator('#cart').click();
+  expect(await inCart(page)).toEqual(['MU-LOOK-03']);
+});
+
+test('a look taken off piece by piece is gone; and the next look, and a shade chosen after it, are as strong as the shop has them', async ({ page }) => {
+  await openPhoto(page, '&sku=MU-LOOK-01');
+  await wearing(page, 'Everyday Nude');
+  const lips = async () => (await worn(page))?.lips?.strength; // (the look has .4 of it)
+  await area(page, 'Lips').click();
+  await drag(page, 200);
+  await expect.poll(lips).toBeCloseTo(0.8, 5);
+  // Its blush off, and its lipstick compared with another: that is as it was, whichever section was marked in between, and after it.
+  await area(page, 'Face').click();
+  await disc(page, 'No blush').click();
+  await area(page, 'Lips').click();
+  await page.locator('#split').click();
+  await page.locator('#sections button').nth(1).click();
+  await disc(page, 'Wine').first().click();
+  await expect(slider(page)).toHaveValue('100');
+  await page.locator('#sections button').first().click();
+  await expect(slider(page)).toHaveValue('200');
+  await expect.poll(() => page.evaluate(() => (window as unknown as Page_).sections?.map((s) => s.makeup?.lips?.strength?.toFixed(2)))).toEqual(['0.80', '0.90']);
+  await page.locator('#views button').first().click();
+  await expect.poll(lips).toBeCloseTo(0.8, 5);
+  await area(page, 'Looks').click();
+  await disc(page, 'Soft Glam').click();
+  await wearing(page, 'Soft Glam');
+  await area(page, 'Lips').click();
+  await expect(slider(page)).toHaveValue('100');
+  await area(page, 'Looks').click();
+  await disc(page, 'Everyday Nude').click();
+  await wearing(page, 'Everyday Nude');
+  for (const [on, none] of [['Lips', 'No lipstick'], ['Face', 'No blush'], ['Face', 'No highlighter'], ['Eyes', 'No mascara']]) {
+    await area(page, on).click();
+    await page.locator('#makeup > div:visible').getByRole('button', { name: none }).first().click();
+  }
+  await expect(page.locator('#canvas')).toHaveAttribute('aria-label', 'Camera view, wearing nothing');
+  await area(page, 'Looks').click();
+  await expect(page.locator('#name')).toHaveText('No look');
+  await expect(disc(page, 'No look')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#split')).toBeVisible();
+  await area(page, 'Lips').click();
+  await kind(page, 'Matte Lipstick').click();
+  await disc(page, 'Cool Brown').click();
+  await expect.poll(lips).toBe(0.86);
+  await expect(slider(page)).toHaveValue('100');
 });
 
 test('on a phone 360 wide any product in at most two taps and a swipe, and the name, its words and the slider beside each other', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 });
+  await page.route('**/c/makeup/catalog.json', async (r) => {
+    const c = await (await r.fetch()).json();
+    await r.fulfill({ json: { ...c, makeup: c.makeup.map((m: object) => ({ ...m, best: 'Stays on for eight hours' })) } });
+  });
   for (const client of ['makeup', 'makeup/ar']) {
     await openPhoto(page, '&sku=MU-LIP-02', client);
     const areas = page.locator('#groups button');

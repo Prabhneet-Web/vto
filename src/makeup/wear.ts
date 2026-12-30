@@ -4,21 +4,23 @@ import type { Look, Place } from './index';
 // What is worn of a shop's makeup: one of each kind, whole looks put on and taken off, and how strongly; and all of it as the drawings are to have it.
 
 export type Shelved = Place | 'looks';
-/** looks: the one in use, whole. under: the last one put on, while anything of it may still be, and what was worn before it. */
-export type Made = { [P in Place]?: Makeup } & { looks?: Whole; under?: { look: Whole; before: Made } };
+/** looks: the one in use, whole. under: the last one put on, what of it has stayed on since (left; none: it is gone), and what was worn before it. */
+export type Made = { [P in Place]?: Makeup } & { looks?: Whole; under?: { look: Whole; left: Whole['wear']; before: Made } };
 
 /** One of a kind on, or none; or a whole look (or none), which takes off what is left of the last one, and gives back what was there before that. What
  * the shopper has changed since is theirs: it stays. */
 export function put(made: Made, kind: Shelved, item?: Makeup | Whole): Made {
   const { looks: _, under, ...on } = made;
   if (kind !== 'looks') {
-    const now: Made = { ...on, [kind]: item, ...(under && { under }) };
-    return under?.look.wear.every(([p]) => now[p.kind] === p) ? { ...now, looks: under.look } : now;
+    const now: Made = { ...on, [kind]: item }, isOn = ([p]: Whole['wear'][0]) => now[p.kind] === p, left = under?.left.filter(isOn);
+    if (!under || !left?.length) return now;
+    const { look } = under;
+    return look.wear.every(isOn) ? { ...now, looks: look, under: { ...under, left: look.wear } } : { ...now, under: { ...under, left } };
   }
   const before: Made = { ...on };
-  for (const [p] of under?.look.wear ?? []) if (on[p.kind] === p) before[p.kind] = under!.before[p.kind];
+  for (const [p] of under?.left ?? []) before[p.kind] = under!.before[p.kind];
   if (item?.kind !== 'looks') return before;
-  return { ...before, ...Object.fromEntries(item.wear.map(([p]) => [p.kind, p])), looks: item, under: { look: item, before } };
+  return { ...before, ...Object.fromEntries(item.wear.map(([p]) => [p.kind, p])), looks: item, under: { look: item, left: item.wear, before } };
 }
 
 /** How strongly a kind is laid on: as its drawing does where the shop's list says nothing (mouth.ts FINISH, skin.ts OPENS, brows.ts COVERS: wear.test.ts), the
@@ -33,23 +35,25 @@ const AMOUNTS: { [P in Place]?: Amount } = {
 };
 export const amountOf = (m: Makeup) => (m.kind === 'lips' ? LIPS[m.finish] : AMOUNTS[m.kind]);
 
-/** Of a kind that is worn: the shop's own strength, in the look it came with or for the shade; and how far the shopper may go from it, % of it. */
+/** Of a kind that is worn: the shop's own strength, in the look it came with or for the shade; how far the shopper may go from it, % of it; and under what
+ * name their setting is kept (Share). */
 export function reach(made: Made, kind: Shelved) {
   const m = kind === 'looks' ? undefined : made[kind], amount = m && amountOf(m);
   if (!amount) return;
-  const own = made.under?.look.wear.find(([p]) => p === m)?.[1] ?? (m as { strength?: number }).strength ?? amount[0], to = (v: number, round: (v: number) => number) => 5 * round((20 * v) / own);
-  return { own, min: Math.min(100, to(amount[1], Math.ceil)), max: Math.max(100, to(amount[2], Math.floor)) };
+  const under = made.under?.left.find(([p]) => p === m), own = under?.[1] ?? (m as { strength?: number }).strength ?? amount[0], to = (v: number, round: (v: number) => number) => 5 * round((20 * v) / own);
+  return { own, kept: under ? `${made.under!.look.sku} ${kind}` : kind, min: Math.min(100, to(amount[1], Math.ceil)), max: Math.max(100, to(amount[2], Math.floor)) };
 }
 
-/** The shopper's own setting for a kind, % of the shop's strength: kept for whichever shade of it comes next. */
-export type Share = { [P in Place]?: number };
+/** The shopper's own settings, % of the shop's strength: a kind's, for whichever shade of it comes next; what a look put on has its own there, so that the
+ * next look, and a shade chosen after it, are as the shop has them. */
+export type Share = Record<string, number | undefined>;
 export const within = (share = 100, { min, max }: { min: number; max: number }) => Math.min(Math.max(share, min), max);
 /** What is worn, for the scene; nothing: no look. */
 export function lookOf(made: Made, share: Share): Look | undefined {
   const { looks, under, ...on } = made;
   const all = Object.values(on).flatMap((m) => {
     const r = m && reach(made, m.kind);
-    return m ? [[m.kind, r ? { ...m, strength: (r.own * within(share[m.kind], r)) / 100 } : m]] : [];
+    return m ? [[m.kind, r ? { ...m, strength: (r.own * within(share[r.kept], r)) / 100 } : m]] : [];
   });
   return all.length ? Object.fromEntries(all) : undefined;
 }

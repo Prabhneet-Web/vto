@@ -118,21 +118,22 @@ export function createShelf(makeup: (Makeup | Whole)[], { card, button, centre, 
   strip.append(...sorts.map((s) => s.row));
 
   // How strongly the kind in view is laid on, from the shop's own: beside its name, as a lens's (index.html #intensity, which stays that one's). Its track is the shade,
-  // from a breath of it to all. The shopper's setting stays with the kind, whatever shade of it comes next.
+  // from a breath of it to all. The shopper's setting stays with the kind, whatever shade of it comes next (wear.ts Share).
   const share: Share = {}, slider = document.createElement('input');
   Object.assign(slider, { id: 'strength', type: 'range', hidden: true });
   slider.oninput = () => {
-    share[inView as Place] = Number(slider.value);
+    share[kept] = Number(slider.value);
     slider.setAttribute('aria-valuetext', `${slider.value}%`);
     redraw();
   };
-  let inView: Shelved = 'lips';
+  let kept = ''; // the name its setting has
   document.getElementById('info')!.append(slider);
   const showStrength = (on: boolean, place: Shelved, lash: boolean) => {
-    const to = on && !(place === 'mascara' && lash) ? reach(made(), (inView = place)) : undefined;
+    const to = on && !(place === 'mascara' && lash) ? reach(made(), place) : undefined;
     slider.hidden = !to;
     if (!to) return;
-    Object.assign(slider, { min: to.min, max: to.max, value: within(share[place as Place], to) });
+    kept = to.kept;
+    Object.assign(slider, { min: to.min, max: to.max, value: within(share[kept], to) });
     slider.style.setProperty('--shade', made()[place]!.color);
     slider.setAttribute('aria-label', t('{name}: how strong', t(NAMES[place][0])));
     slider.setAttribute('aria-valuetext', `${slider.value}%`);
@@ -183,7 +184,7 @@ export function createShelf(makeup: (Makeup | Whole)[], { card, button, centre, 
     /** Its range's name is in sight. */
     marked: (m: Makeup | Whole) => getComputedStyle(names).display !== 'none' && sorts.some((s) => s.items.includes(m) && s.name.textContent === m.group),
     none: (kind: Shelved) => t(kind === 'looks' && changed() ? 'Your own look' : NAMES[kind][1]),
-    /** Beside its name: the shop's words on whom it suits. */
+    /** Beside its name: the shop's own words. */
     note: (kind: Shelved, lash: boolean) => (kind === 'mascara' && lash && made()[kind] ? t(COVERED) : made()[kind]?.best),
     /** The SKU of what is in view, for the cart: none of a look that the shop sells by its pieces only (arranged). */
     sku: (kind: Shelved) => [made()[kind]?.sku].find((s) => !s?.includes(' ')),

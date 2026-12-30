@@ -190,8 +190,8 @@ First M1, M2, M6, M9, M11, M16, M18, M24, M29 and M54 to M64, on your own iPhone
 | M31 | In Compare, two shades of one name from two ranges (Deep Red, satin and matte) | The names say which is which: "Deep Red · Satin Lipstick" | Preview |
 | M32 | Compare glasses, a lens or lashes with a lipstick on | The same lipstick in each picture that shows the mouth | Preview |
 | M33 | Zoom in on the Makeup tab, and move | The picture grows around your mouth and then stays still. The edge of the colour is smooth close up. Another tab shows the whole picture again | Preview |
-| M34 | The same in Arabic (`/c/makeup/ar/`) | The tab says مكياج; the shades, their ranges and whom they suit are in Arabic; the row runs right to left; nothing is cut | Preview |
-| M35 | A shade with words on whom it suits (Chestnut, Cool Brown), on a small phone and on its side | The words are there whole, or not at all: never cut in the middle | Preview |
+| M34 | The same in Arabic (`/c/makeup/ar/`) | The tab says مكياج; the shades, and their ranges are in Arabic; the row runs right to left; nothing is cut | Preview |
+| M35 | Go through the shades and read what stands beside their names | Name and slider only: no word says which skin or hair a shade is for | Preview |
 | M36 | A small phone (iPhone SE) and a large one, upright and on their side; a laptop; the phone's letters set large | The lips are in sight on all of them, clear of the discs, the names above them and the name below | Preview |
 | M37 | Turn the phone while you wear a lipstick | It is on the lips again as the picture is | Preview |
 | M38 | Tap through ten shades as fast as you can; then swipe over the picture | The last one tapped is on. A swipe gives the next shade | Preview |
@@ -243,17 +243,19 @@ First K1, K2, K4, K8, K9 and K12, on your own iPhone.
 | K3 | Wear a coral blush and a bindi, tap a look, then tap the same look again | The look, with your bindi; then your coral blush and bindi are back, and nothing of the look is left | Preview |
 | K4 | Tap a look, then **Lips**, and choose another red; go back to **Looks** | Your red, with the rest of the look. No look is marked now, and it says **Your own look**. **No look** takes off the rest and leaves your red | Preview |
 | K5 | Tap a look, then **No blush** | Only the blush goes; as in K4 no look is marked | Preview |
+| K19 | Tap **Everyday Nude**, take its lipstick, blush, highlighter and mascara off one by one, go to **Looks**; then put **Cool Brown** of the matte lipsticks on | **No look** is marked and **Compare** is offered. The lipstick is as strong as without a look before it | Preview |
+| K20 | In a look, draw its lipstick's slider to the end, then tap another look, and come back | The other look is as the shop made it; the first has your setting again. A lipstick chosen in its place starts at 100%, or at what you set for lipsticks | Preview |
 | K6 | From one look to another, back and forth, quickly | Always the last one tapped, whole: no lipstick of one with the liner of the other | Preview |
 | K7 | A look with strip lashes on | The lashes stay, the page says "Strip lashes cover the mascara", the rest of the look is on | Preview |
 | K8 | Wear a lipstick and draw the slider beside its name slowly from end to end and back | The lips follow your finger with no stutter: from a breath of colour to full, never to nothing, and at the full end still a lipstick, not a sticker. Nothing else on the face changes. (Known: on the copper metallic the shine stays as it is, so little changes there) | Preview |
 | K9 | The same with a blush, a highlighter, a contour, a concealer, a finish, an eyeliner, a kajal, a mascara and a brow tint | Each from hardly there to its most, and none looks like paint at its most. A bindi and stones have no slider | Preview |
-| K10 | Set a lipstick to about half, then choose others, also in another range; go to **Glasses** and back | Every one of them is about half as strong as the shop has it. The blush is as it was | Preview |
-| K11 | With the slider at half: hold the round button on top (half white) and let go; **Save picture**; **Compare** and 2 | As strong as you set it in all three; in Compare the slider is for all of the sections | Preview |
+| K10 | With no look on, set a lipstick to about half, then choose others, also in another range; go to **Glasses** and back | Every one of them is about half as strong as the shop has it. The blush is as it was | Preview |
+| K11 | With the slider at half: hold the round button on top (half white) and let go; **Save picture**; **Compare** and 2 | As strong as you set it in all three; in Compare the slider is for all of the sections (the lipstick a look came with has its own) | Preview |
 | K12 | The slider with your thumb, on a small phone (iPhone SE), and in Arabic | Easy to take hold of, never a swipe to the next shade by mistake; it covers neither your face nor a button. In Arabic stronger is to the left | Preview |
 | K13 | With the keys: Tab to the slider and press the arrows; then with VoiceOver or TalkBack | "Lipstick: how strong, 100%", and each step is heard and seen | Preview |
 | K14 | **Compare** on the **Looks** tab, 2 and 4, a look for each | The whole face from the brows to under the lips in each, with its look; **1** keeps the marked one | Preview |
 | K15 | **Save picture** in a look | Under the picture the look's name, and by their own names whatever else you wear | Preview |
-| K16 | `?sku=MU-LOOK-03` | It opens in that look, on the **Looks** tab | Preview |
+| K16 | `?sku=MU-LOOK-03`; then `?sku=MU-LOOK-03&only=MU-LIP-02,MU-BL-01` | It opens in that look, on the **Looks** tab, also from a shop's filtered list: with that list are the look and its shades | Preview |
 | K17 | Add to cart in a look (from a shop's page) | The set goes into the cart. In a shop that sells the pieces only the button is off on **Looks**: open a piece and add that | Preview |
 | K18 | Two people take turns before the camera with a look on | The same colours and the same strength on both: nothing is chosen by your skin | Preview |
 
@@ -269,7 +271,7 @@ First B2, B3, B5, B9, B13, B14, B16, B20 and B25, on your own iPhone.
 | B3 | Go through the six blushes, in daylight | Each is a soft patch on the cheeks, stronger in its middle, in the colour of its disc: no edge you can see, no stripe, and it looks like powder on your own skin, with its pores and shine | Preview |
 | B4 | Go through the highlighters, and turn your head a little under a lamp | A soft glow on top of the cheekbones that is brighter where the light falls; no white or grey patch, in flat light either | Preview |
 | B5 | Go through the contours | A soft shade under the cheekbones. It is never lighter than your skin, and never grey or a dirty mark | Preview |
-| B6 | Go through the six concealers, light to deep | With the one that says it is for you the shadow under your eyes is lighter and more even: no pale rings, nothing in the eye or on the lashes. One for another depth of skin shows as a paler or a darker patch, as the real one would | Preview |
+| B6 | Go through the six concealers, light to deep | With the one nearest to your skin the shadow under your eyes is lighter and more even: no pale rings, nothing in the eye or on the lashes. One for another depth of skin shows as a paler or a darker patch, as the real one would | Preview |
 | B7 | **Skin finish**: **Matte**, then **Dewy** | Matte takes the shine off forehead, nose and cheeks; dewy adds a soft one. The colour of your skin stays, and so do its marks: never a mask | Preview |
 | B8 | The first disc of each: **No blush**, **No highlighter**, **No contour**, **No concealer**, **Natural skin** | Only that one goes, with no trace of it; all the others stay | Preview |
 | B9 | Wear one of each with a lipstick, then glasses, then lashes; then a lens | All of it at once, each in its place. A lens takes the place of the glasses, as ever | Preview |
@@ -280,7 +282,7 @@ First B2, B3, B5, B9, B13, B14, B16, B20 and B25, on your own iPhone.
 | B14 | Wear a blush, a contour and a highlighter: talk, laugh, puff out your cheeks, hold still for 10 seconds | They go with the skin, and stand still when you do: no swimming, no flicker, no pulsing | Preview |
 | B15 | Turn your head slowly to a full profile and back, both ways; look up, look down | The near cheek keeps its colour; the far one goes with the cheek. None on the background, the neck or the ear | Preview |
 | B16 | Dark, medium and light skin, with every blush | The colour can be seen on each and is the same blush. Not ashy on dark skin, not a red patch on light skin | Preview |
-| B17 | The contours and highlighters on light, medium and dark skin | The one that says it is for you looks right on you; one for another skin may look too strong or not be seen, and never grey | Preview |
+| B17 | The contours and highlighters on light, medium and dark skin | One of them looks right on you; one of another depth may look too strong or not be seen, and never grey | Preview |
 | B18 | A dim room; a warm yellow bulb; a window at one side; the sun on half your face | Each cheek is as bright and as warm as your face is there. Nothing glows in the shade | Preview |
 | B19 | Rest your chin or a cheek on your hand; pass a hand over your face; hold a phone to your ear | No colour on the hand or the phone, and the cheek has its own again when they are gone | Preview |
 | B20 | Hair over a cheek or the forehead; a beard; a scarf or a hijab | Colour on the skin only, up to the hair, the beard or the cloth and not on it | Preview |
@@ -722,10 +724,10 @@ These are known, so they don't need a report unless they look worse than describ
 - A letter of the four tabs is cut on a screen 280 px wide (they scroll), and on a very small phone on its side a photo's lips lie close to the buttons.
 - An iPhone before iOS 18 finds the lips' edge a little less exactly, and shows no blush, contour, highlighter, concealer or skin finish: it can't tell skin from
   hair, a beard, cloth or a hand, and colour would lie on all of them. The page says so; every iPhone with iOS 17 can be updated. Before iOS 17 it can't show lipsticks either.
-- Where the phone's letters are very large, the words on whom a shade suits are left out.
+- Where the phone's letters are very large, the shop's words beside a shade's name are left out.
 
 **Cheeks and skin**
-- One contour, concealer or highlighter doesn't suit every skin: too dark or too pale a one can look like a smudge or a pale patch. Each says whom it is for.
+- One contour, concealer or highlighter doesn't suit every skin: too dark or too pale a one can look like a smudge or a pale patch, as in life.
 - The try-on doesn't pick a shade for you and doesn't read your skin to do so: the colours are the shop's own.
 - **Concealer** and **Skin finish** are to the side of the other names on a phone.
 - In Compare the other kinds are away: go back to **1** to change what else you wear.
