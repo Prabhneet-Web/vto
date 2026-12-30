@@ -267,7 +267,7 @@ First B2, B3, B5, B9, B13, B14, B16, B20 and B25, on your own iPhone.
 
 | # | Do this | You should see | Ready |
 |---|---|---|---|
-| B1 | Open the preview link, start the camera, tap **Makeup**, then **Face** | Above the discs stand **Blush**, **Highlighter**, **Contour**, **Concealer** and **Skin finish**; nothing new is on your face yet | Preview |
+| B1 | Open the preview link, start the camera, tap **Makeup**, then **Face** | Above the discs stand **Blush**, **Bronzer**, **Highlighter**, **Contour**, **Concealer**, **Foundation**, **Powder** and **Skin finish**; nothing new is on your face yet | Preview |
 | B2 | Tap **Blush** | The first blush is on both cheeks at once, the lipstick stays, and **Lips**, **Face** and **Blush** have a dot in the colour you wear | Preview |
 | B3 | Go through the six blushes, in daylight | Each is a soft patch on the cheeks, stronger in its middle, in the colour of its disc: no edge you can see, no stripe, and it looks like powder on your own skin, with its pores and shine | Preview |
 | B4 | Go through the highlighters, and turn your head a little under a lamp | A soft glow on top of the cheekbones that is brighter where the light falls; no white or grey patch, in flat light either | Preview |
@@ -298,7 +298,7 @@ First B2, B3, B5, B9, B13, B14, B16, B20 and B25, on your own iPhone.
 | B29 | Zoom in with a blush in view; then tap **Lips** | The picture grows around the middle of your face, both cheeks in it; on the lipstick it is whole again, and then grows around the mouth | Preview |
 | B30 | **Save picture** with one of each, glasses and lashes on | Every name can be read under the picture, on two or three lines; the shop's name is below them | Preview |
 | B31 | **180° view** and **Use a photo** with all of it on | It is on every picture of the turn, and on the photo, as live | Preview |
-| B32 | **Face** and its five names on a small phone (iPhone SE), on its side, on a laptop, with the phone's letters set large, and in Arabic | The name you are on is in sight, and the others a swipe away; none lies over the zoom, the round buttons or your mouth. In Arabic everything runs right to left | Preview |
+| B32 | **Face** and its names on a small phone (iPhone SE), on its side, on a laptop, with the phone's letters set large, and in Arabic | The name you are on is in sight, and the others a swipe away; none lies over the zoom, the round buttons or your mouth. In Arabic everything runs right to left | Preview |
 | B33 | Swipe over the picture on the **Blush** row, to its end | The next blush each time; at the end it stops, and never goes on to another kind | Preview |
 | B34 | With the keys only, and with VoiceOver or TalkBack, go along the areas, then the names, then the discs | Each says its name, whether it is in view, and "on your face" if you wear something of it; the arrows go along the row, Enter opens it | Preview |
 | B35 | The address with a SKU: `?sku=MU-BL-04`, then `?sku=MU-CO-03` | It opens on that shade, on the Makeup tab, with its name in sight; the start screen shows a disc of its colour | Preview |
@@ -310,6 +310,38 @@ First B2, B3, B5, B9, B13, B14, B16, B20 and B25, on your own iPhone.
 | B41 | **Use a photo** with your hand on a cheek; then another photo of you without it | On the second one both cheeks have their colour at once | Preview |
 | B42 | An iPhone or iPad with iOS 17: a lipstick, then a blush | The lipstick is on as ever. The blush is not put on, and the page says that the browser is too old for it and how to mend that | Preview |
 | B43 | Dark bags under your eyes, or a lamp straight above you: put on the concealer that says it is for you, then a much lighter and a much darker one | The bags are lighter and soft all over: no dark patch left in the middle of one, no line where the concealer ends. The lighter one is plainly too light | Preview |
+
+## T. Makeup: lip liner, bronzer, powder and foundation
+
+A pencil on the lips' line, a tan, a powder that calms shine, and a thin foundation. As lipsticks, only on the preview link, in the test shop **Makeup Studio** (`/c/makeup/`), and not yet on a real phone.
+First T1, T2, T5, T8, T10, T11 and T15, on your own iPhone.
+
+| # | Do this | You should see | Ready |
+|---|---|---|---|
+| T1 | **Lips**, then **Lip liner**: each of the three, with no lipstick | A pencil line on your own lip line, under 2 mm wide, soft towards the lip, the rest of the lip bare. It is never sharper than the picture, and there is none along the inside of the lips. On lips with a broad band of shine, or paler towards their edge, it can stand some mm inside the edge for a moment, as the lipstick does; with a lipstick over it that is seen less (known) | Preview |
+| T2 | A liner, then a lipstick over it; then the other way round | The same both ways: the lipstick, a little deeper at the rim, melting in. A brown liner with a bright red is seen as a brown rim, as in life | Preview |
+| T3 | Talk, smile, laugh, press your lips together and purse them with a liner on | It stays on the lip line with the lipstick's own edge. On lips folded in it goes, as the lipstick does | Preview |
+| T4 | Turn your head to both sides, nod, walk with the phone in your hand | As steady as a lipstick; on the far side it narrows with the lip and never lies on the cheek | Preview |
+| T5 | A moustache or a beard over the lip's edge, with a liner | The hairs lie over the line, or it is not there; none is drawn on the hair. Lips that a moustache hides wholly get none | Preview |
+| T6 | Hold a cup or your hand before your mouth with a liner and a lipstick on | Both go together and come back together | Preview |
+| T7 | A gloss, a metallic and a glitter with a liner | The shine is the lipstick's; the pencil at the rim is matte | Preview |
+| T8 | **Bronzer**: the three, one after the other, in daylight | A soft tan from the cheekbones up to the temples, with a breath on the jaw and the nose; you can't say where it ends. Golden is the lightest, Deep the strongest. Never an orange or yellow patch | Preview |
+| T9 | Bronzer beside a contour (put one on, take it off, put the other on) | Two different things: bronzer is warm and high on the cheek, contour is a cooler shade under the cheekbone | Preview |
+| T10 | Bronzer on fair, brown and deep skin | A warmer, slightly deeper skin on each; on very deep skin it is hardly seen, as in life. Never paler than the bare skin, and never dirt | Preview |
+| T11 | **Powder** by a window or a lamp that shines on your forehead and nose: the two | The small shine on forehead, nose and chin is calmer, not gone, and your pores are still there; a broad white patch stays. **Banana** is a breath of yellow, no veil on any skin; **Cocoa** is a touch deeper | Preview |
+| T12 | Powder and the **Matte Powder** finish, one at a time, then both | Nearly the same, the powder a little stronger and with its breath of colour; both together no more than the powder alone. There is no powder without a colour in the list: the finish is that | Preview |
+| T13 | Powder with a **Dewy Glow** finish | The oily shine is less, and the glow is on the high places | Preview |
+| T14 | **Foundation**: all six, one after the other | Each shade is seen as it is: too light, near, or too dark on you. The page doesn't say which is yours, and none is made to fit you | Preview |
+| T15 | The shade nearest your neck, close up, in daylight | Redness and patches are calmer; pores, moles, freckles, a scar, stubble, and the light and shade are all still yours. It fades out at the hair, the jaw, the ears, the lips and the eyes; no mask with an edge | Preview |
+| T16 | A shade much too light, then one much too dark | You see at once that it is wrong: a paler or a darker face over your own neck. Not grey, not orange | Preview |
+| T17 | A beard, a fringe, a scarf, your own glasses, a bald head, with a foundation | None on hair, cloth or glasses. It goes on up to the hair; on a bald head it thins out over the crown | Preview |
+| T18 | Pass a hand over your cheek with a foundation on; then laugh, frown and turn without a hand | None on the hand and a little way round it; the cheek has it again within a quarter of a second. Without a hand no part of the face goes bare | Preview |
+| T19 | Half your face by a window and half by a warm lamp; then a dim room; then a coloured light, as from a screen | Each side keeps its own light, and it doesn't glow in the dark. **Strongly coloured light is not supported**: under a red or blue lamp the face looks beige beside a neck in the lamp's colour (known). Bronzer and powder keep the lamp's colour | Preview |
+| T20 | Foundation, powder, concealer, contour, bronzer, blush, highlighter, a lipstick with a liner and everything for the eyes, at once | One made-up face: each can still be told, none lies under the foundation | Preview |
+| T21 | All of T20, and talk, turn and nod for a minute with `?stats` on | Nothing swims, comes or goes; as smooth as with a blush alone (**not yet on a real phone**) | Preview |
+| T22 | Take off each by its own first disc, then hold the round button on top (half white) | Only that one goes, with no trace; held, your bare face | Preview |
+| T23 | **Compare** with foundations, bronzers and powders; then with liners | The face from the eyes to the mouth for the first three, the mouth close up for liners; only what is compared differs | Preview |
+| T24 | `?sku=MU-FN-03`, `?sku=MU-LL-02`, `?sku=MU-PW-02`; the same in Arabic | It opens on that one, with its name marked and in the page's language | Preview |
 
 ## E. Makeup: eyes, brows, bindi and face stones
 

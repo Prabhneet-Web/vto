@@ -841,7 +841,7 @@ async function wearMakeup(kind: Shelved, m?: Makeup | Whole) {
   if (m && (kind === 'mascara' || kind === 'looks') && made.mascara && lash) tell(shelf!.COVERED);
   const pick = layers.makeup.pick + 1, on = await wear(layers.makeup, async () => {
     if (shelf!.lookOf(made)) await makeupFor(m ? kind : 'lips');
-    view.setMakeup(shelf!.lookOf((onSkin = view.makeup?.lipsOnly ? { lips: made.lips } : { ...made }))); // (all that was chosen while the engine was on its way)
+    view.setMakeup(shelf!.lookOf((onSkin = view.makeup?.lipsOnly ? { lips: made.lips, lipliner: made.lipliner } : { ...made }))); // (all that was chosen while the engine was on its way)
   });
   // As wearLash. In Compare too, opened meanwhile: what the others were to have is not on; the marked section's own is its own matter.
   if (!on && (parts.length || pick === layers.makeup.pick)) (made = parts.length && tab === 'makeup' ? shelf!.put((usualMade = onSkin), place, made[place]) : { ...onSkin }), showTab(tab);

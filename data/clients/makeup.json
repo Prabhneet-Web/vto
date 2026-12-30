@@ -325,6 +325,24 @@
       "group": "Metal and Glitter"
     },
     {
+      "sku": "MU-LL-01",
+      "name": "Nude Brown",
+      "kind": "lipliner",
+      "color": "#6b3f34"
+    },
+    {
+      "sku": "MU-LL-02",
+      "name": "Rose",
+      "kind": "lipliner",
+      "color": "#a34a55"
+    },
+    {
+      "sku": "MU-LL-03",
+      "name": "Deep Red",
+      "kind": "lipliner",
+      "color": "#74101c"
+    },
+    {
       "sku": "MU-BL-01",
       "name": "Rose",
       "kind": "blush",
@@ -360,6 +378,24 @@
       "name": "Plum",
       "kind": "blush",
       "color": "#74304a"
+    },
+    {
+      "sku": "MU-BZ-01",
+      "name": "Golden",
+      "kind": "bronzer",
+      "color": "#b98352"
+    },
+    {
+      "sku": "MU-BZ-02",
+      "name": "Warm",
+      "kind": "bronzer",
+      "color": "#a0623c"
+    },
+    {
+      "sku": "MU-BZ-03",
+      "name": "Deep",
+      "kind": "bronzer",
+      "color": "#74432a"
     },
     {
       "sku": "MU-HI-01",
@@ -432,6 +468,60 @@
       "name": "Rich",
       "kind": "concealer",
       "color": "#5d392b"
+    },
+    {
+      "sku": "MU-FN-01",
+      "name": "01 Fair Neutral",
+      "kind": "foundation",
+      "color": "#e9ccb8",
+      "cover": "sheer"
+    },
+    {
+      "sku": "MU-FN-02",
+      "name": "02 Light Warm",
+      "kind": "foundation",
+      "color": "#dbb79d",
+      "cover": "sheer"
+    },
+    {
+      "sku": "MU-FN-03",
+      "name": "03 Medium Neutral",
+      "kind": "foundation",
+      "color": "#c8a188",
+      "cover": "sheer"
+    },
+    {
+      "sku": "MU-FN-04",
+      "name": "04 Tan Warm",
+      "kind": "foundation",
+      "color": "#ae8266",
+      "cover": "sheer"
+    },
+    {
+      "sku": "MU-FN-05",
+      "name": "05 Deep Neutral",
+      "kind": "foundation",
+      "color": "#865f4c",
+      "cover": "sheer"
+    },
+    {
+      "sku": "MU-FN-06",
+      "name": "06 Rich Warm",
+      "kind": "foundation",
+      "color": "#5f3f30",
+      "cover": "sheer"
+    },
+    {
+      "sku": "MU-PW-01",
+      "name": "Banana",
+      "kind": "powder",
+      "color": "#e8cd9e"
+    },
+    {
+      "sku": "MU-PW-02",
+      "name": "Cocoa",
+      "kind": "powder",
+      "color": "#94644a"
     },
     {
       "sku": "MU-FI-01",

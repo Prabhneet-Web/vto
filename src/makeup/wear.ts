@@ -23,14 +23,14 @@ export function put(made: Made, kind: Shelved, item?: Makeup | Whole): Made {
   return { ...before, ...Object.fromEntries(item.wear.map(([p]) => [p.kind, p])), looks: item, under: { look: item, left: item.wear, before } };
 }
 
-/** How strongly a kind is laid on: as its drawing does where the shop's list says nothing (mouth.ts FINISH, skin.ts OPENS, brows.ts COVERS: wear.test.ts), the
+/** How strongly a kind is laid on: as its drawing does where the shop's list says nothing (mouth.ts FINISH, LINE, skin.ts OPENS, brows.ts COVERS: wear.test.ts), the
  * least that is still seen, and the most that still looks like makeup. A bindi and gems have none. */
 type Amount = [usual: number, least: number, most: number];
 const LIPS: Record<string, Amount> = {
   satin: [0.82, 0.1, 0.97], matte: [0.9, 0.1, 1], gloss: [0.5, 0.12, 0.9], stain: [0.35, 0.12, 0.65], balm: [0.18, 0.08, 0.4], metal: [0.88, 0.2, 1], glitter: [0.86, 0.2, 1],
 };
 const AMOUNTS: { [P in Place]?: Amount } = {
-  lipliner: [0.8, 0.2, 1], blush: [0.6, 0.2, 0.8], bronzer: [0.6, 0.2, 0.8], highlighter: [0.8, 0.35, 1], contour: [0.8, 0.35, 1], foundation: [0.5, 0.2, 0.8], concealer: [0.5, 0.25, 0.8], powder: [0.6, 0.2, 1],
+  lipliner: [0.7, 0.2, 1], blush: [0.6, 0.2, 0.8], bronzer: [0.6, 0.2, 0.8], highlighter: [0.8, 0.35, 1], contour: [0.8, 0.35, 1], foundation: [0.8, 0.3, 1], concealer: [0.5, 0.25, 0.8], powder: [0.7, 0.3, 1],
   finish: [1, 0.4, 1], shadow: [0.7, 0.15, 1], liner: [1, 0.35, 1], kajal: [1, 0.35, 1], mascara: [1, 0.4, 1], brows: [0.55, 0.25, 0.8],
 };
 export const amountOf = (m: Makeup) => (m.kind === 'lips' ? LIPS[m.finish] : AMOUNTS[m.kind]);
