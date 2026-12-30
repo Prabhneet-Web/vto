@@ -10,14 +10,15 @@ import './shelf.css';
 
 /** The areas, and the kinds of each, as they follow each other. */
 const AREAS: [Word, ...Place[]][] = [
-  ['Lips', 'lips'], ['Face', 'blush', 'highlighter', 'contour', 'concealer', 'finish'], ['Eyes', 'liner', 'kajal', 'mascara'], ['Brows', 'brows'], ['Bindi & gems', 'bindi', 'gems'],
+  ['Lips', 'lips', 'lipliner'], ['Face', 'blush', 'bronzer', 'highlighter', 'contour', 'concealer', 'foundation', 'powder', 'finish'], ['Eyes', 'liner', 'kajal', 'mascara'], ['Brows', 'brows'], ['Bindi & gems', 'bindi', 'gems'],
 ];
 export const PLACES = AREAS.flatMap(([, ...kinds]) => kinds);
 /** Each kind by its name, and none of it. */
 const NAMES: Record<Place, [Word, Word]> = {
-  lips: ['Lipstick', 'No lipstick'], blush: ['Blush', 'No blush'], highlighter: ['Highlighter', 'No highlighter'], contour: ['Contour', 'No contour'], concealer: ['Concealer', 'No concealer'], finish: ['Skin finish', 'Natural skin'],
+  lips: ['Lipstick', 'No lipstick'], lipliner: ['Lip liner', 'No lip liner'], foundation: ['Foundation', 'No foundation'], powder: ['Powder', 'No powder'], blush: ['Blush', 'No blush'], bronzer: ['Bronzer', 'No bronzer'], highlighter: ['Highlighter', 'No highlighter'], contour: ['Contour', 'No contour'], concealer: ['Concealer', 'No concealer'], finish: ['Skin finish', 'Natural skin'],
   liner: ['Eyeliner', 'No eyeliner'], kajal: ['Kajal', 'No kajal'], mascara: ['Mascara', 'No mascara'], brows: ['Brows', 'Natural brows'], bindi: ['Bindi', 'No bindi'], gems: ['Gems', 'No gems'],
 };
+const BARE = '#f3ece6'; // the button of a powder without a colour
 const areaOf = (kind: Place) => AREAS.findIndex((a) => a.includes(kind));
 const COVERED: Word = 'Strip lashes cover the mascara'; // (it is not drawn under them: scene.ts)
 
@@ -55,11 +56,11 @@ export function createShelf(makeup: Makeup[], { card, button, centre, made, last
   };
   /** A shade's button: its colour, and in a word what that can't say: matte or dewy, and its shape among others. A dot is drawn as large as it is worn. */
   const disc = (m: Makeup, _: number, row: Makeup[]) => {
-    const shape = 'shape' in m && m.shape, b = card(m.name, m.color, 'swatch', () => choose(m.sku));
-    const says = m.kind === 'finish' ? m.finish : row.some((o) => 'shape' in o && o.shape !== shape) && shape;
+    const shape = 'shape' in m && m.shape, color = m.color ?? BARE, b = card(m.name, color, 'swatch', () => choose(m.sku));
+    const says = m.kind === 'finish' ? m.finish : m.kind === 'foundation' ? row.some((o) => 'cover' in o && o.cover !== m.cover) && m.cover : row.some((o) => 'shape' in o && o.shape !== shape) && shape;
     if (shape === 'dot' && 'size' in m) b.style.setProperty('--dot', `${Math.min(87.5, 8 * m.size!)}%`);
     else if (says) {
-      const tag = document.createElement('small'), [red, green, blue] = [1, 3, 5].map((i) => parseInt(m.color.slice(i, i + 2), 16));
+      const tag = document.createElement('small'), [red, green, blue] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
       tag.textContent = t((says[0].toUpperCase() + says.slice(1)) as Word); // (each has its word: words.test.ts)
       tag.style.color = 0.3 * red + 0.59 * green + 0.11 * blue > 118 ? '#000' : '#fff';
       b.prepend(tag);
@@ -71,7 +72,7 @@ export function createShelf(makeup: Makeup[], { card, button, centre, made, last
   for (const [name, ...all] of AREAS) {
     const kinds = all.filter((kind) => makeup.some((m) => m.kind === kind));
     if (!kinds.length) continue;
-    const area = button(t(kinds.length < 2 && all.length > 1 ? NAMES[kinds[0]][0] : name), () => open(areas.get(area)));
+    const area = button(t(kinds.length < 2 && all.length > 1 && kinds[0] !== 'lips' ? NAMES[kinds[0]][0] : name), () => open(areas.get(area)));
     areas.set(area, kinds[0]);
     for (const kind of kinds) {
       const own = makeup.filter((m) => m.kind === kind), ranged = own.every((m) => m.group);

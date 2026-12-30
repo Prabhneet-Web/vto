@@ -7,20 +7,20 @@ import { createLight } from './eyelight';
 import { type Brush, createEyes, type Kohl, type Line } from './eyes';
 import { lidMotion, lipMotion, upperMotion } from './lipmotion';
 import { createLittle, type Jewel } from './little';
-import { createMouth, type Lipstick, turnOf } from './mouth';
+import { createMouth, type Lipstick, type Pencil, turnOf } from './mouth';
 import { createParts, type Sold } from './parts';
 import type { XY } from './partsum';
 import { createRide } from './ride';
-import { createSkin, type Finishing, type Powder } from './skin';
+import { type Base, createSkin, type Dusting, type Finishing, onSkin, type Powder } from './skin';
 
 // Makeup, drawn on the camera's picture. Loaded by scene.ts for a shop that sells it, and for no other. One light (eyelight.ts), one
 // answer to what is lip or skin and what is not (parts.ts), and a drawing for the lips (mouth.ts), one for the skin (skin.ts), one for the brows
 // (brows.ts), one for bindi and gems (little.ts), and one along the lashes (eyes.ts).
 
-export type { Brow, Brush, Finishing, Jewel, Kohl, Line, Lipstick, Powder, Sold };
-export type Place = 'lips' | 'blush' | 'highlighter' | 'contour' | 'concealer' | 'finish' | 'liner' | 'kajal' | 'mascara' | 'brows' | 'bindi' | 'gems';
+export type { Base, Brow, Brush, Dusting, Finishing, Jewel, Kohl, Line, Lipstick, Pencil, Powder, Sold };
+export type Place = 'lips' | 'lipliner' | 'foundation' | 'powder' | 'blush' | 'bronzer' | 'highlighter' | 'contour' | 'concealer' | 'finish' | 'liner' | 'kajal' | 'mascara' | 'brows' | 'bindi' | 'gems';
 /** What is worn, by its place: one of each. */
-export type Look = { lips?: Lipstick; blush?: Powder; highlighter?: Powder; contour?: Powder; concealer?: Powder; finish?: Finishing; liner?: Line; kajal?: Kohl; mascara?: Brush; brows?: Brow; bindi?: Jewel; gems?: Jewel };
+export type Look = { lips?: Lipstick; lipliner?: Pencil; foundation?: Base; powder?: Dusting; blush?: Powder; bronzer?: Powder; highlighter?: Powder; contour?: Powder; concealer?: Powder; finish?: Finishing; liner?: Line; kajal?: Kohl; mascara?: Brush; brows?: Brow; bindi?: Jewel; gems?: Jewel };
 type Picture = { points: { x: number; y: number; z?: number }[]; head: ArrayLike<number>; video: THREE.Texture; w: number; h: number; live: boolean; moves?: number[]; upper?: number[]; lids?: number[]; ridden?: Picture['points'] };
 
 /** index, at: the face's mesh, its triangles and where each point lies on it (cm); lashes: where the lids are found (lashes.ts). */
@@ -87,7 +87,7 @@ export function createMakeup(scene: THREE.Scene, place: THREE.IUniform, index: A
     },
     /** On for the next drawing, or nothing. all: what each section of this picture has on (they are put on in turn). */
     put(look: Look | undefined, all = [look]) {
-      const lips = all.some((l) => l?.lips), face = all.some((l) => l && (l.blush || l.highlighter || l.contour || l.concealer || l.finish));
+      const lips = all.some((l) => l?.lips || l?.lipliner), face = all.some(onSkin);
       const brow = all.some((l) => l?.brows), small = all.some((l) => l && (l.bindi || l.gems)), line = all.some((l) => l && (l.liner || l.kajal || l.mascara));
       const news = [lips && !wants.lips, face && !wants.skin, (brow || small || line) && !wants.eyes], more = [brow && !on.brows, small && !on.little, line && !on.lines];
       if (more[0]) brows.update(undefined, undefined, 0, false);
@@ -96,7 +96,7 @@ export function createMakeup(scene: THREE.Scene, place: THREE.IUniform, index: A
       if (followed && [...news, ...more].includes(true)) anew(news[0], news[1], news[2], followed), (followed = undefined); // (something new to be read from this picture)
       Object.assign(wants, { lips, skin: face, eyes: brow || small || line });
       Object.assign(on, { brows: brow, little: small, lines: line });
-      mouth.put(look?.lips);
+      mouth.put(look?.lips, look?.lipliner);
       skin.put(look);
       brows.put(look?.brows);
       little.put(look?.bindi, look?.gems);

@@ -18,7 +18,7 @@ export const UPPER = { ...LENSES, wide: 140, high: 90, up: 48, past: 14, low: 30
 
 /** large: how many px a mm has in the sections of a cut. */
 export function cutOf(kind: Place, large: (of: typeof LENSES) => number): typeof LENSES {
-  if (kind === 'lips') return LIPS;
+  if (kind === 'lips' || kind === 'lipliner') return LIPS;
   if (kind === 'bindi' || kind === 'gems') return UPPER;
   if (!['liner', 'kajal', 'mascara', 'brows'].includes(kind)) return SKIN;
   return large(LOOK) < 2.2 ? ONE_EYE : LOOK;

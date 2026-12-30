@@ -841,7 +841,7 @@ async function wearMakeup(kind: Place, m?: Makeup) {
   if (m && kind === 'mascara' && lash) tell(shelf!.COVERED);
   const pick = layers.makeup.pick + 1, on = await wear(layers.makeup, async () => {
     if (lookOf(made)) await makeupFor(m ? kind : 'lips');
-    view.setMakeup(lookOf((onSkin = view.makeup?.lipsOnly ? { lips: made.lips } : { ...made }))); // (all that was chosen while the engine was on its way)
+    view.setMakeup(lookOf((onSkin = view.makeup?.lipsOnly ? { lips: made.lips, lipliner: made.lipliner } : { ...made }))); // (all that was chosen while the engine was on its way)
   });
   // As wearLash. In Compare too, opened meanwhile: what the others were to have is not on; the marked section's own is its own matter.
   if (!on && (parts.length || pick === layers.makeup.pick)) (made = { ...onSkin, ...(parts.length && tab === 'makeup' && { [place]: made[place] }) }), showTab(tab);
@@ -898,7 +898,7 @@ function showTab(kind: Kind, of = place) {
     $('hero').replaceChildren(img);
   } else if (kind === 'makeup' && made[of] && !$('hero').childElementCount) {
     const disc = document.createElement('i');
-    disc.style.background = made[of].color;
+    disc.style.background = made[of].color ?? '';
     $('hero').className = 'makeup';
     $('hero').replaceChildren(disc);
   }

@@ -21,7 +21,7 @@ export type Contact = { sku: string; name: string; texture: string; opacity: num
 export type Lash = { sku: string; name: string; texture: string; thumb?: string; ratio: number; lengthMm?: number; curl?: 'J' | 'C' | 'D'; worn?: number[] };
 // Makeup, drawn by its colour and its finish or shape alone (src/makeup): no pictures. kind: where it goes; one of each is worn, beside anything else.
 // group: its range, as a lens's collection; best: the shop's own words on whom it suits. color: of a finish, its button's only.
-export type Makeup = { [P in Place]: { sku: string; name: string; kind: P; color: string; group?: string; best?: string } & NonNullable<Look[P]> }[Place];
+export type Makeup = { [P in Place]: { sku: string; name: string; kind: P; color: P extends 'powder' ? string | undefined : string; group?: string; best?: string } & NonNullable<Look[P]> }[Place];
 export type Catalog = { id: string; name: string; origins: string[]; brandColor: string; frames: Frame[]; contacts?: Contact[]; lashes?: Lash[]; makeup?: Makeup[]; compare?: 0 | 2 | 4; shelf?: typeof import('./shelf') };
 
 /** The client comes from the path (/c/<id>/); the bare root is the demo client. */

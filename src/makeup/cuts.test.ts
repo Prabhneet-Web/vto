@@ -8,7 +8,7 @@ const of = (kind: Place, n: number, w: number, h: number) => cutOf(kind, (cut) =
 const offered = (kind: Place, w: number, h: number, long: number) => [2, 3, 4].filter((n) => fits(n, w, h, long, of(kind, n, w, h)));
 
 test('Compare shows of a face what the kind is for: lines, mascara and brows from near, one eye on a phone and both on a laptop; the upper face for a bindi', () => {
-  expect((['lips', 'blush', 'concealer', 'finish', 'bindi', 'gems'] as const).map((kind) => of(kind, 2, 390, 526))).toEqual([LIPS, SKIN, SKIN, SKIN, UPPER, UPPER]);
+  expect((['lips', 'lipliner', 'blush', 'foundation', 'finish', 'bindi', 'gems'] as const).map((kind) => of(kind, 2, 390, 526))).toEqual([LIPS, LIPS, SKIN, SKIN, SKIN, UPPER, UPPER]);
   for (const kind of ['liner', 'kajal', 'mascara', 'brows'] as const) {
     for (const n of [2, 3, 4]) expect(of(kind, n, 390, 526), `${kind}, ${n} on a phone`).toBe(ONE_EYE);
     for (const n of [2, 3, 4]) expect(of(kind, n, 1280, 410), `${kind}, ${n} on a laptop`).toBe(LOOK);
