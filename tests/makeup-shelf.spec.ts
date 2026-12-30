@@ -7,6 +7,7 @@ test.use({ viewport: { width: 390, height: 844 }, launchOptions: { args: ['--use
 
 /** The kinds that a shelf of lips and skin did not have: area, name, none of it, the first shade, its SKU; and what the picture is then said to have. */
 const KINDS = [
+  ['Eyes', 'Eyeshadow', 'No eyeshadow', 'Taupe', 'MU-SH-01', 'Eyeshadow · Taupe'],
   ['Eyes', 'Eyeliner', 'No eyeliner', 'Thin Black', 'MU-LN-01', 'Eyeliner · Thin Black'],
   ['Eyes', 'Kajal', 'No kajal', 'Black, Lower Line', 'MU-KJ-01', 'Kajal · Black, Lower Line'],
   ['Eyes', 'Mascara', 'No mascara', 'Volume Black', 'MU-MA-01', 'Mascara · Volume Black'],
@@ -44,9 +45,9 @@ test('a kajal in two taps: every area in sight on a phone, its kinds by name; an
   for (const b of await page.locator('#groups button').all()) await expect(b).toBeInViewport({ ratio: 1 });
   await expect(page.locator('#groups button')).toHaveText(['Looks', 'Lips', 'Face', 'Eyes', 'Brows', 'Bindi & gems']);
   await area(page, 'Eyes').click();
-  await expect(page.locator('#sorts button:visible')).toHaveText(['Eyeliner', 'Kajal', 'Mascara']);
+  await expect(page.locator('#sorts button:visible')).toHaveText(['Eyeshadow', 'Eyeliner', 'Kajal', 'Mascara']);
   for (const b of await page.locator('#sorts button:visible').all()) await expect(b).toBeInViewport({ ratio: 1 });
-  await expect(page.locator('#name')).toHaveText('No eyeliner');
+  await expect(page.locator('#name')).toHaveText('No eyeshadow');
   await wearing(page, 'Satin Lipstick · Deep Red');
   await kind(page, 'Kajal').click();
   await expect(page.locator('#name')).toHaveText('Black, Lower Line');
@@ -131,7 +132,7 @@ test('a finger along the row marks the kind it has come to, and changes nothing 
   await expect(page.locator('#sorts [aria-pressed="true"]')).toHaveText('Mascara');
   await expect(page.locator('#name')).toHaveText('Wing Black');
   await by(-2000);
-  await expect(page.locator('#sorts [aria-pressed="true"]')).toHaveText('Eyeliner');
+  await expect(page.locator('#sorts [aria-pressed="true"]')).toHaveText('Eyeshadow');
   await wearing(page, 'Eyeliner · Wing Black');
 });
 
@@ -142,7 +143,7 @@ test('the same in Arabic, from right to left', async ({ page }) => {
   await page.mouse.wheel(-330, 0);
   await expect(page.locator('#sorts [aria-pressed="true"]')).toHaveText('كحل');
   await page.mouse.wheel(2000, 0);
-  await expect(page.locator('#sorts [aria-pressed="true"]')).toHaveText('آيلاينر');
+  await expect(page.locator('#sorts [aria-pressed="true"]')).toHaveText('ظلال العيون');
 });
 
 test("a shade's name leaves its range out only where that stands above it", async ({ page }) => {
@@ -247,8 +248,8 @@ test('the keys: one Tab stop for each of the three rows, the arrows along them; 
     await page.keyboard.press('Enter');
     await expect(page.locator('#name')).toHaveText(lang ? 'أسود مدخّن' : 'Black, Smudged');
     const said = await page.locator('#sorts, #makeup > div:visible').evaluateAll((all) => all.map((e) => `${e.getAttribute('role')} ${e.getAttribute('aria-label')}`));
-    if (!lang) expect(said).toEqual(['group Kind', 'group Eyeliner', 'group Kajal', 'group Mascara']);
-    expect(said).toHaveLength(4);
+    if (!lang) expect(said).toEqual(['group Kind', 'group Eyeshadow', 'group Eyeliner', 'group Kajal', 'group Mascara']);
+    expect(said).toHaveLength(5);
   }
 });
 
@@ -281,7 +282,7 @@ test('a round bindi is drawn as large as it is worn; shapes are told in a word w
   await area(page, 'Brows').click();
   await expect(discs(page)).toHaveText(['Natural brows', '', '', '', '']);
   await area(page, 'Eyes').click();
-  await expect(discs(page)).toHaveText(['No eyeliner', 'Thin', 'Wing', 'Thin', 'Thin']);
+  await expect(discs(page)).toHaveText(['No eyeshadow', ...Array(8).fill('Wash'), 'Crease', 'Smoky', 'Smoky']);
 });
 
 test('a shop of bindis alone has neither areas nor names; one without makeup asks for nothing of the shelf', async ({ page }) => {

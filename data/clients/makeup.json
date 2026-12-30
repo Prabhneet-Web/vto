@@ -538,6 +538,107 @@
       "finish": "dewy"
     },
     {
+      "sku": "MU-SH-01",
+      "name": "Taupe",
+      "kind": "shadow",
+      "color": "#6f5650",
+      "shape": "wash",
+      "finish": "matte",
+      "strength": 0.8
+    },
+    {
+      "sku": "MU-SH-02",
+      "name": "Brown",
+      "kind": "shadow",
+      "color": "#522f28",
+      "shape": "wash",
+      "finish": "matte",
+      "strength": 0.8
+    },
+    {
+      "sku": "MU-SH-03",
+      "name": "Plum",
+      "kind": "shadow",
+      "color": "#5e2c34",
+      "shape": "wash",
+      "finish": "matte",
+      "strength": 0.8
+    },
+    {
+      "sku": "MU-SH-04",
+      "name": "Terracotta",
+      "kind": "shadow",
+      "color": "#864638",
+      "shape": "wash",
+      "finish": "matte",
+      "strength": 0.65
+    },
+    {
+      "sku": "MU-SH-05",
+      "name": "Champagne",
+      "kind": "shadow",
+      "color": "#dbb29c",
+      "shape": "wash",
+      "finish": "shimmer",
+      "strength": 0.58
+    },
+    {
+      "sku": "MU-SH-06",
+      "name": "Copper",
+      "kind": "shadow",
+      "color": "#935643",
+      "shape": "wash",
+      "finish": "shimmer",
+      "strength": 0.65
+    },
+    {
+      "sku": "MU-SH-07",
+      "name": "Bronze",
+      "kind": "shadow",
+      "color": "#80583e",
+      "shape": "wash",
+      "finish": "shimmer",
+      "strength": 0.75
+    },
+    {
+      "sku": "MU-SH-08",
+      "name": "Rose",
+      "kind": "shadow",
+      "color": "#ae7d77",
+      "shape": "wash",
+      "finish": "shimmer",
+      "strength": 0.6
+    },
+    {
+      "sku": "MU-SH-09",
+      "name": "Brown Crease",
+      "kind": "shadow",
+      "color": "#4c2924",
+      "shape": "crease",
+      "finish": "matte",
+      "strength": 0.85
+    },
+    {
+      "sku": "MU-SH-10",
+      "name": "Smoky Brown",
+      "kind": "shadow",
+      "color": "#5f423a",
+      "color2": "#261817",
+      "shape": "smoky",
+      "finish": "matte",
+      "strength": 0.85
+    },
+    {
+      "sku": "MU-SH-11",
+      "name": "Smoky Bronze",
+      "kind": "shadow",
+      "color": "#8c5f48",
+      "color2": "#2b1817",
+      "shape": "smoky",
+      "finish": "shimmer",
+      "strength": 0.85
+    },
+    {
       "sku": "MU-LN-01",
       "name": "Thin Black",
       "kind": "liner",
