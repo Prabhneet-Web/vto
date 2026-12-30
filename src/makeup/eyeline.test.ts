@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import { LIDS, LOWER } from '../lids';
 import { createLight } from './eyelight';
-import { createBare, createBlack, createOpenness, createFall, createShown, KAJAL, kajalEdges, linerEdges, lowerLine, through, upperLine } from './eyeline';
+import { createBare, createBlack, createMet, createOpenness, createFall, createShown, KAJAL, kajalEdges, linerEdges, lowerLine, through, upperLine } from './eyeline';
 import type { Cues } from './facelight';
 import { ALONG, createLidLine, frameOf, into, type LidRead, places, readLid } from './lidread';
 import type { XY } from './partsum';
@@ -191,6 +191,14 @@ test('of a liner more is seen on a shut lid, of a kajal below it less', () => {
   expect(both[1].high, 'one line, no skin between two').toBeGreaterThan(both[0]!.low);
   const below = (open: number) => thick(kajalEdges(15, upperLine(x, x.map(rim.at), 1.5), rim, 'lower', false, open)[1]);
   expect(below(0)).toBeLessThan(0.6 * below(1)), expect(below(0)).toBeGreaterThan(0.4);
+});
+test('lids that have met part only when the eye is well open again, and not for longer than a second: an eye that is no wider is a narrow one', () => {
+  const met = createMet(), next = (open: number, n = 1) => { let v = 0; for (let i = 0; i < n; i++) v = met(1 / 30, open); return v; };
+  expect(next(1)).toBe(0), expect(next(0.5)).toBe(0); // it only narrows
+  expect(next(0.2)).toBe(1), expect(next(0.5)).toBe(1), expect(next(0.6)).toBe(1), expect(next(0.7)).toBe(0), expect(next(0.5)).toBe(0);
+  next(0.2), expect(next(0.5, 40)).toBe(0);
+  const both = kajalEdges(15, upperLine(x, x.map((X) => rim.at(X) + 3), 1.5), rim, 'both', false, 0.5, 1);
+  expect(both[1].high, 'one line').toBeGreaterThan(both[0]!.low);
 });
 test("the picture's black: never brighter than a haze, and what was read of an open eye stays while it is shut", () => {
   const black = createBlack();

@@ -80,14 +80,14 @@ export const KAJAL = {
   both: { upper: 0.8, lower: [0.45, 1.8] },
   smudged: { upper: 0.9, lower: [0.3, 1.6] }, // (and a haze round it, eyes.ts)
 };
-/** winged: a liner with a wing is worn too: over the lashes the kajal ends where that leaves them, or the wing had two points; open: as above. */
-export function kajalEdges(x: number, upper: Arch, lower: Arch, shape: keyof typeof KAJAL, winged = false, open = 1): [upper: Edges | undefined, lower: Edges] {
+/** winged: a liner with a wing is worn too: over the lashes the kajal ends where that leaves them, or the wing had two points; open: as above; met: how far the lids have met (createMet). */
+export function kajalEdges(x: number, upper: Arch, lower: Arch, shape: keyof typeof KAJAL, winged = false, open = 1, met = 1 - smooth(0.22, 0.45, open)): [upper: Edges | undefined, lower: Edges] {
   const K = KAJAL[shape];
   const along = (line: Arch) => { // where on it, how much of it has begun, how far past its ends, and how it lies
     const long = line.to - line.from, t = (x - line.from) / long;
     return { t, on: smooth(0.02, 0.3, t) * (1 - smooth(0.86, 1.06, t)), gone: Math.max(0, 0.02 - t, t - 1.06) * long * ENDS, h: line.at(x), c: cos(line.slope(x)) };
   };
-  const u = along(winged ? { ...upper, to: lower.to - 1 } : upper), l = along(lower), met = 1 - smooth(0.22, 0.45, open); // (on a lid that is down what lies on the lower rim is under its lashes: one line, not two with skin between)
+  const u = along(winged ? { ...upper, to: lower.to - 1 } : upper), l = along(lower); // (on a lid that is down what lies on the lower rim is under its lashes: one line, not two with skin between)
   l.h += met * Math.max(0, u.h - l.h);
   const top = K.upper * (0.55 + 0.45 * smooth(0.2, 0.9, u.t)) * u.on, deep = K.lower[1] * (1 - MET * (1 - smooth(0.1, 0.6, open))) * (0.45 + 0.55 * smooth(0.15, 0.8, l.t)) * l.on;
   return [
@@ -119,6 +119,16 @@ export function createShown() {
   };
 }
 
+const MET_AT = 0.3, PARTS = 0.65, LAST = 1; // of its widest; s
+/** Whether an eye's lids have met, 0–1: once they have they part only when it is well open again, for a second: over a lid that lies still the tracker's gap
+ * comes and goes. (An eye that is no wider for longer is a narrow one.) */
+export function createMet() {
+  let since = Infinity;
+  return (dt: number, open: number) => {
+    since = open < MET_AT ? 0 : open > PARTS ? Infinity : since + dt;
+    return since < LAST ? 1 : 1 - smooth(0.22, 0.45, open);
+  };
+}
 const HOLD = 0.7, SOON = 0.3, SAME = 0.6; // s: no longer than this through a blink, or with an eye that is open; of the usual clearness
 /** Whether nothing lies before an eye, by its own lashes: they are read as clearly as usual, or were just before its lid came down (as it falls they are a
  * blur, and are not read). The network takes a shaded lid for a hand (eyes.ts). clear: a new read's; usual: the eye's own; open: as above. */
