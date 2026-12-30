@@ -18,7 +18,7 @@ const KINDS = ['dot', 'stone', 'drop', 'gem'];
 const KNOT = [0, 4.95, 5.36, 0, 0.05, 1];
 const SETS: Record<string, number[][]> = {
   under: [[-3.3, 1.15, 3.8, -0.28, 0.19, 0.94, 0.65], [-4, 1.2, 3.56, -0.38, 0.17, 0.91, 0.8], [-4.7, 1.43, 3.17, -0.51, 0.18, 0.84, 1], [-5.3, 1.86, 2.63, -0.62, 0.13, 0.78, 0.8], [-5.72, 2.4, 2.27, -0.66, -0.07, 0.75, 0.65]],
-  wing: [[-4.93, 2.88, 3.02, -0.55, -0.38, 0.75, 1], [-5.3, 3.12, 2.87, -0.63, -0.33, 0.7, 0.78], [-5.64, 3.42, 2.68, -0.74, -0.2, 0.64, 0.63]],
+  wing: [[-4.74, 2.3, 2.98, -0.58, 0.05, 0.82, 1], [-5.12, 2.39, 2.71, -0.57, -0.11, 0.81, 0.8], [-5.48, 2.62, 2.51, -0.63, -0.16, 0.76, 0.65]], // from just past the outer corner, under where a liner's wing runs: farther out they lay on the bend of the temple, unseen on a head a little turned, or on the arm of glasses
 };
 const SIZE = { bindi: 8, gems: 2.6 }; // mm
 // The points each place goes by: between the brows; beside each eye (the patches of lipmotion.ts, in their order).
@@ -46,12 +46,13 @@ const cutGlsl = /* glsl */ `
     vec3 w = normalize(vec3(-to.x - 0.45, 0.25, 0.8)); to = normalize(to + vec3(0.0, 0.35, 0.0));
     return vec3(0.34 + 0.7 * smoothstep(-0.5, 0.9, d.y) + 10.0 * exp(38.0 * (dot(d, to) - 1.0)) + 2.4 * exp(14.0 * (dot(d, w) - 1.0)));
   }
-  vec3 small(vec2 p, float seed, vec3 body, vec2 to) { // …and one too small in the picture for its facets: clear, brighter where the light gathers on its far side, and one spark, as wide as the picture is soft; no two alike
-    vec2 at = 0.35 * to + 0.3 * (vec2(rough(vec2(seed, 2.0)), rough(vec2(seed, 5.0))) - 0.5);
-    float wide = 0.04 + 0.6 * uSoft * uSoft / (vWhat.x * vWhat.x);
-    return body * (0.64 - 0.36 * dot(p, to)) + (0.6 + 0.8 * rough(vec2(seed, 7.0))) * 0.13 / wide * exp(-0.5 * dot(p - at, p - at) / wide);
+  /** …and what a small one is besides, too small in the picture for its facets: dark on the lamp's side, where it lets the light in, bright on the other, where that gathers, in patches; and one spark, as wide as the picture is soft. No two alike. to: the lamp's side. */
+  vec2 clear(vec2 p, float seed, vec2 to) {
+    vec2 at = 0.4 * to + 0.3 * (vec2(rough(vec2(seed, 2.0)), rough(vec2(seed, 5.0))) - 0.5);
+    float wide = 0.03 + 0.45 * uSoft * uSoft / (vWhat.x * vWhat.x), dark = smoothstep(-0.5, 0.8, dot(p, to) + 0.9 * (grain(1.7 * p + 9.0 * seed) - 0.5));
+    return vec2(1.0 - 0.68 * dark, (0.4 + 0.7 * rough(vec2(seed, 7.0))) * 0.1 / wide * exp(-0.5 * dot(p - at, p - at) / wide));
   }
-  vec3 stone(vec2 p, float seed, vec3 body, vec3 to) {
+  vec3 stone(vec2 p, float seed, vec3 body, vec3 to, vec2 white) { // white: how bright a thing is that its face throws back as it is, from and to
     vec3 s = vec3(0.0);
     float all = 0.0;
     for (int i = -3; i <= 3; i++) for (int j = -3; j <= 3; j++) { // (as soft as the picture is, and no facet that comes and goes between two dots)
@@ -59,7 +60,7 @@ const cutGlsl = /* glsl */ `
       vec2 q = p + vec2(i, j) * min(0.5 * uSoft / vWhat.x, 0.16); // (farther apart they pass its facets by)
       vec3 f = facet(q, seed, k), n = normalize(vX * f.x + vY * f.y + vN), m = normalize(vX * (rough(vec2(k, 3.0)) * 1.3 - 0.65) + vY * (rough(vec2(k, 8.0)) * 1.3 - 0.65) + vN);
       all += g;
-      s += g * (0.04 * room(reflect(vec3(0.0, 0.0, -1.0), n), to) + body * min(room(reflect(vec3(0.0, 0.0, -1.0), m), to), 4.0)); // off its face; and out of its depth, in its colour
+      s += g * (0.04 * clamp(room(reflect(vec3(0.0, 0.0, -1.0), n), to) - white.x, 0.0, white.y - white.x) + body * min(room(reflect(vec3(0.0, 0.0, -1.0), m), to), 2.0)); // off its face; and out of its depth, in its colour
     }
     return s / all;
   }`;
@@ -90,14 +91,14 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
         float d = (what.x + 2.0) * uMm;
         vec3 skin = (skinAt(mid - vec2(d, 0.0), 0.5 * uMm) + skinAt(mid + vec2(d, 0.0), 0.5 * uMm) + skinAt(mid - vec2(0.0, d), 0.5 * uMm) + skinAt(mid + vec2(0.0, d), 0.5 * uMm)) / 4.0;
         float lit = max(luma(uLit.rgb), 1e-3), own = luma(skin), dim = max(smoothstep(0.4, 0.9, lit), 4.0 * own / lit); // a dark room leaves them dim, also where the picture has some white in it
-        vOwn = hueOf(skin, 0.3); // (a little of the picture's cast, the same for everybody: without, black felt was green and a clear stone blue on warm skin)
+        vOwn = hueOf(skin, 0.22); // (a little of the picture's cast, the same for everybody: without, black felt was green and a clear stone blue on warm skin)
         vec3 lamp = lampAt(skin, uMm);
         float there = luma(lamp), least = min(own / 0.15, max(there, min(1.4 * lit, 0.85))); // what skin sends back is a part of the light on it: so bright it is there at least, or red was black and a stone a mole
         vLamp = max(min(1.0, dim), least / max(there, 1e-3)) * lamp * vOwn;
-        if (int(what.y) == 3) { // on a rim of glasses, or across one: light and dark go round it twice
-          vec2 twice = vec2(0.0);
-          for (int i = 0; i < 12; i++) { float t = 0.5236 * float(i); twice += log(luma(seen(mid + (what.x + 0.5) * uMm * vec2(cos(t), sin(t)))) + 0.004) * vec2(cos(2.0 * t), sin(2.0 * t)) / 6.0; }
-          vWhat.w *= 1.0 - smoothstep(0.16, 0.3, length(twice));
+        if (int(what.y) == 3) { // on a rim of glasses, or across one: light and dark go round it twice (at the edge of a shadow once)
+          vec2 once = vec2(0.0), twice = vec2(0.0);
+          for (int i = 0; i < 12; i++) { float t = 0.5236 * float(i), l = log(luma(seen(mid + (what.x + 0.5) * uMm * vec2(cos(t), sin(t)))) + 0.004) / 6.0; once += l * vec2(cos(t), sin(t)); twice += l * vec2(cos(2.0 * t), sin(2.0 * t)); }
+          vWhat.w *= 1.0 - smoothstep(0.16, 0.3, length(twice) - 0.4 * length(once));
         }
         vRoom = mix(vLamp, min(1.0, dim) * uLit.rgb * vOwn, 0.2); // (what a stone mirrors is in it also in a shade)
         float l = luma(skinAt(uSpots[0], 3.0 * uMm)), r = luma(skinAt(uSpots[1], 3.0 * uMm)); // the way to the lamp: to the brighter cheek's side, and up, as lamps hang
@@ -132,19 +133,22 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
           float rim = kind == 3 ? 0.0 : 0.12 * r + 0.25;
           vec2 p = vQ - vec2(0.0, kind == 2 ? 0.3 * r : 0.0);
           p = kind == 2 ? vec2(p.x, p.y * 0.72) / (r * 0.95) : p / r;
-          float near = kind == 3 ? smoothstep(4.0, 8.0, r / uSoft) : 1.0;
-          c = near > 0.0 ? near * vRoom * stone(p, vWhat.z, body, vTo) : vec3(0.0);
-          if (near < 1.0) c += (1.0 - near) * vRoom * small(p, vWhat.z, body, vec2(dot(vTo, vX), dot(vTo, vY)));
+          c = stone(p, vWhat.z, body, vTo, kind == 3 ? vec2(0.7, 99.0) : vec2(3.0, 4.0)); // (a coloured one only some of the lamp: with all of it, a window and the ceiling a garnet was pink)
+          vec2 to = vec2(dot(vTo, vX), dot(vTo, vY)); to /= max(length(to), 0.05); // (none, where it faces the lamp)
+          if (kind == 3) { vec2 k = clear(p, vWhat.z, to); c = 0.75 * c * k.x + k.y; } // (all facets it was a hollow ring, without them a pearl)
+          c *= vRoom;
           if (rim > 0.0) { // a wire of gold round it
             vec4 seen = vec4(1e-4);
             for (int i = -4; i <= 4; i++) { // across it, as soft as the picture is
               float k = 0.25 * float(i), off = (d + rim * (0.5 - 0.5 * k)) / uSoft;
               seen += exp(-0.5 * off * off) * vec4(room(reflect(vec3(0.0, 0.0, -1.0), normalize(vN + 1.2 * k * (vX * e.x + vY * e.y))), vTo), 1.0);
             }
-            c = mix(c, vRoom * vec3(0.78, 0.5, 0.17) * (0.35 + 0.75 * seen.rgb / seen.a), smoothstep(-rim - 0.7 * soft, -rim + 0.7 * soft, d));
+            float side = smoothstep(-0.8, 0.9, dot(e, to)), worn = grain(3.0 * e + 7.0); // (bright where it turns to the lamp, dull on the other side, and not evenly: one bright line all round was a drawn one)
+            c = mix(c, vLamp * vec3(0.78, 0.5, 0.17) * (0.12 + min(seen.rgb / seen.a, 2.5) * (0.1 + 0.7 * side) * (0.15 + 1.1 * worn)), smoothstep(-rim - 0.7 * soft, -rim + 0.7 * soft, d));
           }
         }
-        c = (kind == 0 ? c : 1.0 - exp(-1.3 * c)) + uVeil * vOwn; // (a flash goes to white, no further)
+        if (kind != 0) { float most = max(max(c.r, c.g), max(c.b, 1e-4)); c *= (1.0 - exp(-1.3 * most)) / most; } // (no brighter than white, and a garnet stays red as it gets there, not pink)
+        c += uVeil * vOwn;
         float k = a * show;
         gl_FragColor = vec4(sRGBTransferOETF(vec4(clamp(c, 0.0, 1.0), 1.0)).rgb * k, (1.0 - k) * (1.0 - show * shade));
       }`,
@@ -272,6 +276,10 @@ export function createLittle(scene: THREE.Scene, ground: ReturnType<typeof creat
     /** A bindi is chosen, and what is worn between the brows, or hangs there, keeps it away. */
     get hidden() {
       return Boolean(bindi && view && !over(mark, (bindi.size ?? SIZE.bindi) / 2));
+    },
+    /** Stones are chosen, and none is seen on either side: hair, a hand or glasses lie there. */
+    get covered() {
+      return Boolean(gems && view && worn[gems.shape]?.shown.every((v) => !v));
     },
     /** Where they lie, px (tests). */
     get places() {

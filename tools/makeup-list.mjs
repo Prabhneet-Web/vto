@@ -3,7 +3,7 @@
 /** Each kind (src/makeup/index.ts Place), and its shapes where it has any. @type {Record<string, string[] | undefined>} */
 export const SHAPES = {
   lips: undefined, blush: undefined, highlighter: undefined, contour: undefined, concealer: undefined, finish: undefined,
-  liner: ['thin', 'wing', 'bold'], kajal: ['lower', 'both', 'smudged'], mascara: ['natural', 'volume', 'length'], brows: ['tint', 'pencil'], bindi: ['dot', 'drop', 'stone'], gems: ['under', 'wing'],
+  liner: ['thin', 'wing', 'bold'], kajal: ['lower', 'both', 'smudged'], mascara: ['volume', 'length'], brows: ['tint'], bindi: ['dot', 'drop', 'stone'], gems: ['under', 'wing'],
 };
 const KINDS = Object.keys(SHAPES), SHAPED = KINDS.filter((k) => SHAPES[k]);
 /** @type {Record<string, string[] | undefined>} */

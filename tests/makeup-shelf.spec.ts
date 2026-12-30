@@ -10,7 +10,7 @@ const KINDS = [
   ['Eyes', 'Eyeliner', 'No eyeliner', 'Thin Black', 'MU-LN-01', 'Eyeliner · Thin Black'],
   ['Eyes', 'Kajal', 'No kajal', 'Black, Lower Line', 'MU-KJ-01', 'Kajal · Black, Lower Line'],
   ['Eyes', 'Mascara', 'No mascara', 'Volume Black', 'MU-MA-01', 'Mascara · Volume Black'],
-  ['Brows', 'Brow Pencil', 'Natural brows', 'Soft Black', 'MU-BR-05', 'Brow Pencil · Soft Black'],
+  ['Brows', 'Brow Tint', 'Natural brows', 'Soft Black', 'MU-BR-01', 'Brow Tint · Soft Black'],
   ['Bindi & gems', 'Bindi', 'No bindi', 'Small Red', 'MU-BI-01', 'Bindi · Small Red'],
   ['Bindi & gems', 'Gems', 'No gems', 'Crystal Under the Eye', 'MU-GE-01', 'Gems · Crystal Under the Eye'],
 ] as const;
@@ -147,12 +147,12 @@ test('the same in Arabic, from right to left', async ({ page }) => {
 
 test("a shade's name leaves its range out only where that stands above it", async ({ page }) => {
   await shopWith(page, (all) => all.map((m) => ('group' in m ? { ...m, name: `${m.group} ${(m as unknown as { name: string }).name}` } : m)));
-  await openPhoto(page, '&sku=MU-BR-05');
+  await openPhoto(page, '&sku=MU-BR-01');
   await expect(page.locator('#name')).toHaveText('Soft Black');
   await page.setViewportSize({ width: 667, height: 331 }); // (no room for the names of the kinds)
   await expect(page.locator('#sorts')).toBeHidden();
   await discs(page).nth(2).click();
-  await expect(page.locator('#name')).toHaveText('Brow Pencil · Dark Brown');
+  await expect(page.locator('#name')).toHaveText('Brow Tint · Dark Brown');
 });
 
 test('on the live camera the picture goes up for lips and cheeks, not for the eyes, and nothing else moves with it', async ({ page }) => {
@@ -281,7 +281,7 @@ test('a round bindi is drawn as large as it is worn; shapes are told in a word w
   await area(page, 'Brows').click();
   await expect(discs(page)).toHaveText(['Natural brows', '', '', '', '']);
   await area(page, 'Eyes').click();
-  await expect(discs(page)).toHaveText(['No eyeliner', 'Thin', 'Wing', 'Thin', 'Thin', 'Wing']);
+  await expect(discs(page)).toHaveText(['No eyeliner', 'Thin', 'Wing', 'Thin', 'Thin']);
 });
 
 test('a shop of bindis alone has neither areas nor names; one without makeup asks for nothing of the shelf', async ({ page }) => {

@@ -495,13 +495,6 @@
       "shape": "thin"
     },
     {
-      "sku": "MU-LN-05",
-      "name": "Wing Navy",
-      "kind": "liner",
-      "color": "#16203f",
-      "shape": "wing"
-    },
-    {
       "sku": "MU-KJ-01",
       "name": "Black, Lower Line",
       "kind": "kajal",
@@ -547,7 +540,7 @@
       "sku": "MU-MA-03",
       "name": "Volume Brown",
       "kind": "mascara",
-      "color": "#3a2418",
+      "color": "#271611",
       "shape": "volume"
     },
     {
@@ -585,24 +578,6 @@
       "shape": "tint",
       "group": "Brow Tint",
       "best": "For red and henna hair"
-    },
-    {
-      "sku": "MU-BR-05",
-      "name": "Soft Black",
-      "kind": "brows",
-      "color": "#2a2422",
-      "shape": "pencil",
-      "group": "Brow Pencil",
-      "best": "For black hair"
-    },
-    {
-      "sku": "MU-BR-06",
-      "name": "Dark Brown",
-      "kind": "brows",
-      "color": "#3b2e27",
-      "shape": "pencil",
-      "group": "Brow Pencil",
-      "best": "For dark brown hair"
     },
     {
       "sku": "MU-BI-01",

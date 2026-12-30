@@ -1,5 +1,5 @@
 import { LIDS, LOWER } from '../lids';
-import { decoded, type Picture } from './facelight';
+import { decoded, lum, type Picture } from './facelight';
 import type { XY } from './partsum';
 
 // Where the upper lashes grow, read from one camera picture in the networks' worker: the tracker's line lies up to 3 mm off it, and a drawn
@@ -49,8 +49,10 @@ export const calmed = (h: number[]) => {
   return h.map((_, i) => FIT.reduce((s, k, j) => s + (k / 21) * at(i + j - 3), 0));
 };
 
-/** over, under: the upper lashes' line over the tracker's own at each place, mm, and the lower lid's rim over its; end: how far past the outer corner it goes, mm; soft: how blurred the picture is, mm (sd); open: lid gap ÷ width. */
-export type LidRead = { over: number[]; under: number[]; end: number; soft: number; open: number; clear: number };
+/** over, under: the upper lashes' line over the tracker's own at each place, mm, and the lower lid's rim over its; end: how far past the outer corner it goes, mm; soft: how blurred the picture is, mm (sd); open: lid gap ÷ width; lost: how much of a wing's length lies under a lamp in the wearer's own glasses, 0–1. */
+export type LidRead = { over: number[]; under: number[]; end: number; soft: number; open: number; clear: number; lost: number };
+/** …held; known: an eye as open as this was read, or a wider one. */
+export type LidLine = LidRead & { known: boolean };
 
 const ROWS = Array.from({ length: 25 }, (_, i) => -3 + 0.25 * i); // mm over the tracker's line
 const NEAR = 0.045, BEND = 0.6; // what it costs to lie a mm off that; to go up or down by one from place to place
@@ -77,8 +79,10 @@ function best(like: number[][], x: number[], far: (place: number, mm: number) =>
   return way;
 }
 
-/** img: the picture round the eyes; p: the 478 points in its dots. Undefined: too small or too far off the picture to say. */
-export function readLid({ data, width, height }: Picture, p: ArrayLike<number>[], eye: number): LidRead | undefined {
+/** Whether a lamp lies there (as eyes.ts glare and open have it): c, by the skin under the eye; linear. */
+const lamp = (c: number[], own: ArrayLike<number>) => { const more = lum(c) / lum(own); return more > 2.5 || (more > 1.4 && c[0] * (own[1] + own[2]) < 0.67 * own[0] * (c[1] + c[2])) || (more > 1.1 && Math.min(...c) > 0.6) || (more > 0.8 && 2 * c[1] > 1.07 * (c[0] + c[2]) && c[1] * (own[0] + own[2]) > 1.3 * own[1] * (c[0] + c[2])); };
+/** img: the picture round the eyes; p: the 478 points in its dots; skin: under the eye. Undefined: too small or too far off the picture to say. */
+export function readLid({ data, width, height }: Picture, p: ArrayLike<number>[], eye: number, skin?: ArrayLike<number>): LidRead | undefined {
   const ids = LIDS[eye], far = (a: number, b: number) => Math.hypot(p[a][0] - p[b][0], p[a][1] - p[b][1]), mm = (far(...(RIMS[0] as XY)) + far(...(RIMS[1] as XY))) / 2 / 11.7;
   const f = frameOf(p[ids[0]], p[ids[8]], [p[10][0] - p[152][0], p[10][1] - p[152][1]], mm), { x, h } = places(ids.map((i) => into(f, p[i])), f.wide);
   const at = (x: number, h: number): XY => [f.o[0] + (f.A[0] * x + f.N[0] * h) * mm, f.o[1] + (f.A[1] * x + f.N[1] * h) * mm];
@@ -121,28 +125,34 @@ export function readLid({ data, width, height }: Picture, p: ArrayLike<number>[]
   const clear = way.map((r, i) => like[i][r]), usual = [...clear.slice(0, ALONG)].sort((a, b) => a - b)[ALONG >> 1];
   let end = 0, on = 1;
   for (let i = ALONG; i < PLACES; i++) end += (on *= smooth(0.35, 0.65, clear[i] / Math.max(usual, 0.2))) * (x[i] - x[i - 1]);
-  return { over, under, end, soft: softness(own, w, high, (i, j) => { const [X, H] = into(f, [x0 + i, y0 + j]); return X > -1 && X < f.wide + 1 && H > floor - 2 && H < roof + 2; }) / mm, open: far(...(GAPS[eye] as XY)) / (f.wide * mm), clear: usual };
+  // Of a wing's place, from where it leaves the lid to its tip, how much of its length a lamp lies over, at whatever height: there eyes.ts leaves the paint out.
+  const lid = x.slice(ALONG >> 1, ALONG).map((X, i): XY => [X, h[i + (ALONG >> 1)] + over[i + (ALONG >> 1)]]), [X0, H0] = lid[lid.length - 1], wing = [...lid, ...[1, 2, 3, 4, 5].map((k): XY => [X0 + 1.5 * k, H0 + 0.3 * k])];
+  const lost = skin ? wing.filter(([X, H]) => [0.3, 1.5, 3].some((r) => { const [a, b] = at(X, H + r), z = 4 * (clamp(b | 0, 0, height - 1) * width + clamp(a | 0, 0, width - 1)); return lamp([0, 1, 2].map((k) => decoded(data[z + k])), skin); })).length / wing.length : 0;
+  return { lost, over, under, end, soft: softness(own, w, high, (i, j) => { const [X, H] = into(f, [x0 + i, y0 + j]); return X > -1 && X < f.wide + 1 && H > floor - 2 && H < roof + 2; }) / mm, open: far(...(GAPS[eye] as XY)) / (f.wide * mm), clear: usual };
 }
 
-const LIKE = [0.04, 0.08], KEPT = 5, FREE = 0.4, GLIDE = [8, 0.4], CLEARS = 0.05; // openness apart; reads; s; mm a second, for so long and from then on; how much clearer or less so a second
-const MOVES = 10, closed = (open: number, read: number) => Math.min(1, (open + 0.1) / (0.8 * read + 0.1)); // mm more for all of an eye's opening; what is left of an offset read on a wider eye: a falling lid takes the line along with the points before it is read again
+const LIKE = [0.04, 0.08], KEPT = 5, FEW = 3, FREE = 0.4, GLIDE = [8, 0.4], CLEARS = 0.05, PLAIN = 0.5; // openness apart; reads; so many at least; s; mm a second, for so long and from then on; how much clearer or less so a second; of the usual clearness: less is a blur, in which the line was read anywhere
+const MOVES = 20, closed = (open: number, read: number) => Math.min(1, (open + 0.1) / (0.8 * read + 0.1)); // mm more for all of an eye's opening; what is left of an offset read on a wider eye: a falling lid takes the line along with the points before it is read again
 /** The line as the last reads have it: a single one lies up to half a mm beside the next, so the middle one of those of an eye as open as now
  * counts, and the line goes there slowly; quickly at first, and when the eye has opened or narrowed (the tracker's own line is then off by
  * as much again). open: gap ÷ width; read: a new one; dt: s since the last picture; hidden: nothing
  * is drawn along it now, so it may jump. */
 export function createLidLine() {
-  let reads: LidRead[] = [], line: LidRead | undefined, age = 0, since = 0, was = 0; // since: how open when it last set out
-  return (open: number, dt: number, read?: LidRead, hidden = false): LidRead | undefined => {
-    if (read) reads = [...reads.slice(-19), read];
-    const off = reads.map((r) => Math.abs(r.open - open)), least = Math.min(...off), like = reads.filter((_, i) => off[i] < (LIKE.find((d) => least < d) ?? least + LIKE[0])).slice(-KEPT), mid = (of: (r: LidRead) => number, from = like) => from.map(of).sort((a, b) => a - b)[from.length >> 1];
+  let reads: LidRead[] = [], old: LidRead[] = [], line: LidLine | undefined, age = 0, since = 0, was = 0, sure = false; // since: how open when it last set out; sure: an eye as open as this was read
+  return (open: number, dt: number, read?: LidRead, hidden = false): LidLine | undefined => {
+    if (read && (reads = [...reads, read]).length > 20) old = [...old, reads.shift()!].filter((r, _, all) => all.filter((s) => s.clear > r.clear && Math.abs(s.open - r.open) < LIKE[0]).length < KEPT); // (the clearest: a blink fills the last ones with what is read of a shut eye, and as it opened its line stood off the lashes)
+    // Those of an eye as open as this; if hardly one was (alone it may be anything), the nearest that were wider: what was read of a shut eye says nothing of one that opens, of a wider one all but how much (`closed`).
+    const off = (r: LidRead) => Math.abs(r.open - open), plain = (r: LidRead) => r.clear > PLAIN * (line?.clear ?? 0), some = [...old, ...reads].some(plain), now = some ? reads.filter(plain) : reads, of = [...old.filter(plain), ...now];
+    const sames = [now.filter((r) => off(r) < LIKE[0]), ...LIKE.map((d) => of.filter((r) => off(r) < d))], how = sames.findIndex((l) => l.length >= FEW), same = sames[how], wider = of.filter((r) => r.open > open), like = same?.slice(-KEPT) ?? (wider.length ? wider : of).sort((a, b) => off(a) - off(b)).slice(0, KEPT), mid = (of: (r: LidRead) => number, from = like) => from.map(of).sort((a, b) => a - b)[from.length >> 1];
     if (!like.length) return line;
-    if (Math.abs(open - since) > LIKE[0]) (since = open), (age = 0);
+    if (Math.abs(open - since) > LIKE[0] || (how >= 0 && how < 2 && !sure)) (since = open), (age = 0);
+    sure = how >= 0 && how < 2;
     const to = (goal: number, now?: number) => (now === undefined ? goal : now + clamp(goal - now, -step, step)), step = hidden ? Infinity : GLIDE[Number(age > FREE)] * dt + MOVES * Math.max(0, Math.abs(open - was) - 0.01);
     was = open;
     age = line ? age + dt : 0;
-    const all = (of: 'over' | 'under') => like[0][of].map((_, i) => to(mid((r) => r[of][i] * closed(open, r.open)), line?.[of][i]));
+    const each = (of: 'over' | 'under') => like[0][of].map((_, i) => to(mid((r) => r[of][i] * closed(open, r.open)), line?.[of][i]));
     const goal = mid((r) => r.clear, reads.slice(-2 * KEPT)), clear = line ? line.clear + clamp(goal - line.clear, -CLEARS * dt, CLEARS * dt) : goal;
-    return (line = { over: all('over'), under: all('under'), end: to(mid((r) => r.end), line?.end), soft: to(mid((r) => r.soft), line?.soft), open, clear });
+    return (line = { over: each('over'), under: each('under'), end: to(mid((r) => r.end), line?.end), soft: to(mid((r) => r.soft), line?.soft), open, clear, known: how >= 0 || wider.length >= FEW, lost: reads.reduce((s, r) => s + r.lost, 0) / reads.length });
   };
 }
 

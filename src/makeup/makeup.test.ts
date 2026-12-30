@@ -149,18 +149,20 @@ test('the grey that lies over a whole picture is read from its darkest dots, and
   expect(veil(160, 160)).toBe(0.03);
 });
 
-test("the picture's black is the darkest about the eye: its pupil's, or its lashes' where a lamp lies over that", () => {
+test("the picture's black is as bright as the darkest about the eye, its pupil or, where a lamp lies over that, its lashes; whatever hue they have", () => {
   const p = Array.from({ length: 478 }, () => [0, 0]), at = [50, 40], small = { width: 48, height: 4, data: new Uint8ClampedArray(48 * 4 * 4) };
   LIDS[0].forEach((i, k) => (p[i] = [at[0] - 30 + 7.5 * k, at[1] - 14 * Math.sin((Math.PI * k) / 8)])), LOWER_LID[0].forEach((i, k) => k % 8 && (p[i] = [at[0] - 30 + 7.5 * k, at[1] + 9 * Math.sin((Math.PI * k) / 8)]));
   for (const [i, x, y] of [[468, 0, 0], [469, 12, 0], [470, 0, -12], [471, -12, 0], [472, 0, 12]]) p[i] = [at[0] + x, at[1] + y];
-  const black = (lamp: boolean) => {
+  const black = (dark: number[], lamp = false) => {
     const img = { width: 100, height: 80, data: Uint8ClampedArray.from({ length: 100 * 80 * 4 }, (_, i) => {
       const x = ((i >> 2) % 100) + 0.5 - at[0], y = Math.floor((i >> 2) / 100) + 0.5 - at[1], lid = -14 * Math.cos((Math.PI * x) / 60);
-      return (Math.abs(y - lid) < 1.5 || (!lamp && Math.hypot(x, y) < 5) ? [30, 18, 12, 255] : Math.hypot(x, y) < 6 ? [250, 250, 250, 255] : [120, 80, 40, 255])[i & 3];
+      return (Math.abs(y - lid) < 1.5 || (!lamp && Math.hypot(x, y) < 5) ? [...dark, 255] : Math.hypot(x, y) < 6 ? [250, 250, 250, 255] : [120, 80, 40, 255])[i & 3];
     }) };
-    return readCues(img, small, p).eyes[0].black! / lum(linear('#1e120c'));
+    return readCues(img, small, p).eyes[0].black;
   };
-  expect(black(false)).toBeCloseTo(1, 1), expect(black(true)).toBeCloseTo(1, 1);
+  const grey = black([30, 30, 30])!;
+  expect(grey).toBeCloseTo(lum(linear('#1e1e1e')), 3), expect(black([30, 30, 30], true)).toBeCloseTo(grey, 3);
+  for (const cast of [[54, 20, 10], [42, 22, 48], [10, 34, 26]]) expect(Math.abs((black(cast) as number) / grey - 1), `${cast}`).toBeLessThan(0.1); // (one number: a warm, a purple and a green iris of the same brightness)
 });
 
 test('an eye that shuts hands the light over to the other one without a jump', () => {
@@ -470,6 +472,25 @@ test('the light: a photo that comes while the camera is still being read is read
   expect(light.uLit.value.w).toBe(1);
   expect(light.uLit.value.y).toBeGreaterThan(0.8);
   vi.unstubAllGlobals();
+});
+
+test.each([[1, 13], [8, 40]])("the light's answers %i pictures late, and one of an eye for the first time at the %i.: what is shown goes there bit by bit, never in one picture; a lamp is answered in half a second", (late, first) => {
+  vi.stubGlobal('OffscreenCanvas', class { getContext = () => ({ drawImage() {} }); transferToImageBitmap = () => ({}); });
+  let now = 1000, wait = 0, say = () => {}, eyes: Cues['eyes'] = [], room = 0.5;
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  const light = createLight({ get reading() { return wait > 0; }, cues: (_image, _eyes, _p, done) => { const cues: Cues = { eyes, pic: { p90: room / 2, p99: room, g: [0.1, 0.1, 0.1], veil: 0 } }; [wait, say] = [late, () => done(cues)]; } });
+  const points = Object.assign(Array.from({ length: 478 }, (_, i) => ({ x: 0.3 + 0.4 * ((i % 20) / 20), y: 0.3 + i / 1200 })), { 168: { x: 0.5, y: 0.4 }, 234: { x: 0.3, y: 0.4 }, 454: { x: 0.7, y: 0.4 } });
+  const film = (pictures: number) => Array.from({ length: pictures }, () => ((now += 1000 / 30), wait > 0 && --wait === 0 && say(), light.update(points, { image: {} } as never, 300, 400, true), Math.log(light.uLit.value.y)));
+  const before = film(first).at(-1)!;
+  eyes = [{ open: 0.3, white: [0.02, 0.02, 0.02] }];
+  const eased = [before, ...film(75)], after = eased[75];
+  expect(before - after, `${eased}`).toBeGreaterThan(0.6); // half as bright by the eye
+  expect(Math.max(...eased.slice(1).map((v, i) => Math.abs(v - eased[i]))), `${eased}`).toBeLessThan(0.15); // (0.73, all of it, when it was counted from the picture that was asked about)
+  expect(Math.abs(eased[18 + late] - after), `${eased}`).toBeLessThan(0.06); // (up to 0.2 s of these 0.6 went by before it was asked)
+  [eyes, room] = [[{ open: 0.3, white: [0.2, 0.2, 0.2] }], 1];
+  const lamp = film(45);
+  expect(lamp[15 + late] - after, `${lamp}`).toBeGreaterThan(0.8 * (lamp[44] - after));
+  vi.restoreAllMocks(), vi.unstubAllGlobals();
 });
 
 test("the lips' move reaches the paint: it goes where the picture went at the lips, though the points have not said so yet", () => {

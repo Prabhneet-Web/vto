@@ -102,8 +102,13 @@ export const picture = /* glsl */ `
     vec4 t = textureLod(uVideo, vec2(px.x / uVideoPx.x, 1.0 - px.y / uVideoPx.y), 0.0);
     return uRaw ? sRGBTransferEOTF(t).rgb : t.rgb;
   }
-  vec3 told(vec3 s) { s = log(s + 0.03); return vec3(s.r - s.g, s.b - s.g, 0.5 * s.g + 0.4 * s.r + 0.1 * s.b); } // two colour ratios and lightness, of sRGB
   vec3 hueOf(vec3 c, float share) { c = pow((c + 0.01) / (luma(c) + 0.01), vec3(share)); return c / luma(c); } // how much of a surface's own hue shows in a paint on it: a fixed power, brightness left as it is
+  vec3 told(vec3 c) { vec3 s = log(sRGBTransferOETF(vec4(c, 1.0)).rgb + 0.03); return vec3(s.r - s.g, s.b - s.g, 0.5 * s.g + 0.4 * s.r + 0.1 * s.b); } // two colour ratios and lightness, as sRGB has them
+  vec3 calm(vec2 px, float r) { // a dot without the camera's grain: with four, r px aside
+    vec3 s = 2.0 * seen(px);
+    for (int i = 0; i < 4; i++) s += seen(px + r * vec2(i < 2 ? -1.0 : 1.0, i % 2 == 0 ? -1.0 : 1.0));
+    return s / 6.0;
+  }
   vec4 placed(vec2 px) { return vec4(vec2(px.x / uVideoPx.x * 2.0 - 1.0, 1.0 - px.y / uVideoPx.y * 2.0) * uPlace.xy + uPlace.zw, 0.0, 1.0); }`;
 
 // The picture's own lip edge. Outside the points' line, on REACH places from 4 mm within to 4 mm without, each dot is asked how much
@@ -114,7 +119,6 @@ const KNOW_S = 1; // s: how slowly this lip's and this cheek's colours are learn
 const columns = /* glsl */ `
   const int N = ${N}, HALF = ${PLACES};
   uniform vec4 uCol[N]; uniform float uMm; // each column's place on the outer line and on the inner one
-  vec3 dotAt(vec2 px) { return told(sRGBTransferOETF(vec4(seen(px), 1.0)).rgb); }
   vec2 outOf(int i) { // the way out of the lip there
     int f = i < HALF ? 0 : HALF, j = i - f;
     vec2 d = uCol[f + min(HALF - 1, j + 1)].xy - uCol[f + max(0, j - 1)].xy;
@@ -140,7 +144,7 @@ export const turnOf = (head: ArrayLike<number>) => Math.atan2(head[8], head[10])
 
 export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: ReturnType<typeof createLight>, parts: ReturnType<typeof createParts>) {
   const small = (w: number, h: number) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-  const own = [small(1, 1), small(1, 1)], body = small(N, 1), known = [small(6, 1), small(6, 1)], like = small(N, 2 * REACH), edges = [small(N, 2), small(N, 2)], flat = new THREE.Camera();
+  const own = [small(1, 1), small(1, 1)], body = small(N, 2), known = [small(6, 1), small(6, 1)], like = small(N, 2 * REACH), edges = [small(N, 2), small(N, 2)], flat = new THREE.Camera();
   const sheet = new THREE.DataTexture(new Uint8Array(N * SHEET), N, SHEET, THREE.RedFormat);
   sheet.minFilter = sheet.magFilter = THREE.LinearFilter;
   sheet.unpackAlignment = 1;
@@ -150,7 +154,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
     uCol: { value: Array.from({ length: N }, () => new THREE.Vector4()) }, uMm: { value: 1 },
     uT: { value: new THREE.Vector3() }, uS: { value: new THREE.Vector3() }, uSheen: { value: new THREE.Vector3() },
     uFinish: { value: new THREE.Vector4() }, uMetal: { value: 0 }, uTight: { value: 0 }, uGlitter: { value: new THREE.Vector3() }, // film, glow, keep, relief; glitter: how much, and the head's turn and nod, degrees
-    uSheet: { value: sheet }, uFree: { value: new THREE.Vector2() }, uTurn: { value: 1 }, uHand: { value: 0 }, // free: how much of each lip is in view; hand: one is near the mouth
+    uSheet: { value: sheet }, uFree: { value: new THREE.Vector2() }, uTurn: { value: 1 }, uHand: { value: 0 }, uFold: { value: 0 }, uSprung: { value: 0 }, // free: how much of each lip is in view; hand: one is near the mouth; fold: the lips are folding in; sprung: they have come out since the network was asked
     uOwn: texture(own[0]), uOwnWas: texture(own[1]), uSince: { value: 0 }, uBody: texture(body),
     uKnown: texture(known[0]), uLearn: { value: 1 }, uLike: texture(like), uEdges: texture(edges[0]), uGo: { value: 0 }, uFresh: { value: true }, uEdge: { value: 1 }, uMoved: { value: new Float32Array(N) }, // moved: the outer line by the network's step since the last picture, mm
   };
@@ -220,6 +224,11 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
       int x = int(gl_FragCoord.x), f = x < ${PLACES} ? 0 : ${PLACES};
       vec4 s = vec4(0.0);
       float n = 0.0;
+      if (gl_FragCoord.y > 1.0) { // as told(), of its outer part alone (a quarter to just over half of the way in), where hardly a tooth is: what is as bright and as pale as that is none
+        for (int j = -2; j <= 2; j++) for (int k = 0; k < 3; k++) { vec4 c = uCol[clamp(x + j, f, f + ${PLACES - 1})]; s.xyz += told(seen(mix(c.xy, c.zw, 0.25 + 0.15 * float(k)))) / 15.0; }
+        gl_FragColor = s;
+        return;
+      }
       for (int j = -4; j <= 4; j++) {
         vec4 c = uCol[clamp(x + j, f, f + ${PLACES - 1})];
         float g = exp(-0.12 * float(j * j));
@@ -243,9 +252,9 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         float thick = length(c.zw - c.xy) / uMm, here = smoothstep(1.0, 2.0, thick);
         for (int k = 0; k < K; k++) {
           int a = i * K + k;
-          q[a] = dotAt(mix(c.xy, c.zw, 0.25 + 0.15 * float(k)));
+          q[a] = told(seen(mix(c.xy, c.zw, 0.25 + 0.15 * float(k))));
           w[a] = here + 1e-4;
-          q[A * K + a] = dotAt(c.xy + n * uMm * (3.0 + float(k)));
+          q[A * K + a] = told(seen(c.xy + n * uMm * (3.0 + float(k))));
           w[A * K + a] = 1.0;
         }
       }
@@ -297,12 +306,12 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         d = (gl_FragCoord.y - ${REACH}.5) * 0.3 - 3.0;
         n = normalize(uCol[i].zw - uCol[i].xy + 1e-3);
         for (int k = -1; k < 2; k++) s += seen(uCol[i].zw + n * (d + float(k) * 0.1) * uMm);
-        gl_FragColor = vec4(told(sRGBTransferOETF(vec4(s / 3.0, 1.0)).rgb), 1.0);
+        gl_FragColor = vec4(told(s / 3.0), 1.0);
         return;
       }
       for (int k = -1; k < 2; k++) s += seen(uCol[i].xy + n * (d + float(k) * 0.13) * uMm);
       vec4 w = vWay[i / HALF];
-      gl_FragColor = vec4(clamp(dot(told(sRGBTransferOETF(vec4(s / 3.0, 1.0)).rgb), w.xyz) + w.w, -0.5, 1.5));
+      gl_FragColor = vec4(clamp(dot(told(s / 3.0), w.xyz) + w.w, -0.5, 1.5));
     }`, whole);
   // The steps from the points' lines to the picture's edges, mm: row 0 the outer, 1 the inner.
   const edgePass = pass(/* glsl */ `
@@ -382,9 +391,9 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
     blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
     vertexShader: /* glsl */ `
       #include <colorspace_pars_fragment>
-      ${picture}
+      ${picture} ${way}
       attribute vec2 px; attribute vec4 side; attribute float cover, col, bare; attribute vec3 on;
-      uniform sampler2D uEdges, uKnown; uniform float uEdge, uMm, uHand; uniform vec4 uCol[${N}];
+      uniform sampler2D uEdges; uniform float uEdge, uMm, uHand, uFold; uniform vec4 uCol[${N}];
       varying vec2 vPx, vSheet; varying float vCover, vCol; varying vec3 vOn;
       void main() {
         int i = int(col + 0.5), f = i < ${PLACES} ? 0 : ${PLACES};
@@ -393,10 +402,17 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         vCol = col;
         vPx = px + (side.xy * s.x + side.zw * s.y) * uEdge;
         vCover = cover;
-        if (uHand > 0.0) { // it moves faster than the networks answer: what is far brighter than this lip gets no paint at once
-          vec3 now = 2.0 * seen(vPx);
-          for (int k = 0; k < 4; k++) now += seen(vPx + uMm * vec2(k < 2 ? -0.8 : 0.8, k % 2 == 0 ? -0.8 : 0.8));
-          vCover *= 1.0 - smoothstep(0.45, 0.9, told(sRGBTransferOETF(vec4(now / 6.0, 1.0)).rgb).z - texelFetch(uKnown, ivec2(f > 0 ? 3 : 0, 0), 0).z);
+        // A hand moves faster than the networks answer: what is far brighter than this lip gets no paint at once…
+        if (uHand > 0.0) vCover *= 1.0 - smoothstep(0.45, 0.9, told(calm(vPx, 0.8 * uMm)).z - texelFetch(uKnown, ivec2(f > 0 ? 3 : 0, 0), 0).z);
+        if (uFold > 0.0) { // …nor lips that no longer look like themselves as they fold in: skin, a beard, or a hand that passes, comes in their place. Both of them: one alone lies in a shadow, or in the sun
+          float gone = 1.0; // ponytail: the same sum for each of the band's 250 points, though only while lips thin; a dot of its own as uOwn has, if it is ever felt
+          for (int l = 0; l < 2; l++) {
+            float sep, is = 0.0;
+            vec4 w = wayOf(l, sep);
+            for (int j = -2; j <= 2; j++) for (int k = 0; k < 3; k++) { vec4 c = uCol[${PLACES} * l + ${PLACES >> 1} + 4 * j]; is += dot(told(seen(mix(c.xy, c.zw, 0.3 + 0.2 * float(k)))), w.xyz) / 15.0; }
+            gone = min(gone, clamp(sep - 0.5, 0.0, 1.0) * (1.0 - smoothstep(0.2, 0.6, is + w.w)));
+          }
+          vCover *= 1.0 - uFold * gone;
         }
         vOn = on;
         float thick = distance(uCol[i].xy, uCol[i].zw) / uMm, gap = distance(uCol[i].zw, uCol[(i + ${PLACES}) % ${N}].zw) / uMm;
@@ -407,7 +423,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
       }`,
     fragmentShader: /* glsl */ `
       ${picture} ${lightGlsl} ${wearGlsl}
-      uniform sampler2D uOwn, uBody, uSheet, uKnown; uniform vec4 uCol[${N}]; uniform float uMm, uTurn, uMetal, uShade, uTight; uniform vec3 uT, uS, uSheen, uGlitter; uniform vec4 uFinish;
+      uniform sampler2D uOwn, uBody, uSheet, uKnown; uniform vec4 uCol[${N}]; uniform float uMm, uTurn, uMetal, uShade, uTight, uSprung; uniform vec3 uT, uS, uSheen, uGlitter; uniform vec4 uFinish;
       varying vec2 vPx, vSheet; varying float vCover, vCol; varying vec3 vOn;
       ${grainGlsl}
       // Flakes of 0.17 mm fixed to the lip (they stretch with it, they never slide), each a mirror with its own tilt, alight for some 7
@@ -428,6 +444,9 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         return s;
       }
       vec2 lipAt(float col, float way) { int i = int(col); vec4 c = mix(uCol[i], uCol[min(i + 1, ${N - 1})], fract(col)); return mix(c.xy, c.zw, way); }
+      vec4 bodyAt(int row) { int i = int(vCol); return mix(texelFetch(uBody, ivec2(i, row), 0), texelFetch(uBody, ivec2(i + 1, row), 0), fract(vCol)); }
+      // How much a dot looks like a tooth, or the wall behind a face, rather than a lip so red and so bright: 0–1. near: how little it takes.
+      float paler(vec3 it, float red, float light, float near) { return smoothstep(mix(0.35, 0.18, near), mix(0.65, 0.32, near), 1.0 - it.x / max(red, 0.12)) * smoothstep(0.08, mix(0.25, 0.16, near), red - it.x) * smoothstep(0.1, mix(0.4, 0.22, near), it.z - light); }
       void main() {
         bool lower = vCol > ${PLACES - 1}.5;
         vec4 mouth = texelFetch(uOwn, ivec2(0), 0); // the lips' own brightness, their share of the light, how soft the picture is, and, ln, that brightness held for longer (what caps the light may not jump as a mouth opens)
@@ -447,21 +466,38 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         vec2 wide = 0.3 * edge * vec2(${PLACES - 1}.0 * uMm / distance(uCol[0].xy, uCol[${PLACES - 1}].xy) / ${N}.0, 1.0 / (thick + ${(2 * BEYOND).toFixed(1)})), ends = lower ? vec2(${((PLACES + 0.5) / N).toFixed(4)}, 1.0) : vec2(0.0, ${((PLACES - 0.5) / N).toFixed(4)});
         float said = 0.2 * textureLod(uSheet, vSheet, 0.0).r;
         for (int i = 0; i < 4; i++) { float o = float(i % 2 * 2 - 1); said += 0.2 * textureLod(uSheet, i < 2 ? vec2(clamp(vSheet.x + wide.x * o, ends.x, ends.y), vSheet.y) : vSheet + vec2(0.0, wide.y * o), 0.0).r; }
-        // Is it lip: the network's share, and where that is in doubt the dot itself: brighter and less red than this lip is a tooth.
-        vec3 it = told(sRGBTransferOETF(vec4(even, 1.0)).rgb), lip = texelFetch(uKnown, ivec2(lower ? 3 : 0, 0), 0).xyz;
+        said = mix(said, 1.0, uSprung * smoothstep(0.0, 0.5, min(vOn.y, -vOn.z)));
+        // Is it lip: the network's share, and the dot itself, the more where that is in doubt: brighter and less red than this lip is a tooth.
+        vec3 it = told(even), lip = texelFetch(uKnown, ivec2(lower ? 3 : 0, 0), 0).xyz, by = bodyAt(1).xyz;
         float doubt = 1.0 - smoothstep(0.65, 0.95, said), red = mix(lip.x, max(lip.x, texelFetch(uKnown, ivec2(lower ? 0 : 3, 0), 0).x), doubt);
-        float tooth = smoothstep(mix(0.35, 0.18, doubt), mix(0.65, 0.32, doubt), 1.0 - it.x / max(red, 0.12)) * smoothstep(0.08, mix(0.25, 0.16, doubt), red - it.x) * smoothstep(0.1, mix(0.4, 0.22, doubt), it.z - lip.z) * smoothstep(0.4, 0.7, way) * mix(0.4, 0.6, doubt);
+        red = mix(red, min(red, by.x), smoothstep(-0.1, 0.1, by.z - lip.z)); // (a dark one, under hair, is no measure)
+        // Its answer is some pictures old, so the dot has more say than that where it can be no lip: the upper one's inner half looks down, never
+        // as bright and pale as that; the lower one's may shine, or lie in the sun, but then it is no yellower than its outer part, as a tooth is.
+        float sure = lower ? smoothstep(0.03, 0.08, by.y - it.y) : 1.0;
+        float tooth = paler(it, red, max(lip.z, by.z), lower ? max(doubt, 0.5 * sure) : 1.0) * mix(mix(0.4, 0.6, doubt), 1.0, sure) * smoothstep(0.4, 0.7, way);
         float isLip = smoothstep(0.16 + tooth, 0.62 + tooth, said);
         vec2 along = uCol[${PLACES - 1}].xy - uCol[0].xy;
         float across = length(along) / uMm, from0 = dot(vPx - uCol[0].xy, along) / (across * uMm * uMm);
-        isLip *= smoothstep(-0.5, 3.0, min(from0, across - from0)); // nobody paints into the very corners
-        int col = int(vCol);
-        vec4 about = mix(texelFetch(uBody, ivec2(col, 0), 0), texelFetch(uBody, ivec2(col + 1, 0), 0), fract(vCol)) + 0.004;
+        // Nobody paints into the very corners (two places in, as the crow flies: on a turned head the far half of the lips bulges out past its corner).
+        isLip *= smoothstep(-1.5, 1.5, mix(min(from0, across - from0), distance(vPx, uCol[vOn.x < 0.5 ? 0 : ${PLACES - 1}].xy) / uMm, smoothstep(0.0, 2.0, min(vOn.x, 1.0 - vOn.x) * ${PLACES - 1}.0)));
+        // Nearly in profile the points' far half runs out past the face (part turned, only their far end): no paint on the wall behind it, by this very picture.
+        // A wall goes on outwards, where shine or the sun on that end of the lip is soon over: so three dots further out, up to 8 mm (the more the head is turned, the less), are asked too.
+        // They may be a little darker, but have to be far less red than the lip, as the skin beside it is not.
+        // ponytail: a wall that is no paler than the lips keeps its paint, as a dark one hardly shows it; the face's own outline would tell, had a network learnt it.
+        vec2 middle = uCol[${PLACES >> 1}].xy;
+        float far = distance(uCol[0].xy, middle) > distance(uCol[${PLACES - 1}].xy, middle) ? 1.0 : -1.0, turned = cos(radians(uGlitter.y));
+        float side = smoothstep(30.0, 38.0, abs(uGlitter.y)), aside = smoothstep(18.0, 26.0, abs(uGlitter.y)) * smoothstep(mix(0.75, 0.3, side), mix(0.9, 0.5, side), 0.5 + far * (vOn.x - 0.5)), wall = 1.0;
+        for (int i = 0; i < 4 && aside * wall > 0.0; i++) {
+          vec3 there = told(calm(vPx + 2.7 * float(i) * turned * turned * far * along / across, 0.3 * uMm));
+          wall = min(wall, i == 0 ? paler(there, lip.x, lip.z, 0.5) : paler(there, lip.x, lip.z - 0.2, 0.5) * smoothstep(0.55, 0.75, 1.0 - there.x / max(lip.x, 0.12)));
+        }
+        isLip *= 1.0 - aside * wall;
+        vec4 about = bodyAt(0) + 0.004;
         float here = about.x - 0.004; // the lip's own brightness hereabouts
         // What stands out of the lip's body there is shine: parted from it softly, or it ends in white patches.
         float k = l / max(here, 1e-4), over = max(0.0, k - 1.0), gleam = over * over / (over + mix(0.5, 1.5, dim));
         float rim = smoothstep(0.2, 1.8, vOn.y), around = 0.0; // rim: at the lip's edge what is brighter is skin
-        for (int i = 0; i < 8; i++) { float a = 0.7854 * float(i) + 0.39; around += 0.125 * luma(seen(at + vec2(cos(a), sin(a)) * 2.4 * uMm)); }
+        for (int i = 0; i < 4; i++) { float a = 0.7854 * float(i) + 0.39; vec2 o = vec2(cos(a), sin(a)) * 2.4 * uMm; around += 0.25 * max(luma(seen(at + o)), luma(seen(at - o))); } // (the brighter of two sides: beside the dark of an open mouth the whole edge of a lip stood out)
         float peak = smoothstep(0.95, 1.5, l / max(around, 1e-3)); // a glint stands out of what lies 2.4 mm away, a pale patch of a two-coloured lip, or one in the sun, does not: that is half taken for its body
         float body = k - gleam * mix(0.5, 1.0, peak), laid = mix(min(k, 1.0), body, rim);
         // How the light lies: here, beside the whole mouth (a lower lip far brighter than the upper one would glow, so up to a third
@@ -488,7 +524,10 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         float on = min(bright, 6.0 * m); // (a mouth in shade gets less of it)
         float shine = max(gleam * here * rim * mix(0.2, 1.0, peak) * uFinish.z, on * uFinish.y * glow) + on * uFinish.x * (1.0 + 0.8 * haze) * relief;
         worn = worn * pow(fine, mix(uFinish.w, 0.8, dim)) + lit * (1.0 - exp(-shine / bright));
-        worn += uVeil * (1.0 - uT); // (what lies on the lens is as grey over a covered lip)
+        // What lies on the lens is as grey over a covered lip; and a strong red (never a brown or a nude) is less pure in a washed-out
+        // picture than that alone would leave it: nothing else there is so red, and it looked laid on.
+        float pure = 1.0 - min(worn.r, min(worn.g, worn.b)) / max(max(worn.r, max(worn.g, worn.b)), 1e-4);
+        worn += uVeil * (1.0 - uT) * (1.0 + 9.0 * pow(pure, 8.0) * (luma(worn) - worn));
         if (uGlitter.x > 0.0) worn += uGlitter.x * lit * relief * smoothstep(0.3, 1.0, vOn.y) * smoothstep(0.0, 0.6, -vOn.z) * flakes(vec2(vOn.x * 52.0, 8.0 * vOn.y / max(vOn.y - vOn.z, 1.0) + (vCol > ${PLACES - 1}.5 ? 100.0 : 0.0)));
         gl_FragColor = vec4(sRGBTransferOETF(vec4(clamp(worn, 0.0, 1.0), 1.0)).rgb, smoothstep(-0.6 * edge, 0.45 * edge, vOn.y) * smoothstep(0.0, 1.0, vCover) * isLip * uTurn * uLit.a);
       }`,
@@ -536,6 +575,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
   }
   const share = (i: number, mm: number, thick: number) => Math.min(SHEET - 1, Math.round(((mm + BEYOND) / (thick + 2 * BEYOND)) * SHEET - 0.5)) * N + i; // the sheet's place, mm in from the outer line
   const isLip = (v: number) => smoothstep(v, 0.3, 0.54);
+  const middle = (thick: (i: number) => number) => Array.from({ length: N }, (_, i) => (Math.abs((i % PLACES) - (PLACES - 1) / 2) < 6.5 ? thick(i) / 13 : 0)).reduce((a, b) => a + b); // both lips together, in the middle of the mouth
   /** The sheet for this picture (dt seconds after the last; at once: a photo). Gives how much of each lip is in view, 0–1. */
   function ease(dt: number, once: boolean) {
     const r = parts.mouth, mm = u.uMm.value, px = sheet.image.data as Uint8Array, col = u.uCol.value;
@@ -588,7 +628,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
     });
   }
 
-  let lined = linesOf(), last = 0, seenFor = 0; // pictures of this face
+  let lined = linesOf(), last = 0, full = 0, seenFor = 0; // pictures of this face
   const moved = u.uMoved.value, stood = new Float32Array(N); // the outer lines' steps, mm: how far they came since the last picture
   let held = createHeld(), heard = -1; // the mouth's shade, and the last answer it was told from
   let fresh = true, waiting = true; // nothing is known of this lip yet; a hand may lie on it
@@ -656,8 +696,13 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
       }
       u.uCol.value.forEach((c, i) => c.set(outer[i][0], outer[i][1], inner[i][0], inner[i][1]));
       // Lips folded in: what is still drawn of both together, in the middle of the mouth, is their seam and the shade under it, no lip.
-      const left = smoothstep(outer.reduce((s, o, i) => s + (Math.abs((i % PLACES) - last_ / 2) < 6.5 ? Math.hypot(inner[i][0] - o[0], inner[i][1] - o[1]) / mm / 13 : 0), 0), 3.3, 4.6);
+      const both = middle((i) => Math.hypot(inner[i][0] - outer[i][0], inner[i][1] - outer[i][1]) / mm), left = smoothstep(both, 3.3, 4.6);
       const now = performance.now(), dt = Math.min(200, now - last), free = ease(dt / 1000, !live);
+      // They thin fast: they may be folding in, some pictures before the network says so. And lips that have come out again since it was asked: what it saw
+      // of them folded in lay on them in shreds, so until it speaks again the lines alone say what is lip.
+      full = jumped || !live ? both : Math.max(both, full + (both - full) * (1 - Math.exp(-dt / 400)));
+      u.uFold.value = smoothstep(1 - both / Math.max(full, 0.1), 0.1, 0.2);
+      u.uSprung.value = smoothstep(both / Math.max(middle((i) => laid[5 * i + 4]), 0.1), 1.3, 1.6);
       last = now;
       const soft = Math.max(0.65 * mm, 1.3), rim = Math.max(RIM[1] * mm, 2.4); // the inner edge is sharp, or teeth get paint; the outer one as soft as the picture is (in the shader), which has faded out at 0.6 of this
       // Shut, or so nearly that the points cannot tell: there the two lips meet on one line, half way between theirs. Evened out along the

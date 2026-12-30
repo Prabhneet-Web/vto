@@ -54,8 +54,8 @@ For the shop's team: [upload-guide.md](upload-guide.md), how to photograph and p
    | `finish` (a matte powder, a dewy spray) | its button's only: it has none on the skin | `finish`: `matte` or `dewy` |
    | `liner` | the line, dry | `shape`: `thin`, `wing` or `bold` (a wide line with a wing) |
    | `kajal` | the pencil, drawn thick on white | `shape`: `lower` (the lower lid), `both` or `smudged` |
-   | `mascara` | the brush's | `shape`: `natural` (a camera hardly shows it), `volume` or `length`. Not seen under strip lashes: they win, and the page says so |
-   | `brows` | the shade as it dries | `shape`: `tint` (a gel or a powder) or `pencil` (between the hairs as well) |
+   | `mascara` | the brush's | `shape`: `volume` or `length`. Not seen under strip lashes: they win, and the page says so |
+   | `brows` | the shade as it dries | `shape`: `tint` (a gel, a powder or a pencil: they look the same worn) |
    | `bindi` | its face, a stone's in daylight | `shape`: `dot`, `drop` or `stone`. `size`, mm: across a dot (which needs one), 1 to 15 |
    | `gems` (small stones for the face) | the stones' | `shape`: where they go, `under` the eyes or as a `wing` beside them. `size` (optional), mm: a stone's |
 
