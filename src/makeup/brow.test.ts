@@ -134,16 +134,35 @@ test('of a face that looks at us both sides have their stones or none, but where
   from(43); // three of the right side's five under hair, its cheek half seen
   expect(after(6)).toEqual([5, 5]);
   expect(after(32)).toEqual([5, 1]); // (0.6 s till the network's word counts at each stone, then half a second)
-  expect(after(28)).toEqual([0, 0]);
+  expect(after(28)).toEqual([0, 0]), expect(little.covered).toBe(true);
   hairy = 1;
   expect(after(18)).toEqual([0, 0]);
-  expect(after(22)).toEqual([5, 5]);
+  expect(after(22)).toEqual([5, 5]), expect(little.covered).toBe(false);
   from(20);
   expect(after(60)).toEqual([5, 0]);
   hairy = 1, after(40, -0.4);
   const [, a, b] = little.places.slice(5).map(([x]) => (x - 300) / MM);
   from((a + b) / 2);
   expect(after(60, -0.4)).toEqual([4, 0]); // (the outermost is past the face's edge)
+});
+
+test('whether stones are worn does not hang on whose face was there before: a side seen by three stones of five has them, and another face is looked at anew', () => {
+  let mesh!: Mesh, half = 0;
+  const wear = (first: boolean) => {
+    const ground = grounded((x) => Number(Math.abs(x - 0.5) < half)), little = createLittle({ add: (m: Mesh) => void (mesh = m) } as never, ground, new Float32Array(3 * 478)), here = face(), there = here.map(([x, y]): XY => [x + 200, y]);
+    little.put(undefined, { color: '#eef3ff', shape: 'under' });
+    const after = (p: XY[], pictures: number) => {
+      for (let i = 0; i < pictures; i++) ground.say(p), little.update(p, MM, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], read({}), 0.033, false, Array(9).fill(0));
+      return [0, 5].map((k) => Array.from({ length: 5 }, (_, i) => mesh.geometry.getAttribute('what').array[16 * (k + i) + 3]).filter((v) => v > 0.5).length);
+    };
+    half = 1;
+    if (first) expect(after(there, 30)).toEqual([5, 5]);
+    const a = ground.u.uFreeAt.value[0], xs = (after(here, 1), little.places.slice(0, 5).map(([x]) => Math.abs(a.x * x + a.y * 200 + a.z - 0.5)));
+    if (first) expect(after(here, 1)).toEqual([0, 0]); // (not at once: who is there now has not been seen)
+    half = 0.25 * xs[2] + 0.75 * xs[3];
+    return after(here, 60);
+  };
+  for (const first of [false, true]) expect(wear(first).sort()).toEqual([3, 4]);
 });
 
 test('nothing lies before a brow, an eye or skin; hair, cloth and a hand do, but not the bit of one that is seen in a frown', () => {

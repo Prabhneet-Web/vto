@@ -47,13 +47,13 @@ export const LINER = {
   bold: { inner: 0.6, outer: 2.4, begins: 0.08, long: 10, deg: 22, leaves: 0, fills: 1 },
   coat: { inner: 0.1, outer: 0.4, begins: 0.12, long: 0.4, deg: 0, leaves: 0.97, fills: 0 }, // mascara between the roots (eyes.ts)
 };
-const ROUND = 1.8, UNDER = 0.7; // mm: so far a liner reaches down over the roots of the lashes
+const ROUND = 1.8, UNDER = 0.7, LOOSE = 0.9; // mm: so far a liner reaches down over the roots of the lashes; so much farther on a lid on its way (no skin between the two)
 const FLAT = 8, CORNER = [1, 2.5]; // degrees: the flattest wing; mm past the tracker's corner, which lies inside the true one: between these the lashes end for it
 const HIDDEN = 0.45, MET = 0.55; // so much more of it is seen on a shut lid: over an open eye the lid's fold lies on its upper edge; so much less of a kajal below: what is on the rim lies between the lids
 /** What a liner covers at each column. rim: the lower lid's line, which a wing goes on straight from; wide: where the eye's corner lies; reach: how far
  * a mm outwards on the temple goes in the picture (eyes.ts); open: the eye, 0–1 of its widest; tilt:
- * how much the eye's axis rises outwards on the head, degrees (the tracker has the outer corner too high now and then, and a wing that went by it stood up). */
-export function linerEdges(line: Arch, rim: Arch, shape: keyof typeof LINER, wide: number, reach = 1, open = 1, tilt = 0): (x: number) => Edges {
+ * how much the eye's axis rises outwards on the head, degrees (the tracker has the outer corner too high now and then, and a wing that went by it stood up); loose: lidread.ts LidLine. */
+export function linerEdges(line: Arch, rim: Arch, shape: keyof typeof LINER, wide: number, reach = 1, open = 1, tilt = 0, loose = 0): (x: number) => Edges {
   const L = LINER[shape], wing = !L.leaves, more = 1 + HIDDEN * (1 - smooth(0.1, 0.8, open)), end = wing ? Math.min(Math.max(line.to, wide + CORNER[0]), wide + CORNER[1]) : shape === 'thin' ? line.to : (wide + line.to) / 2, long = end - line.from;
   const part = (x: number) => (x - line.from) / long, on = (x: number) => smooth(L.begins - 0.08, L.begins + 0.06, part(x)), over = (x: number) => more * (L.inner + (L.outer - L.inner) * smooth(0.1, 0.95, part(x))), top = (x: number) => line.at(x) + over(x) * on(x);
   const deg = wing ? Math.min(L.deg, Math.max(FLAT, (Math.atan2(rim.at(wide) - rim.at(0.66 * wide), 0.34 * wide) * 180) / Math.PI + tilt)) - tilt : L.deg, a = (deg * Math.PI) / 180, up = L.long * Math.sin(a), tip = [end + L.long * Math.cos(a) * reach, line.at(end) + up], rise = (up + UNDER) / (tip[0] - end);
@@ -63,7 +63,7 @@ export function linerEdges(line: Arch, rim: Arch, shape: keyof typeof LINER, wid
   return (x) => {
     const h = line.at(x), s = line.slope(x), gone = Math.max(0, line.from + (L.begins - 0.08) * long - x, x - tip[0]) * ENDS;
     // under it: along the lashes, and round their end into the wing (the higher of the two, a little rounded, but to a point)
-    const under = h - UNDER * on(x), out = tip[1] - (tip[0] - x) * rise, round = ROUND * smooth(-0.5, 4, tip[0] - x) + 0.05, d = (out - under) / round, low = d > 9 ? out : under + round * Math.log1p(Math.exp(d)), lowSlope = s + (rise - s) / (1 + Math.exp(-d));
+    const under = h - (UNDER + LOOSE * loose) * on(x), out = tip[1] - (tip[0] - x) * rise, round = ROUND * smooth(-0.5, 4, tip[0] - x) + 0.05, d = (out - under) / round, low = d > 9 ? out : under + round * Math.log1p(Math.exp(d)), lowSlope = s + (rise - s) / (1 + Math.exp(-d));
     let high = top(x), highSlope = s;
     if (x > leave) { // one sweep from the lid to the tip (a parabola; a wing's is straight)
       const u = Math.min(1, (x - leave) / (tip[0] - leave)), sweep = h0 * (1 - u) ** 2 + 2 * k * u * (1 - u) + tip[1] * u * u;
@@ -119,14 +119,15 @@ export function createShown() {
   };
 }
 
-const MET_AT = 0.3, PARTS = 0.65, LAST = 1; // of its widest; s
-/** Whether an eye's lids have met, 0–1: once they have they part only when it is well open again, for a second: over a lid that lies still the tracker's gap
- * comes and goes. (An eye that is no wider for longer is a narrow one.) */
+const MET_AT = 0.3, PARTS = [0.5, 0.9], LAST = 0.3, MEETS_IN = 0.05, PARTS_IN = 0.25; // of its widest; s
+/** Whether an eye's lids have met, 0–1: once they have they part as the lid goes well up again, or after a moment: over a lid that lies still the tracker's gap
+ * comes and goes. They meet quickly, as in a blink, and on a still eye part slowly: the lower line went up or down by some mm from one picture to the next. */
 export function createMet() {
-  let since = Infinity;
+  let since = Infinity, met: number | undefined;
   return (dt: number, open: number) => {
-    since = open < MET_AT ? 0 : open > PARTS ? Infinity : since + dt;
-    return since < LAST ? 1 : 1 - smooth(0.22, 0.45, open);
+    since = open < MET_AT ? 0 : open > 0.65 ? Infinity : since + dt;
+    const to = since < LAST ? 1 : 1 - smooth(0.22, 0.45, open);
+    return (met = Math.min(1 - smooth(PARTS[0], PARTS[1], open), met === undefined ? to : Math.max(met - dt / PARTS_IN, Math.min(met + dt / MEETS_IN, to))));
   };
 }
 const HOLD = 0.7, SOON = 0.3, SAME = 0.6; // s: no longer than this through a blink, or with an eye that is open; of the usual clearness
