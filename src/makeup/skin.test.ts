@@ -2,7 +2,7 @@ import type * as THREE from 'three';
 import { expect, test, vi } from 'vitest';
 import { type Box, type Person, readFace, type XY } from './partsum';
 import { linear, shadeOf } from './shade';
-import { blushOf, contourOf, createSkin, glintOf } from './skin';
+import { blushOf, bronzerOf, contourOf, createSkin, glintOf, onSkin, over, veilOf } from './skin';
 
 const luma = (c: number[]) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 
@@ -35,6 +35,40 @@ test("a blush lets the light of its own hue through, and a glint has that hue bu
   for (const g of [gold, glintOf('#5a3a24')]) expect(luma(g)).toBeCloseTo(1, 5);
   expect(gold[0]).toBeGreaterThan(gold[2]);
   expect([...black.T, ...black.C, ...glintOf('#000000')].every(Number.isFinite)).toBe(true);
+});
+
+test("a foundation is the shop's own colour: the skin's own shade changes nothing, a lighter one is seen lighter, a darker one darker and not redder", () => {
+  const skin = linear('#b48e7c'), on = (color: string) => {
+    const { T, S } = veilOf(color, 0.45);
+    return skin.map((v, k) => v * T[k] + S[k]);
+  };
+  on('#b48e7c').forEach((v, k) => expect(v).toBeCloseTo(skin[k], 6));
+  expect(luma(on('#e9ccb8'))).toBeGreaterThan(1.3 * luma(skin));
+  const deep = on('#5f3f30');
+  expect(luma(deep)).toBeLessThan(0.75 * luma(skin));
+  expect(deep[0] / luma(deep)).toBeLessThan(1.05 * (skin[0] / luma(skin)));
+});
+
+test('a powder over a foundation is the two layers, one after the other', () => {
+  const [base, dust] = [veilOf('#c8a188', 0.45), veilOf('#e8cd9e', 0.1)], both = over(base, dust), skin = linear('#b48e7c');
+  skin.forEach((v, k) => expect(v * both.T[k] + both.S[k]).toBeCloseTo((v * base.T[k] + base.S[k]) * dust.T[k] + dust.S[k], 6));
+});
+
+test('a bronzer is a tan: darker and warmer, never a yellow or orange stain, and never the cool shadow a contour is', () => {
+  for (const pan of ['#b98352', '#a0623c', '#74432a']) {
+    const { T } = bronzerOf(pan), [r, g, b] = T.map((v) => -Math.log(v)); // what it takes of each
+    expect(luma(T)).toBeLessThan(0.87);
+    expect(r).toBeGreaterThan(0.25 * b); // a stain takes the blue alone
+    expect(g).toBeGreaterThan(r);
+    expect(b).toBeGreaterThan(g);
+    expect(T[0] / T[2]).toBeGreaterThan(1.15);
+  }
+  expect(bronzerOf('#000000').T.every(Number.isFinite)).toBe(true);
+});
+
+test('each kind on the skin is one, by itself; a liner or a lipstick is not', () => {
+  for (const l of [{ foundation: { color: '#c8a188', cover: 'sheer' as const } }, { powder: {} }, { bronzer: { color: '#a0623c' } }, { blush: { color: '#c65366' } }, { finish: { finish: 'matte' as const } }]) expect(onSkin(l)).toBe(true);
+  for (const l of [undefined, {}, { lipliner: { color: '#74402f' } } as object]) expect(onSkin(l)).toBe(false);
 });
 
 test('where cheek paint may lie: not on a hand nor right beside it, on a shaded chin but not on a beard, on a cheek behind glasses but not on their rims', () => {
@@ -96,4 +130,17 @@ test('paint goes where a hand comes, and is back only when that has been away fo
   skin.update(undefined, [], {} as never, 400, 400, true); // nobody
   expect(after(1, hand, false)).toEqual([0, 255]);
   vi.restoreAllMocks();
+});
+
+test('a powder without a colour calms the shine and lays nothing; with a matte finish they take more, never all of it', () => {
+  const made: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[] = [];
+  const skin = createSkin({ add: (m: (typeof made)[0]) => void made.push(m) } as never, { value: 0 }, { uLit: { value: 0 } } as never, {} as never, [0, 1, 2], new Float32Array(3 * 478)), u = made[0].material.uniforms;
+  const put = (l: Parameters<typeof skin.put>[0]) => (skin.put(l), { matte: u.uMatte.value as number, laid: u.uOn.value[5] as number });
+  const plain = put({ powder: {} }), banana = put({ powder: { color: '#e8cd9e' } }), both = put({ powder: {}, finish: { finish: 'matte' } });
+  expect(plain.laid).toBe(0);
+  expect(plain.matte).toBeGreaterThan(0.3);
+  expect(banana).toEqual({ matte: plain.matte, laid: 1 });
+  expect(both.matte).toBeGreaterThan(plain.matte);
+  expect(both.matte).toBeLessThan(0.9);
+  expect(put({ finish: { finish: 'dewy' } }).matte).toBe(0);
 });
