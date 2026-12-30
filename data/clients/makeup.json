@@ -495,13 +495,6 @@
       "shape": "thin"
     },
     {
-      "sku": "MU-LN-05",
-      "name": "Wing Navy",
-      "kind": "liner",
-      "color": "#16203f",
-      "shape": "wing"
-    },
-    {
       "sku": "MU-KJ-01",
       "name": "Black, Lower Line",
       "kind": "kajal",

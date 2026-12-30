@@ -304,7 +304,7 @@ First E1, E2, E12, E13, E17, E19, E24, E29 and E36, on your own iPhone.
 | E13 | The same, with the phone in your hand; hold still, then walk | The line stands on the lid as if drawn there: no trembling, no swimming | Preview |
 | E14 | Blink a few times, shut your eyes for two seconds, look down, look up, squint | The line stays on and goes down with the lid, lies along the shut lashes, a little thicker, and comes up again with no flash. The wing doesn't move. None is left lying on the cheek or over the open eye | Preview |
 | E15 | Turn your head slowly to both sides and back | The line stays on each eye as long as you see that eye; the far one goes softly | Preview |
-| E16 | Eyeliner in brown, plum and navy, beside black | You can tell each from black in daylight; in a dim room they are all nearly black, as in life | Preview |
+| E16 | Eyeliner in brown and plum, beside black | You can tell each from black in daylight; in a dim room they are all nearly black, as in life | Preview |
 | E17 | **Kajal**: Lower, Both, Smudged | Lower: a line along the lower lid, close under the lashes. Both: the upper one as well. Smudged: soft, with no edge you can see. The white of the eye stays white | Preview |
 | E18 | Cry, laugh, look up with a kajal on | It stays under the eye, and never lies on the white or on the cheek | Preview |
 | E19 | **Mascara**: Volume, then Length, close up | Volume: your upper lashes thick, dark and close together. Length: longer, finer and further apart. You can tell one from the other. They grow from your own lash line with no gap, no two alike; your lower lashes stay as they are. In a soft or dim picture there are fewer single lashes to see, and a darker lash line | Preview |
