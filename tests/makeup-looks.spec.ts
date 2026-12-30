@@ -207,23 +207,24 @@ test('a look the shop sells by its pieces only has no SKU: nothing for the cart;
 test('a look taken off piece by piece is gone; and the next look, and a shade chosen after it, are as strong as the shop has them', async ({ page }) => {
   await openPhoto(page, '&sku=MU-LOOK-01');
   await wearing(page, 'Everyday Nude');
-  const lips = async () => (await worn(page))?.lips?.strength; // (the look has .4 of it)
+  const lips = async () => (await worn(page))?.lips?.strength; // (the look has .2 of it)
   await area(page, 'Lips').click();
   await drag(page, 200);
-  await expect.poll(lips).toBeCloseTo(0.8, 5);
+  await expect.poll(lips).toBeCloseTo(0.4, 5);
   // Its blush off, and its lipstick compared with another: that is as it was, whichever section was marked in between, and after it.
   await area(page, 'Face').click();
   await disc(page, 'No blush').click();
   await area(page, 'Lips').click();
   await page.locator('#split').click();
   await page.locator('#sections button').nth(1).click();
+  await kind(page, 'Matte Lipstick').click();
   await disc(page, 'Wine').first().click();
   await expect(slider(page)).toHaveValue('100');
   await page.locator('#sections button').first().click();
   await expect(slider(page)).toHaveValue('200');
-  await expect.poll(() => page.evaluate(() => (window as unknown as Page_).sections?.map((s) => s.makeup?.lips?.strength?.toFixed(2)))).toEqual(['0.80', '0.90']);
+  await expect.poll(() => page.evaluate(() => (window as unknown as Page_).sections?.map((s) => s.makeup?.lips?.strength?.toFixed(2)))).toEqual(['0.40', '0.90']);
   await page.locator('#views button').first().click();
-  await expect.poll(lips).toBeCloseTo(0.8, 5);
+  await expect.poll(lips).toBeCloseTo(0.4, 5);
   await area(page, 'Looks').click();
   await disc(page, 'Soft Glam').click();
   await wearing(page, 'Soft Glam');
