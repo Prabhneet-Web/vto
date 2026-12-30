@@ -1,7 +1,7 @@
 // A client's makeup from a spreadsheet, one row per shade:
 //   node tools/import-makeup.mjs <client-id> <makeup.csv> [--sheet check.html]
 //   sku,name,color,finish[,kind][,shape][,size][,strength][,sheen][,group][,best]
-//   LIP-01,Deep Red,#861019,satin,lips,,,,,Velvet Lipstick,Best on medium to dark skin
+//   LIP-01,Deep Red,#861019,satin,lips,,,,,Velvet Lipstick,Stays on for eight hours
 //   LIP-02,Wine,swatches/wine.jpg,matte,lips,,,0.9,,Velvet Lipstick,
 //   BLUSH-01,Rose,#c65366,,blush,,,,,,
 //   KAJAL-01,Black,#14100f,,kajal,both,,,,,

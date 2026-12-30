@@ -183,8 +183,7 @@
       "kind": "lips",
       "color": "#7d4536",
       "finish": "satin",
-      "group": "Satin Lipstick",
-      "best": "Best on medium to dark skin"
+      "group": "Satin Lipstick"
     },
     {
       "sku": "MU-LIP-05",
@@ -192,8 +191,7 @@
       "kind": "lips",
       "color": "#7a4642",
       "finish": "satin",
-      "group": "Satin Lipstick",
-      "best": "Best on dark to deep skin"
+      "group": "Satin Lipstick"
     },
     {
       "sku": "MU-LIP-06",
@@ -201,8 +199,7 @@
       "kind": "lips",
       "color": "#54302a",
       "finish": "satin",
-      "group": "Satin Lipstick",
-      "best": "Best on dark to deep skin"
+      "group": "Satin Lipstick"
     },
     {
       "sku": "MU-LIP-07",
@@ -235,8 +232,7 @@
       "color": "#7a4642",
       "finish": "matte",
       "strength": 0.86,
-      "group": "Matte Lipstick",
-      "best": "Best on dark to deep skin"
+      "group": "Matte Lipstick"
     },
     {
       "sku": "MU-LIP-11",
@@ -344,8 +340,7 @@
       "sku": "MU-BL-03",
       "name": "Peach",
       "kind": "blush",
-      "color": "#e08d6d",
-      "best": "Best on light to medium skin"
+      "color": "#e08d6d"
     },
     {
       "sku": "MU-BL-04",
@@ -358,99 +353,85 @@
       "sku": "MU-BL-05",
       "name": "Brick",
       "kind": "blush",
-      "color": "#a8452f",
-      "best": "Best on medium to dark skin"
+      "color": "#a8452f"
     },
     {
       "sku": "MU-BL-06",
       "name": "Plum",
       "kind": "blush",
-      "color": "#74304a",
-      "best": "Best on medium to dark skin"
+      "color": "#74304a"
     },
     {
       "sku": "MU-HI-01",
       "name": "Champagne",
       "kind": "highlighter",
-      "color": "#f6dcc0",
-      "best": "Best on light to medium skin"
+      "color": "#f6dcc0"
     },
     {
       "sku": "MU-HI-02",
       "name": "Gold",
       "kind": "highlighter",
-      "color": "#e0b070",
-      "best": "Best on medium skin"
+      "color": "#e0b070"
     },
     {
       "sku": "MU-HI-03",
       "name": "Bronze",
       "kind": "highlighter",
-      "color": "#b87a4c",
-      "best": "Best on dark and deep skin"
+      "color": "#b87a4c"
     },
     {
       "sku": "MU-CT-01",
       "name": "Light",
       "kind": "contour",
-      "color": "#795d53",
-      "best": "Best on light skin"
+      "color": "#795d53"
     },
     {
       "sku": "MU-CT-02",
       "name": "Medium",
       "kind": "contour",
-      "color": "#64473e",
-      "best": "Best on medium skin"
+      "color": "#64473e"
     },
     {
       "sku": "MU-CT-03",
       "name": "Deep",
       "kind": "contour",
-      "color": "#38261f",
-      "best": "Best on dark and deep skin"
+      "color": "#38261f"
     },
     {
       "sku": "MU-CO-01",
       "name": "Light",
       "kind": "concealer",
-      "color": "#e9bea4",
-      "best": "Best on light skin"
+      "color": "#e9bea4"
     },
     {
       "sku": "MU-CO-02",
       "name": "Beige",
       "kind": "concealer",
-      "color": "#d4a48a",
-      "best": "Best on light to medium skin"
+      "color": "#d4a48a"
     },
     {
       "sku": "MU-CO-03",
       "name": "Medium",
       "kind": "concealer",
-      "color": "#bb8c73",
-      "best": "Best on medium skin"
+      "color": "#bb8c73"
     },
     {
       "sku": "MU-CO-04",
       "name": "Tan",
       "kind": "concealer",
-      "color": "#a0725b",
-      "best": "Best on medium to dark skin"
+      "color": "#a0725b"
     },
     {
       "sku": "MU-CO-05",
       "name": "Deep",
       "kind": "concealer",
-      "color": "#815744",
-      "best": "Best on dark skin"
+      "color": "#815744"
     },
     {
       "sku": "MU-CO-06",
       "name": "Rich",
       "kind": "concealer",
-      "color": "#5d392b",
-      "best": "Best on deep skin"
+      "color": "#5d392b"
     },
     {
       "sku": "MU-FI-01",
@@ -549,8 +530,7 @@
       "kind": "brows",
       "color": "#2a2422",
       "shape": "tint",
-      "group": "Brow Tint",
-      "best": "For black hair"
+      "group": "Brow Tint"
     },
     {
       "sku": "MU-BR-02",
@@ -558,8 +538,7 @@
       "kind": "brows",
       "color": "#3b2e27",
       "shape": "tint",
-      "group": "Brow Tint",
-      "best": "For dark brown hair"
+      "group": "Brow Tint"
     },
     {
       "sku": "MU-BR-03",
@@ -567,8 +546,7 @@
       "kind": "brows",
       "color": "#5a4032",
       "shape": "tint",
-      "group": "Brow Tint",
-      "best": "For brown hair"
+      "group": "Brow Tint"
     },
     {
       "sku": "MU-BR-04",
@@ -576,8 +554,7 @@
       "kind": "brows",
       "color": "#7c4229",
       "shape": "tint",
-      "group": "Brow Tint",
-      "best": "For red and henna hair"
+      "group": "Brow Tint"
     },
     {
       "sku": "MU-BI-01",

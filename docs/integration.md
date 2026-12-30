@@ -54,7 +54,7 @@ Agree / Maybe Later buttons). The first language is at your try-on address; each
 
 In Arabic, everything after the start screen is in Arabic too, for a screen reader as well: tabs, buttons, tints, the
 fit, hints and errors. Your products show the Arabic names we hold for them, taken from your shop. If you send us your
-product list, each product can carry its own, which comes first (`group`: a lens's collection or a shade's range; `best`: on whom a shade suits, your own words):
+product list, each product can carry its own, which comes first (`group`: a lens's collection or a shade's range; `best`: a few words of your own beside a shade's name):
 ```json
 { "sku": "LENS-1", "name": "Blue & Aqua Sky Blue", "group": "Blue & Aqua", "names": { "ar": { "name": "أزرق سماوي", "group": "أزرق ومائي" } } }
 ```
@@ -338,7 +338,7 @@ Lipsticks, blushes, highlighters, contours, concealers, matte or dewy finishes, 
 
 Makeup needs no pictures: each shade's SKU, name, kind and colour (the maker's `#rrggbb`, or a photo of a swatch), and for a lipstick its finish, for a line, a brow or a bindi its shape. What to send for each kind, and how to photograph a swatch: [upload-guide.md](upload-guide.md#makeup).
 
-The colour, and how much of it, come from your list only. The try-on never reads a shopper's skin to choose a shade, and never tells them which one they need: that is for your own words (`best`).
+The colour, and how much of it, come from your list only. The try-on never reads a shopper's skin to choose a shade, and never tells them which one they need. A few words of your own can stand beside a shade's name (`best`): what it does ("Stays on for eight hours"), not whose skin it is for.
 
 A screen can't promise a shade: the camera, the light in the room and the screen each change it a little. In your own words to shoppers, say "See how it may look, and compare shades side by side", never "your exact shade".
 

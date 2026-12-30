@@ -509,11 +509,15 @@ test('Save picture holds the lipstick, and its name', async ({ page }) => {
   expect(reds[0] - reds[1], `${reds}`).toBeGreaterThan(4); // (the lips' own red is left out of it)
 });
 
-test('in Arabic: the tab, the shade, its range and whom it suits', async ({ page }) => {
+test('in Arabic: the tab, the shade, its range and the shop\'s words on it', async ({ page }) => {
+  await page.route('**/c/makeup/catalog.json', async (r) => {
+    const c = await (await r.fetch()).json(), ar = { name: 'كستنائي', group: 'أحمر شفاه ساتان', best: 'يثبت حتى ثماني ساعات متواصلة' };
+    await r.fulfill({ json: { ...c, makeup: c.makeup.map((m: { sku: string }) => (m.sku === 'MU-LIP-04' ? { ...m, best: 'Stays on for eight hours', names: { ar } } : m)) } });
+  });
   await openPhoto(page, '&sku=MU-LIP-04', 'makeup/ar');
   await expect(page.locator('#kinds [aria-pressed="true"]')).toHaveText('مكياج');
   await expect(page.locator('#name')).toHaveText('كستنائي');
-  await expect(page.locator('#best')).toHaveText('الأنسب للبشرة المتوسطة إلى الداكنة');
+  await expect(page.locator('#best')).toHaveText('يثبت حتى ثماني ساعات متواصلة');
   // Windows' contrast themes: the discs keep their shades, they say nothing else.
   const disc = page.locator('#makeup button[style*="--shade"]:visible').first(), look = () => disc.evaluate((e) => getComputedStyle(e).background);
   const own = await look();
@@ -522,7 +526,7 @@ test('in Arabic: the tab, the shade, its range and whom it suits', async ({ page
   await page.emulateMedia({ forcedColors: null });
   await expect(page.locator('#sorts button:visible').first()).toHaveText('أحمر شفاه ساتان');
   await expect(page.locator('#canvas')).toHaveAttribute('aria-label', /أحمر شفاه ساتان · كستنائي$/, { timeout: 30_000 });
-  for (const width of [320, 390]) { // whom it suits: whole beside the name, or not in sight
+  for (const width of [320, 390]) { // the shop's words: whole beside the name, or not in sight
     await page.setViewportSize({ width, height: 844 });
     const [row, best] = await Promise.all(['#info', '#best'].map(async (id) => (await page.locator(id).boundingBox())!));
     const whole = best.x >= row.x - 1 && best.x + best.width <= row.x + row.width + 1 && best.y < row.y + row.height, away = best.y >= row.y + row.height - 1;
