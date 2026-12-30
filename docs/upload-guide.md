@@ -162,7 +162,7 @@ The try-on paints the shopper's own face in the shade's colour, in the light of 
 | **Eyeliner** (`liner`) | Its colour, and the line: `thin`, `wing` or `bold` | One pen can be several rows, one for each line that it is sold for |
 | **Kajal** (`kajal`) | Its colour, and where it goes: `lower` line, `both` lines or `smudged` | |
 | **Mascara** (`mascara`) | Its colour, and what it does: `volume` or `length` | Not seen under strip lashes, as in life |
-| **Brows** (`brows`) | Its colour, and what it is: `tint` (gel, powder) or `pencil` | With your words on the hair that each suits. It darkens brows and cannot lighten them |
+| **Brows** (`brows`) | Its colour, and `tint`: a gel, a powder or a pencil, which look the same worn | With your words on the hair that each suits. It darkens brows and cannot lighten them |
 | **Bindi** (`bindi`) | Its colour, its shape: `dot`, `drop` or `stone`, and its size in mm | Measure across it: 3 to 4 is small, 8 is large |
 | **Face stones** (`gems`) | Their colour, and where they go: `under` the eyes or as a `wing` beside them | |
 
