@@ -249,7 +249,7 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
       // a red cheek is not to pass for a red light. Only what is further from the face's own hue than any skin is a coloured lamp on this side.
       float made = 1.0;
       if (uOn[5] > 0.0) {
-        float a = based * smoothstep(0.12, 0.35, mix(own, Y1, smoothstep(0.02, 0.2, s.a)) / Y9), k = own / Y9, laid = min(k, 1.2);
+        float a = based * smoothstep(0.12, 0.35, min(own, mix(own, Y1, smoothstep(0.02, 0.2, s.a))) / Y9), k = own / Y9, laid = min(k, 1.2);
         vec3 S = uBase[1] * hueOf(around, ${SHOWS}), stray = hue / max(vWhole / whole, 0.02);
         stray = clamp(stray / clamp(stray, 0.75, 1.33), 0.4, 2.5);
         S *= luma(uBase[1]) / max(luma(S), 1e-4);

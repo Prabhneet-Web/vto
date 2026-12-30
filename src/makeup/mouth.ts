@@ -19,7 +19,7 @@ export type Finish = keyof typeof FINISH;
 export type Lipstick = { color: string; finish: Finish; strength?: number; sheen?: string };
 /** A lip liner: a line on the lips' own outer edge, alone or with a lipstick. strength: as a lipstick's. */
 export type Pencil = { color: string; strength?: number };
-const LINE = { mm: 1.7, strength: 0.7, alone: 0.75 }; // how wide it is before it melts into the lip, and how much of the card it hides; alone: that much of it where there is no lipstick
+const LINE = { mm: 1.7, strength: 0.7, alone: 0.65 }; // how wide it is before it melts into the lip, and how much of the card it hides; alone: that much of it where there is no lipstick
 // strength: what is usual; film: the pale light that lies on the whole layer, and glow: on its round places (shares of a white card's), tight: how narrow and broken by the folds that is, as on what is wet;
 // keep: how much of the lips' own shine stays; relief: how far the folds show (1: as they are).
 const FINISH = {
@@ -533,8 +533,8 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         float glow = tight / spread * exp(-off * off) * (1.0 - smoothstep(0.1, 0.65, abs(x))) * (0.3 + 1.1 * grain(vec2(vOn.x * 11.0, 3.0))) * min(relief, 1.3) * (lower ? mix(1.0, 1.5 * smoothstep(0.2, 0.8, fold), 0.4 + 0.35 * uTight) : 0.25);
         // A liner is one more layer, over the lipstick or on the bare lip: from the very edge that is drawn anyway, as soft as the picture is, and
         // melting into the lip. On a thin lip it is thinner, and it never comes to the lip's inner line. Alone it is
-        // a pencil blended in, less and less of it to past the lip's middle: as a line about a bare lip it looked drawn.
-        float broad = min(${LINE.mm.toFixed(1)}, 0.4 * thick), melt = max(edge, 2.4), filled = 0.8 * smoothstep(0.0, max(0.65 * thick, melt), vOn.y);
+        // a pencil blended in, less and less of it to the inner line: as a line about a bare lip it looked drawn.
+        float broad = min(${LINE.mm.toFixed(1)}, 0.4 * thick), melt = max(edge, 2.4), filled = 1.0 - (1.0 - 0.6 * smoothstep(0.0, max(0.5 * thick, 0.5), vOn.y)) * smoothstep(1.0, max(0.7 * thick, 1.5), -vOn.z);
         float lined = uLine.x * (1.0 - mix(smoothstep(broad - 0.4 * melt, broad + 0.6 * melt, vOn.y), filled, uLine.y)) * smoothstep(0.0, 1.0, -vOn.z);
         vec3 T = mix(uT * mix(vec3(1.0), uLineT, lined), uLineT, uLine.y), laidS = mix(uS * mix(vec3(1.0), uLineT, lined) + lined * uLineS, uLineS, uLine.y);
         vec3 S = laidS * pow(about.yzw, vec3(${SHOWS}));

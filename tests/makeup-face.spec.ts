@@ -7,7 +7,7 @@ test.use({ viewport: { width: 390, height: 844 }, launchOptions: { args: ['--use
 
 type Page_ = { vtoView: { render(): void; setMakeup(l?: object): void; eyesDrawn: number[][]; makeup?: { idle(): Promise<void> } }; kept: Record<string, Uint8ClampedArray> };
 /** Middles of places on the face, from the middle between the eyes, in the distance between them: across, down; and half how wide each is, if not 0.14. */
-const PLACES = { forehead: [0, -0.75], hairline: [0, -1.02, 0.04], cheek: [0.62, 0.62], side: [0.95, 0.42], mouth: [0, 1.15, 0.5], lip: [0, 1.05, 0.06], seam: [0, 1.105, 0.012], eye: [-0.53, -0.04, 0.03], mark: [-0.33, -0.57, 0.02], beyond: [2.2, 0.3] };
+const PLACES = { forehead: [0, -0.75], hairline: [0, -1.02, 0.04], cheek: [0.62, 0.62], side: [0.95, 0.42], mouth: [0, 1.15, 0.5], lip: [0, 1.05, 0.06], seam: [0, 1.105, 0.012], eye: [-0.53, -0.04, 0.03], mark: [-0.33, -0.57, 0.02], shade: [0.3, -0.72, 0.05], beyond: [2.2, 0.3] };
 type Said = { share: number; by: number[]; was: number[] };
 
 /** Wears it, and says of each place how much of it is another colour than bare, and by how much, sRGB; `outside`: dots that `than` leaves alone and this does not. */
@@ -37,7 +37,7 @@ const worn = (page: Page, name: string, look?: object, than?: string) =>
   }, [name, look, than, PLACES] as const);
 const light = ({ by }: Said) => 0.3 * by[0] + 0.6 * by[1] + 0.1 * by[2];
 
-/** The photo again: soft, and with thin lips; or with cheeks of another hue and a dark mark on the forehead. */
+/** The photo again: soft, and with thin lips; or with cheeks of another hue, a dark mark on the forehead and a soft shade there. */
 const changed = async (page: Page, other: boolean) => {
   const url = await page.evaluate(async ([photo, other]) => {
     const image = await createImageBitmap(await (await fetch(photo)).blob()), c = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }), x = c.getContext('2d')!;
@@ -52,7 +52,11 @@ const changed = async (page: Page, other: boolean) => {
       }
       x.putImageData(d, cx - 45, 160);
     }
-    if (other) (x.fillStyle = '#3a2a22'), x.fillRect(255, 115, 7, 7);
+    if (other) {
+      (x.fillStyle = '#3a2a22'), x.fillRect(255, 115, 7, 7);
+      const g = x.createRadialGradient(302, 108, 6, 302, 108, 16);
+      g.addColorStop(0, '#0007'), g.addColorStop(1, '#0000'), (x.fillStyle = g), x.fillRect(280, 86, 44, 44);
+    }
     return c.toDataURL('image/png');
   }, [`data:image/jpeg;base64,${readFileSync('tests/fixtures/head-shot.jpg', 'base64')}`, other] as const);
   await page.locator('#photo-input').setInputFiles({ name: 'changed.png', mimeType: 'image/png', buffer: Buffer.from(url.split(',')[1], 'base64') });
@@ -69,11 +73,11 @@ test.beforeEach(async ({ page }) => {
   await worn(page, 'bare');
 });
 
-test("a lip liner lies within the lipstick's own line and leaves the rest of the lip; over the lipstick it is seen at the rim; off dot for dot", async ({ page }) => {
+test("a lip liner lies within the lipstick's own line and is far less than one on the rest of the lip; over the lipstick it is seen at the rim; off dot for dot", async ({ page }) => {
   const lips = { color: '#b8181f', finish: 'matte' }, lipliner = { color: '#74101c' };
   const lip = await worn(page, 'lip', { lips }), line = await worn(page, 'line', { lipliner }, 'lip');
   expect(line.mouth.share, JSON.stringify(line)).toBeGreaterThan(0.01);
-  expect(line.all).toBeLessThan(0.75 * lip.all);
+  expect(light(line.mouth), 'a pencil blended in').toBeGreaterThan(0.5 * light(lip.mouth)); // (both below nothing: darker)
   expect(line.outside).toBe(0);
   const both = await worn(page, 'both', { lips, lipliner }, 'lip');
   expect(both.outside).toBe(0);
@@ -102,7 +106,7 @@ test('a foundation is on the whole face in its own depth, none beyond it; powder
   expect((await worn(page, 'off')).all).toBe(0);
 });
 
-test("a foundation leaves lips, eyes and a dark mark as they are, goes on up to the hair, and of the skin's own hue shows no more than a fixed small power", async ({ page }) => {
+test("a foundation leaves lips, eyes and a dark mark as they are, lies in shade too, goes on up to the hair, and of the skin's own hue shows no more than a fixed small power", async ({ page }) => {
   const foundation = { color: '#865f4c', cover: 'medium', strength: 1 }, linear = (v: number) => (v / 255) ** 2.2;
   const plain = await worn(page, 'plain', { foundation });
   await changed(page, true);
@@ -110,6 +114,8 @@ test("a foundation leaves lips, eyes and a dark mark as they are, goes on up to 
   for (const at of ['lip', 'eye'] as const) expect(plain[at].share, at).toBe(0);
   expect(light(plain.hairline), JSON.stringify(plain.hairline)).toBeLessThan(0.8 * light(plain.forehead)); // (past the mesh's own end)
   expect(other.mark.share, JSON.stringify(other.mark)).toBeLessThan(0.2); // stubble, a brow, a mole
+  const less = (s: Said) => 1 - light({ ...s, by: s.by.map((v, k) => v + s.was[k]) }) / light({ ...s, by: s.was });
+  expect(less(other.shade), JSON.stringify(other)).toBeGreaterThan(0.8 * less(other.forehead)); // in a shade as on the skin about it: bare it was a patch
   // The cheeks' red over green, bare, and in what lies on them (a quarter of the skin comes through): how much of the change of the one is in the other.
   const red = ({ by, was }: Said, bare: boolean) => {
     const [r, g] = [0, 1].map((k) => (bare ? linear(was[k]) : linear(was[k] + by[k]) - 0.25 * linear(was[k])));
@@ -120,9 +126,9 @@ test("a foundation leaves lips, eyes and a dark mark as they are, goes on up to 
   expect(paint / own).toBeLessThan(0.3);
 });
 
-test('a lip liner alone, on thin lips in a soft picture, is a line round them: it does not reach the seam between them', async ({ page }) => {
+test('a lip liner alone, on thin lips in a soft picture, is blended in: it does not reach the seam between them', async ({ page }) => {
   await changed(page, false);
   const line = await worn(page, 'line', { lipliner: { color: '#74101c', strength: 1 } });
   expect(line.lip.share, JSON.stringify(line.lip)).toBeGreaterThan(0.4);
-  expect(line.seam.share).toBe(0);
+  expect(Math.abs(light(line.seam)), JSON.stringify(line.seam)).toBeLessThan(0.2 * Math.abs(light(line.lip)));
 });
