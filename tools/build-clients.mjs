@@ -28,7 +28,7 @@ import { getBounds, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { folder, onModel, onNewest, own as listed, unnamed } from './frame-library.mjs';
-import { known, wrong } from './makeup-list.mjs';
+import { known, wrong, wrongLook } from './makeup-list.mjs';
 
 const TINTS = ['clear', 'grey', 'brown', 'green', 'mirror'];
 const CSP = (ancestors, style = '') =>
@@ -311,14 +311,20 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
     check(!taken(m.sku), `${where}: sku duplicated`);
     for (const why of wrong(m)) check(false, `${where}: ${why}`);
   }
+  // Whole looks, of those shades. Where the shop publishes them itself, a look goes with the first of its shades that is gone: it must not stop the shop.
+  if (c.looks) c.looks = c.looks.filter((l) => {
+    const why = wrongLook(l, c.makeup ?? []), where = `${at} look ${l.name}`;
+    if (fetched && why.length) return void notes.push(`${where} left out: ${why.join('; ')}`);
+    return [[l.sku === undefined || !taken(l.sku), 'sku duplicated'], ...why.map((w) => [false, w])].every(([ok, w]) => check(ok, `${where}: ${w}`));
+  });
   for (const s of lashStrips) {
     const where = `${at} lashStrips ${s.sku}`;
     check(new RegExp(`^/lashes/${id}/[a-z0-9-]+/v\\d+\\.(png|webp)$`).test(s.texture) && existsSync(`dist${s.texture}`), `${where}: texture must exist under /lashes/${id}/ and be versioned (…/v1.webp)`);
   }
   // Names in other languages, where the shop's list sends them (a blank one shows the page's own, else the English: catalog.ts).
-  for (const p of [...(c.frames ?? []), ...(c.contacts ?? []), ...(c.lashes ?? []), ...(c.makeup ?? [])])
+  for (const p of [...(c.frames ?? []), ...(c.contacts ?? []), ...(c.lashes ?? []), ...(c.makeup ?? []), ...(c.looks ?? [])])
     for (const [lang, n] of Object.entries(p.names ?? {}))
-      check(n === null || typeof n === 'object' && [n.name ?? '', n.group ?? '', n.best ?? ''].every((s) => typeof s === 'string' && s.length <= 120), `${at} ${p.sku}: names.${lang} must be {name, group?, best?}, text up to 120 characters`);
+      check(n === null || typeof n === 'object' && [n.name ?? '', n.group ?? '', n.best ?? ''].every((s) => typeof s === 'string' && s.length <= 120), `${at} ${p.sku ?? p.name}: names.${lang} must be {name, group?, best?}, text up to 120 characters`);
   check(skus.size || unpublished || (fetched && !deploying), `${at}: at least one frame, contact lens, lash or shade of makeup`);
   for (const f of [...(c.frames ?? []), ...frameModels.filter((m) => !m.withdrawn)]) await checkShape(f, `${at} frame ${f.sku}`);
 
@@ -343,7 +349,7 @@ for (const file of readdirSync('data/clients').filter((f) => f.endsWith('.json')
     mkdirSync(dir, { recursive: true });
     const page = words ? inLanguage(html, lang, words, names, `${at} ${lang}`) : html; // (English; or only a start screen in that language)
     writeFileSync(`${dir}/index.html`, finish(startScreen(page, lang, consent[lang], `${at} consent.${lang}`, words || {}), title(words || {}), consent[lang]?.lead));
-    const english = words ? unnamed([...(c.frames ?? []), ...(c.contacts ?? []), ...(c.lashes ?? []), ...(c.makeup ?? [])], names, lang) : [];
+    const english = words ? unnamed([...(c.frames ?? []), ...(c.contacts ?? []), ...(c.lashes ?? []), ...(c.makeup ?? []), ...(c.looks ?? []).map((l) => ({ ...l, sku: l.sku ?? l.name }))], names, lang) : [];
     if (english.length) notes.push(`${at}: no ${lang} name, shown in English: ${english.join(', ')}. Run node tools/shop-names.mjs ${id} ${lang} <the shop's sitemap>, commit and deploy`);
     if (words) { // sdk.js names its frame by it, and the X it shows until the page has its own
       c.labels = { ...c.labels, [lang]: words['Virtual try-on'] };

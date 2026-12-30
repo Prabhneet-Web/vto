@@ -6,8 +6,8 @@
 //   BLUSH-01,Rose,#c65366,,blush,,,,,,
 //   KAJAL-01,Black,#14100f,,kajal,both,,,,,
 //   BINDI-01,Small Red,#a3142a,,bindi,dot,4,,,,
-// kind: lips (also where the sheet has no such column, or the cell is empty), blush, highlighter, contour, concealer, finish, liner, kajal,
-// mascara, brows, bindi or gems. shape (from liner on) and size, mm (a round bindi's): docs/operations.md.
+// kind: lips (also where the sheet has no such column, or the cell is empty), lipliner, blush, bronzer, highlighter, contour, foundation, concealer, powder,
+// finish, shadow, liner, kajal, mascara, brows, bindi or gems. shape (from shadow on), size, mm (a round bindi's), color2 and cover: docs/operations.md.
 // color: the maker's own #rrggbb, or a picture of a swatch (a file or a link): an evenly coloured patch over its middle, on white paper
 // in daylight, whose white is then taken as white; a plain tile of the colour does as well. finish, strength, sheen: docs/operations.md.
 // Merged into data/clients/<client-id>.json by sku: a column the sheet doesn't have stays as it was, an empty cell takes it away. All other
@@ -54,7 +54,7 @@ if (!client || !csvFile || !existsSync(configFile)) {
   console.error('usage: node tools/import-makeup.mjs <client-id> <makeup.csv> [--sheet check.html]   (data/clients/<client-id>.json must exist)');
   process.exit(1);
 }
-const COLUMNS = ['sku', 'name', 'kind', 'color', 'finish', 'shape', 'size', 'strength', 'sheen', 'group', 'best'];
+const COLUMNS = ['sku', 'name', 'kind', 'color', 'color2', 'finish', 'cover', 'shape', 'size', 'strength', 'sheen', 'group', 'best'];
 const BUTTON = { matte: '#e6d3c5', dewy: '#f3e0cf' }; // a skin finish has no colour of its own
 const { rows, header, col } = csv(csvFile);
 for (const h of header) if (h && !COLUMNS.includes(h)) console.log(`column "${h}" is not read (those that are: ${COLUMNS.join(', ')})`);
@@ -83,7 +83,7 @@ for (const [i, row] of rows.entries()) {
     else ({ color, from } = await swatch(color));
     const number = (k) => cell(k) && Number(cell(k));
     // In this order in the file; what a cell leaves empty, or its kind has no use for, is not written.
-    const all = { sku, name: cell('name'), kind, color, finish, shape: cell('shape')?.toLowerCase(), size: number('size'), strength: number('strength'), sheen: cell('sheen')?.toLowerCase(), group: cell('group'), best: cell('best'), names: was.names }, entry = known(all);
+    const all = { sku, name: cell('name'), kind, color, color2: cell('color2')?.toLowerCase(), finish, cover: cell('cover')?.toLowerCase(), shape: cell('shape')?.toLowerCase(), size: number('size'), strength: number('strength'), sheen: cell('sheen')?.toLowerCase(), group: cell('group'), best: cell('best'), names: was.names }, entry = known(all);
     for (const k of strays(all)) console.log(`row ${line} (${sku}): ${k} is not read for ${kind}`);
     const mistakes = wrong(entry);
     if (mistakes.length) throw new Error(mistakes.join('; '));

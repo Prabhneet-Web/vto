@@ -671,5 +671,119 @@
       "color": "#e3a0ae",
       "shape": "wing"
     }
+  ],
+  "looks": [
+    {
+      "sku": "MU-LOOK-01",
+      "name": "Everyday Nude",
+      "names": {
+        "ar": {
+          "name": "نود يومي"
+        }
+      },
+      "wear": [
+        {
+          "sku": "MU-LIP-16"
+        },
+        {
+          "sku": "MU-BL-03"
+        },
+        {
+          "sku": "MU-HI-01",
+          "strength": 0.4
+        },
+        {
+          "sku": "MU-MA-02"
+        }
+      ]
+    },
+    {
+      "sku": "MU-LOOK-02",
+      "name": "Soft Glam",
+      "names": {
+        "ar": {
+          "name": "سوفت غلام"
+        }
+      },
+      "wear": [
+        {
+          "sku": "MU-LIP-11"
+        },
+        {
+          "sku": "MU-BL-01"
+        },
+        {
+          "sku": "MU-HI-01"
+        },
+        {
+          "sku": "MU-FI-02"
+        },
+        {
+          "sku": "MU-LN-03"
+        },
+        {
+          "sku": "MU-MA-01"
+        }
+      ]
+    },
+    {
+      "sku": "MU-LOOK-03",
+      "name": "Evening Glam",
+      "names": {
+        "ar": {
+          "name": "إطلالة سهرة"
+        }
+      },
+      "wear": [
+        {
+          "sku": "MU-LIP-07"
+        },
+        {
+          "sku": "MU-BL-04"
+        },
+        {
+          "sku": "MU-HI-01"
+        },
+        {
+          "sku": "MU-FI-01"
+        },
+        {
+          "sku": "MU-LN-02"
+        },
+        {
+          "sku": "MU-MA-01"
+        }
+      ]
+    },
+    {
+      "sku": "MU-LOOK-04",
+      "name": "Golden Hour",
+      "names": {
+        "ar": {
+          "name": "وهج ذهبي"
+        }
+      },
+      "wear": [
+        {
+          "sku": "MU-LIP-04",
+          "strength": 0.7
+        },
+        {
+          "sku": "MU-BL-02"
+        },
+        {
+          "sku": "MU-HI-02"
+        },
+        {
+          "sku": "MU-FI-02"
+        },
+        {
+          "sku": "MU-LN-03"
+        },
+        {
+          "sku": "MU-MA-03"
+        }
+      ]
+    }
   ]
 }

@@ -1,5 +1,5 @@
 import { LASHES, LENSES } from '../compare';
-import type { Place } from './index';
+import type { Shelved } from './wear';
 
 // What a section of Compare (compare.ts) shows of a face with makeup.
 
@@ -15,12 +15,15 @@ export const LOOK = { ...LASHES, high: 50, up: 30 };
 export const ONE_EYE = { ...LOOK, wide: 70, past: -20, least: 1.4, across: 2, most: [Infinity, 129.3] };
 // A bindi and stones: the upper face, the forehead to the cheekbones.
 export const UPPER = { ...LENSES, wide: 140, high: 90, up: 48, past: 14, low: 30, least: 1, across: 2, most: [Infinity, 258.5] };
+// A whole look: the face from the brows to under the lips. The corners as for the skin.
+export const WHOLE = { ...SKIN, high: 116, up: 56, low: 44 };
 
 /** large: how many px a mm has in the sections of a cut. */
-export function cutOf(kind: Place, large: (of: typeof LENSES) => number): typeof LENSES {
-  if (kind === 'lips') return LIPS;
+export function cutOf(kind: Shelved, large: (of: typeof LENSES) => number): typeof LENSES {
+  if (kind === 'looks') return WHOLE;
+  if (kind === 'lips' || kind === 'lipliner') return LIPS;
   if (kind === 'bindi' || kind === 'gems') return UPPER;
-  if (!['liner', 'kajal', 'mascara', 'brows'].includes(kind)) return SKIN;
+  if (!['shadow', 'liner', 'kajal', 'mascara', 'brows'].includes(kind)) return SKIN;
   return large(LOOK) < 2.2 ? ONE_EYE : LOOK;
 }
 /** The two eyes' outer corners, moved about the middle of the first's own eye (30 mm out of their 90). */

@@ -18,9 +18,11 @@ import { createSkin, type Finishing, type Powder } from './skin';
 // (brows.ts), one for bindi and gems (little.ts), and one along the lashes (eyes.ts).
 
 export type { Brow, Brush, Finishing, Jewel, Kohl, Line, Lipstick, Powder, Sold };
-export type Place = 'lips' | 'blush' | 'highlighter' | 'contour' | 'concealer' | 'finish' | 'liner' | 'kajal' | 'mascara' | 'brows' | 'bindi' | 'gems';
+export type Place = 'lips' | 'lipliner' | 'blush' | 'bronzer' | 'highlighter' | 'contour' | 'foundation' | 'concealer' | 'powder' | 'finish' | 'shadow' | 'liner' | 'kajal' | 'mascara' | 'brows' | 'bindi' | 'gems';
+export type Base = { color: string; cover: 'sheer' | 'medium'; strength?: number };
+export type Shadow = { color: string; color2?: string; shape: 'wash' | 'crease' | 'smoky'; finish: 'matte' | 'shimmer'; strength?: number };
 /** What is worn, by its place: one of each. */
-export type Look = { lips?: Lipstick; blush?: Powder; highlighter?: Powder; contour?: Powder; concealer?: Powder; finish?: Finishing; liner?: Line; kajal?: Kohl; mascara?: Brush; brows?: Brow; bindi?: Jewel; gems?: Jewel };
+export type Look = { lips?: Lipstick; lipliner?: Powder; blush?: Powder; bronzer?: Powder; highlighter?: Powder; contour?: Powder; foundation?: Base; concealer?: Powder; powder?: Powder; finish?: Finishing; shadow?: Shadow; liner?: Line; kajal?: Kohl; mascara?: Brush; brows?: Brow; bindi?: Jewel; gems?: Jewel };
 type Picture = { points: { x: number; y: number; z?: number }[]; head: ArrayLike<number>; video: THREE.Texture; w: number; h: number; live: boolean; moves?: number[]; upper?: number[]; lids?: number[]; ridden?: Picture['points'] };
 
 /** index, at: the face's mesh, its triangles and where each point lies on it (cm); lashes: where the lids are found (lashes.ts). */

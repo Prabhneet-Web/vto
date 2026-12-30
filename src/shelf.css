@@ -26,11 +26,102 @@ body[data-makeup]:not([data-compare]) #canvas {
 .swatch[style*='--shade'] {
   background: radial-gradient(circle closest-side, var(--shade) var(--dot, 87.5%), #fff calc(var(--dot, 87.5%) + 2.5%));
 }
+/* Several (an eyeshadow's two, a look's first three). */
+.swatch[style*='--colours'] {
+  background: radial-gradient(circle closest-side, transparent 87.5%, #fff 90%), var(--colours);
+}
 /* Its shape in a word, or matte or dewy (white or black, as reads on it: shelf.ts disc). */
 .swatch small {
   text-shadow: none; /* (style.css has a white one) */
   font-size: inherit;
+  white-space: pre; /* (a word a line) */
+}
+/* A whole look: its disc, and its name beside it, which says more. */
+#dock #makeup .look {
+  grid-auto-flow: column;
+  gap: 8px;
+  width: auto;
+  padding: 0;
+  padding-inline: 5px 16px;
+  border-radius: 99px;
+  background: #fff;
+  font-size: 13px;
+  letter-spacing: normal;
   white-space: nowrap;
+}
+.look::before {
+  content: '';
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--colours);
+}
+.swatch.look[aria-pressed='true'] {
+  transform: none; /* (wide: enlarged it lay over the next) */
+}
+
+/* How strongly it is on: at the end of its name's line, the shop's words on it under the name, in no more height. */
+#strength {
+  --to: right;
+  flex: none;
+  width: 112px;
+  height: 44px;
+  margin: 0;
+  background: none;
+  appearance: none;
+}
+[dir='rtl'] #strength {
+  --to: left;
+}
+#strength[hidden] {
+  display: none;
+}
+#strength::-webkit-slider-runnable-track {
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(to var(--to), color-mix(in srgb, var(--shade) 12%, #fff), var(--shade));
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.45);
+}
+#strength::-moz-range-track {
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(to var(--to), color-mix(in srgb, var(--shade) 12%, #fff), var(--shade));
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.45);
+}
+#strength::-webkit-slider-thumb {
+  width: 24px;
+  height: 24px;
+  margin-top: -6px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 5px rgb(0 0 0 / 0.6);
+  appearance: none;
+}
+#strength::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 5px rgb(0 0 0 / 0.6);
+}
+#info:has(#strength:not([hidden])) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  gap: 0 12px;
+  line-height: 20px;
+}
+#strength {
+  grid-area: 1 / 2 / span 2;
+}
+#strength:not([hidden]) {
+  align-self: center;
+}
+#info:has(#strength:not([hidden])) #best {
+  font-size: 12px;
+  line-height: 15px;
 }
 
 /* What is worn: a dot of its shade in the corner of its name and of its area's pill, so that neither moves. */
@@ -140,6 +231,8 @@ main {
 
 @media (forced-colors: active) {
   .swatch[style*='--shade'],
+  .look::before,
+  #strength,
   :is(#groups, #sorts) button::before,
   #hero.makeup i {
     forced-color-adjust: none; /* a shade is its colour */
