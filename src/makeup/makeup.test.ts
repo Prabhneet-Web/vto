@@ -709,6 +709,20 @@ describe("the lips as drawn, where the points' lines lie wrong", () => {
     expect(at([0, 0, 4], 0)[0] - at([0, 0, 0], 0)[0]).toBeCloseTo(4, 1);
   });
 
+  test("a liner is worn alone or with a lipstick; a lipstick by itself has none", () => {
+    let it!: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+    const mouth = createMouth({ add: (m: typeof it) => void (it = m) } as never, { value: 0 }, { uLit: { value: 0 }, uVeil: { value: 0 } } as never, {} as never), red = { color: '#b8181f', finish: 'gloss' } as const, line = { color: '#74101c' };
+    const put = (...l: Parameters<typeof mouth.put>) => (mouth.put(...l), it.material.uniforms.uLine.value.toArray());
+    expect([put(red), put(red, line), put(undefined, line)]).toEqual([[0, 0], [1, 0], [1, 1]]); // (is there one; is it alone)
+    const { uLineT, uMetal } = it.material.uniforms;
+    put({ color: '#a8433f', finish: 'metal' }, line);
+    expect(uMetal.value).toBeGreaterThan(0);
+    const deep = uLineT.value.clone();
+    put(undefined, { color: '#a34a55' });
+    expect(uMetal.value).toBe(0); // nothing of the lipstick that was there before
+    expect(uLineT.value).not.toEqual(deep);
+  });
+
   test('a line of a lip that is left of a mouth folded in gets no paint; a thin lip beside a whole one does', () => {
     const paint = (up: number, low: number) => { // the lips so thick yet, mm; 8 and 10 by the points
       const cover = drawn(true, 90, [up - 8, low - 10, 0], sure).geometry.getAttribute('cover'), rows = cover.count / 2 / PLACES;

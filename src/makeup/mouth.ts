@@ -17,6 +17,9 @@ export type Finish = keyof typeof FINISH;
 /** As the shop's list has it. strength 0–1: how much of a black and white card a layer hides, by its finish if not said; sheen: a
  * metal's glint, a glitter's flakes. */
 export type Lipstick = { color: string; finish: Finish; strength?: number; sheen?: string };
+/** A lip liner: a line on the lips' own outer edge, alone or with a lipstick. strength: as a lipstick's. */
+export type Pencil = { color: string; strength?: number };
+const LINE = { mm: 1.7, strength: 0.7 }; // how wide it is before it melts into the lip, and how much of the card it hides
 // strength: what is usual; film: the pale light that lies on the whole layer, and glow: on its round places (shares of a white card's), tight: how narrow and broken by the folds that is, as on what is wet;
 // keep: how much of the lips' own shine stays; relief: how far the folds show (1: as they are).
 const FINISH = {
@@ -139,6 +142,18 @@ const way = /* glsl */ `
     return vec4(W, -dot(W, b.xyz));
   }`;
 
+/** A shade as it lies on a lip (shadeOf). The sum lets far more red through than green or blue, and lays a pale shade greyer than it is: brown
+ * turned to brick on pale lips, peach to grey on dark ones. So what comes through is evened out, the more the layer hides, and what is laid has
+ * the shade's own hue: as bright as the sum says, and what comes through the less (as over a middling lip, 0.2), or a red went brown. A muted
+ * shade (nude, peach, brown) keeps up to half of the sum's greyer one, or it lay on pale and cool lips like orange paint; less in a thin layer,
+ * whose sum is all but grey. */
+function laidOf(color: string, cover: number) {
+  const { T, S } = shadeOf(color, cover), paint = linear(color), grey = lum(T), through = T.map((v) => v + cover * (v > grey ? 0.8 : 1 - cover) * (grey - v));
+  const bright = Math.min(1, (lum(S) + 0.2 * (grey - lum(through))) / Math.max(lum(paint), 1e-3));
+  const muted = Math.min(0.5, 0.75 * cover * cover, (1.75 * Math.min(...paint)) / Math.max(...paint, 1e-3)), pale = lum(paint) / Math.max(lum(S), 1e-3);
+  return { T: through, S: paint.map((v, k) => bright * (v + muted * (S[k] * pale - v))) };
+}
+
 /** The head's turn to a side, degrees. */
 export const turnOf = (head: ArrayLike<number>) => Math.atan2(head[8], head[10]) * 57.3;
 
@@ -152,7 +167,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
   const u = {
     uVideo: { value: null as THREE.Texture | null }, uRaw: { value: false }, uVideoPx: { value: new THREE.Vector2(1, 1) }, uPlace: place, uLit: light.uLit, uVeil: light.uVeil, uShade: { value: 1 }, // shade: how much of that light gets to the mouth
     uCol: { value: Array.from({ length: N }, () => new THREE.Vector4()) }, uMm: { value: 1 },
-    uT: { value: new THREE.Vector3() }, uS: { value: new THREE.Vector3() }, uSheen: { value: new THREE.Vector3() },
+    uT: { value: new THREE.Vector3() }, uS: { value: new THREE.Vector3() }, uSheen: { value: new THREE.Vector3() }, uLineT: { value: new THREE.Vector3() }, uLineS: { value: new THREE.Vector3() }, uLine: { value: new THREE.Vector2() }, // line: there is a liner; and it alone
     uFinish: { value: new THREE.Vector4() }, uMetal: { value: 0 }, uTight: { value: 0 }, uGlitter: { value: new THREE.Vector3() }, // film, glow, keep, relief; glitter: how much, and the head's turn and nod, degrees
     uSheet: { value: sheet }, uFree: { value: new THREE.Vector2() }, uTurn: { value: 1 }, uHand: { value: 0 }, uFold: { value: 0 }, uSprung: { value: 0 }, // free: how much of each lip is in view; hand: one is near the mouth; fold: the lips are folding in; sprung: they have come out since the network was asked
     uOwn: texture(own[0]), uOwnWas: texture(own[1]), uSince: { value: 0 }, uBody: texture(body),
@@ -423,7 +438,7 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
       }`,
     fragmentShader: /* glsl */ `
       ${picture} ${lightGlsl} ${wearGlsl}
-      uniform sampler2D uOwn, uBody, uSheet, uKnown; uniform vec4 uCol[${N}]; uniform float uMm, uTurn, uMetal, uShade, uTight, uSprung; uniform vec3 uT, uS, uSheen, uGlitter; uniform vec4 uFinish;
+      uniform sampler2D uOwn, uBody, uSheet, uKnown; uniform vec4 uCol[${N}]; uniform float uMm, uTurn, uMetal, uShade, uTight, uSprung; uniform vec3 uT, uS, uLineT, uLineS, uSheen, uGlitter; uniform vec2 uLine; uniform vec4 uFinish;
       varying vec2 vPx, vSheet; varying float vCover, vCol; varying vec3 vOn;
       ${grainGlsl}
       // Flakes of 0.17 mm fixed to the lip (they stretch with it, they never slide), each a mirror with its own tilt, alight for some 7
@@ -516,20 +531,24 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
         float tight = lower ? mix(0.2, 0.1, uTight) : 0.12, spread = length(vec2(tight, mouth.z / thick)); // (no sharper than the picture)
         float off = (lower ? way - 0.52 - 0.16 * (grain(vec2(vOn.x * 14.0, 7.0)) - 0.5) : way - 0.12) / spread;
         float glow = tight / spread * exp(-off * off) * (1.0 - smoothstep(0.1, 0.65, abs(x))) * (0.3 + 1.1 * grain(vec2(vOn.x * 11.0, 3.0))) * min(relief, 1.3) * (lower ? mix(1.0, 1.5 * smoothstep(0.2, 0.8, fold), 0.4 + 0.35 * uTight) : 0.25);
-        vec3 S = uS * pow(about.yzw, vec3(${SHOWS}));
-        S *= luma(uS) / max(luma(S), 1e-4);
-        vec3 worn = wear(c * (body / max(k, 1e-4)), lit * relief, uT, S, 1.0);
+        // A liner is one more layer, over the lipstick or on the bare lip: from the very edge that is drawn anyway, as soft as the picture is, and
+        // melting into the lip. On a thin lip it is thinner, and it never comes to the lip's inner line.
+        float broad = min(${LINE.mm.toFixed(1)}, 0.4 * thick), melt = max(edge, 2.4), lined = uLine.x * (1.0 - smoothstep(broad - 0.4 * melt, broad + 0.6 * melt, vOn.y)) * smoothstep(0.0, 1.0, -vOn.z);
+        vec3 T = mix(uT * mix(vec3(1.0), uLineT, lined), uLineT, uLine.y), laidS = mix(uS * mix(vec3(1.0), uLineT, lined) + lined * uLineS, uLineS, uLine.y);
+        vec3 S = laidS * pow(about.yzw, vec3(${SHOWS}));
+        S *= luma(laidS) / max(luma(S), 1e-4);
+        vec3 worn = wear(c * (body / max(k, 1e-4)), lit * relief, T, S, 1.0);
         // metal: the folds' light and dark drawn apart, in the glint's colour, with a soft grain that lies on the lip
-        if (uMetal > 0.0) worn = mix(worn, lit * (min(relief, 1.6) + 2.0 * glow) * uSheen * (0.08 + 0.75 * pow(min(k, 2.2) / 1.6, 2.0)) * (0.88 + 0.24 * grain(vec2(vOn.x * 60.0, vOn.y) / 0.8)), 0.6 * uMetal * mix(0.4, 1.0, 1.0 - dim));
+        if (uMetal > 0.0) worn = mix(worn, lit * (min(relief, 1.6) + 2.0 * glow) * uSheen * (0.08 + 0.75 * pow(min(k, 2.2) / 1.6, 2.0)) * (0.88 + 0.24 * grain(vec2(vOn.x * 60.0, vOn.y) / 0.8)), 0.6 * uMetal * (1.0 - lined) * mix(0.4, 1.0, 1.0 - dim));
         float on = min(bright, 6.0 * m); // (a mouth in shade gets less of it)
         float shine = max(gleam * here * rim * mix(0.2, 1.0, peak) * uFinish.z, on * uFinish.y * glow) + on * uFinish.x * (1.0 + 0.8 * haze) * relief;
         worn = worn * pow(fine, mix(uFinish.w, 0.8, dim)) + lit * (1.0 - exp(-shine / bright));
         // What lies on the lens is as grey over a covered lip; and a strong red (never a brown or a nude) is less pure in a washed-out
         // picture than that alone would leave it: nothing else there is so red, and it looked laid on.
         float pure = 1.0 - min(worn.r, min(worn.g, worn.b)) / max(max(worn.r, max(worn.g, worn.b)), 1e-4);
-        worn += uVeil * (1.0 - uT) * (1.0 + 9.0 * pow(pure, 8.0) * (luma(worn) - worn));
+        worn += uVeil * (1.0 - T) * (1.0 + 9.0 * pow(pure, 8.0) * (luma(worn) - worn));
         if (uGlitter.x > 0.0) worn += uGlitter.x * lit * relief * smoothstep(0.3, 1.0, vOn.y) * smoothstep(0.0, 0.6, -vOn.z) * flakes(vec2(vOn.x * 52.0, 8.0 * vOn.y / max(vOn.y - vOn.z, 1.0) + (vCol > ${PLACES - 1}.5 ? 100.0 : 0.0)));
-        gl_FragColor = vec4(sRGBTransferOETF(vec4(clamp(worn, 0.0, 1.0), 1.0)).rgb, smoothstep(-0.6 * edge, 0.45 * edge, vOn.y) * smoothstep(0.0, 1.0, vCover) * isLip * uTurn * uLit.a);
+        gl_FragColor = vec4(sRGBTransferOETF(vec4(clamp(worn, 0.0, 1.0), 1.0)).rgb, smoothstep(-0.6 * edge, 0.45 * edge, vOn.y) * smoothstep(0.0, 1.0, vCover) * isLip * uTurn * uLit.a * mix(1.0, lined, uLine.y));
       }`,
   }));
   lips.frustumCulled = lips.visible = false;
@@ -635,22 +654,18 @@ export function createMouth(scene: THREE.Scene, place: THREE.IUniform, light: Re
   let worn = false, off = false, seen = false, news = false; // off: held to compare
   const show = () => (lips.visible = worn && !off && seen);
   return {
-    /** Lipstick for the next drawing, or none. */
-    put(l: Lipstick | undefined) {
-      worn = Boolean(l);
-      if (l) {
-        const f = FINISH[l.finish], cover = l.strength ?? f.strength, { T, S } = shadeOf(l.color, cover);
-        // The sum lets far more red through than green or blue, and lays a pale shade greyer than it is: brown turned to brick on pale
-        // lips, peach to grey on dark ones. So what comes through is evened out, the more the layer hides, and what is laid has the shade's
-        // own hue: as bright as the sum says, and what comes through the less (as over a middling lip, 0.2), or a red went brown. A muted
-        // shade (nude, peach, brown) keeps up to half of the sum's greyer one, or it lay on pale and cool lips like orange paint; less in a thin layer,
-        // whose sum is all but grey.
-        const paint = linear(l.color), grey = lum(T), through = T.map((v) => v + cover * (v > grey ? 0.8 : 1 - cover) * (grey - v));
-        const bright = Math.min(1, (lum(S) + 0.2 * (grey - lum(through))) / Math.max(lum(paint), 1e-3));
-        u.uT.value.fromArray(through);
-        const muted = Math.min(0.5, 0.75 * cover * cover, (1.75 * Math.min(...paint)) / Math.max(...paint, 1e-3)), pale = lum(paint) / Math.max(lum(S), 1e-3);
-        u.uS.value.fromArray(paint.map((v, k) => bright * (v + muted * (S[k] * pale - v))));
-        u.uSheen.value.fromArray(linear(l.sheen ?? l.color));
+    /** Lipstick and a liner for the next drawing, or neither. */
+    put(l: Lipstick | undefined, line?: Pencil) {
+      worn = Boolean(l || line);
+      if (worn) {
+        const f = FINISH[l?.finish ?? 'matte'], set = (to: THREE.IUniform<THREE.Vector3>[], color: string, cover: number) => {
+          const { T, S } = laidOf(color, cover);
+          to[0].value.fromArray(T);
+          to[1].value.fromArray(S);
+        };
+        if (l) set([u.uT, u.uS], l.color, l.strength ?? f.strength), u.uSheen.value.fromArray(linear(l.sheen ?? l.color));
+        if (line) set([u.uLineT, u.uLineS], line.color, line.strength ?? LINE.strength);
+        u.uLine.value.set(Number(Boolean(line)), Number(!l));
         u.uFinish.value.set(f.film, f.glow, f.keep, f.relief);
         [u.uTight.value, u.uMetal.value, u.uGlitter.value.x] = [f.tight, f.metal, f.glitter];
       }
