@@ -28,7 +28,7 @@ type Spot = { ring: number; s: number[]; no: number }; // no: its own, over all 
 let count = 1;
 const BINDI: Spot = { ring: 0, s: KNOT, no: 0 }, SIDES = Object.fromEntries(Object.entries(SETS).map(([name, set]) => [name, [1, -1].map((side) => set.map(([x, y, z, a, b, c, big]): Spot => ({ ring: side > 0 ? 1 : 2, s: [side * x, y, z, side * a, b, c, big], no: count++ })))]));
 const RIDGE = [168, 6, 197, 195, 5, 4]; // down the nose
-const HOLD = 0.4; // s: so long it takes to say that a side's set is seen, or is not
+const HOLD = 0.5; // s: so long it takes to say that a side's set is seen, or is not (at 0.4 a face half in shade lost and got its stones half as often again)
 const CHEEKS = [[143, 116, 50], [372, 345, 280]]; // beside each eye, and down from there
 const FELT = { pure: 0.9, light: 0.85 }; // as felt is in a camera's picture: a shade less pure and bright than its swatch, or it shone out of the face
 const SURE = 3; // answers on end, a fifth of a second apart, that say there is a bindi already, or none any more (of a new face the first)

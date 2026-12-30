@@ -714,7 +714,7 @@ These are known, so they don't need a report unless they look worse than describ
 - Mascara is not seen under strip lashes, and brow colours only darken: they can't make brows lighter.
 - On thin, grey or fair brows much of the brow can stay as it is, and where no brow is found none is drawn.
 - A hand that goes quickly over the stones can have them on it for a moment (about a tenth of a second), and one that covers an eye its liner and kajal for up to a third of a second.
-- A reddish or skin-coloured wall right behind a cheek can be taken for a hand there: the blush or the stones on that side then stay away.
+- A reddish or skin-coloured wall right behind a cheek can be taken for a hand there for a few seconds: the blush or the stones on that side are away as long.
 - On half-shut eyes a kajal on both lines can show skin between the two for a moment.
 - Brown liner and kajal lean a little to olive under a pink or violet light.
 - When the rim of your own glasses passes over the lid as you nod, some points of a mascara can show above the rim for a moment.

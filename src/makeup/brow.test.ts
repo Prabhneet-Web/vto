@@ -133,9 +133,11 @@ test('of a face that looks at us both sides have their stones or none, but where
   const to = ground.u.uFreeAt.value[0], from = (mm: number) => (hairy = to.x * (300 + MM * mm) + to.y * p[10][1] + to.z);
   from(43); // three of the right side's five under hair, its cheek half seen
   expect(after(6)).toEqual([5, 5]);
-  expect(after(60)).toEqual([0, 0]);
+  expect(after(32)).toEqual([5, 1]); // (0.6 s till the network's word counts at each stone, then half a second)
+  expect(after(28)).toEqual([0, 0]);
   hairy = 1;
-  expect(after(40)).toEqual([5, 5]);
+  expect(after(18)).toEqual([0, 0]);
+  expect(after(22)).toEqual([5, 5]);
   from(20);
   expect(after(60)).toEqual([5, 0]);
   hairy = 1, after(40, -0.4);
