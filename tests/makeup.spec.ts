@@ -1023,7 +1023,7 @@ test.describe('the paint of the new kinds', () => {
     const canvas = page.locator('#canvas'), was = await canvas.boundingBox();
     expect(was!.width).toBeGreaterThan(500);
     await page.evaluate(() => (document.querySelector('main')!.scrollLeft = 100));
-    await pill(page, 'Blush').click(); // (fits the photo anew)
+    await page.locator('#groups button', { hasText: 'Face' }).click(); // (fits the photo anew)
     await expect.poll(() => canvas.boundingBox()).toEqual(was);
   });
 
