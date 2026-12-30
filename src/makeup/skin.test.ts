@@ -107,7 +107,7 @@ test('where cheek paint may lie: not on a hand nor right beside it, on a shaded 
   expect(at(read(plain, {}, 0, none, rims), 15, 21)).toBe(1); // a brow taken for a rim, on a face without glasses
 });
 
-test('paint goes where a hand comes, and is back only when that has been away for a while; a new face has it softly, a photo at once', () => {
+test('paint goes where a hand comes, and is back only when that has been away for a while, a foundation at once; a new face has it softly, a photo at once', () => {
   let now = 0, mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | undefined;
   vi.spyOn(performance, 'now').mockImplementation(() => now);
   const parts = { skin: undefined as Float32Array | undefined }, skin = createSkin({ add: (m: typeof mesh) => void (mesh ??= m) } as never, { value: 0 }, { uLit: { value: 0 } } as never, parts as never, [0, 1, 2], new Float32Array(3 * 478));
@@ -132,6 +132,9 @@ test('paint goes where a hand comes, and is back only when that has been away fo
   vi.restoreAllMocks();
 });
 
+  skin.put({ foundation: { color: '#c8a188', cover: 'sheer' } }); // skin left bare in one is a patch with an end
+  expect(after(4, hand)[0]).toBeLessThan(30);
+  expect(after(8, bare)[0]).toBeGreaterThan(220);
 test('a powder without a colour calms the shine and lays nothing; with a matte finish they take more, never all of it', () => {
   const made: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[] = [];
   const skin = createSkin({ add: (m: (typeof made)[0]) => void made.push(m) } as never, { value: 0 }, { uLit: { value: 0 } } as never, {} as never, [0, 1, 2], new Float32Array(3 * 478)), u = made[0].material.uniforms;

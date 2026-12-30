@@ -21,9 +21,10 @@ export function createVeil() {
     lay(box: Box) {
       [box.slice(0, 3), box.slice(3)].forEach((v, k) => uMapAt.value[k].fromArray(v));
     },
-    /** said: its last answer, if it has one. dt: s since the last picture; once: a photo. */
-    ease(said: Float32Array | undefined, dt: number, once: boolean) {
-      const to = map.image.data as Uint8Array;
+    /** said: its last answer, if it has one. dt: s since the last picture; once: a photo; soon: paint is back where a hand lay as soon as that has gone (a
+     * foundation: skin left bare in it is a patch with an end). */
+    ease(said: Float32Array | undefined, dt: number, once: boolean, soon = false) {
+      const to = map.image.data as Uint8Array, wait = soon ? 0 : CLEAR;
       if (said && !heard) shown.set(said.map((v) => Math.max(v, 0))), clear.fill(1), (born = 0);
       heard = Boolean(said);
       if (said) {
@@ -31,12 +32,12 @@ export function createVeil() {
         const gone = once ? 1 : 1 - Math.exp(-dt / GONE), back = once ? 1 : 1 - Math.exp(-dt / BACK);
         let moved = false;
         for (let i = 0; i < shown.length; i++) {
-          const s = said[i], v = s < 0 ? 0 : s, d = v - shown[i], c = (clear[i] = s < 0 ? 0 : once ? 1 : clear[i] + dt), a = c < CLEAR ? 0 : Math.min(1, (c - CLEAR) / BACK);
+          const s = said[i], v = s < 0 ? 0 : s, d = v - shown[i], c = (clear[i] = s < 0 ? 0 : once ? 1 : clear[i] + dt), a = c < wait ? 0 : Math.min(1, (c - wait) / BACK);
           if (Math.abs(a - away[i]) > 0.01) (away[i] = a), (moved = true);
           if (once) shown[i] = v;
           else if (d) { // (most dots are as they were)
             const much = Math.abs(d) - 0.12 * (1 - Math.abs(2 * v - 1)); // (a small change where the network is in two minds is grain)
-            if (much > 0 && (d < 0 || c >= CLEAR)) shown[i] += (d < 0 ? -gone : back) * much;
+            if (much > 0 && (d < 0 || c >= wait)) shown[i] += (d < 0 ? -gone : back) * much;
           }
         }
         // Beside a hand paint thins out over some 8 mm: the network draws a hand's edge now here, now there, and a cheek half painted showed it.

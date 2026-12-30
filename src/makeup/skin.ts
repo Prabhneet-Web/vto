@@ -300,7 +300,7 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
 
   const held: Record<number, XY> = {};
   let was = false, last = 0; // was: a face in the picture before
-  let worn = false, off = false, seen = false, news = false;
+  let worn = false, based = false, off = false, seen = false, news = false;
   const show = () => (paint.visible = worn && !off && seen);
 
   /** The mesh under this picture's points, held still, and the frames that go by it. */
@@ -328,6 +328,7 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
     put(l: SkinLook | undefined) {
       worn = onSkin(l);
       if (l && worn) {
+      based = Boolean(l?.foundation);
         const set = (to: { value: THREE.Vector3[] }, ...of: number[][]) => of.forEach((v, i) => to.value[i].fromArray(v));
         const share = (kind: keyof typeof OPENS) => (l[kind] ? l[kind].strength ?? OPENS[kind] : 0), on = (kind: keyof typeof FULL) => share(kind) * FULL[kind], layer = ({ T, S }: Shade) => [T, S];
         const base = l.foundation && veilOf(l.foundation.color, share('foundation') * HIDES[l.foundation.cover]), dust = l.powder?.color && veilOf(l.powder.color, share('powder') * HIDES.powder);
@@ -369,7 +370,7 @@ export function createSkin(scene: THREE.Scene, place: THREE.IUniform, light: Ret
       u.uHead.value.fromArray(head as number[]);
       u.uTurned.value = 1 - THREE.MathUtils.smoothstep(Math.abs(turnOf(head)), TURN[0], TURN[1]);
       lay(points, w, h, live);
-      skin.ease(parts.skin, dt, !live);
+      skin.ease(parts.skin, dt, !live, based);
       was = news = true;
     },
     mesh: paint,
