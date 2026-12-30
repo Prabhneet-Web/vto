@@ -10,13 +10,13 @@ import './shelf.css';
 
 /** The areas, and the kinds of each, as they follow each other. */
 const AREAS: [Word, ...Place[]][] = [
-  ['Lips', 'lips'], ['Face', 'blush', 'highlighter', 'contour', 'concealer', 'finish'], ['Eyes', 'liner', 'kajal', 'mascara'], ['Brows', 'brows'], ['Bindi & gems', 'bindi', 'gems'],
+  ['Lips', 'lips'], ['Face', 'blush', 'highlighter', 'contour', 'concealer', 'finish'], ['Eyes', 'shadow', 'liner', 'kajal', 'mascara'], ['Brows', 'brows'], ['Bindi & gems', 'bindi', 'gems'],
 ];
 export const PLACES = AREAS.flatMap(([, ...kinds]) => kinds);
 /** Each kind by its name, and none of it. */
 const NAMES: Record<Place, [Word, Word]> = {
   lips: ['Lipstick', 'No lipstick'], blush: ['Blush', 'No blush'], highlighter: ['Highlighter', 'No highlighter'], contour: ['Contour', 'No contour'], concealer: ['Concealer', 'No concealer'], finish: ['Skin finish', 'Natural skin'],
-  liner: ['Eyeliner', 'No eyeliner'], kajal: ['Kajal', 'No kajal'], mascara: ['Mascara', 'No mascara'], brows: ['Brows', 'Natural brows'], bindi: ['Bindi', 'No bindi'], gems: ['Gems', 'No gems'],
+  shadow: ['Eyeshadow', 'No eyeshadow'], liner: ['Eyeliner', 'No eyeliner'], kajal: ['Kajal', 'No kajal'], mascara: ['Mascara', 'No mascara'], brows: ['Brows', 'Natural brows'], bindi: ['Bindi', 'No bindi'], gems: ['Gems', 'No gems'],
 };
 const areaOf = (kind: Place) => AREAS.findIndex((a) => a.includes(kind));
 const COVERED: Word = 'Strip lashes cover the mascara'; // (it is not drawn under them: scene.ts)

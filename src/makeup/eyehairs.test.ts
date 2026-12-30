@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { hairsOf, heightOf, highest, longAt, loweredBy, MASCARA, type Mascara, ribbonOf } from './eyehairs';
 import eyes from './eyes.ts?raw';
 import little from './little.ts?raw';
+import { shadowFragment } from './shadow';
 import { frameOf } from './lidread';
 
 const KINDS = Object.keys(MASCARA) as Mascara[], MM = 5, WIDE = 28, frame = frameOf([0, 0], [WIDE * MM, 0], [0, -1], MM);
@@ -77,8 +78,8 @@ test('over a shut lid the fringe hangs to its end: at the outer corner it comes 
   const out = ribbonOf('volume', { turn: FACING, side: 1, down: 80 }, frame, lid)[34], [root, tip] = [out[1].at, out[8].at];
   expect((tip[1] - root[1]) / MM).toBeGreaterThan(3);
 });
-test('no power of less than nothing in the lashes\' shader: on an iPhone that is no number, and a black dot', () => {
-  expect(eyes).toContain('pow(max(1.0 - k, 0.0)'), expect(eyes).toContain('tanh(clamp(');
+test('no power of less than nothing in the lashes\' shader, nor the shadow\'s: on an iPhone that is no number, and a black dot', () => {
+  expect(eyes).toContain('pow(max(1.0 - k, 0.0)'), expect(eyes).toContain('tanh(clamp('), expect(shadowFragment).not.toContain('tanh(');
 });
 test('what the drawings hold to: black is no navy in a cold light, a lid that passes for a hand cuts no wing through, lashes end at a rim close over their roots, and a garnet with the lamp in it is red', () => {
   expect(eyes).toContain('dark = mix(vec3(1.0), uLit.rgb, smoothstep(0.8, 1.0, uLit.r / uLit.b)) * light'), expect(eyes).toContain('min(1.0, freeHere(vPx) + uBare[vWhich] * (1.0 - noHand(vPx)))');
